@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>503 Service Unavailable — OryvexVPN</title>
+<meta name="robots" content="noindex,follow">
+<meta name="theme-color" content="#06080C">
+<link rel="icon" type="image/png" href="/assets/icons/icon-192.png">
+<link rel="preload" as="font" type="font/ttf" href="/assets/fonts/Inter-Regular.ttf" crossorigin>
+<link rel="preload" as="font" type="font/ttf" href="/assets/fonts/InterDisplay-Bold.ttf" crossorigin>
+<style>
+:root{--bg:#06080C;--card:#0F131A;--subtle:#151A23;--border:#202735;--border-hi:#303B4F;--text:#F4F6FA;--muted:#9AA4B2;--accent:#0A6CFF;--accent-hover:#005CE6;--accent-wash:#0D1B33}
+[data-theme="light"]{--bg:#F6F7FA;--card:#FFFFFF;--subtle:#EEF1F6;--border:#D9DFEA;--border-hi:#BFC8D8;--text:#111318;--muted:#555B69;--accent:#0A6CFF;--accent-hover:#005CE6;--accent-wash:#E7F0FF}
+*{box-sizing:border-box;box-shadow:none!important;text-shadow:none!important}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+@keyframes errIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.err-card{width:100%;max-width:520px;background:var(--card);border:1px solid var(--border);border-radius:24px;padding:36px 32px;text-align:center;animation:errIn .28s cubic-bezier(.22,1,.36,1) both}
+.brand{display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:var(--text);font-weight:800;font-size:16px;margin-bottom:24px}
+.brand img{width:30px;height:30px;border-radius:8px}
+.code-pill{display:inline-block;padding:6px 16px;border-radius:999px;background:var(--accent-wash);border:1px solid var(--accent);color:var(--accent);font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700;letter-spacing:.04em;margin-bottom:14px}
+h1{margin:0 0 10px;font-size:clamp(26px,4vw,34px);letter-spacing:-.03em;line-height:1.15}
+p{margin:0 0 24px;font-size:15px;line-height:1.65;color:var(--muted)}
+.actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;border-radius:999px;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer;border:1px solid var(--border);background:var(--subtle);color:var(--text);transition:background-color .16s ease,border-color .16s ease,transform .14s ease}
+.btn:hover{border-color:var(--border-hi)}
+.btn:active{transform:scale(.975)}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn-primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+.links{margin-top:24px;padding-top:18px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:center;gap:14px;font-size:13px}
+.links a{color:var(--muted);text-decoration:none}
+.links a:hover{color:var(--text)}
+.meta{margin:16px 0 0;font-size:12.5px;color:var(--muted)}
+</style>
+<script>try{if(localStorage.getItem('oryvex-site-theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}</script>
+</head>
+<body>
+<main class="err-card" role="main">
+  <a class="brand" href="/"><img src="/assets/icons/icon-256.png" alt="" aria-hidden="true"><span>OryvexVPN</span></a><br>
+  <span class="code-pill">HTTP 503</span>
+  <h1>Temporarily unavailable</h1>
+  <p>OryvexVPN edge services are currently undergoing scheduled maintenance or high-load recovery. Your apps and tunnels stay unaffected.</p>
+  <div class="actions"><button type="button" class="btn btn-primary" onclick="location.reload()">Try Again</button><a class="btn" href="/">Back to Home</a></div>
+  <p class="meta">Automatic refresh in <span id="cd">30</span>s</p><script>let s=30;setInterval(()=>{s--;const e=document.getElementById("cd");if(e)e.textContent=s;if(s<=0)location.reload();},1000);</script>
+  <nav class="links" aria-label="Quick links">
+    <a href="/downloads">Downloads</a>
+    <a href="/protocols">Protocols</a>
+    <a href="/locations">Locations</a>
+    <a href="/bypass">Bypass List</a>
+    <a href="/changelog">Changelog</a>
+  </nav>
+</main>
+</body>
+</html>
