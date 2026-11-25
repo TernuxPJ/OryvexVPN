@@ -12,6 +12,7 @@ import 'package:oryvex_shared/src/core/log_line.dart';
 import 'package:oryvex_shared/src/core/route_about.dart';
 import 'package:oryvex_shared/src/core/settings.dart';
 import 'package:oryvex_shared/src/core/update_service.dart';
+import 'package:oryvex_shared/src/core/version.dart';
 import 'package:oryvex_shared/src/core/steps.dart';
 import 'package:oryvex_shared/src/core/tor_exits.dart';
 import 'package:oryvex_shared/src/core/win_startup.dart';
@@ -316,13 +317,13 @@ void main() {
 
   test('release assets open the browser download URL, not GitHub API JSON', () {
     const direct =
-        'https://github.com/theoryvex/OryvexVPN/releases/download/v1.1.26/OryvexVPN-Setup-1.1.26-x64.exe';
+        'https://github.com/$kReleasesRepo/releases/download/v1.1.26/OryvexVPN-Setup-1.1.26-x64.exe';
     final release = ReleaseInfo.fromGitHub(jsonEncode({
       'tag_name': 'v1.1.26',
-      'html_url': 'https://github.com/theoryvex/OryvexVPN/releases/tag/v1.1.26',
+      'html_url': 'https://github.com/$kReleasesRepo/releases/tag/v1.1.26',
       'assets': [
         {
-          'url': 'https://api.github.com/repos/theoryvex/OryvexVPN/releases/assets/744851213',
+          'url': 'https://api.github.com/repos/$kReleasesRepo/releases/assets/744851213',
           'browser_download_url': direct,
           'name': 'OryvexVPN-Setup-1.1.26-x64.exe',
           'size': 123,
@@ -334,7 +335,7 @@ void main() {
     expect(pickAsset(release!.assets, platform: 'windows')?.url, direct);
     expect(
       ReleaseAsset.fromJson({
-        'url': 'https://api.github.com/repos/theoryvex/OryvexVPN/releases/assets/744851213',
+        'url': 'https://api.github.com/repos/$kReleasesRepo/releases/assets/744851213',
         'name': 'OryvexVPN-Setup-1.1.26-x64.exe',
       }),
       isNull,
