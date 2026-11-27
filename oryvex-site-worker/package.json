@@ -1,0 +1,18 @@
+{
+  "name": "oryvex-site-worker",
+  "version": "1.1.53",
+  "private": true,
+  "type": "module",
+  "description": "TypeScript Cloudflare Worker hosting the multi-page OryvexVPN website and D1 Admin Console",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "typescript": "^5.7.3",
+    "wrangler": "^3.99.0"
+  }
+}
