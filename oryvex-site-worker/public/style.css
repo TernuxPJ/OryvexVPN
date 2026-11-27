@@ -1,0 +1,254 @@
+/* OryvexVPN Theme Tokens, Motion Primitives & Bundled Fonts — GOOGLE MATERIAL 3 DESIGN SYSTEM */
+@font-face { font-family: "Inter"; src: url("/assets/fonts/Inter-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/assets/fonts/Inter-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/assets/fonts/Inter-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/assets/fonts/Inter-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "InterDisplay"; src: url("/assets/fonts/InterDisplay-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "InterDisplay"; src: url("/assets/fonts/InterDisplay-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "InterDisplay"; src: url("/assets/fonts/InterDisplay-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "InterDisplay"; src: url("/assets/fonts/InterDisplay-ExtraBold.ttf") format("truetype"); font-weight: 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrainsMono"; src: url("/assets/fonts/JetBrainsMono-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrainsMono"; src: url("/assets/fonts/JetBrainsMono-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrainsMono"; src: url("/assets/fonts/JetBrainsMono-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "NotoSansArabic"; src: url("/assets/fonts/NotoSansArabic-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+@font-face { font-family: "NotoSansArabic"; src: url("/assets/fonts/NotoSansArabic-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+
+:root {
+  color-scheme: dark;
+  --bg: #06080C;
+  --surface: #0D1117;
+  --surface-2: #131922;
+  --line: #1E2633;
+  --text: #F4F6FA;
+  --muted: #8B949E;
+  --soft: #6E7681;
+  --accent: #0A6CFF;
+  --accent-hover: #217BFF;
+  --link: #3B8EFF;
+  --accent-wash: rgba(10, 108, 255, 0.12);
+  --accent-line: rgba(10, 108, 255, 0.44);
+  --green: #34C759;
+  --green-wash: rgba(52, 199, 89, 0.10);
+  --green-line: rgba(52, 199, 89, 0.36);
+  --amber: #FFB454;
+  --amber-wash: rgba(255, 180, 84, 0.10);
+  --amber-line: rgba(255, 180, 84, 0.38);
+  --red: #E3342F;
+  --red-wash: rgba(227, 52, 47, 0.12);
+  --red-line: rgba(227, 52, 47, 0.42);
+  --contrast-bg: #F4F6FA;
+  --contrast-fg: #06080C;
+  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.28);
+  --shadow-pop: 0 20px 56px rgba(0, 0, 0, 0.48);
+  --ease-in-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-smooth: cubic-bezier(0.4, 0, 1, 1);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F6F8FB;
+  --surface: #FFFFFF;
+  --surface-2: #EEF2F7;
+  --line: #DCE3EE;
+  --text: #0B1220;
+  --muted: #4B5565;
+  --soft: #697586;
+  --accent: #0A6CFF;
+  --accent-hover: #005CE6;
+  --link: #0A6CFF;
+  --accent-wash: rgba(10, 108, 255, 0.09);
+  --accent-line: rgba(10, 108, 255, 0.36);
+  --green: #16A34A;
+  --green-wash: rgba(22, 163, 74, 0.10);
+  --green-line: rgba(22, 163, 74, 0.32);
+  --amber: #D97706;
+  --amber-wash: rgba(217, 119, 6, 0.10);
+  --amber-line: rgba(217, 119, 6, 0.32);
+  --red: #DC2626;
+  --red-wash: rgba(220, 38, 38, 0.10);
+  --red-line: rgba(220, 38, 38, 0.34);
+  --contrast-bg: #0B1220;
+  --contrast-fg: #FFFFFF;
+  --shadow-card: 0 8px 24px rgba(15, 23, 42, 0.06);
+  --shadow-pop: 0 16px 40px rgba(15, 23, 42, 0.14);
+}
+
+/* 8 Core Smooth Motion Primitives: ScaleIn/Out, FadeIn/Out, SlideIn/Out, ColorIn/Out */
+@keyframes oxScaleIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+@keyframes oxScaleOut { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.95); } }
+@keyframes oxFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes oxFadeOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes oxSlideIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes oxSlideOut { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(10px); } }
+@keyframes oxDrawerIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes oxDrawerOut { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@keyframes oxColorIn { from { border-color: var(--line); background-color: var(--surface); } to { border-color: var(--accent-line); background-color: var(--accent-wash); } }
+@keyframes oxColorOut { from { border-color: var(--accent-line); background-color: var(--accent-wash); } to { border-color: var(--line); background-color: var(--surface); } }
+@keyframes oxSpin { to { transform: rotate(360deg); } }
+
+.anim-scale-in { animation: oxScaleIn 260ms var(--ease-in-smooth) both; }
+.anim-scale-out { animation: oxScaleOut 180ms var(--ease-out-smooth) both; }
+.anim-fade-in { animation: oxFadeIn 240ms var(--ease-in-smooth) both; }
+.anim-fade-out { animation: oxFadeOut 180ms var(--ease-out-smooth) both; }
+.anim-slide-in { animation: oxSlideIn 320ms var(--ease-in-smooth) both; }
+.anim-slide-out { animation: oxSlideOut 200ms var(--ease-out-smooth) both; }
+.anim-color-in { animation: oxColorIn 240ms var(--ease-in-smooth) both; }
+.anim-color-out { animation: oxColorOut 200ms var(--ease-out-smooth) both; }
+
+/* Scroll reveal */
+.ox-reveal { opacity: 0; transform: translateY(14px); transition: opacity 360ms var(--ease-in-smooth), transform 360ms var(--ease-in-smooth); }
+.ox-reveal.in-view { opacity: 1; transform: translateY(0); }
+
+/* Sleek Brand Page Loader */
+.ox-loader-overlay {
+  position: fixed; inset: 0; z-index: 100; background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+.ox-loader-ring {
+  width: 48px; height: 48px; border-radius: 9999px;
+  border: 2.5px solid var(--line); border-top-color: var(--accent);
+  animation: oxSpin 750ms linear infinite;
+}
+.ox-loader-overlay.leaving { animation: oxFadeOut 220ms var(--ease-out-smooth) forwards; pointer-events: none; }
+.ox-loader-overlay.leaving .ox-loader-ring { animation: oxScaleOut 200ms var(--ease-out-smooth) forwards; }
+.ox-loader-overlay.done { display: none; }
+
+/* Mobile drawer transitions */
+.ox-drawer-backdrop { animation: oxFadeIn 200ms var(--ease-in-smooth) both; }
+.ox-drawer-backdrop.leaving { animation: oxFadeOut 180ms var(--ease-out-smooth) both; }
+.ox-drawer-panel { animation: oxDrawerIn 240ms var(--ease-in-smooth) both; }
+.ox-drawer-backdrop.leaving .ox-drawer-panel { animation: oxDrawerOut 180ms var(--ease-out-smooth) both; }
+
+/* Status 30-day uptime grid */
+.ox-status-bars { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 3px; }
+.ox-sbar { height: 20px; border-radius: 3px; background: rgba(52, 199, 89, 0.80); }
+.ox-sbar.warn { background: rgba(255, 180, 84, 0.85); }
+.ox-sbar.bad { background: rgba(227, 52, 47, 0.85); }
+
+/* Next-Level SweetAlert & Toast (Proton-clean flat matte + progress bar + smooth Scale/Fade/Slide) */
+@keyframes oxToastBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.ox-swal-backdrop {
+  position: fixed; inset: 0; z-index: 120; background: rgba(6, 8, 12, 0.78);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  animation: oxFadeIn 180ms var(--ease-in-smooth) both;
+}
+.ox-swal-backdrop.leaving { animation: oxFadeOut 160ms var(--ease-out-smooth) both; }
+.ox-swal-box {
+  position: relative; width: 100%; max-width: 440px; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 20px;
+  box-shadow: var(--shadow-pop); text-align: left;
+  animation: oxScaleIn 240ms var(--ease-in-smooth) both;
+}
+.ox-swal-backdrop.leaving .ox-swal-box { animation: oxScaleOut 160ms var(--ease-out-smooth) both; }
+.ox-swal-bar { height: 3px; width: 100%; background: var(--accent); }
+.ox-swal-bar.success { background: var(--green); }
+.ox-swal-bar.warn { background: var(--amber); }
+.ox-swal-bar.danger { background: var(--red); }
+.ox-swal-bar.info { background: var(--accent); }
+.ox-swal-body { padding: 22px 24px 20px; display: flex; align-items: flex-start; gap: 16px; }
+.ox-swal-ring {
+  width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; border: 1px solid var(--line);
+}
+.ox-swal-ring.success { background: var(--green-wash); border-color: var(--green-line); color: var(--green); }
+.ox-swal-ring.warn { background: var(--amber-wash); border-color: var(--amber-line); color: var(--amber); }
+.ox-swal-ring.danger { background: var(--red-wash); border-color: var(--red-line); color: var(--red); }
+.ox-swal-ring.info { background: var(--accent-wash); border-color: var(--accent-line); color: var(--link); }
+.ox-swal-content { flex: 1; min-width: 0; }
+.ox-swal-title { font-size: 17px; font-weight: 800; color: var(--text); margin: 0 0 6px; letter-spacing: -0.02em; }
+.ox-swal-text { font-size: 13.8px; color: var(--muted); margin: 0; line-height: 1.6; }
+.ox-swal-x {
+  width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--muted); background: transparent; border: 1px solid transparent;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.ox-swal-x:hover { background: var(--surface-2); color: var(--text); }
+.ox-swal-actions {
+  padding: 14px 24px 18px; background: var(--surface-2); border-top: 1px solid var(--line);
+  display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap;
+}
+.ox-toast-stack {
+  position: fixed; bottom: 20px; right: 20px; z-index: 130;
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+}
+.ox-toast-item {
+  position: relative; overflow: hidden; pointer-events: auto;
+  display: inline-flex; align-items: center; gap: 10px;
+  min-width: 240px; max-width: 380px;
+  padding: 12px 14px 14px; border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--line); color: var(--text);
+  font-size: 13.5px; font-weight: 600; box-shadow: var(--shadow-pop);
+  animation: oxSlideIn 220ms var(--ease-in-smooth) both;
+}
+.ox-toast-item.leaving { animation: oxSlideOut 180ms var(--ease-out-smooth) both; }
+.ox-toast-item.success { border-color: var(--green-line); }
+.ox-toast-item.danger { border-color: var(--red-line); }
+.ox-toast-item.warn { border-color: var(--amber-line); }
+.ox-toast-item.info { border-color: var(--accent-line); }
+.ox-toast-ic {
+  width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.ox-toast-item.success .ox-toast-ic { background: var(--green-wash); color: var(--green); }
+.ox-toast-item.danger .ox-toast-ic { background: var(--red-wash); color: var(--red); }
+.ox-toast-item.warn .ox-toast-ic { background: var(--amber-wash); color: var(--amber); }
+.ox-toast-item.info .ox-toast-ic { background: var(--accent-wash); color: var(--link); }
+.ox-toast-prog {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 2.5px;
+  transform-origin: left center; background: var(--accent);
+  animation: oxToastBar 2400ms linear forwards;
+}
+.ox-toast-item.success .ox-toast-prog { background: var(--green); }
+.ox-toast-item.danger .ox-toast-prog { background: var(--red); }
+.ox-toast-item.warn .ox-toast-prog { background: var(--amber); }
+@media (max-width: 640px) {
+  .ox-toast-stack { left: 16px; right: 16px; bottom: 16px; }
+  .ox-toast-item { width: 100%; max-width: none; }
+  .ox-swal-actions { flex-direction: column-reverse; }
+  .ox-swal-actions button { width: 100%; }
+}
+
+/* Comparison table (ProtonVPN style) */
+.ox-table-wrap { width: 100%; overflow-x: auto; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-card); }
+.ox-cmp-table { width: 100%; border-collapse: collapse; min-width: 580px; text-align: left; }
+.ox-cmp-table th, .ox-cmp-table td { padding: 15px 20px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.ox-cmp-table thead th { font-size: 13px; font-weight: 700; color: var(--muted); background: var(--surface-2); }
+.ox-cmp-table thead th.is-brand { color: var(--link); background: var(--accent-wash); }
+.ox-cmp-table tbody tr:last-child td { border-bottom: 0; }
+.ox-cmp-table td.is-brand { background: rgba(10, 108, 255, 0.04); font-weight: 700; color: var(--text); }
+
+/* Silky FAQ Accordion (CSS Grid 0fr -> 1fr + Chevron 180deg) */
+.ox-faq-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 280ms var(--ease-in-smooth), opacity 240ms var(--ease-in-smooth);
+}
+.ox-faq-panel.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.ox-faq-inner {
+  overflow: hidden;
+}
+.ox-faq-chev {
+  display: inline-flex;
+  transition: transform 260ms var(--ease-in-smooth), color 200ms ease;
+}
+.ox-faq-btn[aria-expanded="true"] .ox-faq-chev {
+  transform: rotate(180deg);
+  color: var(--link);
+}
+
+/* Smooth staggered entrance for cards & tab swaps */
+.ox-stagger > * {
+  animation: oxSlideIn 320ms var(--ease-in-smooth) both;
+}
+.ox-stagger > *:nth-child(2) { animation-delay: 45ms; }
+.ox-stagger > *:nth-child(3) { animation-delay: 90ms; }
+.ox-stagger > *:nth-child(4) { animation-delay: 135ms; }
+.ox-stagger > *:nth-child(5) { animation-delay: 180ms; }
+.ox-stagger > *:nth-child(6) { animation-delay: 225ms; }
+.ox-stagger > *:nth-child(7) { animation-delay: 270ms; }
+.ox-stagger > *:nth-child(8) { animation-delay: 315ms; }
