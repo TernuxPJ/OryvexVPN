@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>OryvexVPN (small sizes)</title>
+  <defs>
+    <linearGradient id="oxTile" x1="36" y1="20" x2="476" y2="492" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#378EFF"/>
+      <stop offset="0.52" stop-color="#0E56F0"/>
+      <stop offset="1" stop-color="#062A8F"/>
+    </linearGradient>
+    <linearGradient id="oxSheen" x1="256" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="114" fill="url(#oxTile)"/>
+  <rect width="512" height="512" rx="114" fill="url(#oxSheen)"/>
+  <path d="M143.62,308.40 A124.00,124.00 0 0,1 308.40,143.62" fill="none" stroke="#FFFFFF" stroke-width="64.0" stroke-linecap="round"/>
+  <path d="M368.38,203.60 A124.00,124.00 0 0,1 203.60,368.38" fill="none" stroke="#FFFFFF" stroke-width="64.0" stroke-linecap="round"/>
+  <path d="M246.10,211.90 Q256.00,202.00 265.90,211.90 L300.10,246.10 Q310.00,256.00 300.10,265.90 L265.90,300.10 Q256.00,310.00 246.10,300.10 L211.90,265.90 Q202.00,256.00 211.90,246.10 Z" fill="#FFFFFF"/>
+</svg>

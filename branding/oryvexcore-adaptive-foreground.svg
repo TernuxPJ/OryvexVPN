@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>OryvexVPN Adaptive Foreground</title>
+  <path d="M181.68,290.65 A82.00,82.00 0 0,1 290.65,181.68" fill="none" stroke="#FFFFFF" stroke-width="35.0" stroke-linecap="round"/>
+  <path d="M330.32,221.35 A82.00,82.00 0 0,1 221.35,330.32" fill="none" stroke="#FFFFFF" stroke-width="35.0" stroke-linecap="round"/>
+  <path d="M249.64,230.36 Q256.00,224.00 262.36,230.36 L281.64,249.64 Q288.00,256.00 281.64,262.36 L262.36,281.64 Q256.00,288.00 249.64,281.64 L230.36,262.36 Q224.00,256.00 230.36,249.64 Z" fill="#FFFFFF"/>
+</svg>

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OryvexVPN — One clean VPN. Eight resilient routes.</title>
+  <meta name="description" content="Open-source multi-route VPN client for Windows (x64) and Android (7.0+) with WireGuard, MASQUE, MASQUE², Gool, Tor bridges, DPI Bypass, and Fox unofficial client Cloudflare Relays.">
+  <meta name="theme-color" content="#06080C">
+  <link rel="icon" type="image/png" sizes="256x256" href="assets/icons/icon-256.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/icon-180.png">
+  <link rel="manifest" href="site.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'Inter', '"Vazirmatn"', '"Noto Sans Arabic"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-[#06080C] text-[#F1F5F9] antialiased">
+  <div id="root">
+    <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:#06080C;color:#94A3B8;font-family:Inter,system-ui,sans-serif;font-size:14px;text-align:center;">
+      <nav class="mobile-nav" aria-label="Primary fallback navigation" style="display:none;">
+        <a href="downloads.html">Downloads</a>
+        <a href="guide.html">Guide</a>
+        <a href="privacy.html">Privacy</a>
+      </nav>
+      <p style="margin:0 0 8px;color:#F1F5F9;font-weight:600;">Loading OryvexVPN…</p>
+      <p style="margin:0;max-width:480px;font-size:12px;color:#64748B;">
+        Multi-route VPN for Windows and Android including Fox (an unofficial client for Mozilla VPN with optional personal Cloudflare relay). The interactive static preview is not live availability data.
+      </p>
+      <section id="bypass"></section>
+      <section id="changelog"></section>
+      <section id="downloads"></section>
+      <section id="preview"></section>
+      <section id="relay"></section>
+      <section id="routes"></section>
+    </div>
+  </div>
+  <noscript>
+    <div style="max-width:640px;margin:64px auto;padding:24px;background:#0F131A;border:1px solid #1E2634;border-radius:16px;color:#F1F5F9;font-family:Inter,system-ui,sans-serif;">
+      <h1 style="margin:0 0 8px;font-size:22px;">OryvexVPN</h1>
+      <p style="margin:0 0 16px;color:#94A3B8;">Enable JavaScript to view the interactive OryvexVPN site, or go directly to <a href="downloads.html" style="color:#5AA5FF;">Downloads</a>, <a href="guide.html" style="color:#5AA5FF;">Guide</a>, or <a href="privacy.html" style="color:#5AA5FF;">Privacy</a>.</p>
+    </div>
+  </noscript>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script type="text/babel" data-presets="react" src="app.jsx"></script>
+</body>
+</html>

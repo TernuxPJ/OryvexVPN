@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 13+ themed icon: OryvexVPN Twin-Arc Portal + Diamond Core -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:pathData="M181.68,290.65 A82.00,82.00 0 0,1 290.65,181.68"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="35.00"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M330.32,221.35 A82.00,82.00 0 0,1 221.35,330.32"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="35.00"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M249.64,229.36 Q256.00,223.00 262.36,229.36 L282.64,249.64 Q289.00,256.00 282.64,262.36 L262.36,282.64 Q256.00,289.00 249.64,282.64 L229.36,262.36 Q223.00,256.00 229.36,249.64 Z" />
+</vector>
