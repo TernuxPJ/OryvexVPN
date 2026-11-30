@@ -1,0 +1,89 @@
+<div align="center">
+
+<img src="branding/oryvexcore-256.png" alt="OryvexVPN logo" width="128" height="128" />
+
+# OryvexVPN
+
+**Fast, censorship-resistant multi-route VPN for Windows & Android**
+
+[![Website](https://img.shields.io/badge/Website-oryvex.top-378eff?style=for-the-badge)](https://oryvex.top)
+[![Platforms](https://img.shields.io/badge/Platforms-Windows%2010%2F11%20%C2%B7%20Android%207%2B-51c672?style=for-the-badge)](https://oryvex.top/downloads)
+[![Protocols](https://img.shields.io/badge/Protocols-8%20Built--In-7c5cff?style=for-the-badge)](https://oryvex.top/protocols)
+[![License](https://img.shields.io/badge/License-AGPL--3.0-20232a?style=for-the-badge)](LICENSE)
+
+</div>
+
+**OryvexVPN** is a native, zero-log multi-route VPN client for **Windows 10/11 (x64)** and **Android 7.0+ (ARM64 & ARMv7)**. Built around a Rust networking core (`oryvexcore`), a C DPI-bypass engine, a Go Fox core, and a shared Flutter interface, it adapts automatically to ISP throttling, UDP blocks, and deep packet inspection.
+
+---
+
+## Built-In Connection Routes (8 Protocols)
+
+| Route | Transport / Engine | Best For | Account Required |
+| :--- | :--- | :--- | :---: |
+| **Auto** | WireGuard → MASQUE → MASQUE² → Gool | Everyday use — probes routes and locks onto the first working tunnel | No |
+| **WireGuard** | Kernel-grade UDP tunnel | Lowest latency and highest speed on open networks | No |
+| **MASQUE** | HTTP/2 (TCP) or HTTP/3 (QUIC) over TLS | Networks that throttle UDP or block standard VPN handshakes | No |
+| **MASQUE²** | Double-hop MASQUE-in-MASQUE | Strict filtering and a separate exit address | No |
+| **Gool** | WireGuard carried inside MASQUE | WireGuard speed disguised inside standard HTTPS | No |
+| **Towix** | **Towix Core** (full-auto multi-hop bridges) | Heavy censorship, maximum anonymity, and **76+ selectable exit countries** | No |
+| **Bypass** | Zero-hop local DPI ClientHello reshaping | Direct speed past SNI / DNS filters without changing IP | No |
+| **Fox** | Unofficial Mozilla VPN client + optional Cloudflare relay | Existing Firefox Account VPN users with country selection | Firefox Account |
+
+> Fox is an unofficial Firefox Account VPN client. It is independent of Mozilla and is not endorsed or supported by Mozilla.
+
+---
+
+## Towix Core
+
+**Towix** is OryvexVPN's dedicated full-auto Towix Core route engineered for heavily filtered networks:
+
+- **HTTPS Disguise:** Encapsulates encrypted multi-hop traffic inside standard HTTPS streams on port 443 via bundled `lyrebird` on both Windows (`lyrebird.exe`) and Android (`liblyrebird.so`).
+- **Live Bridge Probing & Auto-Failover:** Probes built-in and Moat-refreshed Towix Core bridges in parallel, ranks the fastest live bridges first, rotates through batches automatically on stalls, and falls back to `obfs4` / `snowflake` when needed.
+- **76+ Exit Countries:** Choose **Auto**, **Fastest**, or any of 76+ exit countries directly from the Connect screen (with optional parallel best-node circuit testing and strict exit mode).
+
+---
+
+## Android & Windows Highlights
+
+- **Android Whole-Device VPN & Quick Settings Tile:** Routes every app through `hev-socks5-tunnel` with real-time bidirectional sync between the Quick Settings notification tile and the app UI.
+- **Windows Native Desktop & System Tray:** Includes SOCKS5 (`127.0.0.1:1819`), optional HTTP CONNECT proxy, automatic system proxy toggle, and minimize-to-tray support.
+- **Fox Personal Cloudflare Relay:** Deploy a personal Cloudflare Worker directly from **Connect → Fox** or **Settings → Fox connection** so sign-in stays reachable on restricted networks. Your API token stays in memory and is never written to disk.
+- **Live Edge Portal (`oryvex.top`):** Powered by Cloudflare Workers + D1 (`oryvex-site-worker/`) for direct downloads, live notices, changelogs, status, and per-route Bypass Lists.
+
+---
+
+## Downloads & Releases
+
+Official releases are published at **[https://oryvex.top/downloads](https://oryvex.top/downloads)** and via GitHub Actions:
+
+- **Windows 10 / 11 (x64):** `OryvexVPN-Setup-<version>-x64.exe`
+- **Android 7.0+ Universal APK (ARM64 + ARMv7):** `OryvexVPN-android-universal.apk`
+- **Android Per-ABI APKs:** `OryvexVPN-android-arm64-v8a.apk` and `OryvexVPN-android-armeabi-v7a.apk`
+
+---
+
+## Interactive Preview & Website Assets
+
+- The static site assets live in `site/` (with an interactive browser simulation at `site/preview/index.html`) and share the exact same bundled fonts, flags, and protocol icons as the native apps.
+- The production edge portal and admin console live in `oryvex-site-worker/` and deploy to **[https://oryvex.top](https://oryvex.top)**.
+
+---
+
+## Release Signing & CI
+
+- **Automatic Builds:** Pushing to `main` runs Rust Core, C Bypass, Go Fox Core, Flutter tests, Windows x64 installer builds, and Android APK builds (skip tagging with `[skip release]`).
+- **Android Signing:** Configure `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` as repository secrets for production releases.
+- **Windows Signing:** Configure `WINDOWS_PFX_BASE64` and `WINDOWS_PFX_PASSWORD` as repository secrets for Authenticode signing.
+
+---
+
+## License
+
+OryvexVPN is licensed under **AGPL-3.0**. The bundled Fox core retains its upstream **GPL-3.0** license and notices in `fox/core`. Third-party font and flag attributions are included in `site/assets/fonts/OFL.txt` and `site/assets/flags/ATTRIBUTION.md`.
+
+<div align="center">
+
+Made by **Muvixo** · [oryvex.top](https://oryvex.top)
+
+</div>
