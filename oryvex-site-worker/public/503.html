@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>503 Service Unavailable — OryvexVPN</title>
+<meta name="robots" content="noindex,follow">
+<meta name="theme-color" content="#04060A">
+<link rel="icon" type="image/png" href="/assets/icons/icon-192.png">
+<link rel="preload" as="font" type="font/ttf" href="/assets/fonts/Geist-Regular.ttf" crossorigin>
+<link rel="preload" as="font" type="font/ttf" href="/assets/fonts/Geist-Bold.ttf" crossorigin>
+<style>
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Inter-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/InterDisplay-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/InterDisplay-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/InterDisplay-ExtraBold.ttf") format("truetype"); font-weight: 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/assets/fonts/JetBrainsMono-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/assets/fonts/JetBrainsMono-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/assets/fonts/JetBrainsMono-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "NotoSansArabic"; src: url("/assets/fonts/NotoSansArabic-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+@font-face { font-family: "NotoSansArabic"; src: url("/assets/fonts/NotoSansArabic-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+:root{--bg:#04060A;--card:#0A0E16;--subtle:#12151c;--border:#1B2435;--border-hi:#2B3952;--text:#F8FAFC;--muted:#94A3B8;--accent:#378eff;--accent-hover:#3B8FFF}
+[data-theme="light"]{--bg:#F8FAFC;--card:#FFFFFF;--subtle:#F1F5F9;--border:#E2E8F0;--border-hi:#CBD5E1;--text:#090E1A;--muted:#475569;--accent:#378eff;--accent-hover:#0055D4}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background-color:var(--bg);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='1.5' cy='1.5' r='1' fill='%233B8FFF' fill-opacity='0.14'/%3E%3C/svg%3E");background-size:24px 24px;color:var(--text);font-family:"Geist","NotoSansArabic",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+@keyframes errIn{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+.err-card{width:100%;max-width:540px;background:var(--card);border:1px solid var(--border-hi);border-radius:26px;padding:40px 34px;text-align:center;box-shadow:0 24px 64px rgba(0,0,0,.48);animation:errIn .3s cubic-bezier(.22,1,.36,1) both}
+.brand{font-family:"Geist","Geist","NotoSansArabic",sans-serif;letter-spacing:-0.02em;display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:var(--text);font-weight:800;font-size:16px;margin-bottom:24px}
+.brand img{width:32px;height:32px;border-radius:10px}
+.code-pill{font-family:"Geist Mono",ui-monospace,monospace;display:inline-block;padding:6px 16px;border-radius:999px;background:rgba(245, 158, 11, 0.13);border:1px solid #F59E0B;color:#F59E0B;font-size:12.5px;font-weight:700;letter-spacing:.06em;margin-bottom:16px}
+h1{font-family:"Geist","Geist","NotoSansArabic",sans-serif;margin:0 0 12px;font-size:clamp(28px,4.5vw,36px);letter-spacing:-.035em;line-height:1.12}
+p{margin:0 0 28px;font-size:15px;line-height:1.65;color:var(--muted)}
+.actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 24px;border-radius:999px;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer;border:1px solid var(--border-hi);background:var(--subtle);color:var(--text);transition:background-color .16s ease,border-color .16s ease,transform .14s ease}
+.btn:hover{border-color:var(--accent);transform:translateY(-1px)}
+.btn:active{transform:scale(.975)}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn-primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+.links{margin-top:28px;padding-top:20px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:center;gap:16px;font-size:13px;font-weight:500}
+.links a{color:var(--muted);text-decoration:none;transition:color .14s ease}
+.links a:hover{color:var(--text)}
+</style>
+<script>try{if(localStorage.getItem('oryvex-site-theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}</script>
+</head>
+<body>
+<main class="err-card" role="main">
+  <a class="brand" href="/"><img src="/assets/icons/icon-256.png" alt="" aria-hidden="true"><span>OryvexVPN</span></a><br>
+  <span class="code-pill">HTTP 503</span>
+  <h1>Temporarily unavailable</h1>
+  <p>OryvexVPN is briefly undergoing maintenance or high load. Your existing VPN connections remain unaffected—try again in a moment.</p>
+  <div class="actions"><a class="btn btn-primary" href="/">Retry Home</a><a class="btn" href="/status">Check System Status</a></div>
+  <nav class="links" aria-label="Quick links">
+    <a href="/downloads">Downloads</a>
+    <a href="/protocols">Protocols</a>
+    <a href="/locations">Locations</a>
+    <a href="/bypass">Bypass List</a>
+    <a href="/status">Status</a>
+  </nav>
+</main>
+</body>
+</html>
