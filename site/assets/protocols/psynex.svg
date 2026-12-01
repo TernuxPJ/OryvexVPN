@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <defs>
+    <linearGradient id="psynexG" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00E5FF"/>
+      <stop offset="100%" stop-color="#2E7BFF"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="20" height="20" rx="6" fill="url(#psynexG)" fill-opacity="0.16" stroke="url(#psynexG)" stroke-width="1.6"/>
+  <path d="M12 6.2L17.2 12L12 17.8L6.8 12L12 6.2Z" stroke="url(#psynexG)" stroke-width="1.7" stroke-linejoin="round"/>
+  <circle cx="12" cy="12" r="2.2" fill="#00E5FF"/>
+</svg>

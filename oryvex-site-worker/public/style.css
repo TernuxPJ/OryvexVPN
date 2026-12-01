@@ -1,0 +1,1410 @@
+/* OryvexVPN · OryvexVPN Obsidian Design System
+   Ink surfaces (#04060a / #0b0d13 / #12151c), one signal blue (#378eff),
+   pill controls, 18px hairline-ring surfaces, rack-focus motion, and bundled Geist + Vazirmatn TTF fonts. */
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-Bold.ttf") format("truetype"); font-weight: 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/assets/fonts/GeistMono-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/assets/fonts/GeistMono-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/assets/fonts/GeistMono-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/assets/fonts/GeistMono-SemiBold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/assets/fonts/GeistMono-SemiBold.ttf") format("truetype"); font-weight: 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Vazirmatn"; src: url("/assets/fonts/Vazirmatn-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200D; }
+@font-face { font-family: "Vazirmatn"; src: url("/assets/fonts/Vazirmatn-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200D; }
+@font-face { font-family: "Vazirmatn"; src: url("/assets/fonts/Vazirmatn-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200D; }
+@font-face { font-family: "Vazirmatn"; src: url("/assets/fonts/Vazirmatn-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200D; }
+@font-face { font-family: "VexoArabic"; src: url("/assets/fonts/NotoSansArabic-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200D; }
+@font-face { font-family: "VexoArabic"; src: url("/assets/fonts/NotoSansArabic-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200D; }
+
+:root {
+  color-scheme: dark;
+  --font-sans: "Geist", "Vazirmatn", "VexoArabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", "Vazirmatn", "VexoArabic", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --bg: #04060a;
+  --surface: #0b0d13;
+  --surface-2: #12151c;
+  --surface-3: #1c1f27;
+  --nav-bg: rgba(4, 6, 10, 0.84);
+  --line: #20232a;
+  --line-hi: rgba(255, 255, 255, 0.14);
+  --ring: rgba(255, 255, 255, 0.07);
+  --text: #f4f5f8;
+  --muted: #abaeb6;
+  --soft: #777a83;
+  --accent: #378eff;
+  --accent-hover: #4ca1ff;
+  --link: #60b0ff;
+  --glow: transparent;
+  --accent-wash: rgba(55, 142, 255, 0.16);
+  --accent-line: rgba(55, 142, 255, 0.45);
+  --green: #51c672;
+  --green-wash: rgba(81, 198, 114, 0.14);
+  --green-line: rgba(81, 198, 114, 0.38);
+  --amber: #f5ae39;
+  --amber-wash: rgba(245, 174, 57, 0.14);
+  --amber-line: rgba(245, 174, 57, 0.40);
+  --red: #f85452;
+  --red-wash: rgba(248, 84, 82, 0.14);
+  --red-line: rgba(248, 84, 82, 0.42);
+  --contrast-bg: #f4f5f8;
+  --contrast-fg: #04060a;
+  --shadow-card: none;
+  --shadow-hover: none;
+  --shadow-pop: none;
+  --shadow-btn: none;
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-pop: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --ease-in-smooth: cubic-bezier(0.3, 0.1, 0.3, 1);
+  --ease-out-smooth: cubic-bezier(0.5, 0, 0.75, 0);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f7f9fd;
+  --surface: #fefeff;
+  --surface-2: #eff1f6;
+  --surface-3: #e2e5eb;
+  --nav-bg: rgba(247, 249, 253, 0.86);
+  --line: #dbdee4;
+  --line-hi: rgba(13, 17, 27, 0.16);
+  --ring: rgba(13, 17, 27, 0.08);
+  --text: #0e111a;
+  --muted: #4e535c;
+  --soft: #737780;
+  --accent: #246bf6;
+  --accent-hover: #1d58dc;
+  --link: #246bf6;
+  --glow: transparent;
+  --accent-wash: rgba(36, 107, 246, 0.10);
+  --accent-line: rgba(36, 107, 246, 0.34);
+  --green: #25984d;
+  --green-wash: rgba(37, 152, 77, 0.11);
+  --green-line: rgba(37, 152, 77, 0.32);
+  --amber: #d48e00;
+  --amber-wash: rgba(212, 142, 0, 0.11);
+  --amber-line: rgba(212, 142, 0, 0.32);
+  --red: #db2b33;
+  --red-wash: rgba(219, 43, 51, 0.11);
+  --red-line: rgba(219, 43, 51, 0.34);
+  --contrast-bg: #0e111a;
+  --contrast-fg: #fefeff;
+  --shadow-card: none;
+  --shadow-hover: none;
+  --shadow-pop: none;
+  --shadow-btn: none;
+}
+
+/* Base Polish */
+::selection { background: rgba(55, 142, 255, 0.32); color: #ffffff; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+html, body { font-family: var(--font-sans) !important; background-color: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, h4, button, input, select, textarea { font-family: var(--font-sans) !important; }
+code, pre, .font-mono { font-family: var(--font-mono) !important; }
+
+/* OryvexVPN Obsidian Clean Section Rhythm (Pure Ink Canvas — Zero Dot-Grid Clutter) */
+.ox-sec-hero { position: relative; padding: 56px 16px 72px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.ox-sec-subhero { position: relative; padding: 56px 16px 52px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.ox-sec { padding: 68px 16px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.ox-sec-alt { padding: 68px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.ox-sec-content { padding: 56px 16px 88px; background: var(--bg); }
+.ox-sec-cta { padding: 72px 16px 88px; background: var(--bg); }
+@media (min-width: 640px) {
+  .ox-sec-hero { padding: 68px 24px 84px; }
+  .ox-sec-subhero { padding: 64px 24px 60px; }
+  .ox-sec, .ox-sec-alt { padding: 80px 24px; }
+  .ox-sec-content { padding: 64px 24px 96px; }
+  .ox-sec-cta { padding: 84px 24px 104px; }
+}
+@media (min-width: 1024px) {
+  .ox-sec-hero { padding: 84px 24px 96px; }
+  .ox-sec-subhero { padding: 72px 24px 64px; }
+  .ox-sec, .ox-sec-alt { padding: 96px 24px; }
+  .ox-sec-content { padding: 72px 24px 112px; }
+  .ox-sec-cta { padding: 96px 24px 116px; }
+}
+
+/* OryvexVPN Obsidian Sticky Frosted Header & Pill Nav */
+.ox-nav-shell {
+  position: sticky; top: 0; z-index: 40;
+  background: var(--nav-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  border-bottom: 1px solid var(--line);
+}
+.ox-nav-pills {
+  display: none; align-items: center; gap: 3px;
+  padding: 4px; border-radius: 9999px;
+  border: 1px solid var(--line); background: var(--surface);
+  box-shadow: none;
+}
+@media (min-width: 1024px) { .ox-nav-pills { display: inline-flex; } }
+.ox-nav-link {
+  padding: 7px 14px; border-radius: 9999px;
+  font-size: 13.5px; font-weight: 500; color: var(--muted);
+  transition: color 180ms ease, background-color 180ms ease;
+  white-space: nowrap;
+}
+.ox-nav-link:hover { color: var(--text); background: var(--surface-2); }
+.ox-nav-link.is-active {
+  color: var(--text); background: var(--surface-2); font-weight: 600;
+  box-shadow: none;
+}
+
+/* Display Typography (OryvexVPN Tight Semibold Tracking) */
+.ox-hero-title {
+  font-family: var(--font-sans) !important;
+  font-size: clamp(2.35rem, 5.2vw, 3.85rem);
+  font-weight: 600; line-height: 1.03; letter-spacing: -0.04em;
+  color: var(--text); text-wrap: balance;
+}
+.ox-sec-title {
+  font-family: var(--font-sans) !important;
+  font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+  font-weight: 600; line-height: 1.1; letter-spacing: -0.032em;
+  color: var(--text);
+}
+
+/* Live Status Dot */
+@keyframes oxBeacon { 0% { transform: scale(1); opacity: 0.65; } 75%, 100% { transform: scale(2.4); opacity: 0; } }
+.ox-dot-live { position: relative; width: 8px; height: 8px; border-radius: 9999px; background: var(--green); display: inline-block; flex-shrink: 0; }
+.ox-dot-live::after { content: ""; position: absolute; inset: 0; border-radius: 9999px; background: var(--green); animation: oxBeacon 2.2s var(--ease-spring) infinite; }
+
+/* OryvexVPN Obsidian Pill Buttons */
+.ox-btn-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  height: 46px; padding: 0 24px; border-radius: 9999px;
+  background: var(--accent); color: #ffffff; border: 1px solid transparent;
+  font-size: 14.5px; font-weight: 600; box-shadow: none;
+  transition: background-color 180ms ease, transform 240ms var(--ease-pop), box-shadow 220ms ease;
+  cursor: pointer; white-space: nowrap;
+}
+.ox-btn-primary:hover {
+  background: var(--accent-hover);
+  box-shadow: none;
+}
+.ox-btn-primary:active { transform: scale(0.96); transition-duration: 90ms; }
+
+.ox-btn-secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  height: 46px; padding: 0 22px; border-radius: 9999px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--line);
+  box-shadow: none;
+  font-size: 14.5px; font-weight: 500;
+  transition: border-color 180ms ease, background-color 180ms ease, transform 240ms var(--ease-pop);
+  cursor: pointer; white-space: nowrap;
+}
+.ox-btn-secondary:hover { border-color: var(--line-hi); background: var(--surface-2); }
+.ox-btn-secondary:active { transform: scale(0.96); transition-duration: 90ms; }
+
+/* Telemetry Globe Frame (18px Hairline Ink Surface) */
+.ox-globe-frame {
+  border-radius: 18px; border: 1px solid var(--line);
+  background: var(--surface); box-shadow: none;
+  overflow: hidden; transition: border-color 220ms ease, box-shadow 260ms ease;
+}
+.ox-globe-frame:hover { border-color: var(--line-hi); box-shadow: none; }
+.ox-globe-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 13px 18px; border-bottom: 1px solid var(--line);
+  background: var(--surface-2); font-size: 12px; font-weight: 500; color: var(--muted);
+}
+.ox-globe-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 7px;
+  padding: 13px 16px; border-top: 1px solid var(--line); background: var(--surface-2);
+}
+.ox-route-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 9999px;
+  border: 1px solid var(--line); background: var(--surface); font-size: 11.5px; font-weight: 500; color: var(--muted);
+  transition: border-color 160ms ease, color 160ms ease;
+}
+.ox-route-chip:hover { border-color: var(--accent-line); color: var(--text); }
+
+/* KPI Strip (18px Ink Surface) */
+.ox-kpi-strip {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 56px; border-radius: 18px; border: 1px solid var(--line);
+  background: var(--surface); box-shadow: none; overflow: hidden;
+}
+@media (min-width: 768px) { .ox-kpi-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 64px; } }
+.ox-kpi-cell {
+  position: relative; padding: 26px 26px 28px;
+  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  transition: background-color 200ms ease; text-decoration: none; display: block;
+}
+.ox-kpi-cell:hover { background: var(--surface-2); }
+@media (min-width: 768px) {
+  .ox-kpi-cell { border-bottom: 0; }
+  .ox-kpi-cell:last-child { border-right: 0; }
+}
+.ox-kpi-num {
+  font-family: var(--font-sans) !important; font-size: 30px; font-weight: 600;
+  letter-spacing: -0.035em; line-height: 1.1; font-variant-numeric: tabular-nums;
+}
+
+/* Bento, Download & Protocol Cards (18px Hairline Ring Surfaces) */
+.ox-bento-card {
+  position: relative; border-radius: 18px; padding: 26px;
+  border: 1px solid var(--line); background: var(--surface);
+  box-shadow: none; overflow: hidden;
+  transition: border-color 220ms ease, box-shadow 260ms ease, background-color 200ms ease, transform 360ms var(--ease-spring);
+}
+.ox-bento-card:hover { border-color: var(--accent-line); box-shadow: none; }
+.ox-bento-card.is-highlighted { border-color: var(--accent); background: var(--surface-2); }
+
+.ox-icon-badge {
+  width: 44px; height: 44px; border-radius: 12px;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: transform 240ms var(--ease-pop);
+}
+.ox-bento-card:hover .ox-icon-badge { transform: scale(1.06); }
+
+@keyframes oxMeterGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.ox-meter-fill { height: 100%; border-radius: 9999px; transform-origin: left center; animation: oxMeterGrow 720ms var(--ease-spring) 180ms both; }
+
+.ox-mini-card { transition: border-color 160ms ease, background-color 160ms ease; }
+.ox-mini-card:hover { border-color: var(--accent-line); background: var(--surface-3); }
+
+/* Eyebrow Pill (OryvexVPN Hairline Chip) */
+.ox-eyebrow {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 30px; padding: 0 14px; border-radius: 9999px;
+  border: 1px solid var(--line); background: var(--surface);
+  box-shadow: none;
+  font-size: 12px; font-weight: 500; letter-spacing: 0.01em;
+  color: var(--muted); margin-bottom: 18px;
+}
+
+/* OryvexVPN Obsidian Motion Vocabulary: Rack Focus In/Out (fade + scale + blur) */
+@keyframes oxRackIn { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes oxRackOut { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(-8px) scale(0.97); } }
+@keyframes oxFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes oxFadeOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes oxDrawerIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes oxDrawerOut { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@keyframes oxSpin { to { transform: rotate(360deg); } }
+
+.anim-scale-in, .anim-slide-in { animation: oxRackIn 520ms var(--ease-spring) backwards; }
+.anim-scale-out, .anim-slide-out { animation: oxRackOut 200ms var(--ease-out-smooth) forwards; }
+.anim-fade-in { animation: oxFadeIn 260ms var(--ease-in-smooth) backwards; }
+.anim-fade-out { animation: oxFadeOut 200ms var(--ease-out-smooth) forwards; }
+
+.ox-hero-cascade > * { animation: oxRackIn 680ms var(--ease-spring) backwards; }
+.ox-hero-cascade > *:nth-child(2) { animation-delay: 65ms; }
+.ox-hero-cascade > *:nth-child(3) { animation-delay: 130ms; }
+.ox-hero-cascade > *:nth-child(4) { animation-delay: 195ms; }
+.ox-hero-cascade > *:nth-child(5) { animation-delay: 260ms; }
+
+.ox-reveal {
+  opacity: 0; filter: blur(6px); transform: scale(0.98);
+  transition: opacity 640ms var(--ease-spring), filter 640ms var(--ease-spring), transform 640ms var(--ease-spring);
+}
+.ox-reveal.in-view { opacity: 1; transform: none; }
+
+.ox-stagger > * { animation: oxRackIn 560ms var(--ease-spring) backwards; }
+.ox-stagger > *:nth-child(2) { animation-delay: 55ms; }
+.ox-stagger > *:nth-child(3) { animation-delay: 110ms; }
+.ox-stagger > *:nth-child(4) { animation-delay: 165ms; }
+.ox-stagger > *:nth-child(5) { animation-delay: 220ms; }
+.ox-stagger > *:nth-child(6) { animation-delay: 275ms; }
+.ox-stagger > *:nth-child(7) { animation-delay: 330ms; }
+.ox-stagger > *:nth-child(8) { animation-delay: 385ms; }
+
+/* Loader */
+.ox-loader-overlay { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+.ox-loader-ring { width: 42px; height: 42px; border-radius: 9999px; border: 2.5px solid var(--line); border-top-color: var(--accent); animation: oxSpin 720ms linear infinite; }
+.ox-loader-overlay.leaving { animation: oxFadeOut 220ms var(--ease-out-smooth) forwards; pointer-events: none; }
+.ox-loader-overlay.done { display: none; }
+
+.ox-drawer-backdrop { animation: oxFadeIn 220ms var(--ease-in-smooth) both; }
+.ox-drawer-backdrop.leaving { animation: oxFadeOut 200ms cubic-bezier(0.4, 0, 1, 1) forwards; }
+.ox-drawer-panel { animation: oxDrawerIn 280ms var(--ease-spring) both; }
+.ox-drawer-backdrop.leaving .ox-drawer-panel { animation: oxDrawerOut 200ms cubic-bezier(0.4, 0, 1, 1) forwards; }
+
+/* Status 30-day uptime grid */
+.ox-status-bars { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 4px; }
+.ox-sbar { height: 24px; border-radius: 4px; background: rgba(81, 198, 114, 0.85); transition: transform 160ms var(--ease-spring); }
+.ox-sbar:hover { transform: scaleY(1.22); }
+.ox-sbar.warn { background: rgba(245, 174, 57, 0.88); }
+.ox-sbar.bad { background: rgba(248, 84, 82, 0.88); }
+
+/* SweetAlert & Toast */
+@keyframes oxToastBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.ox-swal-backdrop { position: fixed; inset: 0; z-index: 120; background: rgba(0, 0, 1, 0.72); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); display: flex; align-items: center; justify-content: center; padding: 16px; animation: oxFadeIn 180ms ease both; }
+.ox-swal-backdrop.leaving { animation: oxFadeOut 180ms cubic-bezier(0.4, 0, 1, 1) forwards; }
+.ox-swal-box { position: relative; width: 100%; max-width: 440px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: none; text-align: left; animation: oxRackIn 280ms var(--ease-spring) backwards; }
+.ox-swal-backdrop.leaving .ox-swal-box { animation: oxRackOut 180ms cubic-bezier(0.4, 0, 1, 1) forwards; }
+.ox-swal-bar { height: 3px; width: 100%; background: var(--accent); }
+.ox-swal-bar.success { background: var(--green); }
+.ox-swal-bar.warn { background: var(--amber); }
+.ox-swal-bar.danger { background: var(--red); }
+.ox-swal-body { padding: 22px 24px 20px; display: flex; align-items: flex-start; gap: 16px; }
+.ox-swal-ring { width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); }
+.ox-swal-ring.success { background: var(--green-wash); border-color: var(--green-line); color: var(--green); }
+.ox-swal-ring.warn { background: var(--amber-wash); border-color: var(--amber-line); color: var(--amber); }
+.ox-swal-ring.danger { background: var(--red-wash); border-color: var(--red-line); color: var(--red); }
+.ox-swal-ring.info { background: var(--accent-wash); border-color: var(--accent-line); color: var(--link); }
+.ox-swal-content { flex: 1; min-width: 0; }
+.ox-swal-title { font-size: 17px; font-weight: 600; color: var(--text); margin: 0 0 6px; letter-spacing: -0.02em; }
+.ox-swal-text { font-size: 13.8px; color: var(--muted); margin: 0; line-height: 1.6; }
+.ox-swal-x { width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); background: transparent; border: 1px solid transparent; }
+.ox-swal-x:hover { background: var(--surface-2); color: var(--text); }
+.ox-swal-actions { padding: 14px 24px 18px; background: var(--surface-2); border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.ox-toast-stack { position: fixed; bottom: 20px; right: 20px; z-index: 130; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.ox-toast-item { position: relative; overflow: hidden; pointer-events: auto; display: inline-flex; align-items: center; gap: 10px; min-width: 240px; max-width: 380px; padding: 12px 14px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); color: var(--text); font-size: 13.5px; font-weight: 500; box-shadow: none; animation: oxRackIn 260ms var(--ease-spring) backwards; }
+.ox-toast-item.leaving { animation: oxRackOut 180ms cubic-bezier(0.4, 0, 1, 1) forwards; }
+.ox-toast-item.success { border-color: var(--green-line); }
+.ox-toast-item.danger { border-color: var(--red-line); }
+.ox-toast-item.warn { border-color: var(--amber-line); }
+.ox-toast-item.info { border-color: var(--accent-line); }
+.ox-toast-ic { width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
+.ox-toast-item.success .ox-toast-ic { background: var(--green-wash); color: var(--green); }
+.ox-toast-item.danger .ox-toast-ic { background: var(--red-wash); color: var(--red); }
+.ox-toast-item.warn .ox-toast-ic { background: var(--amber-wash); color: var(--amber); }
+.ox-toast-item.info .ox-toast-ic { background: var(--accent-wash); color: var(--link); }
+.ox-toast-prog { position: absolute; left: 0; right: 0; bottom: 0; height: 2.5px; transform-origin: left center; background: var(--accent); animation: oxToastBar 2400ms linear forwards; }
+.ox-toast-item.success .ox-toast-prog { background: var(--green); }
+.ox-toast-item.danger .ox-toast-prog { background: var(--red); }
+.ox-toast-item.warn .ox-toast-prog { background: var(--amber); }
+@media (max-width: 640px) {
+  .ox-toast-stack { left: 16px; right: 16px; bottom: 16px; }
+  .ox-toast-item { width: 100%; max-width: none; }
+  .ox-swal-actions { flex-direction: column-reverse; }
+  .ox-swal-actions button { width: 100%; }
+}
+
+/* Comparison table */
+.ox-table-wrap { width: 100%; overflow-x: auto; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); box-shadow: none; }
+.ox-cmp-table { width: 100%; border-collapse: collapse; min-width: 580px; text-align: left; }
+.ox-cmp-table th, .ox-cmp-table td { padding: 17px 22px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.ox-cmp-table thead th { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: var(--surface-2); }
+.ox-cmp-table thead th.is-brand { color: var(--link); background: var(--accent-wash); }
+.ox-cmp-table tbody tr { transition: background-color 150ms ease; }
+.ox-cmp-table tbody tr:hover { background: rgba(255, 255, 255, 0.018); }
+.ox-cmp-table tbody tr:last-child td { border-bottom: 0; }
+.ox-cmp-table td.is-brand { background: rgba(55, 142, 255, 0.06); font-weight: 600; color: var(--text); }
+
+/* FAQ Accordion */
+.ox-faq-panel { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 300ms var(--ease-spring), opacity 240ms ease; }
+.ox-faq-panel.is-open { grid-template-rows: 1fr; opacity: 1; }
+.ox-faq-inner { overflow: hidden; }
+.ox-faq-chev { display: inline-flex; transition: transform 280ms var(--ease-spring), color 200ms ease; }
+.ox-faq-btn[aria-expanded="true"] .ox-faq-chev { transform: rotate(180deg); color: var(--link); }
+
+
+/* ============================================================================
+   OryvexVPN Flat Solar System UI (Zero Shadow, Zero Glow, Zero Neon)
+   ============================================================================ */
+:root {
+  --bg: #060911;
+  --surface: #0c111d;
+  --surface-2: #121827;
+  --surface-3: #1a2235;
+  --nav-bg: rgba(6, 9, 17, 0.94);
+  --line: #1e283b;
+  --line-hi: #384b6e;
+  --accent: #2563eb;
+  --accent-hi: #1d4ed8;
+  --link: #60a5fa;
+  --glow: transparent;
+  --shadow-card: none;
+  --shadow-hover: none;
+  --shadow-pop: none;
+  --shadow-btn: none;
+}
+
+[data-theme="light"] {
+  --bg: #f6f8fb;
+  --surface: #ffffff;
+  --surface-2: #eef2f7;
+  --surface-3: #e2e8f0;
+  --nav-bg: rgba(246, 248, 251, 0.95);
+  --line: #d6dde8;
+  --line-hi: #94a3b8;
+  --accent: #2563eb;
+  --accent-hi: #1d4ed8;
+  --link: #1d4ed8;
+  --glow: transparent;
+  --shadow-card: none;
+  --shadow-hover: none;
+  --shadow-pop: none;
+  --shadow-btn: none;
+}
+
+html:not([data-theme="light"]) body {
+  background-color: #060911;
+  background-image: none;
+}
+
+html:not([data-theme="light"]) #app,
+html:not([data-theme="light"]) main,
+html:not([data-theme="light"]) header,
+html:not([data-theme="light"]) footer {
+  position: relative;
+  z-index: 1;
+}
+
+/* Strictly zero shadows, zero glows, zero neon across all elements */
+.ox-bento-card,
+.ox-kpi-strip,
+.ox-proto-card,
+.ox-dl-card,
+.ox-card,
+.ox-table-wrap,
+.ox-swal-box,
+.ox-toast-item,
+.ox-btn-primary,
+.ox-btn-secondary,
+.ox-solar-stage,
+.shadow-card {
+  box-shadow: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+}
+
+.ox-btn-primary {
+  background: var(--accent) !important;
+  border: 1px solid var(--accent) !important;
+  color: #ffffff !important;
+}
+
+.ox-btn-primary:hover {
+  background: var(--accent-hi) !important;
+  border-color: var(--accent-hi) !important;
+  transform: translateY(-1px);
+}
+
+.ox-hero-title .text-accent {
+  color: var(--link) !important;
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+}
+
+html:not([data-theme="light"]) .ox-sec-hero,
+html:not([data-theme="light"]) .ox-sec-subhero,
+html:not([data-theme="light"]) .ox-sec,
+html:not([data-theme="light"]) .ox-sec-content,
+html:not([data-theme="light"]) .ox-sec-cta {
+  background: transparent;
+}
+
+html:not([data-theme="light"]) .ox-sec-alt {
+  background: rgba(12, 17, 29, 0.86);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+html:not([data-theme="light"]) .ox-bento-card,
+html:not([data-theme="light"]) .ox-kpi-strip,
+html:not([data-theme="light"]) .ox-proto-card,
+html:not([data-theme="light"]) .ox-dl-card,
+html:not([data-theme="light"]) .ox-card {
+  background: #0c111d !important;
+  border: 1px solid var(--line) !important;
+}
+
+html:not([data-theme="light"]) .ox-bento-card:hover,
+html:not([data-theme="light"]) .ox-proto-card:hover,
+html:not([data-theme="light"]) .ox-dl-card:hover {
+  border-color: var(--line-hi) !important;
+}
+
+/* Flat Interactive Solar System UI Frame */
+.ox-solar-stage {
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  overflow: hidden;
+  transition: border-color 180ms ease;
+}
+
+.ox-solar-stage:hover {
+  border-color: var(--line-hi);
+}
+
+.ox-solar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ox-solar-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: var(--bg);
+}
+
+.ox-solar-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ox-solar-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 9999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.ox-solar-toggle:hover {
+  border-color: var(--line-hi);
+  background: var(--surface-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-scale-in, .anim-slide-in, .anim-scale-out, .anim-slide-out,
+  .anim-fade-in, .anim-fade-out, .ox-hero-cascade > *, .ox-stagger > *,
+  .ox-drawer-backdrop, .ox-drawer-panel, .ox-swal-backdrop, .ox-swal-box,
+  .ox-toast-item, .ox-dot-live::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .ox-reveal { opacity: 1 !important; transform: none !important; }
+}
+
+
+/* ============================================================================
+   OryvexVPN v15 Complete New Architectural Solar UI (Same Palette, Zero Shadow/Glow/Neon)
+   ============================================================================ */
+.ox-floating-nav-wrap {
+  position: sticky;
+  top: 12px;
+  z-index: 40;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+.ox-floating-nav {
+  pointer-events: auto;
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 58px;
+  padding: 0 10px 0 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--nav-bg);
+  box-shadow: none !important;
+}
+
+.ox-nav-pill-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.ox-nav-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.ox-nav-pill:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+
+.ox-nav-pill.is-active {
+  color: #ffffff;
+  background: var(--accent);
+}
+
+/* Editorial Centered Solar Observatory Hero */
+.ox-hero-v15 {
+  padding: 52px 16px 64px;
+}
+
+.ox-hero-masthead {
+  max-width: 780px;
+  margin: 0 auto 44px;
+  text-align: center;
+}
+
+.ox-hero-masthead h1 {
+  font-size: clamp(2.15rem, 5vw, 3.65rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.06;
+  color: var(--text);
+  margin: 0;
+}
+
+.ox-observatory-deck {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  align-items: stretch;
+}
+
+@media (min-width: 1024px) {
+  .ox-observatory-deck {
+    grid-template-columns: 7fr 5fr;
+  }
+}
+
+/* Vertical Telemetry Stack (Replaces Old 4-Box Horizontal Strip) */
+.ox-tele-stack {
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.ox-tele-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ox-tele-row {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+  background: var(--surface);
+  transition: background-color 150ms ease;
+}
+
+.ox-tele-row:last-child {
+  border-bottom: 0;
+}
+
+.ox-tele-row:hover {
+  background: var(--surface-2);
+}
+
+.ox-tele-val {
+  font-family: var(--font-mono);
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+/* Asymmetric Swiss Capability Matrix */
+.ox-swiss-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 1024px) {
+  .ox-swiss-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  .ox-span-7 { grid-column: span 7 / span 7; }
+  .ox-span-5 { grid-column: span 5 / span 5; }
+}
+
+.ox-swiss-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 26px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  transition: border-color 160ms ease;
+}
+
+.ox-swiss-card:hover {
+  border-color: var(--line-hi);
+}
+
+.ox-swiss-idx {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--link);
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.ox-proto-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ox-proto-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.ox-proto-pill:hover {
+  border-color: var(--line-hi);
+  background: var(--surface-3);
+}
+
+
+/* ============================================================================
+   OryvexVPN v16 Crisp Typography & Font Smoothing (Geist + Geist Mono + Vazirmatn)
+   ============================================================================ */
+html, body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+code, pre, .font-mono, .ox-tele-val, .ox-swiss-idx {
+  font-family: var(--font-mono) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.ox-hero-masthead h1 {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  letter-spacing: -0.038em;
+}
+
+
+/* ============================================================================
+   OryvexVPN v17 Final Architectural Solar UI (Same Palette, Zero Shadow/Glow/Neon)
+   ============================================================================ */
+.ox-proto-spec-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 768px) {
+  .ox-proto-spec-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ox-proto-spec-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 15px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  text-decoration: none;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.ox-proto-spec-row:hover {
+  border-color: var(--line-hi);
+  background: var(--surface-2);
+}
+
+.ox-proto-spec-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ox-proto-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 84px;
+  flex-shrink: 0;
+}
+
+.ox-proto-bar-track {
+  height: 4px;
+  width: 100%;
+  border-radius: 9999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.ox-proto-bar-fill {
+  height: 100%;
+  border-radius: 9999px;
+}
+
+/* Crisp Hairline FAQ List */
+.ox-faq-list {
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.ox-faq-row {
+  border-bottom: 1px solid var(--line);
+}
+
+.ox-faq-row:last-child {
+  border-bottom: 0;
+}
+
+/* Clean Architectural CTA Frame */
+.ox-cta-frame {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 44px 28px;
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  text-align: center;
+}
+
+
+/* ============================================================================
+   OryvexVPN v21 New Architectural Solar Observatory UI (Zero Shadow/Glow/Neon)
+   ============================================================================ */
+.ox-hero-v21 {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 44px 16px 56px;
+}
+
+.ox-hero-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 28px;
+  align-items: center;
+}
+
+@media (min-width: 1024px) {
+  .ox-hero-split {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+    gap: 36px;
+  }
+}
+
+.ox-hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.ox-hero-copy h1 {
+  font-family: var(--font-sans);
+  font-size: clamp(2.1rem, 4.4vw, 3.45rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.06;
+  color: var(--text);
+  margin: 0;
+}
+
+.ox-hero-spec-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  width: 100%;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.ox-hero-orrery-shell {
+  width: 100%;
+}
+
+/* Unified 4-Column Architectural Telemetry Bar */
+.ox-tele-bar-v21 {
+  margin-top: 32px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+@media (min-width: 900px) {
+  .ox-tele-bar-v21 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.ox-tele-cell-v21 {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px 20px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+  background: var(--surface);
+  transition: background-color 150ms ease;
+}
+
+.ox-tele-cell-v21:hover {
+  background: var(--surface-2);
+}
+
+.ox-tele-cell-v21:nth-child(2n) {
+  border-right: 0;
+}
+
+@media (min-width: 900px) {
+  .ox-tele-cell-v21 {
+    border-bottom: 0;
+    border-right: 1px solid var(--line) !important;
+  }
+  .ox-tele-cell-v21:last-child {
+    border-right: 0 !important;
+  }
+}
+
+.ox-tele-cell-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ox-tele-label-v21 {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ox-tele-num-v21 {
+  font-family: var(--font-mono);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+/* Refined Protocol Spec Bars with Crisp Micro Labels */
+.ox-proto-metric {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ox-proto-metric-lbl {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--soft);
+  width: 24px;
+  flex-shrink: 0;
+}
+
+.ox-proto-bars {
+  width: 112px;
+}
+
+/* Crisp Architectural CTA Frame with Corner Hairline Accents */
+.ox-cta-v21 {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 48px 28px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  text-align: center;
+}
+
+.ox-swiss-card {
+  border-radius: 18px;
+  padding: 24px;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.ox-swiss-card:hover {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+
+.ox-proto-spec-row:hover {
+  border-color: var(--accent);
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Hard-enforce zero shadows / glows / neon across the entire site */
+*, *::before, *::after {
+  text-shadow: none !important;
+}
+
+
+/* ============================================================================
+   OryvexVPN v22 Realistic Solar Observatory & Deep Night Sky Design System
+   ============================================================================ */
+:root {
+  --bg: transparent;
+  --surface: rgba(10, 14, 24, 0.78);
+  --surface-2: rgba(16, 22, 37, 0.82);
+  --surface-3: rgba(24, 33, 54, 0.88);
+  --nav-bg: rgba(7, 10, 18, 0.82);
+  --line: rgba(148, 163, 184, 0.16);
+  --line-hi: rgba(148, 163, 184, 0.30);
+}
+
+html[data-theme="light"] {
+  --bg: #f6f8fb;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --surface-3: #e2e8f0;
+  --nav-bg: rgba(255, 255, 255, 0.90);
+  --line: rgba(15, 23, 42, 0.12);
+  --line-hi: rgba(15, 23, 42, 0.24);
+}
+
+body {
+  background: #03050a;
+}
+
+html[data-theme="light"] body {
+  background: #f6f8fb;
+}
+
+.ox-floating-nav,
+.ox-solar-stage,
+.ox-tele-bar-v21,
+.ox-swiss-card,
+.ox-proto-spec-row,
+.ox-faq-list,
+.ox-cta-v21,
+.ox-table-wrap,
+.ox-bento-card {
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: none !important;
+}
+
+.ox-solar-observatory {
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.ox-solar-body-wide {
+  padding: 0;
+  background: #04060c;
+}
+
+html[data-theme="light"] .ox-solar-body-wide {
+  background: #eef2f6;
+}
+
+.ox-solar-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.ox-solar-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.ox-solar-pill:hover {
+  color: var(--text);
+  border-color: var(--line-hi);
+}
+
+.ox-solar-pill.is-active {
+  color: #ffffff;
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+
+/* ============================================================================
+   OryvexVPN v23 Pure Frameless Solar Graphic in Open Night Sky
+   ============================================================================ */
+.ox-solar-frameless {
+  position: relative;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  overflow: visible;
+}
+
+.ox-hero-v21 {
+  max-width: 1200px;
+  padding: 40px 16px 56px;
+}
+
+@media (min-width: 1024px) {
+  .ox-hero-split {
+    grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
+    gap: 28px;
+  }
+}
+
+
+/* ============================================================================
+   OryvexVPN v24 Centered 3D Solar Scroll & Full All-Size Responsive System
+   ============================================================================ */
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+}
+
+body, #root, main, section {
+  overflow-x: clip;
+}
+
+#ox-scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--accent);
+  transform-origin: left center;
+  transform: scaleX(0);
+  z-index: 60;
+  pointer-events: none;
+}
+
+/* 100% Centered Editorial 3D Solar Hero */
+.ox-hero-v24 {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: clamp(32px, 5vw, 56px) clamp(14px, 3vw, 24px) clamp(44px, 6vw, 68px);
+}
+
+.ox-hero-center {
+  max-width: 780px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.ox-hero-center h1 {
+  font-family: var(--font-sans);
+  font-size: clamp(1.95rem, 5vw, 3.6rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.07;
+  color: var(--text);
+  margin: 0;
+}
+
+.ox-hero-spec-center {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 20px;
+  margin-top: 22px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.ox-hero-solar-center {
+  max-width: 1000px;
+  margin: clamp(18px, 3vw, 32px) auto 0;
+}
+
+.ox-tele-bar-v21 {
+  max-width: 1040px;
+  margin: clamp(20px, 3vw, 32px) auto 0;
+}
+
+/* Modern 3D Perspective Scroll Reveal */
+.ox-3d-scroll-item {
+  opacity: 0;
+  transform: perspective(1100px) translate3d(0, 26px, 0) rotateX(5deg) scale(0.985);
+  transform-origin: center top;
+  transition:
+    opacity 560ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 680ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+}
+
+.ox-3d-scroll-item.is-in-view {
+  opacity: 1;
+  transform: perspective(1100px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+}
+
+.ox-swiss-card,
+.ox-proto-spec-row,
+.ox-tele-cell-v21 {
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ox-swiss-card:hover,
+.ox-proto-spec-row:hover {
+  transform: translateY(-2px);
+}
+
+/* Full Bulletproof Responsiveness (320px phones -> tablets -> desktops -> ultrawide) */
+.ox-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ox-cmp-table {
+  min-width: 560px;
+}
+
+.ox-sec,
+.ox-sec-alt,
+.ox-sec-cta,
+.ox-sec-subhero {
+  padding-left: clamp(14px, 3vw, 24px);
+  padding-right: clamp(14px, 3vw, 24px);
+}
+
+@media (max-width: 639px) {
+  .ox-floating-nav-wrap {
+    top: 8px;
+    padding: 0 10px;
+  }
+  .ox-floating-nav {
+    height: 52px;
+    padding: 0 8px 0 12px;
+    border-radius: 14px;
+  }
+  .ox-tele-bar-v21 {
+    grid-template-columns: 1fr;
+  }
+  .ox-tele-cell-v21 {
+    border-right: 0 !important;
+    border-bottom: 1px solid var(--line);
+  }
+  .ox-tele-cell-v21:last-child {
+    border-bottom: 0;
+  }
+  .ox-swiss-card {
+    padding: 18px;
+  }
+  .ox-proto-spec-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px;
+  }
+  .ox-proto-bars {
+    width: 100%;
+  }
+  .ox-cta-v21 {
+    padding: 32px 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .ox-3d-scroll-item {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
