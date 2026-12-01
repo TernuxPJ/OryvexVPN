@@ -1,0 +1,26 @@
+name = "oryvex-vpn-site"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+routes = [
+  { pattern = "oryvex.top/*", zone_name = "oryvex.top" },
+  { pattern = "www.oryvex.top/*", zone_name = "oryvex.top" },
+  { pattern = "admin.oryvex.top/*", zone_name = "oryvex.top" }
+]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "oryvex_site_db"
+database_id = "10986194-cb4f-4d9d-a474-3f79867925e9"
+
+[vars]
+GITHUB_REPO = "theoryvex/OryvexVPN"
+GITHUB_BRANCH = "main"
+SITE_DOMAIN = "oryvex.top"
+ADMIN_DOMAIN = "admin.oryvex.top"
