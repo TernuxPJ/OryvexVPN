@@ -1,0 +1,27 @@
+{
+  "name": "oryvex-site-worker",
+  "version": "1.2.45",
+  "private": true,
+  "type": "module",
+  "description": "TypeScript Cloudflare Worker hosting the multi-page OryvexVPN website and D1 Admin Console",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "npm run build:ui && wrangler deploy",
+    "tail": "wrangler tail",
+    "typecheck": "tsc --noEmit",
+    "build:ui": "esbuild ui/index.tsx --bundle --minify --format=iife --target=es2020 --outfile=public/ox-alert-react.js",
+    "typecheck:ui": "tsc -p ui/tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "typescript": "^5.7.3",
+    "wrangler": "^3.99.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "esbuild": "^0.24.2"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  }
+}
