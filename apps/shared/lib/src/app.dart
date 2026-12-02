@@ -1,0 +1,1713 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:system_tray/system_tray.dart';
+import 'package:window_manager/window_manager.dart';
+
+import 'core/backend.dart';
+import 'core/controller.dart';
+import 'core/internet_check.dart';
+import 'core/maintenance_service.dart';
+import 'core/update_service.dart';
+import 'ui/home_page.dart';
+import 'ui/logs_page.dart';
+import 'ui/changelog_page.dart';
+import 'ui/maintenance_screen.dart';
+import 'ui/settings_page.dart';
+import 'ui/theme.dart';
+import 'ui/widgets/brand.dart';
+import 'ui/widgets/tor_exit_picker.dart' show CountryFlag;
+import 'ui/widgets/fox_controls.dart';
+import 'ui/widgets/motion.dart';
+
+/// Boots OryvexVPN on [backend]. Each app (desktop-src, android-src) calls this from main(),
+/// after `WidgetsFlutterBinding.ensureInitialized()`.
+Future<void> runOryvex(CoreBackend backend) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isAndroid) {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      statusBarBrightness: Brightness.dark,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.light,
+      systemNavigationBarContrastEnforced: false,
+    ));
+  }
+  Ox.setDarkMode(true);
+  final controller = CoreController(backend);
+  await controller.init();
+  final updates = UpdateService(controller);
+  await updates.init();
+  final maintenance = MaintenanceController(controller)..init();
+  runApp(OryvexApp(controller: controller, updates: updates, maintenance: maintenance));
+}
+
+class OryvexApp extends StatefulWidget {
+  const OryvexApp({super.key, required this.controller, required this.updates, this.maintenance});
+
+  final CoreController controller;
+  final UpdateService updates;
+  final MaintenanceController? maintenance;
+
+  @override
+  State<OryvexApp> createState() => _OryvexAppState();
+}
+
+class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindingObserver {
+  bool? _lastDark;
+
+  /// Marks every element for a rebuild when appearance toggles between dark and light mode.
+  static void _rebuildAll(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(_rebuildAll);
+  }
+
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  final SystemTray _systemTray = SystemTray();
+  bool _trayReady = false;
+  bool _closeDialogOpen = false;
+  bool _offlineDialogOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastDark = true;
+    WidgetsBinding.instance.addObserver(this);
+    widget.controller.addListener(_onControllerNotification);
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_checkInternetAndShowDialog()));
+    if (Platform.isWindows) {
+      windowManager.addListener(this);
+      unawaited(_initTray());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant OryvexApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerNotification);
+      _lastDark = true;
+      widget.controller.addListener(_onControllerNotification);
+    }
+  }
+
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && Platform.isAndroid) {
+      unawaited(widget.controller.syncWithBackend());
+    }
+  }
+
+  void _onControllerNotification() {
+    const dark = true;
+    if (_lastDark != dark && mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _checkInternetAndShowDialog() async {
+    if (!mounted || _offlineDialogOpen) return;
+    final online = await hasInternetAccess();
+    if (!mounted || online || _offlineDialogOpen) return;
+    final context = _navigatorKey.currentContext;
+    if (context == null || !context.mounted) return;
+
+    _offlineDialogOpen = true;
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Internet connection unavailable',
+      barrierColor: Colors.black.withValues(alpha: 0.58),
+      transitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (context, animation, secondaryAnimation) => const _OfflineDialog(
+        onRetry: hasInternetAccess,
+      ),
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(scale: Tween<double>(begin: 0.94, end: 1).animate(curved), child: child),
+        );
+      },
+    );
+    _offlineDialogOpen = false;
+  }
+
+  Future<void> _initTray() async {
+    try {
+      final exe = File(Platform.resolvedExecutable).parent.path;
+      final icon = '$exe\\data\\flutter_assets\\packages\\oryvex_shared\\assets\\app_icon.ico';
+      await _systemTray.initSystemTray(iconPath: icon, toolTip: 'OryvexVPN');
+      final menu = Menu();
+      await menu.buildFrom([
+        MenuItemLabel(label: 'Show OryvexVPN', onClicked: (_) => unawaited(_showWindow())),
+        MenuSeparator(),
+        MenuItemLabel(label: 'Quit OryvexVPN', onClicked: (_) => unawaited(_quitFromTray())),
+      ]);
+      await _systemTray.setContextMenu(menu);
+      _systemTray.registerSystemTrayEventHandler((eventName) {
+        if (eventName == kSystemTrayEventClick) unawaited(_showWindow());
+        if (eventName == kSystemTrayEventRightClick) unawaited(_systemTray.popUpContextMenu());
+      });
+      _trayReady = true;
+    } catch (_) {
+      _trayReady = false;
+      if (!await windowManager.isVisible()) unawaited(_showWindow());
+    }
+  }
+
+  Future<void> _quitFromTray() async {
+    await widget.controller.shutdown();
+    await windowManager.setPreventClose(false);
+    await windowManager.close();
+  }
+
+  Future<void> _showWindow() async {
+    await windowManager.show();
+    await windowManager.restore();
+    await windowManager.focus();
+  }
+
+  @override
+  void onWindowClose() => unawaited(_askCloseChoice());
+
+  Future<void> _askCloseChoice() async {
+    final context = _navigatorKey.currentContext;
+    if (context == null || !mounted || _closeDialogOpen) return;
+    final remembered = widget.controller.settings.closeAction;
+    if (remembered == 'quit' || (remembered == 'tray' && _trayReady)) {
+      await _applyCloseChoice(remembered);
+      return;
+    }
+    _closeDialogOpen = true;
+    final choice = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close options',
+      barrierColor: Colors.black.withValues(alpha: 0.55),
+      transitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (context, animation, secondaryAnimation) => _CloseChoiceDialog(trayReady: _trayReady),
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(scale: Tween<double>(begin: 0.94, end: 1).animate(curved), child: child),
+        );
+      },
+    );
+    _closeDialogOpen = false;
+    if (choice != null) await _applyCloseChoice(choice);
+  }
+
+  Future<void> _applyCloseChoice(String choice) async {
+    if (choice == 'tray' && _trayReady) {
+      await windowManager.hide();
+    } else if (choice == 'quit') {
+      await widget.controller.shutdown();
+      await windowManager.setPreventClose(false);
+      await windowManager.close();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.controller.removeListener(_onControllerNotification);
+    if (Platform.isWindows) windowManager.removeListener(this);
+    widget.updates.dispose();
+    widget.controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const dark = true;
+    Ox.setDarkMode(dark);
+    if (_lastDark != null && _lastDark != dark) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) (context as Element).visitChildren(_rebuildAll);
+      });
+    }
+    _lastDark = dark;
+    if (Platform.isAndroid) {
+      SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.light,
+        systemNavigationBarContrastEnforced: false,
+      ));
+    }
+    final selectedTheme = buildOxTheme(dark: dark);
+    return MaterialApp(
+      title: kAppName,
+      navigatorKey: _navigatorKey,
+      debugShowCheckedModeBanner: false,
+      theme: selectedTheme,
+      darkTheme: selectedTheme,
+      themeMode: ThemeMode.light,
+      home: Platform.isWindows
+          ? DragToResizeArea(
+              child: Shell(
+                controller: widget.controller,
+                updates: widget.updates,
+                maintenance: widget.maintenance,
+              ),
+            )
+          : Shell(
+              controller: widget.controller,
+              updates: widget.updates,
+              maintenance: widget.maintenance,
+            ),
+    );
+  }
+}
+
+class _OfflineDialog extends StatefulWidget {
+  const _OfflineDialog({required this.onRetry});
+
+  final Future<bool> Function() onRetry;
+
+  @override
+  State<_OfflineDialog> createState() => _OfflineDialogState();
+}
+
+class _OfflineDialogState extends State<_OfflineDialog> {
+  bool _checking = false;
+  String? _status;
+
+  Future<void> _retry() async {
+    if (_checking) return;
+    setState(() {
+      _checking = true;
+      _status = null;
+    });
+    final online = await widget.onRetry();
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      _status = online ? null : 'Still offline. Check your connection and try again.';
+    });
+    if (online) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(maxWidth: 410),
+          margin: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: Ox.card,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: Ox.hairlineSoft),
+            boxShadow: const <BoxShadow>[],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(color: Ox.danger.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(15)),
+                child: const Icon(Icons.wifi_off_rounded, color: Ox.danger, size: 25),
+              ),
+              const SizedBox(height: 18),
+              Text('No internet connection', style: Ox.headline(22)),
+              const SizedBox(height: 8),
+              Text(
+                'OryvexVPN can’t reach the internet. Check your network connection, then try again.',
+                style: Ox.body(14, color: Ox.secondary),
+              ),
+              if (_status != null) ...[
+                const SizedBox(height: 12),
+                Text(_status!, style: Ox.body(13, color: Ox.warn)),
+              ],
+              const SizedBox(height: 22),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: _checking ? null : () => Navigator.of(context).pop(),
+                    child: Text('Continue offline', style: Ox.body(14, color: Ox.secondary, weight: FontWeight.w600)),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: _checking ? null : _retry,
+                    icon: _checking
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.refresh_rounded, size: 18),
+                    label: Text(_checking ? 'Checking…' : 'Try again'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CloseChoiceDialog extends StatelessWidget {
+  const _CloseChoiceDialog({required this.trayReady});
+  final bool trayReady;
+
+  @override
+  Widget build(BuildContext context) {
+    final options = <Widget>[
+      if (trayReady)
+        const _CloseOption(icon: Icons.dock_rounded, title: 'Keep running in the system tray', subtitle: 'Hide this window and leave OryvexVPN running', value: 'tray'),
+      const _CloseOption(icon: Icons.power_settings_new_rounded, title: 'Quit OryvexVPN', subtitle: 'Disconnect your VPN and close the app', value: 'quit'),
+      const _CloseOption(icon: Icons.arrow_back_rounded, title: 'Cancel', subtitle: 'Return to OryvexVPN', value: 'cancel'),
+    ];
+    return Center(
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          width: 390,
+          margin: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: Ox.card,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: Ox.hairlineSoft),
+            boxShadow: const <BoxShadow>[],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Close OryvexVPN?', style: Ox.headline(22)),
+              const SizedBox(height: 7),
+              Text('Choose what happens to your VPN connection.', style: Ox.body(14, color: Ox.secondary)),
+              const SizedBox(height: 18),
+              ...options.map((option) => Padding(padding: const EdgeInsets.only(top: 8), child: option)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CloseOption extends StatelessWidget {
+  const _CloseOption({required this.icon, required this.title, required this.subtitle, required this.value});
+  final IconData icon;
+  final String title, subtitle, value;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => Navigator.of(context).pop(value == 'cancel' ? null : value),
+        child: Container(
+          padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(color: Ox.nav, borderRadius: BorderRadius.circular(14), border: Border.all(color: Ox.hairlineSoft)),
+          child: Row(
+            children: [
+              Icon(icon, color: Ox.blue, size: 20),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: Ox.body(14, weight: FontWeight.w600)),
+                    const SizedBox(height: 3),
+                    Text(subtitle, style: Ox.body(12, color: Ox.secondary)),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: Ox.secondary, size: 19),
+            ],
+          ),
+        ),
+      );
+}
+
+class _Dest {
+  const _Dest(this.icon, this.selectedIcon, this.label);
+
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+}
+
+const _destinations = <_Dest>[
+  _Dest(Icons.shield_outlined, Icons.shield_rounded, 'Connect'),
+  _Dest(Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'Activity'),
+  _Dest(Icons.tune_outlined, Icons.tune_rounded, 'Settings'),
+  _Dest(Icons.article_outlined, Icons.article_rounded, 'Changelog'),
+];
+
+/// How the three pages are reached at the current size.
+enum _NavStyle { rail, top, bottom }
+
+/// The frame around the three pages: navigation, the Windows caption, the update notice, and a
+/// shared-axis transition between pages that keeps each page's state.
+class Shell extends StatefulWidget {
+  const Shell({super.key, required this.controller, required this.updates, this.maintenance});
+
+  final CoreController controller;
+  final UpdateService updates;
+  final MaintenanceController? maintenance;
+
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  int _tab = 0;
+  String? _dismissedUpdateVersion;
+  int _seenExitFailModal = 0;
+  bool _exitFailModalOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _seenExitFailModal = widget.controller.exitNodeFailModalVersion;
+    widget.controller.addListener(_onControllerChanged);
+  }
+
+  @override
+  void didUpdateWidget(Shell old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller.removeListener(_onControllerChanged);
+      _seenExitFailModal = widget.controller.exitNodeFailModalVersion;
+      widget.controller.addListener(_onControllerChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    final c = widget.controller;
+    if (c.exitNodeFailModalVersion > _seenExitFailModal && !_exitFailModalOpen) {
+      _seenExitFailModal = c.exitNodeFailModalVersion;
+      _exitFailModalOpen = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          _exitFailModalOpen = false;
+          return;
+        }
+        unawaited(_showExitNodeFailureModal(context, c).whenComplete(() {
+          _exitFailModalOpen = false;
+        }));
+      });
+    }
+  }
+
+  void _go(int i) {
+    if (i == _tab) return;
+    setState(() => _tab = i);
+  }
+
+  Widget _updateBanner(String version, {required bool rail, required double topInset}) {
+    final side = rail ? 24.0 : 12.0;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(side, 10 + topInset, side, 0),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: HomePage.maxContent),
+          child: _UpdateAvailableBanner(
+            version: version,
+            onOpen: () => unawaited(widget.updates.openDownload()),
+            onDismiss: () => setState(() => _dismissedUpdateVersion = version),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    final updates = widget.updates;
+    final maintenance = widget.maintenance;
+
+    return ListenableBuilder(
+      listenable: maintenance == null ? updates : Listenable.merge(<Listenable>[updates, maintenance]),
+      builder: (context, _) {
+        if (maintenance != null && maintenance.enabled) {
+          return Scaffold(
+            backgroundColor: Ox.canvas,
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (Platform.isWindows) const _TitleBar(title: 'Maintenance'),
+                Expanded(
+                  child: MaintenanceScreen(
+                    state: maintenance.state,
+                    checking: maintenance.checking,
+                    onCheckAgain: () => unawaited(maintenance.checkNow()),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+        final latest = updates.latest;
+        final String? updateVersion =
+            updates.shouldNotify && latest != null && _dismissedUpdateVersion != latest.version
+                ? latest.version
+                : null;
+
+        final mq = MediaQuery.of(context);
+        final width = mq.size.width;
+        final style = width >= 900
+            ? _NavStyle.rail
+            : (c.backend.isAndroid && width < 760 ? _NavStyle.bottom : _NavStyle.top);
+        final hasTopBar = style == _NavStyle.top || (style == _NavStyle.rail && Platform.isWindows);
+
+        final pages = <Widget>[
+          HomePage(controller: c, onOpenActivity: () => _go(1), showHeader: style == _NavStyle.bottom),
+          LogsPage(controller: c),
+          SettingsPage(controller: c),
+          ChangelogPage(controller: c),
+        ];
+
+        final Widget? banner = updateVersion == null
+            ? null
+            : _updateBanner(updateVersion, rail: style == _NavStyle.rail, topInset: hasTopBar ? 0 : mq.padding.top);
+
+        final pageData = mq.copyWith(
+          padding: mq.padding.copyWith(
+            top: hasTopBar || banner != null ? 0 : mq.padding.top,
+            bottom: style == _NavStyle.bottom ? mq.padding.bottom + Ox.tabBarHeight + 20 : mq.padding.bottom,
+          ),
+        );
+        final Widget content = ColoredBox(
+          color: Ox.canvas,
+          child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 260),
+              reverseDuration: const Duration(milliseconds: 200),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) {
+                return SizeTransition(
+                  sizeFactor: animation,
+                  axisAlignment: -1,
+                  child: FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: Tween<Offset>(begin: const Offset(0, -0.10), end: Offset.zero).animate(animation),
+                      child: ScaleTransition(
+                        scale: Tween<double>(begin: 0.97, end: 1.0).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                  ),
+                );
+              },
+              child: banner == null
+                  ? const SizedBox.shrink(key: ValueKey<String>('update-banner-hidden'))
+                  : KeyedSubtree(
+                      key: ValueKey<String>('update-banner-$updateVersion'),
+                      child: banner,
+                    ),
+            ),
+            Expanded(
+              child: MediaQuery(data: pageData, child: PageSwitcher(index: _tab, children: pages)),
+            ),
+          ],
+        ),
+        );
+
+        final Widget body = switch (style) {
+          _NavStyle.rail => Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _SideNav(controller: c, index: _tab, onSelect: _go),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (Platform.isWindows) _TitleBar(title: _destinations[_tab].label),
+                      Expanded(child: content),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          _NavStyle.top => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _TopBar(controller: c, index: _tab, onSelect: _go, topInset: mq.padding.top, width: width),
+                Expanded(child: content),
+              ],
+            ),
+          _NavStyle.bottom => Stack(
+              children: [
+                Positioned.fill(child: content),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _TabBar(index: _tab, onSelect: _go, bottomInset: mq.padding.bottom),
+                ),
+              ],
+            ),
+        };
+
+        return CallbackShortcuts(
+          bindings: <ShortcutActivator, VoidCallback>{
+            const SingleActivator(LogicalKeyboardKey.digit1, control: true): () => _go(0),
+            const SingleActivator(LogicalKeyboardKey.digit2, control: true): () => _go(1),
+            const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => _go(2),
+            const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => _go(3),
+          },
+          child: Focus(
+            autofocus: true,
+            child: Scaffold(
+              backgroundColor: Ox.canvas,
+              body: TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 520),
+                curve: Ox.easeOut,
+                builder: (context, v, child) {
+                  if (v >= 1) return child!;
+                  return Opacity(
+                    opacity: v,
+                    child: Transform.scale(scale: 0.985 + 0.015 * v, child: child),
+                  );
+                },
+                child: body,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The desktop sidebar: brand, the three pages, and a live connection card with its own
+/// Connect / Disconnect button, so the tunnel can be controlled from any page.
+class _SideNav extends StatelessWidget {
+  const _SideNav({required this.controller, required this.index, required this.onSelect});
+
+  final CoreController controller;
+  final int index;
+  final ValueChanged<int> onSelect;
+
+  static const width = 252.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+    Widget brand = Container(
+      height: pad.top + Ox.navHeight + 6,
+      padding: EdgeInsets.only(top: pad.top, left: 18, right: 16),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: Ox.hairlineSoft, width: 0.8)),
+      ),
+      alignment: Alignment.centerLeft,
+      child: Row(
+        children: [
+          const OxMark(size: 28),
+          const SizedBox(width: 10),
+          const Flexible(child: OxWordmark(size: 18.5)),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0A6CFF).withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: const Color(0xFF0A6CFF).withValues(alpha: 0.36)),
+            ),
+            child: Text(
+              'PRO',
+              style: Ox.code(9, weight: FontWeight.w700, color: Ox.link).copyWith(letterSpacing: 0.6),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (Platform.isWindows) brand = DragToMoveArea(child: brand);
+    final desktop = !controller.backend.isAndroid;
+    return Container(
+      width: width,
+      decoration: BoxDecoration(
+        color: const Color(0xFF03050A),
+        border: Border(right: BorderSide(color: Ox.hairlineSoft, width: 1.0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          brand,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 16, 8),
+            child: Text(
+              'WORKSPACE',
+              style: Ox.code(10, weight: FontWeight.w700, color: Ox.tertiary).copyWith(letterSpacing: 1.1),
+            ),
+          ),
+          for (var i = 0; i < _destinations.length; i++)
+            _SideNavItem(
+              dest: _destinations[i],
+              selected: i == index,
+              shortcut: desktop ? 'Ctrl ${i + 1}' : null,
+              onTap: () => onSelect(i),
+            ),
+          const Spacer(),
+          ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => _SideStatus(controller: controller),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(18, 12, 18, 16 + pad.bottom),
+            child: Row(
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: const BoxDecoration(color: Color(0xFF0A6CFF), shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 8),
+                Text('OryvexVPN', style: Ox.body(12, weight: FontWeight.w600, color: Ox.secondary)),
+                const Spacer(),
+                Text('v$kAppVersion', style: Ox.code(11, color: Ox.tertiary)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SideNavItem extends StatelessWidget {
+  const _SideNavItem({required this.dest, required this.selected, required this.onTap, this.shortcut});
+
+  final _Dest dest;
+  final bool selected;
+  final VoidCallback onTap;
+  final String? shortcut;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+      child: Pressable(
+        onTap: onTap,
+        scale: 0.98,
+        semanticLabel: dest.label,
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: Ox.medium,
+          curve: Ox.easeOut,
+          height: 44,
+          padding: const EdgeInsets.only(left: 8, right: 10),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFF0A6CFF).withValues(alpha: 0.13) : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? const Color(0xFF0A6CFF).withValues(alpha: 0.36) : Colors.transparent,
+              width: 1.0,
+            ),
+          ),
+          child: Row(
+            children: [
+              AnimatedContainer(
+                duration: Ox.medium,
+                curve: Ox.easeOut,
+                width: 3,
+                height: selected ? 20 : 0,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0A6CFF),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Icon(
+                selected ? dest.selectedIcon : dest.icon,
+                size: 19,
+                color: selected ? const Color(0xFF60A5FA) : Ox.secondary,
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Text(
+                  dest.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Ox.body(
+                    14.5,
+                    weight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected ? Ox.text : Ox.secondary,
+                  ),
+                ),
+              ),
+              if (shortcut != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? const Color(0xFF0A6CFF).withValues(alpha: 0.16)
+                        : const Color(0xFF0B101B),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: selected
+                          ? const Color(0xFF0A6CFF).withValues(alpha: 0.34)
+                          : Ox.hairline,
+                    ),
+                  ),
+                  child: Text(
+                    shortcut!,
+                    style: Ox.code(
+                      10,
+                      weight: FontWeight.w600,
+                      color: selected ? const Color(0xFF93C5FD) : Ox.tertiary,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The sidebar's connection card: live state, route/location telemetry, and quick toggle.
+class _SideStatus extends StatelessWidget {
+  const _SideStatus({required this.controller});
+
+  final CoreController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final stopped = c.state == CoreState.stopped;
+    final connected = c.state == CoreState.connected;
+    final label = switch (c.state) {
+      CoreState.stopped => 'Connect',
+      CoreState.connected => 'Disconnect',
+      CoreState.stopping => 'Disconnecting',
+      _ => 'Cancel',
+    };
+    final ping = c.pingMs;
+    final pingColor = ping == null
+        ? Ox.tertiary
+        : (ping <= 1000 ? Ox.ok : (ping <= 2000 ? Ox.warn : Ox.danger));
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF060A13),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: connected ? Ox.ok.withValues(alpha: 0.32) : Ox.hairline,
+          width: 1.0,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              StatusPill(state: c.state, vpnUp: c.vpnUp, dense: true),
+              const Spacer(),
+              if (connected && ping != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                  decoration: BoxDecoration(
+                    color: pingColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: pingColor.withValues(alpha: 0.35)),
+                  ),
+                  child: Text(
+                    '$ping ms',
+                    style: Ox.code(10, weight: FontWeight.w700, color: pingColor),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            c.routeLabel,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Ox.body(12.5, weight: FontWeight.w500, color: Ox.secondary),
+          ),
+          if (connected && c.connectedCountryLabel != null) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                if ((c.connectedCountryCode ?? '').isNotEmpty)
+                  CountryFlag(code: c.connectedCountryCode!, size: 14)
+                else
+                  Icon(Icons.public_rounded, size: 13, color: Ox.ok),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    (c.connectedCity ?? '').isNotEmpty
+                        ? '${c.connectedCity}, ${c.connectedCountryLabel!}'
+                        : c.connectedCountryLabel!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Ox.body(11.5, weight: FontWeight.w600, color: Ox.text),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
+          Pressable(
+            onTap: c.canToggle ? () => unawaited(handleConnectTap(context, c)) : null,
+            semanticLabel: label,
+            borderRadius: BorderRadius.circular(11),
+            child: AnimatedContainer(
+              duration: Ox.medium,
+              curve: Ox.easeInOut,
+              height: 38,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: stopped
+                    ? const Color(0xFF0A6CFF)
+                    : (connected ? Ox.danger.withValues(alpha: 0.14) : Ox.tileHi),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(
+                  color: stopped
+                      ? const Color(0xFF3B82F6)
+                      : (connected ? Ox.danger.withValues(alpha: 0.45) : Ox.hairline),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    stopped
+                        ? Icons.power_settings_new_rounded
+                        : (connected ? Icons.link_off_rounded : Icons.close_rounded),
+                    size: 15,
+                    color: stopped ? Colors.white : (connected ? Ox.danger : Ox.text),
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    label,
+                    style: Ox.body(
+                      13.5,
+                      weight: FontWeight.w600,
+                      color: stopped ? Colors.white : (connected ? Ox.danger : Ox.text),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Custom animated modal displayed when connecting to an Exit Node fails 5 times.
+Future<void> _showExitNodeFailureModal(BuildContext context, CoreController c) {
+  final target = c.exitNodeFailTarget ?? 'Exit Node';
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Exit node connection issue',
+    barrierColor: Colors.black.withValues(alpha: 0.72),
+    transitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (dialogCtx, _, __) {
+      return Center(
+        child: Material(
+          color: Colors.transparent,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: const Color(0xFF06090F),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Ox.warn.withValues(alpha: 0.45), width: 1.2),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: Ox.warn.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Ox.warn.withValues(alpha: 0.40)),
+                        ),
+                        child: Icon(Icons.wifi_tethering_error_rounded, size: 22, color: Ox.warn),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Exit Node Unreachable',
+                              style: Ox.headline(17.5, weight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '5 failed attempts · $target',
+                              style: Ox.code(11, weight: FontWeight.w600, color: Ox.warn),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(13),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0B101B),
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(color: Ox.hairline),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'OryvexVPN could not establish a working circuit to this exit node after 5 tries.',
+                          style: Ox.body(13, color: Ox.text, height: 1.45),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'This is likely caused by either an OryvexVPN server issue or your internet connection — with a much higher probability on your internet / ISP side (filtering, blocked ports, or unstable routing).',
+                          style: Ox.body(12.5, color: Ox.secondary, height: 1.48),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Pressable(
+                          onTap: () => Navigator.of(dialogCtx).pop(),
+                          borderRadius: BorderRadius.circular(11),
+                          child: Container(
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Ox.field,
+                              borderRadius: BorderRadius.circular(11),
+                              border: Border.all(color: Ox.hairline),
+                            ),
+                            child: Text('Dismiss', style: Ox.body(13.5, weight: FontWeight.w600, color: Ox.secondary)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Pressable(
+                          onTap: () {
+                            Navigator.of(dialogCtx).pop();
+                            unawaited(() async {
+                              if (c.usesTor) {
+                                await c.updateSettings((s) => s.torExit = 'auto');
+                              } else {
+                                await c.updateSettings((s) => s.protocol = 'auto');
+                              }
+                              await c.reconnect();
+                            }());
+                          },
+                          borderRadius: BorderRadius.circular(11),
+                          child: Container(
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0A6CFF),
+                              borderRadius: BorderRadius.circular(11),
+                              border: Border.all(color: const Color(0xFF3B82F6)),
+                            ),
+                            child: Text('Switch to Auto', style: Ox.body(13.5, weight: FontWeight.w600, color: Colors.white)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+    transitionBuilder: (_, anim, __, child) {
+      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.92, end: 1.0).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+/// The Windows caption above the pages in the sidebar layout: the page name, room to drag the
+/// window, and the caption buttons.
+class _TitleBar extends StatelessWidget {
+  const _TitleBar({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return DragToMoveArea(
+      child: Container(
+        height: Ox.navHeight,
+        padding: const EdgeInsets.only(left: 24),
+        decoration: BoxDecoration(
+          color: Ox.canvas,
+          border: Border(bottom: BorderSide(color: Ox.hairlineSoft, width: 0.6)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Ox.body(14, weight: FontWeight.w600, color: Ox.secondary),
+              ),
+            ),
+            const _WindowControls(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The compact top bar for narrow windows: brand, icon tabs (with labels once there is room),
+/// the connection dot, and on Windows the caption buttons.
+class _TopBar extends StatelessWidget {
+  const _TopBar({
+    required this.controller,
+    required this.index,
+    required this.onSelect,
+    required this.topInset,
+    required this.width,
+  });
+
+  final CoreController controller;
+  final int index;
+  final ValueChanged<int> onSelect;
+  final double topInset;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final bar = Container(
+      height: topInset + Ox.navHeight,
+      padding: EdgeInsets.only(top: topInset, left: width < 460 ? 12 : 18, right: Platform.isWindows ? 0 : 14),
+      decoration: BoxDecoration(
+        color: Ox.nav,
+        border: Border(bottom: BorderSide(color: Ox.hairlineSoft, width: 0.6)),
+      ),
+      child: Row(
+        children: [
+          const OxMark(size: 22),
+          if (width >= 520) ...[
+            const SizedBox(width: 9),
+            const OxWordmark(size: 17),
+          ],
+          const SizedBox(width: 12),
+          Expanded(
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: _NavTabs(index: index, onSelect: onSelect, compact: width < 760),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) =>
+                StatusPill(state: controller.state, vpnUp: controller.vpnUp, dense: true, showLabel: false),
+          ),
+          if (Platform.isWindows) ...[
+            const SizedBox(width: 10),
+            Container(width: 1, height: 20, color: Ox.hairlineSoft),
+            const SizedBox(width: 4),
+            _WindowControls(compact: width < 520),
+          ],
+        ],
+      ),
+    );
+    return Platform.isWindows ? DragToMoveArea(child: bar) : bar;
+  }
+}
+
+/// The page switcher in the top bar: a capsule of tabs, icons only when space is short.
+class _NavTabs extends StatelessWidget {
+  const _NavTabs({required this.index, required this.onSelect, required this.compact});
+
+  final int index;
+  final ValueChanged<int> onSelect;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <Widget>[];
+    for (var i = 0; i < _destinations.length; i++) {
+      final d = _destinations[i];
+      final selected = i == index;
+      Widget item = Pressable(
+        onTap: () => onSelect(i),
+        scale: 0.95,
+        semanticLabel: d.label,
+        borderRadius: BorderRadius.circular(99),
+        child: AnimatedContainer(
+          duration: Ox.medium,
+          curve: Ox.easeOut,
+          height: 34,
+          padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 14),
+          decoration: BoxDecoration(
+            color: selected ? Ox.tileTop : Colors.transparent,
+            borderRadius: BorderRadius.circular(99),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(selected ? d.selectedIcon : d.icon, size: 18, color: selected ? Ox.link : Ox.secondary),
+              if (!compact) ...[
+                const SizedBox(width: 7),
+                Text(
+                  d.label,
+                  style: Ox.body(
+                    14,
+                    weight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected ? Ox.text : Ox.secondary,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+      if (compact) item = Tooltip(message: d.label, child: item);
+      items.add(item);
+    }
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: Ox.field,
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: Ox.hairlineSoft),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: items),
+    );
+  }
+}
+
+/// A compact, non-blocking update notice pinned beneath the app's top bar.
+class _UpdateAvailableBanner extends StatelessWidget {
+  const _UpdateAvailableBanner({
+    required this.version,
+    required this.onOpen,
+    required this.onDismiss,
+  });
+
+  final String version;
+  final VoidCallback onOpen;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    const accent = Ox.blue;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: Ox.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accent.withValues(alpha: Ox.darkMode ? 0.30 : 0.25)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            alignment: Alignment.center,
+            child: Icon(Icons.system_update_alt_rounded, color: Ox.link, size: 18),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Update available',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Ox.body(14, color: Ox.text, weight: FontWeight.w600),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        'v$version',
+                        style: Ox.code(11, weight: FontWeight.w600, color: Ox.link),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'A newer release is ready to install.',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Ox.body(12.5, color: Ox.secondary),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          FilledButton(
+            onPressed: onOpen,
+            style: FilledButton.styleFrom(
+              backgroundColor: Ox.blueCta,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              minimumSize: const Size(0, 34),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+              textStyle: Ox.body(12.5, color: Colors.white, weight: FontWeight.w600),
+            ),
+            child: const Text('Update'),
+          ),
+          const SizedBox(width: 2),
+          IconButton(
+            tooltip: 'Dismiss',
+            onPressed: onDismiss,
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+            padding: EdgeInsets.zero,
+            icon: Icon(Icons.close_rounded, color: Ox.tertiary, size: 18),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WindowControls extends StatefulWidget {
+  const _WindowControls({this.compact = false});
+  final bool compact;
+  @override
+  State<_WindowControls> createState() => _WindowControlsState();
+}
+
+/// OryvexVPN's own caption buttons.
+class _WindowControlsState extends State<_WindowControls> with WindowListener {
+  bool _maximized = false;
+  bool _focused = true;
+
+  @override
+  void initState() {
+    super.initState();
+    windowManager.addListener(this);
+    unawaited(_syncMaximized());
+  }
+
+  @override
+  void dispose() {
+    windowManager.removeListener(this);
+    super.dispose();
+  }
+
+  Future<void> _syncMaximized() async {
+    final value = await windowManager.isMaximized();
+    if (mounted && value != _maximized) setState(() => _maximized = value);
+  }
+
+  @override
+  void onWindowMaximize() => setState(() => _maximized = true);
+  @override
+  void onWindowUnmaximize() => setState(() => _maximized = false);
+  @override
+  void onWindowRestore() => unawaited(_syncMaximized());
+  @override
+  void onWindowFocus() => setState(() => _focused = true);
+  @override
+  void onWindowBlur() => setState(() => _focused = false);
+
+  Future<void> _toggleMaximize() async {
+    if (await windowManager.isMaximized()) {
+      await windowManager.unmaximize();
+    } else {
+      await windowManager.maximize();
+    }
+    await _syncMaximized();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+        duration: Ox.fast,
+        opacity: _focused ? 1 : 0.55,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _CaptionButton(glyph: _Glyph.minimize, label: 'Minimize', onPressed: windowManager.minimize, compact: widget.compact),
+            _CaptionButton(
+              glyph: _maximized ? _Glyph.restore : _Glyph.maximize,
+              label: _maximized ? 'Restore down' : 'Maximize',
+              onPressed: _toggleMaximize,
+              compact: widget.compact,
+            ),
+            _CaptionButton(glyph: _Glyph.close, label: 'Close', onPressed: windowManager.close, close: true, compact: widget.compact),
+          ],
+        ),
+      );
+}
+
+enum _Glyph { minimize, maximize, restore, close }
+
+class _CaptionButton extends StatefulWidget {
+  const _CaptionButton({required this.glyph, required this.label, required this.onPressed, this.close = false, this.compact = false});
+  final _Glyph glyph;
+  final String label;
+  final VoidCallback onPressed;
+  final bool close;
+  final bool compact;
+
+  @override
+  State<_CaptionButton> createState() => _CaptionButtonState();
+}
+
+class _CaptionButtonState extends State<_CaptionButton> {
+  static const _closeRed = Color(0xFFE81123);
+  bool _hover = false;
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color fill;
+    if (widget.close) {
+      fill = _down ? const Color(0xFFF1707A) : (_hover ? _closeRed : Colors.transparent);
+    } else {
+      fill = _down ? Ox.text.withValues(alpha: 0.14) : (_hover ? Ox.text.withValues(alpha: 0.08) : Colors.transparent);
+    }
+    final ink = widget.close && (_hover || _down) ? Colors.white : Ox.text;
+    return Semantics(
+      button: true,
+      label: widget.label,
+      child: Tooltip(
+        message: widget.label,
+        waitDuration: const Duration(milliseconds: 600),
+        child: MouseRegion(
+          onEnter: (_) => setState(() => _hover = true),
+          onExit: (_) => setState(() {
+            _hover = false;
+            _down = false;
+          }),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => setState(() => _down = true),
+            onTapCancel: () => setState(() => _down = false),
+            onTap: () {
+              setState(() => _down = false);
+              widget.onPressed();
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              width: widget.compact ? 34 : 46,
+              height: Ox.navHeight,
+              color: fill,
+              alignment: Alignment.center,
+              child: CustomPaint(size: const Size(10, 10), painter: _GlyphPainter(widget.glyph, ink)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GlyphPainter extends CustomPainter {
+  const _GlyphPainter(this.glyph, this.color);
+  final _Glyph glyph;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.05
+      ..isAntiAlias = true;
+    final w = size.width, h = size.height;
+    switch (glyph) {
+      case _Glyph.minimize:
+        canvas.drawLine(Offset(0, h / 2), Offset(w, h / 2), p);
+      case _Glyph.maximize:
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(0.5, 0.5, w - 1, h - 1), const Radius.circular(1.5)), p);
+      case _Glyph.restore:
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(0.5, 2.5, w - 3, h - 3), const Radius.circular(1.2)), p);
+        final back = Path()
+          ..moveTo(2.5, 2.5)
+          ..lineTo(2.5, 0.5)
+          ..lineTo(w - 0.5, 0.5)
+          ..lineTo(w - 0.5, h - 2.5)
+          ..lineTo(w - 2.5, h - 2.5);
+        canvas.drawPath(back, p);
+      case _Glyph.close:
+        canvas.drawLine(Offset.zero, Offset(w, h), p);
+        canvas.drawLine(Offset(w, 0), Offset(0, h), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GlyphPainter old) => old.glyph != glyph || old.color != color;
+}
+
+class _TabBar extends StatelessWidget {
+  const _TabBar({required this.index, required this.onSelect, required this.bottomInset});
+
+  final int index;
+  final ValueChanged<int> onSelect;
+  final double bottomInset;
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(18, 0, 18, bottomInset + 12),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Container(
+              height: Ox.tabBarHeight,
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Ox.darkMode ? const Color(0xF50C111D) : const Color(0xFAFFFFFF),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: Ox.darkMode ? const Color(0xFF1E283B) : Ox.hairline, width: 1.1),
+              ),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final seg = box.maxWidth / _destinations.length;
+                  return Stack(
+                    children: [
+                      AnimatedPositioned(
+                        duration: context.reduceMotion ? Duration.zero : Ox.medium,
+                        curve: Ox.easeOut,
+                        left: seg * index,
+                        top: 0,
+                        bottom: 0,
+                        width: seg,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Ox.blueWash,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Ox.blue.withValues(alpha: 0.55), width: 1.0),
+                          ),
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          for (var i = 0; i < _destinations.length; i++)
+                            Expanded(
+                              child: Pressable(
+                                onTap: () => onSelect(i),
+                                scale: 0.92,
+                                semanticLabel: _destinations[i].label,
+                                borderRadius: BorderRadius.circular(26),
+                                child: _TabItem(dest: _destinations[i], selected: i == index),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TabItem extends StatelessWidget {
+  const _TabItem({required this.dest, required this.selected});
+
+  final _Dest dest;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? Ox.link : Ox.secondary;
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        AnimatedScale(
+          scale: selected ? 1.08 : 1.0,
+          duration: Ox.medium,
+          curve: Ox.easeOut,
+          child: AnimatedSwitcher(
+            duration: Ox.fast,
+            child: Icon(
+              selected ? dest.selectedIcon : dest.icon,
+              key: ValueKey<bool>(selected),
+              size: 22,
+              color: color,
+            ),
+          ),
+        ),
+        const SizedBox(height: 3),
+        AnimatedDefaultTextStyle(
+          duration: Ox.fast,
+          style: Ox.body(
+            12,
+            weight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? Ox.text : Ox.secondary,
+            height: 1.1,
+          ),
+          child: Text(dest.label),
+        ),
+      ],
+    );
+  }
+}
