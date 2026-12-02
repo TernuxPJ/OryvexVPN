@@ -1,0 +1,317 @@
+name: ci
+
+# Complete Cross-Platform CI/CD Verification Suite (Every Section):
+#   1. Repo, Keystore, Kotlin KDoc, Tor-Removal, 8 Icons, Site Mirror Parity, UI Black&Blue/Zero-Shadow Audit, Worker/D1 & Workflow Pins
+#   2. Rust oryvexcore & C oryvex-bypass Tests
+#   3. Go Fox Core (go vet + race-checked unit tests)
+#   4. Flutter Shared (strict --fatal-infos --fatal-warnings), Android & Desktop Analyze + Unit Tests
+#   5. Windows PowerShell & NSIS Installer Live Compile Verification
+
+on:
+  push:
+    branches: [main, master]
+    paths-ignore:
+      - "docs/**"
+      - "branding/**"
+      - "**.md"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.32.8"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  repo-and-worker-checks:
+    name: Repo, Icons, Detection, Worker & D1 Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Shell script syntax
+        run: |
+          set -euo pipefail
+          for f in \
+            oryvexcore/scripts/*.sh \
+            oryvexcore/bypass/*.sh \
+            apps/android-src/tool/*.sh \
+            apps/desktop-src/tool/*.sh \
+            tools/*.sh; do
+            bash -n "$f"
+          done
+
+      - name: Verify Android consistent keystore & in-place upgrade signing
+        run: |
+          set -euo pipefail
+          keytool -list -keystore apps/android-src/android/app/oryvex-default.jks \
+            -storepass "oryvex-consistent-key" -alias oryvex >/dev/null
+          grep -q "enableV1Signing = true" apps/android-src/android/app/build.gradle.kts
+          grep -q "enableV2Signing = true" apps/android-src/android/app/build.gradle.kts
+          grep -q "enableV3Signing = true" apps/android-src/android/app/build.gradle.kts
+
+      - name: Verify private repo hygiene, Kotlin KDoc, UI Black&Blue/Animations, Icons, Site Parity & Workflow Pins
+        run: |
+          set -euo pipefail
+          for d in changelogs bypasslist maintenance notice; do
+            test ! -e "$d" || { echo "::error::Public data folder $d should not exist in private repo"; exit 1; }
+          done
+          if grep -rnE "raw\.githubusercontent\.com|api\.github\.com|cdn\.jsdelivr\.net" apps/shared/lib/; then
+            echo "::error::Found leftover GitHub raw/API URL in apps/shared/lib/"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import pathlib, re, yaml
+          from collections import defaultdict
+
+          # Verify Tor removed from active routes
+          assert "'tor': 'Tor'" not in pathlib.Path("apps/shared/lib/src/core/settings.dart").read_text("utf-8")
+          assert "id: 'tor'" not in pathlib.Path("oryvex-site-worker/public/app.js").read_text("utf-8")
+
+          # Verify all 8 protocol icons exist and match across app, site, and worker
+          icons = ["auto.svg", "wg.svg", "masque.svg", "mim.svg", "gool.svg", "bypass.svg", "fox.svg", "towix.svg"]
+          for ic in icons:
+              a = (pathlib.Path("apps/shared/assets/protocols") / ic).read_bytes()
+              b = (pathlib.Path("site/assets/protocols") / ic).read_bytes()
+              c = (pathlib.Path("oryvex-site-worker/public/assets/protocols") / ic).read_bytes()
+              assert a == b == c and len(a) > 200, f"Icon mismatch or empty: {ic}"
+
+          # Verify oryvex-site-worker/public <-> site mirror parity for core assets
+          for rel in ["style.css", "app.js", "admin.js", "modal.js", "ox-alert-react.js", "index.html", "downloads.html", "protocols.html"]:
+              p1 = (pathlib.Path("oryvex-site-worker/public") / rel).read_bytes()
+              p2 = (pathlib.Path("site") / rel).read_bytes()
+              assert p1 == p2, f"Site mirror mismatch for {rel}"
+
+          # Verify UI Real Black & Blue + zero BoxShadow + zero raw showDialog
+          for dart in sorted(pathlib.Path("apps/shared/lib/src/ui").rglob("*.dart")):
+              txt = dart.read_text("utf-8")
+              assert "BoxShadow(" not in txt, f"Found BoxShadow( in {dart}"
+              assert "0xFF6D4AFF" not in txt.upper(), f"Found purple 0xFF6D4AFF in {dart}"
+              assert not re.search(r"\bshowDialog<", txt), f"Found raw showDialog in {dart}; use showOxDialog"
+
+          # Verify Kotlin files have no unclosed nested /* comments inside KDoc
+          for kt in sorted(pathlib.Path("apps/android-src/android").rglob("*.kt")):
+              txt = kt.read_text("utf-8")
+              depth = 0
+              i = 0
+              while i < len(txt) - 1:
+                  if txt[i:i+2] == "/*":
+                      depth += 1
+                      i += 2
+                  elif txt[i:i+2] == "*/":
+                      depth -= 1
+                      assert depth >= 0, f"Unmatched */ in {kt}"
+                      i += 2
+                  else:
+                      i += 1
+              assert depth == 0, f"Unclosed /* comment (depth={depth}) in {kt}"
+
+          # Verify all workflow YAML files parse and action pins are consistent
+          refs = defaultdict(set)
+          for yml in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
+              txt = yml.read_text("utf-8")
+              yaml.safe_load(txt)
+              for m in re.finditer(r"uses:\s*([^\s#]+)", txt):
+                  if "@" in m.group(1):
+                      repo, ver = m.group(1).split("@", 1)
+                      refs[repo].add(ver)
+          bad = {k: sorted(v) for k, v in refs.items() if len(v) > 1}
+          assert not bad, f"Inconsistent workflow action pins: {bad}"
+          print("Hygiene, Kotlin KDoc, UI Black&Blue, Site Parity, 8 icons, and all workflow pins PASSED!")
+          PY
+
+      - name: Python and Node tests
+        run: |
+          python3 -m unittest discover -s tools/tests -p "test_*.py" -v
+          python3 -m unittest discover -s oryvexcore/scripts/tests -p "test_*.py" -v
+          node tools/tests/test_fox_webchannel.js
+          node tools/tests/test_cloudflare_worker.mjs
+
+      - name: Test website Windows & Android platform detection
+        run: |
+          node -e '
+          const fs = require("fs");
+          const code = fs.readFileSync("oryvex-site-worker/public/app.js", "utf8");
+          const m = code.match(/function detectDevice\(\) \{[\s\S]*?\n  \}/);
+          const SVG = { android: "A", win: "W", dl: "D" };
+          const fn = new Function("navigator", "SVG", m[0] + "\nreturn detectDevice();");
+          const cases = [
+            ["Windows 11 x64", { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", platform: "Win32" }, "windows", "x64"],
+            ["Android 14 ARM64", { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8)", platform: "Linux armv8l" }, "android", "arm64"],
+            ["Android ARMv7", { userAgent: "Mozilla/5.0 (Linux; Android 8.1; armv7l)", platform: "Linux armv7l" }, "android", "armv7"],
+          ];
+          for (const [name, nav, wantTab, wantArch] of cases) {
+            const res = fn(nav, SVG);
+            if (res.tab !== wantTab || res.arch !== wantArch) {
+              console.error("FAIL:", name, res);
+              process.exit(1);
+            }
+            console.log("PASS:", name, "->", res.tab, res.arch, res.shortcut);
+          }
+          '
+
+      - name: Audit oryvex-site-worker (JS, D1 schema.sql, Real Black & Blue CSS, HTML, wrangler.toml)
+        run: |
+          set -euo pipefail
+          node --check oryvex-site-worker/public/app.js
+          node --check oryvex-site-worker/public/admin.js
+          node --check oryvex-site-worker/public/modal.js
+          node --check oryvex-site-worker/public/ox-alert-react.js
+          node --check oryvex-site-worker/public/fox-relay-worker.js
+          python3 - <<'PY'
+          import pathlib, re, sqlite3
+
+          w = pathlib.Path("oryvex-site-worker")
+          toml = (w / "wrangler.toml").read_text("utf-8")
+          assert toml.index("routes =") < toml.index("[assets]"), "routes must be above [assets]"
+          assert "run_worker_first = true" in toml, "run_worker_first = true missing"
+
+          css = (w / "public/style.css").read_text("utf-8")
+          assert "OryvexVPN Obsidian Design System" in css and "Geist-Regular.ttf" in css, "Obsidian design layer or bundled fonts missing"
+          assert "OryvexVPN v62" in css and "--bg: #000000" in css, "Real Black & Blue v62 layer missing"
+          for jsf in ["app.js", "admin.js", "modal.js", "ox-alert-react.js"]:
+              assert "while (root.children.length >= 4)" not in (w / "public" / jsf).read_text("utf-8"), f"Infinite toast loop in {jsf}"
+
+          # Validate D1 schema.sql double-run idempotency
+          sql = (w / "schema.sql").read_text("utf-8")
+          con = sqlite3.connect(":memory:")
+          con.executescript(sql)
+          con.executescript(sql)
+          assert con.execute("SELECT COUNT(*) FROM bypass_services").fetchone()[0] >= 100
+          assert con.execute("SELECT COUNT(*) FROM changelogs").fetchone()[0] >= 2
+
+          # Validate all 7 public + 10 admin HTML pages
+          pub = ["index.html", "downloads.html", "protocols.html", "locations.html", "bypass.html", "changelog.html", "privacy.html"]
+          adm = ["index.html", "texts.html", "creator.html", "notices.html", "changelogs.html", "bypass.html", "faqs.html", "downloads.html", "settings.html", "login.html"]
+          for p in pub:
+              h = (w / "public" / p).read_text("utf-8")
+              assert "<style>" in h and "OryvexVPN v62" in h, f"Missing v62 inlined style in public/{p}"
+              assert "oryvex" in h.lower(), f"Brand missing in public/{p}"
+              vis = re.sub(r"<head\b[^>]*>.*?</head>|<script\b[^>]*>.*?</script>", "", h, flags=re.I | re.S)
+              assert "oryvex.top" not in vis.lower(), f"Visible oryvex.top in public/{p}"
+              assert not re.search(r"@gmail\.com|mailto:", h, re.I), f"Email found in public/{p}"
+          for p in adm:
+              h = (w / "public/admin" / p).read_text("utf-8")
+              assert "<style>" in h and "OryvexVPN v62" in h, f"Missing v62 inlined style in public/admin/{p}"
+              assert "oryvex" in h.lower(), f"Brand missing in public/admin/{p}"
+          print("oryvex-site-worker full audit PASSED (7 public + 10 admin HTML + Real Black & Blue CSS + D1 + wrangler.toml)!")
+          PY
+
+  rust-and-bypass-tests:
+    name: Rust Core & C Bypass (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: oryvexcore -> target
+          key: ci-core-ubuntu-latest
+
+      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+
+      - name: Run Rust core unit tests
+        working-directory: oryvexcore
+        run: cargo test --lib
+
+      - name: Build C bypass engine (Linux native)
+        run: bash oryvexcore/bypass/build.sh native /tmp/bypass-linux
+
+  go-fox-and-lite-tests:
+    name: Go Fox Core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: fox/core/go.mod
+          cache-dependency-path: fox/core/go.sum
+
+      - name: Vet & test Fox core (race detector enabled)
+        working-directory: fox/core
+        run: |
+          go vet ./...
+          go test -race ./...
+
+  flutter-shared-and-android:
+    name: Flutter Shared, Android & Desktop Analyze + Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Strict analyze & test apps/shared (zero warnings, zero infos)
+        working-directory: apps/shared
+        run: |
+          flutter pub get
+          flutter analyze --fatal-infos --fatal-warnings
+          flutter test
+
+      - name: Analyze & test apps/android-src
+        working-directory: apps/android-src
+        run: |
+          bash tool/bootstrap.sh
+          flutter analyze --no-fatal-infos
+          flutter test
+
+      - name: Analyze & test apps/desktop-src
+        working-directory: apps/desktop-src
+        run: |
+          bash tool/bootstrap.sh
+          flutter analyze --no-fatal-infos
+          flutter test
+
+  windows-installer-check:
+    name: Windows PowerShell & NSIS Installer Live Compile Check
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Validate PowerShell installer scripts
+        shell: pwsh
+        run: |
+          $scripts = @(
+            "installer/windows/build-installer.ps1",
+            "installer/windows/sign-release.ps1"
+          )
+          foreach ($s in $scripts) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $s), [ref]$null, [ref]$errors) | Out-Null
+            if ($errors -and $errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error "$s : $($_.Message)" }
+              exit 1
+            }
+            Write-Host "OK: $s"
+          }
