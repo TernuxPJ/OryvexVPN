@@ -1,0 +1,1388 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+
+import 'args.dart';
+import 'backend.dart';
+import 'country_names.dart';
+import 'errors.dart';
+import 'history.dart';
+import 'https_client.dart';
+import 'log_line.dart';
+import 'ports.dart';
+import 'settings.dart';
+import 'steps.dart';
+import 'tor_exits.dart';
+import 'win_proxy.dart';
+import 'win_startup.dart';
+
+enum CoreState { stopped, starting, connecting, connected, reconnecting, stopping }
+
+extension CoreStateText on CoreState {
+  /// The big headline on the Connect page.
+  String get headline => switch (this) {
+        CoreState.stopped => 'Not Connected.',
+        CoreState.starting => 'Getting Ready.',
+        CoreState.connecting => 'Finding a Route.',
+        CoreState.connected => 'Connected.',
+        CoreState.reconnecting => 'Reconnecting.',
+        CoreState.stopping => 'Disconnecting.',
+      };
+
+  String get label => switch (this) {
+        CoreState.stopped => 'Off',
+        CoreState.starting => 'Starting',
+        CoreState.connecting => 'Connecting',
+        CoreState.connected => 'Connected',
+        CoreState.reconnecting => 'Reconnecting',
+        CoreState.stopping => 'Stopping',
+      };
+
+  bool get busy =>
+      this == CoreState.starting ||
+      this == CoreState.connecting ||
+      this == CoreState.reconnecting ||
+      this == CoreState.stopping;
+}
+
+/// The one place app state lives. Turns the core's log stream into state a person can read.
+///
+/// Every connection is a session with its own id. Events that belong to an older session are
+/// dropped, starts and stops never overlap, and a new start waits until the previous core has
+/// let go of its ports. That is what makes Connect / Disconnect / Connect work every time.
+class CoreController extends ChangeNotifier {
+  CoreController(this.backend) : plan = ConnectionPlan.of(CoreSettings(), android: backend.isAndroid);
+
+  final CoreBackend backend;
+
+  CoreSettings settings = CoreSettings();
+  CoreState state = CoreState.stopped;
+  ConnectionPlan plan;
+
+  final List<LogLine> logs = <LogLine>[];
+  static const maxLogs = 3000;
+
+  /// Bumped on every change to [logs], so views can tell cheaply whether to rebuild.
+  int logRevision = 0;
+
+  String? edge;
+  String up = '0 B';
+  String down = '0 B';
+  String? coreUptime;
+  DateTime? connectedAt;
+  String? lastError;
+  bool vpnUp = false;
+  bool settingsDirty = false;
+
+  /// Connected exit country code (2-letter lowercase ISO, e.g. 'de') and optional display name.
+  String? connectedCountryCode;
+  String? connectedCountryLabel;
+  bool _resolvingLocation = false;
+
+  /// Live round-trip ping in milliseconds through the active connection (all protocols).
+  int? pingMs;
+  bool pingBusy = false;
+  DateTime? pingAt;
+  final List<int> pingSamples = <int>[];
+
+  /// Cached count of Fox accounts and revision counter so the Connect button and FoxControls stay in sync.
+  int? foxAccountCount;
+  int foxAccountsRevision = 0;
+
+  /// Download and upload rate in bytes per second, newest last, for the live graph.
+  final List<double> downRate = <double>[];
+  final List<double> upRate = <double>[];
+  static const _rateSamples = 48;
+
+  /// Bumped for every new rate sample (the graphs animate the newest point in).
+  int rateTick = 0;
+
+  /// When the stage the Connect page is showing began, for its "taking a while" hint.
+  DateTime? stageSince;
+  String? _stageId;
+  double? _lastUpBytes;
+  double? _lastDownBytes;
+  DateTime? _lastStatsAt;
+
+  StreamSubscription<BackendEvent>? _sub;
+  Timer? _notifyTimer;
+  int _run = 0;
+  bool _busy = false;
+  bool _cancelRequested = false;
+  bool _disposed = false;
+
+  // --- Auto ---------------------------------------------------------------------------------
+
+  /// The protocol the running (or last) attempt uses. In Auto it changes as Auto moves on.
+  String? activeProtocol;
+
+  /// Which entry of [Choices.autoOrder] Auto is on.
+  int autoIndex = 0;
+  Timer? _attemptTimer;
+  bool _switching = false;
+
+  // --- Auto reconnect -------------------------------------------------------------------------
+
+  Timer? _reconnectTimer;
+  int _reconnectTries = 0;
+  static const _maxReconnectTries = 5;
+
+  /// Waiting to bring a dropped connection back (shown on the Connect page).
+  bool get reconnectPending => _reconnectTimer != null;
+
+  // --- Tor exits (Windows and Android) --------------------------------------------------------
+
+  /// The countries Tor can leave from: the bundled list until the core reports the directory it
+  /// fetched through Tor, which is then saved for the next start.
+  TorExitDirectory torExits = TorExitDirectory.bundled();
+
+  /// The exit the running Tor proxy settled on: 'auto' or a lowercase country code.
+  String? torExitInUse;
+
+  /// How long the chosen exit took to answer, when the core measured it.
+  int? torExitMs;
+
+  // --- History --------------------------------------------------------------------------------
+
+  /// Past sessions and lifetime totals (local only, see Settings > Privacy).
+  SessionHistory history = SessionHistory();
+
+  /// The session that is up right now, folded into [history] when it ends.
+  SessionRecord? _session;
+
+  /// Exact bytes the running core has moved, from its newest stats line.
+  double sessionUpBytes = 0;
+  double sessionDownBytes = 0;
+
+  // "[=] up 1.2 MiB down 8.4 MiB uptime 00:03:02 bytes 1258291 8808038 [rate 1024 4096]".
+  static final _stats = RegExp(
+    r'\[=\] up (.+?) down (.+?) uptime ((?:\d+d )?\d+:\d{2}:\d{2})(?: bytes (\d+) (\d+))?(?: rate (\d+) (\d+))?\s*$',
+  );
+  static final _edgePatterns = <RegExp>[
+    RegExp(r'using cloudflare edge (\S+)'),
+    RegExp(r'selected WireGuard endpoint (\S+)'),
+    RegExp(r'using forced peer (\S+)'),
+    RegExp(r'cached gateway (\S+) still works'),
+    RegExp(r'cached endpoint (\S+) still works'),
+    RegExp(r'the assigned endpoint (\S+) works'),
+    RegExp(r'gool ready: masque (\S+)'),
+    RegExp(r'masque-in-masque ready: (\S+)'),
+    RegExp(r'using fox gateway (\S+)'),
+  ];
+  static final _countryPattern = RegExp(
+    r'\[\+\] connected country ([a-zA-Z]{2})(?:\s*\(([^)]+)\))?',
+  );
+
+  bool get isActive => state != CoreState.stopped;
+
+  /// Auto is picking the protocol for this connection.
+  bool get isAuto => settings.protocol == 'auto';
+
+  /// Tor is in play: as the whole route, or as the extra exit carried by the tunnel.
+  bool get usesTor => !settings.foxOnly && (settings.torOnly || settings.towixOnly || settings.chain == 'tor');
+
+  /// The protocol to show: the one in use, or the one that will be tried first.
+  String get routeProtocol => activeProtocol ?? (isAuto ? Choices.autoOrder.first : settings.protocol);
+
+  /// The 2-letter lowercase ISO country code for the active connection (when known).
+  String? get effectiveCountryCode {
+    final cc = connectedCountryCode;
+    if (cc != null && isCountryCode(cc)) return cc.toLowerCase();
+    if (usesTor) {
+      final inUse = torExitInUse;
+      if (inUse != null && isCountryCode(inUse)) return inUse.toLowerCase();
+      if (isCountryCode(settings.torExit)) return settings.torExit.toLowerCase();
+    }
+    return null;
+  }
+
+  /// Human-readable country name for [effectiveCountryCode].
+  String? get effectiveCountryName {
+    final cc = effectiveCountryCode;
+    if (cc == null) return null;
+    if (cc == connectedCountryCode &&
+        connectedCountryLabel != null &&
+        connectedCountryLabel!.trim().isNotEmpty) {
+      return connectedCountryLabel!.trim();
+    }
+    return countryName(cc);
+  }
+
+  /// Gateway / endpoint string for the Gateway card. Always shows a meaningful value when connected.
+  String get displayGateway {
+    final e = edge?.trim();
+    if (e != null && e.isNotEmpty) return e;
+    if (state == CoreState.connected || state == CoreState.reconnecting) {
+      if (settings.foxOnly) return '127.0.0.1:${settings.socksPort}';
+      if (settings.towixOnly) {
+        final cc = effectiveCountryCode;
+        if (cc != null) {
+          final ms = torExitMs != null ? ' · ${torExitMs} ms' : '';
+          return 'Towix ${cc.toUpperCase()}$ms';
+        }
+        return 'Towix Core';
+      }
+      if (settings.torOnly) {
+        final cc = effectiveCountryCode;
+        if (cc != null) {
+          final ms = torExitMs != null ? ' · ${torExitMs} ms' : '';
+          return 'Tor ${cc.toUpperCase()}$ms';
+        }
+        return 'Tor network';
+      }
+      if (settings.bypassOnly) {
+        final dns = settings.dns.trim();
+        if (dns.isEmpty) return 'Direct';
+        return 'Direct · ${dns.split(',').first.trim()}';
+      }
+      return '127.0.0.1:${settings.socksPort}';
+    }
+    return '—';
+  }
+
+  /// Updates the cached Fox account count and notifies listeners.
+  void updateFoxAccountCount(int count, {bool bumpRevision = false}) {
+    final changed = foxAccountCount != count || bumpRevision;
+    foxAccountCount = count;
+    if (bumpRevision) foxAccountsRevision++;
+    if (changed) _notify();
+  }
+
+  /// Checks whether at least one Firefox Account is configured in the Fox service.
+  Future<bool> hasFoxAccount({bool refresh = true}) async {
+    if (!refresh && foxAccountCount != null) {
+      return foxAccountCount! > 0;
+    }
+    try {
+      final res = await backend.foxRequest('GET', '/api/accounts');
+      final list = res['accounts'];
+      if (list is List) {
+        updateFoxAccountCount(list.length);
+        return list.isNotEmpty;
+      }
+    } catch (_) {
+      // If cached count is known, fall back to it; otherwise treat as 0 so modal can guide user.
+      if (foxAccountCount != null) return foxAccountCount! > 0;
+    }
+    return false;
+  }
+
+  /// "Auto · MASQUE over HTTP/3 (2 of 4)", "WireGuard", "Tor · fastest exit".
+  String get routeLabel {
+    final s = settings;
+    if (s.foxOnly) return 'Fox · Firefox Account VPN';
+    if (s.bypassOnly) return 'Bypass · direct, packets reshaped';
+    if (s.towixOnly) {
+      final exit = switch (s.torExit) {
+        'auto' => 'Automatic exit',
+        'fastest' => 'Fastest exit',
+        _ => 'Exit in ${torExits.nameOf(s.torExit)}',
+      };
+      return 'Towix · $exit';
+    }
+    if (s.torOnly) {
+      final exit = switch (s.torExit) {
+        'auto' => 'Automatic exit',
+        'fastest' => 'Fastest exit',
+        _ => 'Exit in ${torExits.nameOf(s.torExit)}',
+      };
+      return 'Tor · $exit';
+    }
+    final shown = routeProtocol;
+    final carrier = usesMasqueCarrier(shown) ? ' over ${Choices.transports[s.transport]}' : '';
+    final step = autoStepLabel;
+    return isAuto
+        ? 'Auto · ${Choices.protocolLong(shown)}$carrier${step == null ? '' : ' ($step)'}'
+        : '${Choices.protocolLong(shown)}$carrier';
+  }
+
+  /// "2 of 4" while Auto is working through its list.
+  String? get autoStepLabel =>
+      isAuto && activeProtocol != null && state != CoreState.stopped
+          ? '${autoIndex + 1} of ${Choices.autoOrder.length}'
+          : null;
+
+  /// hh:mm:ss since the tunnel came up, ticking locally between the core's stats lines.
+  String get uptime {
+    if (coreUptime != null && coreUptime!.isNotEmpty && state == CoreState.connected && connectedAt == null) {
+      return coreUptime!;
+    }
+    final at = connectedAt;
+    if (at == null || state != CoreState.connected) return coreUptime ?? '—';
+    final d = DateTime.now().difference(at);
+    String two(int v) => v.toString().padLeft(2, '0');
+    final days = d.inDays;
+    final hms = '${two(d.inHours % 24)}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}';
+    return days > 0 ? '${days}d $hms' : hms;
+  }
+
+  static Duration? _parseUptimeDuration(String raw) {
+    final m = RegExp(r'^(?:(\d+)d\s+)?(\d+):(\d{2}):(\d{2})$').firstMatch(raw.trim());
+    if (m == null) return null;
+    final days = int.tryParse(m.group(1) ?? '0') ?? 0;
+    final hours = int.tryParse(m.group(2) ?? '0') ?? 0;
+    final minutes = int.tryParse(m.group(3) ?? '0') ?? 0;
+    final seconds = int.tryParse(m.group(4) ?? '0') ?? 0;
+    return Duration(days: days, hours: hours, minutes: minutes, seconds: seconds);
+  }
+
+  /// The power button may be pressed: never while a stop is being carried out.
+  bool get canToggle => state != CoreState.stopping;
+
+  Future<void> init() async {
+    settings = await CoreSettings.load();
+    plan = ConnectionPlan.of(settings, android: backend.isAndroid);
+    torExits = await TorExitDirectory.load();
+    history = await SessionHistory.load();
+    if (Platform.isWindows) {
+      if (WinProxy.hasBackup) {
+        _gui(WinProxy.restore()
+            ? '[gui] restored the Windows proxy settings saved by the previous run'
+            : '[gui] could not restore the previous Windows proxy; recovery settings were kept');
+      }
+      final atStartup = WinStartup.isEnabled();
+      if (atStartup != settings.launchAtStartup) {
+        settings.launchAtStartup = atStartup;
+        await settings.save();
+      }
+    }
+    _sub = backend.events.listen(_onEvent);
+    await syncWithBackend();
+    _notify();
+    if (settings.autoConnect && state == CoreState.stopped) {
+      _gui('[gui] connect on launch is on: connecting');
+      unawaited(start());
+    }
+  }
+
+
+  bool _syncing = false;
+
+  /// Reconciles Flutter UI state with the live native service (essential on Android when the
+  /// user connects or disconnects via the Quick Settings tile or notification shade).
+  Future<void> syncWithBackend() async {
+    if (_disposed || _syncing || _busy) return;
+    _syncing = true;
+    try {
+      final st = await backend.status();
+      if (_disposed) return;
+      if (st.running) {
+        final isNewSession = state == CoreState.stopped || (st.run != 0 && st.run != _run);
+        if (isNewSession) {
+          _cancelReconnect();
+          _run = st.run;
+          lastError = null;
+          edge = null;
+          coreUptime = null;
+          connectedAt = null;
+          connectedCountryCode = null;
+          connectedCountryLabel = null;
+          _resolvingLocation = false;
+          state = CoreState.connecting;
+          vpnUp = st.vpnUp;
+          plan = ConnectionPlan.of(settings, android: backend.isAndroid)..begin();
+          for (final l in st.lines) {
+            _ingest(l);
+          }
+          plan.vpn(vpnUp);
+          if (plan.ready || coreUptime != null || vpnUp) {
+            state = CoreState.connected;
+            final d = coreUptime != null ? _parseUptimeDuration(coreUptime!) : null;
+            connectedAt ??= d != null ? DateTime.now().subtract(d) : DateTime.now();
+            _openSession();
+            unawaited(_resolveConnectedLocation(_run));
+          }
+          _notify();
+        } else {
+          final vpnChanged = vpnUp != st.vpnUp;
+          vpnUp = st.vpnUp;
+          plan.vpn(vpnUp);
+          if (vpnUp && state == CoreState.connecting) {
+            state = CoreState.connected;
+            connectedAt ??= DateTime.now();
+            _openSession();
+            unawaited(_resolveConnectedLocation(_run));
+            _notify();
+          } else if (vpnChanged) {
+            _notify();
+          }
+        }
+      } else if (state != CoreState.stopped && state != CoreState.starting) {
+        _markStopped();
+        _notify();
+      }
+    } finally {
+      _syncing = false;
+    }
+  }
+
+  Future<void> toggle() async {
+    switch (state) {
+      case CoreState.stopped:
+        if (_cancelReconnect()) {
+          // The power button while a reconnect waits means "stop trying".
+          _gui('[gui] auto reconnect cancelled');
+          _notify();
+          return;
+        }
+        await start();
+      case CoreState.stopping:
+        break;
+      default:
+        await stop();
+    }
+  }
+
+  Future<void> start() async {
+    if (state != CoreState.stopped || _busy) return;
+    final problem = settings.problem(android: backend.isAndroid);
+    if (problem != null) {
+      lastError = problem;
+      _notify();
+      return;
+    }
+
+    _cancelRequested = false;
+    lastError = null;
+    up = '0 B';
+    down = '0 B';
+    settingsDirty = false;
+    downRate.clear();
+    upRate.clear();
+    rateTick++;
+    autoIndex = 0;
+    torExitInUse = null;
+    torExitMs = null;
+    connectedCountryCode = null;
+    connectedCountryLabel = null;
+    pingMs = null;
+    pingBusy = false;
+    pingAt = null;
+    pingSamples.clear();
+
+    if (isAuto) {
+      _gui('[gui] auto: will try ${Choices.autoOrder.map(Choices.protocolLong).join(', then ')}');
+    }
+    await _launch();
+  }
+
+  /// The settings one attempt runs with: Auto's current protocol in place of "auto".
+  CoreSettings _attemptSettings() {
+    final s = settings.copy();
+    if (isAuto) s.protocol = Choices.autoOrder[autoIndex];
+    return s;
+  }
+
+  /// Starts one core session with [_attemptSettings].
+  Future<void> _launch() async {
+    _busy = true;
+    final run = math.max(DateTime.now().millisecondsSinceEpoch, _run + 1);
+    _run = run;
+    final attempt = _attemptSettings();
+    activeProtocol = attempt.protocol;
+    edge = null;
+    coreUptime = null;
+    connectedAt = null;
+    connectedCountryCode = null;
+    connectedCountryLabel = null;
+    pingMs = null;
+    pingBusy = false;
+    pingAt = null;
+    pingSamples.clear();
+    _resolvingLocation = false;
+    vpnUp = false;
+    _lastUpBytes = null;
+    _lastDownBytes = null;
+    _lastStatsAt = null;
+    sessionUpBytes = 0;
+    sessionDownBytes = 0;
+    plan = ConnectionPlan.of(attempt, android: backend.isAndroid)..begin();
+    state = CoreState.starting;
+    _notify();
+
+    try {
+      // An earlier core may still be letting go of its ports: give it a moment, then say so.
+      final busy = await waitForPorts(
+        attempt.portsInUse(android: backend.isAndroid),
+        shareLan: attempt.shareLan,
+      );
+      if (_cancelRequested) {
+        _finishCancelled(run);
+        return;
+      }
+      if (busy.isNotEmpty) {
+        throw BackendException(
+            '${busy.join(' and ')} ${busy.length == 1 ? 'is' : 'are'} already in use by another app. '
+            'Close it, or pick another port in Settings.');
+      }
+      if (isAuto) {
+        _gui('[gui] auto: trying ${Choices.protocolLong(attempt.protocol)} '
+            '(${autoIndex + 1} of ${Choices.autoOrder.length})');
+      }
+      await backend.start(attempt, run);
+      if (_run != run) return;
+      if (_cancelRequested) {
+        await backend.stop();
+        _finishCancelled(run);
+        return;
+      }
+      if (state == CoreState.starting) state = CoreState.connecting;
+      _armAttempt(run);
+    } on BackendException catch (e) {
+      _failStart(run, e.message);
+    } catch (e) {
+      _failStart(run, friendlyError('$e'));
+    } finally {
+      _busy = false;
+      _notify();
+    }
+  }
+
+  /// Gives an Auto attempt its time to come up; past it, Auto moves on to the next protocol.
+  void _armAttempt(int run) {
+    _attemptTimer?.cancel();
+    _attemptTimer = null;
+    if (!isAuto || state == CoreState.connected) return;
+    final secs = Choices.autoTimeout(activeProtocol ?? Choices.autoOrder.first, settings.scan);
+    _attemptTimer = Timer(Duration(seconds: secs), () {
+      _attemptTimer = null;
+      if (_run != run) return;
+      if (state == CoreState.connecting) {
+        unawaited(_failover(run, 'nothing after $secs s'));
+      }
+    });
+  }
+
+  /// Auto: drops the attempt of [run] and starts the next protocol, or gives up after Gool.
+  Future<void> _failover(int run, String why) async {
+    if (_run != run || _switching || !isAuto || _cancelRequested) return;
+    if (state == CoreState.stopping || state == CoreState.stopped || state == CoreState.connected) return;
+    _switching = true;
+    _attemptTimer?.cancel();
+    _attemptTimer = null;
+    final from = Choices.protocolLong(activeProtocol ?? '');
+    final last = autoIndex + 1 >= Choices.autoOrder.length;
+    // Whatever the dropped session still says no longer counts.
+    _run = run + 1;
+    state = last ? CoreState.stopping : CoreState.starting;
+    _notify();
+    try {
+      await backend.stop();
+    } catch (_) {}
+    _switching = false;
+
+    if (last) {
+      _markStopped();
+      lastError = 'Auto tried WireGuard, MASQUE, MASQUE² and Gool, and none of them connected. '
+          'Try the Thorough scan, HTTP/2, or Towix Core.';
+      _gui('[gui] auto: $from did not connect either ($why); giving up');
+      _notify();
+      return;
+    }
+    if (_cancelRequested) {
+      _cancelRequested = false;
+      _markStopped();
+      _gui('[gui] cancelled');
+      _notify();
+      return;
+    }
+    autoIndex++;
+    lastError = null;
+    _gui('[gui] auto: $from did not connect ($why), moving on to '
+        '${Choices.protocolLong(Choices.autoOrder[autoIndex])}');
+    await _launch();
+  }
+
+  void _failStart(int run, String message) {
+    if (_run != run) return;
+    _markStopped();
+    lastError = message;
+    _gui('[gui] could not connect: $message');
+  }
+
+  void _finishCancelled(int run) {
+    if (_run != run) return;
+    _markStopped();
+    _cancelRequested = false;
+    _gui('[gui] cancelled');
+  }
+
+  Future<void> stop() async {
+    final hadPendingReconnect = _cancelReconnect();
+    if (state == CoreState.stopped || state == CoreState.stopping) {
+      if (hadPendingReconnect) {
+        _gui('[gui] auto reconnect cancelled');
+        _notify();
+      }
+      return;
+    }
+    if (state == CoreState.starting) {
+      // start() (or an Auto switch) is still in flight; it sees this and winds down on its own.
+      _cancelRequested = true;
+      state = CoreState.stopping;
+      _notify();
+      return;
+    }
+    final run = _run;
+    state = CoreState.stopping;
+    _notify();
+    try {
+      await backend.stop();
+    } catch (_) {}
+    if (_run == run && state == CoreState.stopping) _markStopped();
+    _notify();
+  }
+
+  /// Cancels a scheduled auto reconnect. Returns whether one was pending.
+  bool _cancelReconnect() {
+    final pending = _reconnectTimer != null;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    return pending;
+  }
+
+  /// The tunnel dropped by itself after it had been connected: try again, a few times.
+  void _scheduleReconnect() {
+    if (!settings.autoReconnect || _disposed || _reconnectTimer != null) return;
+    if (_reconnectTries >= _maxReconnectTries) {
+      _gui('[gui] auto reconnect: gave up after $_maxReconnectTries tries');
+      return;
+    }
+    _reconnectTries++;
+    final wait = Duration(seconds: 2 * _reconnectTries + 1);
+    _gui('[gui] auto reconnect: try $_reconnectTries of $_maxReconnectTries in ${wait.inSeconds} s');
+    _reconnectTimer = Timer(wait, () {
+      _reconnectTimer = null;
+      if (_disposed || state != CoreState.stopped) return;
+      unawaited(start());
+    });
+  }
+
+  void _markStopped() {
+    _closeSession(state == CoreState.stopping ? SessionEnd.disconnected : SessionEnd.dropped);
+    state = CoreState.stopped;
+    vpnUp = false;
+    connectedAt = null;
+    coreUptime = null;
+    activeProtocol = null;
+    torExitInUse = null;
+    torExitMs = null;
+    connectedCountryCode = null;
+    connectedCountryLabel = null;
+    pingMs = null;
+    pingBusy = false;
+    pingAt = null;
+    pingSamples.clear();
+    _resolvingLocation = false;
+    _attemptTimer?.cancel();
+    _attemptTimer = null;
+    // The speed tiles fall back to zero instead of freezing on the last sample.
+    downRate.clear();
+    upRate.clear();
+    rateTick++;
+    plan.reset();
+  }
+
+  /// What a running core was started with: only a change here needs a reconnect. Appearance,
+  /// updates, history and window options apply at once.
+  String _coreKey(CoreSettings s) => jsonEncode([
+        buildCoreArgs(s, configPath: '', android: backend.isAndroid),
+        s.protocol,
+        s.vpnMode,
+        s.fakeDns,
+        s.vpnIpv6,
+        s.systemProxy,
+      ]);
+
+  Future<void> updateSettings(void Function(CoreSettings s) edit) async {
+    final startupBefore = (settings.launchAtStartup, settings.startInTray);
+    final coreBefore = _coreKey(settings);
+    edit(settings);
+    if (Platform.isWindows && (settings.launchAtStartup, settings.startInTray) != startupBefore) {
+      final applied = WinStartup.apply(enabled: settings.launchAtStartup, inTray: settings.startInTray);
+      if (!applied) {
+        lastError = 'Windows did not accept the sign-in setting. Try again, or run the installer.';
+        settings.launchAtStartup = WinStartup.isEnabled();
+      }
+    }
+    if (!settings.autoReconnect) _cancelReconnect();
+    if (isActive && _coreKey(settings) != coreBefore) settingsDirty = true;
+    if (!isActive) plan = ConnectionPlan.of(settings, android: backend.isAndroid);
+    _notify();
+    await settings.save();
+  }
+
+  /// Disconnects, then connects again with the current settings.
+  Future<void> reconnect() async {
+    await stop();
+    await start();
+  }
+
+  /// Puts every connection option back to its default. App behaviour, appearance and history
+  /// stay as they are.
+  Future<void> resetConnectionSettings() async {
+    final d = CoreSettings();
+    await updateSettings((s) {
+      s
+        ..protocol = d.protocol
+        ..torExit = d.torExit
+        ..torExitStrict = d.torExitStrict
+        ..torExitBest = d.torExitBest
+        ..bypassDoh = d.bypassDoh
+        ..bypassDropQuic = d.bypassDropQuic
+        ..transport = d.transport
+        ..scan = d.scan
+        ..noize = d.noize
+        ..ip = d.ip
+        ..socksPort = d.socksPort
+        ..shareLan = d.shareLan
+        ..httpProxy = d.httpProxy
+        ..httpPort = d.httpPort
+        ..fragment = d.fragment
+        ..quickReconnect = d.quickReconnect
+        ..chain = d.chain
+        ..torPort = d.torPort
+        ..dns = d.dns
+        ..peer = d.peer
+        ..vpnMode = d.vpnMode
+        ..fakeDns = d.fakeDns
+        ..vpnIpv6 = d.vpnIpv6
+        ..systemProxy = d.systemProxy
+        ..verbose = d.verbose
+        ..extraArgs = d.extraArgs;
+    });
+  }
+
+  /// Every setting as JSON, for "Copy settings".
+  String exportSettings() => const JsonEncoder.withIndent('  ').convert(settings.toJson());
+
+  /// Reads settings copied with [exportSettings]. Returns false when [raw] is not such a copy.
+  Future<bool> importSettings(String raw) async {
+    try {
+      final decoded = jsonDecode(raw.trim());
+      if (decoded is! Map<String, dynamic> ||
+          !decoded.keys.toSet().containsAll(CoreSettings().toJson().keys)) {
+        return false;
+      }
+      final loaded = CoreSettings.fromJson(decoded);
+      await updateSettings((s) {
+        final j = loaded.toJson();
+        final next = CoreSettings.fromJson(j);
+        // Copy field by field through JSON so every validation in fromJson applies.
+        s.protocol = next.protocol;
+        s.torExit = next.torExit;
+        s.torExitStrict = next.torExitStrict;
+        s.torExitBest = next.torExitBest;
+        s.bypassDoh = next.bypassDoh;
+        s.bypassDropQuic = next.bypassDropQuic;
+        s.transport = next.transport;
+        s.scan = next.scan;
+        s.noize = next.noize;
+        s.ip = next.ip;
+        s.socksPort = next.socksPort;
+        s.shareLan = next.shareLan;
+        s.httpProxy = next.httpProxy;
+        s.httpPort = next.httpPort;
+        s.fragment = next.fragment;
+        s.quickReconnect = next.quickReconnect;
+        s.chain = next.chain;
+        s.torPort = next.torPort;
+        s.dns = next.dns;
+        s.peer = next.peer;
+        s.darkTheme = next.darkTheme;
+        s.vpnMode = next.vpnMode;
+        s.fakeDns = next.fakeDns;
+        s.vpnIpv6 = next.vpnIpv6;
+        s.systemProxy = next.systemProxy;
+        s.verbose = next.verbose;
+        s.extraArgs = next.extraArgs;
+        s.autoConnect = next.autoConnect;
+        s.autoReconnect = next.autoReconnect;
+        s.launchAtStartup = next.launchAtStartup;
+        s.startInTray = next.startInTray;
+        s.closeAction = next.closeAction;
+        s.checkUpdates = next.checkUpdates;
+        s.skippedVersion = next.skippedVersion;
+        s.keepHistory = next.keepHistory;
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // --- History --------------------------------------------------------------------------------
+
+  void _openSession() {
+    if (_session != null || !settings.keepHistory) return;
+    _session = SessionRecord(start: DateTime.now(), route: routeLabel, gateway: edge ?? displayGateway);
+  }
+
+  void _closeSession(SessionEnd how) {
+    final r = _session;
+    _session = null;
+    if (r == null) return;
+    r
+      ..end = DateTime.now()
+      ..upBytes = sessionUpBytes
+      ..downBytes = sessionDownBytes
+      ..ended = how;
+    // A blip shorter than two seconds is not worth a line.
+    if (r.duration.inSeconds < 2) return;
+    history.add(r);
+    unawaited(history.save());
+  }
+
+  Future<void> clearHistory() async {
+    history.clear();
+    _notify();
+    await history.save();
+  }
+
+  void dismissError() {
+    lastError = null;
+    _notify();
+  }
+
+  void clearLogs() {
+    logs.clear();
+    logRevision++;
+    _notify();
+  }
+
+  String exportLogs() => logs.map((l) => l.toString()).join('\n');
+
+  void _onEvent(BackendEvent e) {
+    if (e is StartEvent) {
+      if (e.run != 0 && (e.run != _run || state == CoreState.stopped)) {
+        _run = e.run;
+        unawaited(syncWithBackend());
+      }
+      return;
+    }
+    // If the Quick Settings tile or always-on VPN started a newer session while the app was idle,
+    // adopt it immediately instead of dropping its events.
+    if (e.run != 0 && _run != 0 && e.run != _run) {
+      if (state == CoreState.stopped && e is! ExitEvent && e.run > _run) {
+        _run = e.run;
+        unawaited(syncWithBackend());
+      }
+      return;
+    }
+    switch (e) {
+      case StartEvent():
+        break;
+      case StoppingEvent():
+        _cancelRequested = true;
+        _cancelReconnect();
+        if (state != CoreState.stopped) {
+          state = CoreState.stopping;
+        }
+      case LineEvent(:final line):
+        _ingest(line);
+      case ExitEvent(:final code, :final userStopped):
+        if (state == CoreState.stopped) break;
+        final wasStopping = state == CoreState.stopping || userStopped || _cancelRequested;
+        if (!wasStopping && isAuto && !_switching && state == CoreState.connecting) {
+          // The attempt died before it connected: Auto moves on instead of stopping.
+          unawaited(_failover(_run, code != null && code != 0 ? 'the core exited with code $code' : 'the core exited'));
+          break;
+        }
+        final wasUp = state == CoreState.connected || state == CoreState.reconnecting;
+        _cancelReconnect();
+        _markStopped();
+        if (!wasStopping && lastError == null) {
+          lastError = code != null && code != 0
+              ? 'The core stopped (exit code $code). Open Activity to see why.'
+              : 'The core stopped unexpectedly. Open Activity to see why.';
+        }
+        if (!wasStopping && (wasUp || settings.towixOnly)) _scheduleReconnect();
+      case VpnEvent(:final up, :final error):
+        vpnUp = up;
+        plan.vpn(up);
+        if (up && state == CoreState.connected && connectedCountryCode == null) {
+          unawaited(_resolveConnectedLocation(_run));
+        }
+        if (error != null) lastError = error;
+    }
+    _scheduleNotify();
+  }
+
+  void _gui(String text) => _ingest(text);
+
+  void _ingest(String raw) {
+    if (raw.trim().isEmpty) return;
+    final line = LogLine.parse(raw);
+    final msg = line.message;
+
+    // The core's exit directory: one machine-readable line, kept out of Activity.
+    final directory = TorExitDirectory.fromLogLine(msg);
+    if (directory != null) {
+      torExits = directory;
+      if (directory.source != 'bundled') unawaited(directory.save());
+      _scheduleNotify();
+      return;
+    }
+
+    // Periodic stats telemetry line: update counters and sparklines without flooding Activity logs.
+    final s = _stats.firstMatch(msg);
+    if (s != null) {
+      up = s.group(1)!;
+      down = s.group(2)!;
+      coreUptime = s.group(3)!.trim();
+      final exactUp = double.tryParse(s.group(4) ?? '');
+      final exactDown = double.tryParse(s.group(5) ?? '');
+      final explicitUpRate = double.tryParse(s.group(6) ?? '');
+      final explicitDownRate = double.tryParse(s.group(7) ?? '');
+      _sampleBytes(
+        exactUp ?? parseBytes(up),
+        exactDown ?? parseBytes(down),
+        line.time,
+        explicitUpRate: explicitUpRate,
+        explicitDownRate: explicitDownRate,
+      );
+      if (connectedAt == null && state == CoreState.connected && coreUptime != null) {
+        final d = _parseUptimeDuration(coreUptime!);
+        if (d != null) connectedAt = DateTime.now().subtract(d);
+      }
+      _scheduleNotify();
+      return;
+    }
+
+    final exit = TorExitDirectory.exitInUse(msg);
+    if (exit != null) {
+      torExitInUse = exit.$1;
+      torExitMs = exit.$2;
+      if (isCountryCode(exit.$1)) {
+        connectedCountryCode = exit.$1.toLowerCase();
+        connectedCountryLabel = countryName(connectedCountryCode!);
+      }
+    }
+
+    final cm = _countryPattern.firstMatch(msg);
+    if (cm != null) {
+      final cc = cm.group(1)!.toLowerCase();
+      if (isCountryCode(cc)) {
+        connectedCountryCode = cc;
+        final label = cm.group(2)?.trim();
+        connectedCountryLabel = (label != null && label.isNotEmpty) ? label : countryName(cc);
+      }
+    }
+
+    if (logs.isNotEmpty && logs.last.sameAs(line)) {
+      logs.last.repeat++;
+    } else {
+      logs.add(line);
+      if (logs.length > maxLogs) logs.removeRange(0, logs.length - maxLogs);
+    }
+    logRevision++;
+
+    if (plan.ingest(msg) &&
+        plan.ready &&
+        (state == CoreState.connecting ||
+            state == CoreState.reconnecting ||
+            state == CoreState.starting)) {
+      unawaited(_verifyAndMarkConnected(_run));
+    }
+    if (isAuto && state == CoreState.connecting && !_switching) {
+      final lower = msg.toLowerCase();
+      if (lower.contains('no clean endpoint') || lower.contains('scan deadline')) {
+        unawaited(_failover(_run, 'no gateway answered'));
+      }
+    }
+    if (msg.contains('reconnecting') && state == CoreState.connected) {
+      state = CoreState.reconnecting;
+    }
+
+    for (final p in _edgePatterns) {
+      final m = p.firstMatch(msg);
+      if (m != null) {
+        edge = m.group(1);
+        _session?.gateway = edge;
+        break;
+      }
+    }
+    if (line.level == LogLevel.error &&
+        state != CoreState.connected &&
+        state != CoreState.stopping &&
+        !isAuto) {
+      // In Auto an attempt's errors are Auto's business: it moves on, and says so if all fail.
+      lastError = friendlyError(msg);
+    }
+    _scheduleNotify();
+  }
+
+  static double? parseBytes(String text) {
+    final m = RegExp(r'^([0-9.]+)\s*([KMGT]?i?B)$').firstMatch(text.trim());
+    if (m == null) return null;
+    final v = double.tryParse(m.group(1)!) ?? 0;
+    const mult = {'B': 1, 'KiB': 1024, 'MiB': 1048576, 'GiB': 1073741824, 'TiB': 1099511627776};
+    final unit = m.group(2)!.replaceAll('i', '').replaceAll('B', '');
+    final key = unit.isEmpty ? 'B' : '${unit}iB';
+    return v * (mult[key] ?? 1);
+  }
+
+  /// Formats a byte count into "0 B", "420 KiB", "12.4 MiB", etc.
+  static String formatBytes(num bytes) {
+    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+    var v = bytes < 0 ? 0.0 : bytes.toDouble();
+    var u = 0;
+    while (v >= 1024 && u < units.length - 1) {
+      v /= 1024;
+      u++;
+    }
+    if (u == 0) return '${v.toInt()} B';
+    return '${v.toStringAsFixed(1)} ${units[u]}';
+  }
+
+  void _sampleBytes(
+    double? u,
+    double? d,
+    DateTime now, {
+    double? explicitUpRate,
+    double? explicitDownRate,
+  }) {
+    if (u == null || d == null) return;
+    sessionUpBytes = u;
+    sessionDownBytes = d;
+
+    if (explicitUpRate != null && explicitDownRate != null) {
+      downRate.add(explicitDownRate < 0 ? 0 : explicitDownRate);
+      upRate.add(explicitUpRate < 0 ? 0 : explicitUpRate);
+      rateTick++;
+      if (downRate.length > _rateSamples) downRate.removeAt(0);
+      if (upRate.length > _rateSamples) upRate.removeAt(0);
+      _lastUpBytes = u;
+      _lastDownBytes = d;
+      _lastStatsAt = now;
+      return;
+    }
+
+    final lastAt = _lastStatsAt;
+    if (lastAt == null || _lastUpBytes == null || _lastDownBytes == null) {
+      downRate.add(0);
+      upRate.add(0);
+      rateTick++;
+      _lastUpBytes = u;
+      _lastDownBytes = d;
+      _lastStatsAt = now;
+      return;
+    }
+
+    final dt = now.difference(lastAt).inMilliseconds / 1000.0;
+    if (dt < 0.2) return; // Same second (a replayed backlog): wait for a real interval.
+    double rate(double curr, double before) => curr >= before ? (curr - before) / dt : 0;
+    downRate.add(rate(d, _lastDownBytes!));
+    upRate.add(rate(u, _lastUpBytes!));
+    rateTick++;
+    if (downRate.length > _rateSamples) downRate.removeAt(0);
+    if (upRate.length > _rateSamples) upRate.removeAt(0);
+    _lastUpBytes = u;
+    _lastDownBytes = d;
+    _lastStatsAt = now;
+  }
+
+  void _notify() {
+    if (_disposed) return;
+    final busy = state == CoreState.starting || state == CoreState.connecting || state == CoreState.reconnecting;
+    final id = busy ? plan.current?.id : null;
+    if (id != _stageId) {
+      _stageId = id;
+      stageSince = id == null ? null : DateTime.now();
+    }
+    notifyListeners();
+  }
+
+  /// Current download / upload speed in bytes per second (the newest sample).
+  double get downNow => downRate.isEmpty ? 0 : downRate.last;
+  double get upNow => upRate.isEmpty ? 0 : upRate.last;
+
+  /// "1.4 MB/s", "820 KB/s", "0 B/s".
+  static String formatRate(double bytesPerSecond) {
+    const units = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
+    var v = bytesPerSecond < 0 ? 0.0 : bytesPerSecond;
+    var u = 0;
+    while (v >= 1000 && u < units.length - 1) {
+      v /= 1024;
+      u++;
+    }
+    final text = u == 0 || v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+    return '$text ${units[u]}';
+  }
+
+  void _scheduleNotify() {
+    // Batch bursts of log lines: cheap phones stay smooth even with verbose logs.
+    _notifyTimer ??= Timer(const Duration(milliseconds: 100), () {
+      _notifyTimer = null;
+      _notify();
+    });
+  }
+
+  Future<void> shutdown() async {
+    if (_session != null) {
+      _closeSession(SessionEnd.appClosed);
+      await history.save();
+    }
+    await backend.shutdown();
+  }
+
+  /// Marks the tunnel connected as soon as the core reports the proxy is ready.
+  Future<bool> _verifyAndMarkConnected(int run) async {
+    if (_run != run || state == CoreState.stopped || state == CoreState.stopping) return false;
+    _attemptTimer?.cancel();
+    _attemptTimer = null;
+    final first = connectedAt == null;
+    state = CoreState.connected;
+    _reconnectTries = 0;
+    connectedAt ??= DateTime.now();
+    lastError = null;
+    _gui('[gui] connected: tunnel and proxy are up');
+    _openSession();
+    if (first && isAuto && activeProtocol != null) {
+      _gui('[gui] auto: connected with ${Choices.protocolLong(activeProtocol!)}');
+    }
+    _notify();
+    unawaited(_resolveConnectedLocation(run));
+    unawaited(measurePing());
+    return true;
+  }
+
+  /// Measures live round-trip latency (ms) through the currently active VPN/proxy connection.
+  /// Works across ALL routes (Auto, WireGuard, MASQUE, MASQUE², Gool, Bypass, Fox, Towix).
+  Future<void> measurePing() async {
+    if (pingBusy || state != CoreState.connected || backend.platformLabel == 'test') return;
+    final run = _run;
+    pingBusy = true;
+    _notify();
+    try {
+      final portsToTry = <int?>[
+        if (backend.isAndroid && vpnUp) null,
+        settings.socksPort,
+        if (!(backend.isAndroid && vpnUp) && (vpnUp || settings.bypassOnly)) null,
+      ];
+      int? measured;
+      for (final port in portsToTry) {
+        if (_run != run || state != CoreState.connected) return;
+        for (final host in const ['oryvex.top', 'www.cloudflare.com']) {
+          final sw = Stopwatch()..start();
+          try {
+            final reply = await HttpsGet.fetch(
+              host,
+              '/cdn-cgi/trace',
+              socksPort: port,
+              timeout: const Duration(seconds: 6),
+            );
+            sw.stop();
+            if (reply.ok) {
+              measured = sw.elapsedMilliseconds.clamp(1, 9999);
+              break;
+            }
+          } catch (_) {
+            sw.stop();
+          }
+        }
+        if (measured != null) break;
+      }
+      if (_run == run && state == CoreState.connected && measured != null) {
+        pingMs = measured;
+        pingAt = DateTime.now();
+        pingSamples.add(measured);
+        if (pingSamples.length > 14) pingSamples.removeAt(0);
+      }
+    } catch (_) {
+      // Best-effort ping measurement; never interrupts active tunnel.
+    } finally {
+      if (_run == run) {
+        pingBusy = false;
+        _notify();
+      }
+    }
+  }
+
+  /// Resolves the connected exit country and gateway in the background without blocking Connect.
+  /// Works across ALL routes (Auto, WireGuard, MASQUE, MASQUE², Gool, Tor, Bypass, Fox)
+  /// on both Desktop (SOCKS5) and Android (whole-device VPN or SOCKS5).
+  Future<void> _resolveConnectedLocation(int run) async {
+    if (_resolvingLocation || _run != run || state != CoreState.connected) return;
+    _resolvingLocation = true;
+    try {
+      // 1. If Fox is active, inspect Fox status first.
+      if (settings.foxOnly) {
+        try {
+          final status = await backend.foxRequest('GET', '/api/status');
+          if (_run != run || state != CoreState.connected) return;
+          final exit = status['exit'] is Map ? Map<String, dynamic>.from(status['exit'] as Map) : const <String, dynamic>{};
+          final proxy = status['proxy'] is Map ? Map<String, dynamic>.from(status['proxy'] as Map) : const <String, dynamic>{};
+          final ip = (exit['ipv4'] as String?)?.trim();
+          final upstream = (proxy['upstream'] as String?)?.trim();
+          if (ip != null && ip.isNotEmpty) {
+            edge = ip;
+          } else if (upstream != null && upstream.isNotEmpty) {
+            edge ??= upstream;
+          }
+          final cc = ((exit['country_code'] ?? proxy['country_code'] ?? status['selection']) as String?)?.trim().toLowerCase() ?? '';
+          final name = ((exit['country'] ?? proxy['country']) as String?)?.trim() ?? '';
+          if (isCountryCode(cc) && cc != 'xx' && cc != 't1') {
+            connectedCountryCode = cc;
+            connectedCountryLabel = name.isNotEmpty ? name : countryName(cc);
+            _notify();
+          }
+        } catch (_) {}
+      }
+
+      // 2. If Tor already reported a concrete exit country, use it.
+      if (usesTor && connectedCountryCode == null) {
+        final inUse = torExitInUse;
+        if (inUse != null && isCountryCode(inUse)) {
+          connectedCountryCode = inUse.toLowerCase();
+          connectedCountryLabel = countryName(connectedCountryCode!);
+          _notify();
+        } else if (isCountryCode(settings.torExit)) {
+          connectedCountryCode = settings.torExit.toLowerCase();
+          connectedCountryLabel = countryName(connectedCountryCode!);
+          _notify();
+        }
+      }
+
+      // 3. Probe GeoIP / Cloudflare trace through the active tunnel for ALL connection types
+      //    (WireGuard, MASQUE, MASQUE², Gool, Tor, Bypass, Auto, and Fox fallback).
+      //    Retries once after 2s in case the tunnel or SOCKS5 listener is still warming up.
+      if (backend.platformLabel != 'test' && (connectedCountryCode == null || edge == null)) {
+        final portsToTry = <int?>[
+          if (backend.isAndroid && vpnUp) null,
+          settings.socksPort,
+          if (!(backend.isAndroid && vpnUp) && (vpnUp || settings.bypassOnly)) null,
+        ];
+
+        for (var attempt = 0; attempt < 2; attempt++) {
+          if (_run != run || state != CoreState.connected) return;
+          if (attempt > 0) {
+            await Future<void>.delayed(const Duration(milliseconds: 2200));
+            if (_run != run || state != CoreState.connected) return;
+          }
+          for (final port in portsToTry) {
+            if (connectedCountryCode != null && edge != null) break;
+            final found = await _probeExitCountry(run, socksPort: port);
+            if (found && connectedCountryCode != null) break;
+          }
+          if (connectedCountryCode != null) break;
+        }
+      }
+    } catch (_) {
+      // Location probe is best-effort and never interrupts the active session.
+    } finally {
+      _resolvingLocation = false;
+    }
+  }
+
+  /// Probes Cloudflare trace and lightweight GeoIP fallbacks to discover exit country and IP.
+  Future<bool> _probeExitCountry(int run, {int? socksPort}) async {
+    // 3a. Cloudflare trace endpoints (fast, zero-key, returns loc=CC, ip=..., colo=...).
+    for (final host in const ['oryvex.top', 'www.cloudflare.com', 'cloudflare.com']) {
+      if (_run != run || state != CoreState.connected) return false;
+      HttpsReply reply;
+      try {
+        reply = await HttpsGet.fetch(
+          host,
+          '/cdn-cgi/trace',
+          socksPort: socksPort,
+          timeout: const Duration(seconds: 6),
+        );
+      } catch (_) {
+        continue;
+      }
+      if (!reply.ok || reply.body.isEmpty) continue;
+      String? loc;
+      String? ip;
+      String? colo;
+      for (final rawLine in reply.body.split('\n')) {
+        final idx = rawLine.indexOf('=');
+        if (idx <= 0) continue;
+        final k = rawLine.substring(0, idx).trim();
+        final v = rawLine.substring(idx + 1).trim();
+        if (k == 'loc' && v.length == 2) loc = v.toLowerCase();
+        if (k == 'ip' && v.isNotEmpty) ip = v;
+        if (k == 'colo' && v.isNotEmpty) colo = v;
+      }
+      var updated = false;
+      if (loc != null && isCountryCode(loc) && loc != 'xx' && loc != 't1' && connectedCountryCode == null) {
+        connectedCountryCode = loc;
+        connectedCountryLabel = countryName(loc);
+        _gui('[+] connected country ${loc.toUpperCase()} (${connectedCountryLabel!})');
+        updated = true;
+      }
+      if ((edge == null || edge!.isEmpty) && ip != null && ip.isNotEmpty) {
+        edge = (colo != null && colo.isNotEmpty) ? '$ip ($colo)' : ip;
+        _session?.gateway = edge;
+        updated = true;
+      }
+      if (updated) _notify();
+      if (connectedCountryCode != null) return true;
+    }
+
+    // 3b. JSON GeoIP fallback (api.country.is -> {"ip":"...","country":"DE"}).
+    if (_run == run && state == CoreState.connected && connectedCountryCode == null) {
+      try {
+        final reply = await HttpsGet.fetch(
+          'api.country.is',
+          '/',
+          socksPort: socksPort,
+          timeout: const Duration(seconds: 6),
+        );
+        if (reply.ok && reply.body.isNotEmpty) {
+          final decoded = jsonDecode(reply.body);
+          if (decoded is Map) {
+            final cc = (decoded['country'] as String?)?.trim().toLowerCase() ?? '';
+            final ip = (decoded['ip'] as String?)?.trim() ?? '';
+            if (isCountryCode(cc) && cc != 'xx' && cc != 't1') {
+              connectedCountryCode = cc;
+              connectedCountryLabel = countryName(cc);
+              _gui('[+] connected country ${cc.toUpperCase()} (${connectedCountryLabel!})');
+              if ((edge == null || edge!.isEmpty) && ip.isNotEmpty) {
+                edge = ip;
+                _session?.gateway = edge;
+              }
+              _notify();
+              return true;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 3c. Plain-text fallback (ipinfo.io/country -> "DE").
+    if (_run == run && state == CoreState.connected && connectedCountryCode == null) {
+      try {
+        final reply = await HttpsGet.fetch(
+          'ipinfo.io',
+          '/country',
+          socksPort: socksPort,
+          timeout: const Duration(seconds: 6),
+        );
+        if (reply.ok && reply.body.isNotEmpty) {
+          final cc = reply.body.trim().toLowerCase();
+          if (isCountryCode(cc) && cc != 'xx' && cc != 't1') {
+            connectedCountryCode = cc;
+            connectedCountryLabel = countryName(cc);
+            _gui('[+] connected country ${cc.toUpperCase()} (${connectedCountryLabel!})');
+            _notify();
+            return true;
+          }
+        }
+      } catch (_) {}
+    }
+    return connectedCountryCode != null;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _cancelReconnect();
+    _sub?.cancel();
+    _notifyTimer?.cancel();
+    super.dispose();
+  }
+}
