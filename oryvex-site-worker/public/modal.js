@@ -1,0 +1,213 @@
+/* === OryvexVPN OxAlert v45 — Defers to Real React 18 TSX (/ox-alert-react.js), with Fixed Flat IN/OUT Fallback === */
+(function initOxAlertFallback(global) {
+  if (global.__OX_REACT_TSX_READY__ || global.__OX_ALERT_V45_FALLBACK__) return;
+  global.__OX_ALERT_V45_FALLBACK__ = true;
+
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var SVG_TAGS = { svg: 1, path: 1, circle: 1, line: 1, polyline: 1, rect: 1, g: 1 };
+
+  function h(type, props) {
+    var children = [];
+    for (var i = 2; i < arguments.length; i++) {
+      var c = arguments[i];
+      if (Array.isArray(c)) {
+        for (var j = 0; j < c.length; j++) if (c[j] != null && c[j] !== false) children.push(c[j]);
+      } else if (c != null && c !== false) children.push(c);
+    }
+    return { type: type, props: props || {}, children: children };
+  }
+
+  function render(vnode) {
+    if (vnode == null || typeof vnode === "boolean") return document.createTextNode("");
+    if (typeof vnode === "string" || typeof vnode === "number") return document.createTextNode(String(vnode));
+    if (typeof vnode.type === "function") return render(vnode.type(Object.assign({}, vnode.props, { children: vnode.children })));
+    var isSvg = !!SVG_TAGS[vnode.type];
+    var el = isSvg ? document.createElementNS(SVG_NS, vnode.type) : document.createElement(vnode.type);
+    var p = vnode.props || {};
+    Object.keys(p).forEach(function (k) {
+      var v = p[k];
+      if (k === "children" || v == null || v === false) return;
+      if (k === "className") { if (isSvg) el.setAttribute("class", String(v)); else el.className = String(v); }
+      else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+      else if (k === "ref" && typeof v === "function") v(el);
+      else if (k.indexOf("on") === 0 && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v);
+      else if (k === "autoFocus" && v) el.setAttribute("data-ox-autofocus", "1");
+      else if (v === true) el.setAttribute(k, "");
+      else el.setAttribute(k, String(v));
+    });
+    vnode.children.forEach(function (c) { el.appendChild(render(c)); });
+    return el;
+  }
+
+  function norm(t) {
+    if (t === "error" || t === "danger") return "danger";
+    if (t === "warning" || t === "warn") return "warn";
+    if (t === "success") return "success";
+    return "info";
+  }
+
+  function iconSvg(kind, size) {
+    var t = norm(kind);
+    var s = size || 22;
+    var base = { width: s, height: s, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.5", "stroke-linecap": "round", "stroke-linejoin": "round", className: "ox-status-svg" };
+    if (t === "success") return h("svg", base, h("path", { d: "M5 13l4 4L19 7", className: "ox-icon-draw" }));
+    if (t === "danger") return h("svg", base, h("path", { d: "M7 7l10 10", className: "ox-icon-draw" }), h("path", { d: "M17 7L7 17", className: "ox-icon-draw ox-icon-draw-delay" }));
+    if (t === "warn") return h("svg", base, h("path", { d: "M12 7v6.5", className: "ox-icon-draw" }), h("circle", { cx: "12", cy: "17.2", r: "1.25", fill: "currentColor", stroke: "none" }));
+    return h("svg", base, h("circle", { cx: "12", cy: "7.2", r: "1.25", fill: "currentColor", stroke: "none" }), h("path", { d: "M12 11v6.5", className: "ox-icon-draw" }));
+  }
+
+  function closeSvg(size) {
+    return h("svg", { width: size || 15, height: size || 15, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.25", "stroke-linecap": "round", "stroke-linejoin": "round" }, h("path", { d: "M18 6L6 18M6 6l12 12" }));
+  }
+
+  var activeCtrl = null;
+  function fire(opts) {
+    opts = opts || {};
+    if (activeCtrl) activeCtrl.forceClose(false);
+    return new Promise(function (resolve) {
+      var t = norm(opts.type);
+      var settled = false, closing = false, timerId = null;
+      function dismiss(res) {
+        if (closing || settled) return;
+        closing = true;
+        if (timerId) { clearTimeout(timerId); timerId = null; }
+        document.removeEventListener("keydown", onKey, true);
+        el.setAttribute("data-phase", "out");
+        setTimeout(function () {
+          if (settled) return;
+          settled = true;
+          if (el.parentNode) el.parentNode.removeChild(el);
+          if (activeCtrl && activeCtrl.el === el) activeCtrl = null;
+          resolve(Boolean(res));
+        }, 210);
+      }
+      function forceClose(res) {
+        if (settled) return;
+        settled = true; closing = true;
+        if (timerId) { clearTimeout(timerId); timerId = null; }
+        document.removeEventListener("keydown", onKey, true);
+        if (el.parentNode) el.parentNode.removeChild(el);
+        if (activeCtrl && activeCtrl.el === el) activeCtrl = null;
+        resolve(Boolean(res));
+      }
+      function onKey(e) {
+        if (e.key === "Escape") { e.preventDefault(); dismiss(false); }
+        else if (e.key === "Enter" && ((document.activeElement && document.activeElement.tagName) || "") !== "BUTTON") { e.preventDefault(); dismiss(true); }
+      }
+      var el = render(h("div", {
+        className: "ox-swal-backdrop", "data-phase": "enter", "data-type": t, role: "dialog", "aria-modal": "true",
+        onClick: function (e) { if (e.target === e.currentTarget && opts.allowOutsideClick !== false) dismiss(false); }
+      },
+        h("div", { className: "ox-swal-box", "data-type": t },
+          h("div", { className: "ox-swal-bar ox-swal-bar-" + t }),
+          h("button", { type: "button", className: "ox-swal-close", "aria-label": "Close", onClick: function () { dismiss(false); } }, closeSvg(15)),
+          h("div", { className: "ox-swal-head" },
+            h("div", { className: "ox-swal-ring ox-swal-ring-" + t }, iconSvg(t, 23)),
+            h("div", { className: "ox-swal-copy" },
+              h("h3", { className: "ox-swal-title" }, opts.title || "Notice"),
+              opts.text ? h("p", { className: "ox-swal-text" }, opts.text) : null
+            )
+          ),
+          h("div", { className: "ox-swal-actions" },
+            opts.showCancel ? h("button", { type: "button", className: "ox-swal-btn ox-swal-btn-cancel", onClick: function () { dismiss(false); } }, opts.cancelText || "Cancel") : null,
+            h("button", { type: "button", autoFocus: true, className: "ox-swal-btn ox-swal-btn-confirm ox-swal-btn-" + t, onClick: function () { dismiss(true); } }, opts.confirmText || "OK")
+          )
+        )
+      ));
+      activeCtrl = { el: el, dismiss: dismiss, forceClose: forceClose };
+      document.body.appendChild(el);
+      document.addEventListener("keydown", onKey, true);
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          if (!closing) {
+            el.setAttribute("data-phase", "in");
+            el.querySelectorAll(".ox-icon-draw").forEach(function (n) { n.classList.add("ox-icon-drawn"); });
+            var b = el.querySelector("[data-ox-autofocus]");
+            if (b) try { b.focus({ preventScroll: true }); } catch (_) {}
+          }
+        });
+      });
+      if (opts.timer && Number(opts.timer) > 0) timerId = setTimeout(function () { dismiss(true); }, Number(opts.timer));
+    });
+  }
+
+  var toastRoot = null;
+  function getToastRoot() {
+    if (toastRoot && document.body.contains(toastRoot)) return toastRoot;
+    toastRoot = document.getElementById("ox-toast-root");
+    if (!toastRoot) {
+      toastRoot = render(h("div", { id: "ox-toast-root", className: "ox-toast-stack", "aria-live": "polite" }));
+      document.body.appendChild(toastRoot);
+    }
+    return toastRoot;
+  }
+
+  function toast(title, type, opts) {
+    opts = opts || {};
+    var t = norm(type || "info");
+    var duration = Number(opts.duration) > 0 ? Number(opts.duration) : 3400;
+    var root = getToastRoot();
+    while (root.children.length >= 4) {
+      var oldest = root.firstElementChild;
+      if (oldest && oldest.__oxDismiss) oldest.__oxDismiss();
+      else if (oldest) root.removeChild(oldest);
+      else break;
+    }
+    var remaining = duration, startedAt = Date.now(), timer = null, closed = false, progEl = null;
+    function dismiss() {
+      if (closed) return;
+      closed = true;
+      if (timer) { clearTimeout(timer); timer = null; }
+      wrapEl.setAttribute("data-phase", "out");
+      itemEl.setAttribute("data-phase", "out");
+      setTimeout(function () { if (wrapEl.parentNode) wrapEl.parentNode.removeChild(wrapEl); }, 220);
+    }
+    function start() {
+      if (closed) return;
+      startedAt = Date.now();
+      timer = setTimeout(dismiss, remaining);
+      if (progEl) { progEl.style.transition = "transform " + remaining + "ms linear"; progEl.style.transform = "scaleX(0)"; }
+    }
+    function pause() {
+      if (closed || !timer) return;
+      clearTimeout(timer); timer = null;
+      remaining = Math.max(250, remaining - (Date.now() - startedAt));
+      if (progEl) { progEl.style.transition = "none"; progEl.style.transform = "scaleX(" + Math.max(0, Math.min(1, remaining / duration)) + ")"; }
+    }
+    var itemEl = null;
+    var wrapEl = render(h("div", { className: "ox-toast-wrap", "data-phase": "enter" },
+      h("div", { className: "ox-toast-clip" },
+        h("div", {
+          className: "ox-toast-item ox-toast-" + t, "data-phase": "enter", role: "status",
+          ref: function (n) { itemEl = n; }, onMouseenter: pause, onMouseleave: start
+        },
+          h("span", { className: "ox-toast-icon ox-toast-icon-" + t }, iconSvg(t, 15)),
+          h("span", { className: "ox-toast-msg" }, String(title || "")),
+          h("button", { type: "button", className: "ox-toast-x", "aria-label": "Dismiss", onClick: dismiss }, closeSvg(14)),
+          h("div", { className: "ox-toast-prog-track" }, h("div", { className: "ox-toast-prog-fill ox-toast-prog-" + t, ref: function (n) { progEl = n; } }))
+        )
+      )
+    ));
+    wrapEl.__oxDismiss = dismiss;
+    root.appendChild(wrapEl);
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        if (!closed) {
+          wrapEl.setAttribute("data-phase", "in");
+          itemEl.setAttribute("data-phase", "in");
+          itemEl.querySelectorAll(".ox-icon-draw").forEach(function (n) { n.classList.add("ox-icon-drawn"); });
+          start();
+        }
+      });
+    });
+    return { close: dismiss };
+  }
+
+  global.OxAlert = {
+    fire: fire,
+    confirm: function (o) { return fire(Object.assign({ showCancel: true }, o || {})); },
+    toast: toast,
+    close: function () { if (activeCtrl) activeCtrl.dismiss(false); }
+  };
+})(window);
+
