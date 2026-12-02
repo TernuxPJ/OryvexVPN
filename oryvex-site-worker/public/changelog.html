@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Changelog — OryvexVPN</title>
+<meta name="description" content="Release notes, new features, and reliability improvements for OryvexVPN.">
+<meta name="author" content="Muvixo">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+<meta name="theme-color" content="#04060A">
+<link rel="canonical" href="https://oryvex.top/changelog">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/icon-180.png">
+<link rel="preload" as="font" type="font/ttf" href="/assets/fonts/Geist-Regular.ttf" crossorigin>
+<link rel="preload" as="font" type="font/ttf" href="/assets/fonts/Geist-SemiBold.ttf" crossorigin>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="OryvexVPN">
+<meta property="og:title" content="Changelog — OryvexVPN">
+<meta property="og:description" content="Release notes, new features, and reliability improvements for OryvexVPN.">
+<meta property="og:url" content="https://oryvex.top/changelog">
+<meta property="og:image" content="https://oryvex.top/assets/icons/icon-512.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Changelog — OryvexVPN">
+<meta name="twitter:description" content="Release notes, new features, and reliability improvements for OryvexVPN.">
+<meta name="twitter:image" content="https://oryvex.top/assets/icons/icon-512.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"OryvexVPN","applicationCategory":"SecurityApplication","operatingSystem":"Windows, Android","url":"https://oryvex.top/changelog","author":{"@type":"Person","name":"Muvixo"}}</script>
+<style>
+/* OryvexVPN · OryvexVPN Obsidian Design System
+   Ink surfaces (#04060a / #0b0d13 / #12151c), one signal blue (#378eff),
+   pill controls, 18px hairline-ring surfaces, rack-focus motion, and bundled Geist + Vazirmatn TTF fonts. */
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/assets/fonts/GeistMono-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/assets/fonts/GeistMono-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/assets/fonts/GeistMono-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Vazirmatn"; src: url("/assets/fonts/Vazirmatn-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200D; }
+@font-face { font-family: "Vazirmatn"; src: url("/assets/fonts/Vazirmatn-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200D; }
+@font-face { font-family: "Vazirmatn"; src: url("/assets/fonts/Vazirmatn-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200D; }
+@font-face { font-family: "Vazirmatn"; src: url("/assets/fonts/Vazirmatn-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200D; }
+@font-face { font-family: "VexoArabic"; src: url("/assets/fonts/NotoSansArabic-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200D; }
+@font-face { font-family: "VexoArabic"; src: url("/assets/fonts/NotoSansArabic-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200D; }
+
+:root {
+  color-scheme: dark;
+  --font-sans: "Geist", "Vazirmatn", "VexoArabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", "Vazirmatn", "VexoArabic", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --bg: #04060a;
+  --surface: #0b0d13;
+  --surface-2: #12151c;
+  --surface-3: #1c1f27;
+  --nav-bg: rgba(4, 6, 10, 0.84);
+  --line: #20232a;
+  --line-hi: rgba(255, 255, 255, 0.14);
+  --ring: rgba(255, 255, 255, 0.07);
+  --text: #f4f5f8;
+  --muted: #abaeb6;
+  --soft: #777a83;
+  --accent: #378eff;
+  --accent-hover: #4ca1ff;
+  --link: #60b0ff;
+  --glow: transparent;
+  --accent-wash: rgba(55, 142, 255, 0.16);
+  --accent-line: rgba(55, 142, 255, 0.45);
+  --green: #51c672;
+  --green-wash: rgba(81, 198, 114, 0.14);
+  --green-line: rgba(81, 198, 114, 0.38);
+  --amber: #f5ae39;
+  --amber-wash: rgba(245, 174, 57, 0.14);
+  --amber-line: rgba(245, 174, 57, 0.40);
+  --red: #f85452;
+  --red-wash: rgba(248, 84, 82, 0.14);
+  --red-line: rgba(248, 84, 82, 0.42);
+  --contrast-bg: #f4f5f8;
+  --contrast-fg: #04060a;
+  --shadow-card: none;
+  --shadow-hover: none;
+  --shadow-pop: none;
+  --shadow-btn: none;
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-pop: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --ease-in-smooth: cubic-bezier(0.3, 0.1, 0.3, 1);
+  --ease-out-smooth: cubic-bezier(0.5, 0, 0.75, 0);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f7f9fd;
+  --surface: #fefeff;
+  --surface-2: #eff1f6;
+  --surface-3: #e2e5eb;
+  --nav-bg: rgba(247, 249, 253, 0.86);
+  --line: #dbdee4;
+  --line-hi: rgba(13, 17, 27, 0.16);
+  --ring: rgba(13, 17, 27, 0.08);
+  --text: #0e111a;
+  --muted: #4e535c;
+  --soft: #737780;
+  --accent: #246bf6;
+  --accent-hover: #1d58dc;
+  --link: #246bf6;
+  --glow: transparent;
+  --accent-wash: rgba(36, 107, 246, 0.10);
+  --accent-line: rgba(36, 107, 246, 0.34);
+  --green: #25984d;
+  --green-wash: rgba(37, 152, 77, 0.11);
+  --green-line: rgba(37, 152, 77, 0.32);
+  --amber: #d48e00;
+  --amber-wash: rgba(212, 142, 0, 0.11);
+  --amber-line: rgba(212, 142, 0, 0.32);
+  --red: #db2b33;
+  --red-wash: rgba(219, 43, 51, 0.11);
+  --red-line: rgba(219, 43, 51, 0.34);
+  --contrast-bg: #0e111a;
+  --contrast-fg: #fefeff;
+  --shadow-card: none;
+  --shadow-hover: none;
+  --shadow-pop: none;
+  --shadow-btn: none;
+}
+
+/* Base Polish */
+::selection { background: rgba(55, 142, 255, 0.32); color: #ffffff; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+html, body { font-family: var(--font-sans) !important; background-color: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, h4, button, input, select, textarea { font-family: var(--font-sans) !important; }
+code, pre, .font-mono { font-family: var(--font-mono) !important; }
+
+/* OryvexVPN Obsidian Clean Section Rhythm (Pure Ink Canvas — Zero Dot-Grid Clutter) */
+.ox-sec-hero { position: relative; padding: 56px 16px 72px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.ox-sec-subhero { position: relative; padding: 56px 16px 52px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.ox-sec { padding: 68px 16px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.ox-sec-alt { padding: 68px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.ox-sec-content { padding: 56px 16px 88px; background: var(--bg); }
+.ox-sec-cta { padding: 72px 16px 88px; background: var(--bg); }
+@media (min-width: 640px) {
+  .ox-sec-hero { padding: 68px 24px 84px; }
+  .ox-sec-subhero { padding: 64px 24px 60px; }
+  .ox-sec, .ox-sec-alt { padding: 80px 24px; }
+  .ox-sec-content { padding: 64px 24px 96px; }
+  .ox-sec-cta { padding: 84px 24px 104px; }
+}
+@media (min-width: 1024px) {
+  .ox-sec-hero { padding: 84px 24px 96px; }
+  .ox-sec-subhero { padding: 72px 24px 64px; }
+  .ox-sec, .ox-sec-alt { padding: 96px 24px; }
+  .ox-sec-content { padding: 72px 24px 112px; }
+  .ox-sec-cta { padding: 96px 24px 116px; }
+}
+
+/* OryvexVPN Obsidian Sticky Frosted Header & Pill Nav */
+.ox-nav-shell {
+  position: sticky; top: 0; z-index: 40;
+  background: var(--nav-bg);
+  
+  
+  border-bottom: 1px solid var(--line);
+}
+.ox-nav-pills {
+  display: none; align-items: center; gap: 3px;
+  padding: 4px; border-radius: 9999px;
+  border: 1px solid var(--line); background: var(--surface);
+  
+}
+@media (min-width: 1024px) { .ox-nav-pills { display: inline-flex; } }
+.ox-nav-link {
+  padding: 7px 14px; border-radius: 9999px;
+  font-size: 13.5px; font-weight: 500; color: var(--muted);
+  transition: color 180ms ease, background-color 180ms ease;
+  white-space: nowrap;
+}
+.ox-nav-link:hover { color: var(--text); background: var(--surface-2); }
+.ox-nav-link.is-active {
+  color: var(--text); background: var(--surface-2); font-weight: 600;
+  
+}
+
+/* Display Typography (OryvexVPN Tight Semibold Tracking) */
+.ox-hero-title {
+  font-family: var(--font-sans) !important;
+  font-size: clamp(2.35rem, 5.2vw, 3.85rem);
+  font-weight: 600; line-height: 1.03; letter-spacing: -0.04em;
+  color: var(--text); text-wrap: balance;
+}
+.ox-sec-title {
+  font-family: var(--font-sans) !important;
+  font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+  font-weight: 600; line-height: 1.1; letter-spacing: -0.032em;
+  color: var(--text);
+}
+
+/* Live Status Dot */
+@keyframes oxBeacon { 0% { transform: scale(1); opacity: 0.65; } 75%, 100% { transform: scale(2.4); opacity: 0; } }
+.ox-dot-live { position: relative; width: 8px; height: 8px; border-radius: 9999px; background: var(--green); display: inline-block; flex-shrink: 0; }
+.ox-dot-live::after { content: ""; position: absolute; inset: 0; border-radius: 9999px; background: var(--green); animation: oxBeacon 2.2s var(--ease-spring) infinite; }
+
+/* OryvexVPN Obsidian Pill Buttons */
+.ox-btn-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  height: 46px; padding: 0 24px; border-radius: 9999px;
+  background: var(--accent); color: #ffffff; border: 1px solid transparent;
+  font-size: 14.5px; font-weight: 600; 
+  transition: background-color 180ms ease, transform 240ms var(--ease-pop), box-shadow 220ms ease;
+  cursor: pointer; white-space: nowrap;
+}
+.ox-btn-primary:hover {
+  background: var(--accent-hover);
+  
+}
+.ox-btn-primary:active { transform: scale(0.96); transition-duration: 90ms; }
+
+.ox-btn-secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  height: 46px; padding: 0 22px; border-radius: 9999px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--line);
+  
+  font-size: 14.5px; font-weight: 500;
+  transition: border-color 180ms ease, background-color 180ms ease, transform 240ms var(--ease-pop);
+  cursor: pointer; white-space: nowrap;
+}
+.ox-btn-secondary:hover { border-color: var(--line-hi); background: var(--surface-2); }
+.ox-btn-secondary:active { transform: scale(0.96); transition-duration: 90ms; }
+
+/* Telemetry Globe Frame (18px Hairline Ink Surface) */
+.ox-globe-frame {
+  border-radius: 18px; border: 1px solid var(--line);
+  background: var(--surface); 
+  overflow: hidden; transition: border-color 220ms ease, box-shadow 260ms ease;
+}
+.ox-globe-frame:hover { border-color: var(--line-hi);  }
+.ox-globe-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 13px 18px; border-bottom: 1px solid var(--line);
+  background: var(--surface-2); font-size: 12px; font-weight: 500; color: var(--muted);
+}
+.ox-globe-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 7px;
+  padding: 13px 16px; border-top: 1px solid var(--line); background: var(--surface-2);
+}
+.ox-route-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 9999px;
+  border: 1px solid var(--line); background: var(--surface); font-size: 11.5px; font-weight: 500; color: var(--muted);
+  transition: border-color 160ms ease, color 160ms ease;
+}
+.ox-route-chip:hover { border-color: var(--accent-line); color: var(--text); }
+
+/* KPI Strip (18px Ink Surface) */
+.ox-kpi-strip {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 56px; border-radius: 18px; border: 1px solid var(--line);
+  background: var(--surface);  overflow: hidden;
+}
+@media (min-width: 768px) { .ox-kpi-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 64px; } }
+.ox-kpi-cell {
+  position: relative; padding: 26px 26px 28px;
+  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  transition: background-color 200ms ease; text-decoration: none; display: block;
+}
+.ox-kpi-cell:hover { background: var(--surface-2); }
+@media (min-width: 768px) {
+  .ox-kpi-cell { border-bottom: 0; }
+  .ox-kpi-cell:last-child { border-right: 0; }
+}
+.ox-kpi-num {
+  font-family: var(--font-sans) !important; font-size: 30px; font-weight: 600;
+  letter-spacing: -0.035em; line-height: 1.1; font-variant-numeric: tabular-nums;
+}
+
+/* Bento, Download & Protocol Cards (18px Hairline Ring Surfaces) */
+.ox-bento-card {
+  position: relative; border-radius: 18px; padding: 26px;
+  border: 1px solid var(--line); background: var(--surface);
+   overflow: hidden;
+  transition: border-color 220ms ease, box-shadow 260ms ease, background-color 200ms ease, transform 360ms var(--ease-spring);
+}
+.ox-bento-card:hover { border-color: var(--accent-line);  }
+.ox-bento-card.is-highlighted { border-color: var(--accent); background: var(--surface-2); }
+
+.ox-icon-badge {
+  width: 44px; height: 44px; border-radius: 12px;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: transform 240ms var(--ease-pop);
+}
+.ox-bento-card:hover .ox-icon-badge { transform: scale(1.06); }
+
+@keyframes oxMeterGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.ox-meter-fill { height: 100%; border-radius: 9999px; transform-origin: left center; animation: oxMeterGrow 720ms var(--ease-spring) 180ms both; }
+
+.ox-mini-card { transition: border-color 160ms ease, background-color 160ms ease; }
+.ox-mini-card:hover { border-color: var(--accent-line); background: var(--surface-3); }
+
+/* Eyebrow Pill (OryvexVPN Hairline Chip) */
+.ox-eyebrow {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 30px; padding: 0 14px; border-radius: 9999px;
+  border: 1px solid var(--line); background: var(--surface);
+  
+  font-size: 12px; font-weight: 500; letter-spacing: 0.01em;
+  color: var(--muted); margin-bottom: 18px;
+}
+
+/* OryvexVPN Obsidian Motion Vocabulary: Rack Focus In/Out (fade + scale + blur) */
+@keyframes oxRackIn { from { opacity: 0; filter: blur(6px); transform: scale(0.97); } to { opacity: 1; filter: none; transform: none; } }
+@keyframes oxRackOut { from { opacity: 1; filter: none; transform: none; } to { opacity: 0; filter: blur(6px); transform: scale(0.95); } }
+@keyframes oxFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes oxFadeOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes oxDrawerIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes oxDrawerOut { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@keyframes oxSpin { to { transform: rotate(360deg); } }
+
+.anim-scale-in, .anim-slide-in { animation: oxRackIn 520ms var(--ease-spring) backwards; }
+.anim-scale-out, .anim-slide-out { animation: oxRackOut 200ms var(--ease-out-smooth) forwards; }
+.anim-fade-in { animation: oxFadeIn 260ms var(--ease-in-smooth) backwards; }
+.anim-fade-out { animation: oxFadeOut 200ms var(--ease-out-smooth) forwards; }
+
+.ox-hero-cascade > * { animation: oxRackIn 680ms var(--ease-spring) backwards; }
+.ox-hero-cascade > *:nth-child(2) { animation-delay: 65ms; }
+.ox-hero-cascade > *:nth-child(3) { animation-delay: 130ms; }
+.ox-hero-cascade > *:nth-child(4) { animation-delay: 195ms; }
+.ox-hero-cascade > *:nth-child(5) { animation-delay: 260ms; }
+
+.ox-reveal {
+  opacity: 0; filter: blur(6px); transform: scale(0.98);
+  transition: opacity 640ms var(--ease-spring), filter 640ms var(--ease-spring), transform 640ms var(--ease-spring);
+}
+.ox-reveal.in-view { opacity: 1; filter: none; transform: none; }
+
+.ox-stagger > * { animation: oxRackIn 560ms var(--ease-spring) backwards; }
+.ox-stagger > *:nth-child(2) { animation-delay: 55ms; }
+.ox-stagger > *:nth-child(3) { animation-delay: 110ms; }
+.ox-stagger > *:nth-child(4) { animation-delay: 165ms; }
+.ox-stagger > *:nth-child(5) { animation-delay: 220ms; }
+.ox-stagger > *:nth-child(6) { animation-delay: 275ms; }
+.ox-stagger > *:nth-child(7) { animation-delay: 330ms; }
+.ox-stagger > *:nth-child(8) { animation-delay: 385ms; }
+
+/* Loader */
+.ox-loader-overlay { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+.ox-loader-ring { width: 42px; height: 42px; border-radius: 9999px; border: 2.5px solid var(--line); border-top-color: var(--accent); animation: oxSpin 720ms linear infinite; }
+.ox-loader-overlay.leaving { animation: oxFadeOut 220ms var(--ease-out-smooth) forwards; pointer-events: none; }
+.ox-loader-overlay.done { display: none; }
+
+.ox-drawer-backdrop { animation: oxFadeIn 220ms var(--ease-in-smooth) both; }
+.ox-drawer-backdrop.leaving { animation: oxFadeOut 180ms var(--ease-out-smooth) both; }
+.ox-drawer-panel { animation: oxDrawerIn 280ms var(--ease-spring) both; }
+.ox-drawer-backdrop.leaving .ox-drawer-panel { animation: oxDrawerOut 200ms var(--ease-out-smooth) both; }
+
+/* Status 30-day uptime grid */
+.ox-status-bars { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 4px; }
+.ox-sbar { height: 24px; border-radius: 4px; background: rgba(81, 198, 114, 0.85); transition: transform 160ms var(--ease-spring); }
+.ox-sbar:hover { transform: scaleY(1.22); }
+.ox-sbar.warn { background: rgba(245, 174, 57, 0.88); }
+.ox-sbar.bad { background: rgba(248, 84, 82, 0.88); }
+
+/* SweetAlert & Toast */
+@keyframes oxToastBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (max-width: 640px) {
+}
+
+/* Comparison table */
+.ox-table-wrap { width: 100%; overflow-x: auto; border-radius: 18px; border: 1px solid var(--line); background: var(--surface);  }
+.ox-cmp-table { width: 100%; border-collapse: collapse; min-width: 580px; text-align: left; }
+.ox-cmp-table th, .ox-cmp-table td { padding: 17px 22px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.ox-cmp-table thead th { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: var(--surface-2); }
+.ox-cmp-table thead th.is-brand { color: var(--link); background: var(--accent-wash); }
+.ox-cmp-table tbody tr { transition: background-color 150ms ease; }
+.ox-cmp-table tbody tr:hover { background: rgba(255, 255, 255, 0.018); }
+.ox-cmp-table tbody tr:last-child td { border-bottom: 0; }
+.ox-cmp-table td.is-brand { background: rgba(55, 142, 255, 0.06); font-weight: 600; color: var(--text); }
+
+/* FAQ Accordion */
+.ox-faq-panel { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 300ms var(--ease-spring), opacity 240ms ease; }
+.ox-faq-panel.is-open { grid-template-rows: 1fr; opacity: 1; }
+.ox-faq-inner { overflow: hidden; }
+.ox-faq-chev { display: inline-flex; transition: transform 280ms var(--ease-spring), color 200ms ease; }
+.ox-faq-btn[aria-expanded="true"] .ox-faq-chev { transform: rotate(180deg); color: var(--link); }
+
+
+/* Flat matte system: zero neon, zero shadows, crisp borders only */
+*, *::before, *::after { box-shadow: none; text-shadow: none; }
+body { background-image: none !important; }
+.btn.is-busy, button:disabled { opacity: 0.72; cursor: wait; }
+.ox-spinner-sm { width: 15px; height: 15px; border-radius: 999px; border: 2px solid currentColor; border-top-color: transparent; display: inline-block; vertical-align: middle; animation: oxSpin 0.65s linear infinite; flex-shrink: 0; }
+@keyframes oxSpin { to { transform: rotate(360deg); } }
+
+/* Modern Flat Precision Loader (Zero Neon, Zero Shadow) */
+.ox-loader-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--bg, #04060a);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+}
+.ox-loader-overlay.done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.22s ease, visibility 0s linear 0.22s;
+}
+.ox-loader-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 0;
+  background: transparent !important;
+  border: 0 !important;
+}
+.ox-loader-mark {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ox-loader-ring {
+  position: absolute;
+  inset: 0;
+  width: 68px;
+  height: 68px;
+  animation: oxSpin 1.15s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+}
+.ox-loader-logo {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  object-fit: contain;
+  background: var(--card, #0e121b);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.085));
+  padding: 4px;
+}
+.ox-loader-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.ox-loader-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text, #f4f6fa);
+}
+.ox-loader-sub {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted, #9ca5b7);
+}
+.ox-loader-bar {
+  width: 152px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--subtle, #151a26);
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.065));
+  overflow: hidden;
+  position: relative;
+}
+.ox-loader-bar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 44%;
+  border-radius: 999px;
+  background: var(--accent, #378eff);
+  animation: oxSlideBar 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes oxSlideBar {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(250%); }
+}
+
+</style>
+<link rel="stylesheet" href="/style.css?v=20261202v49">
+<link rel="stylesheet" href="/assets/css/tailwind.css?v=20261202v49">
+<script>try{if(localStorage.getItem('oryvex-site-theme')==='light'){document.documentElement.setAttribute('data-theme','light');}}catch(_){}</script>
+</head>
+<body data-page="changelog">
+<div id="ox-page-loader" class="ox-loader-overlay" aria-label="Loading"><div class="ox-loader-box"><div class="ox-loader-mark"><svg class="ox-loader-ring" viewBox="0 0 68 68" fill="none" aria-hidden="true"><circle cx="34" cy="34" r="31" stroke="currentColor" stroke-opacity="0.12" stroke-width="2"/><path d="M34 3 A31 31 0 0 1 65 34" stroke="var(--accent, #378eff)" stroke-width="2.4" stroke-linecap="round"/></svg><img class="ox-loader-logo" src="/assets/icons/icon-192.png" alt="OryvexVPN"></div><div class="ox-loader-text"><span class="ox-loader-title">OryvexVPN</span><span class="ox-loader-sub">Loading workspace</span></div><div class="ox-loader-bar" aria-hidden="true"></div></div></div>
+<div id="root"></div>
+<noscript><main style="max-width:720px;margin:48px auto;padding:24px;font-family:Inter,sans-serif"><h1>Changelog — OryvexVPN</h1><p>Release notes, new features, and reliability improvements for OryvexVPN.</p></main></noscript>
+<script src="/app.js?v=20261202v49" defer></script>
+</body>
+</html>
