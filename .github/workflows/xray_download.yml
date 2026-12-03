@@ -1,0 +1,58 @@
+name: Test Xray-core Downloads
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/xray_download.yml"
+      - ".github/workflows/apps.yml"
+
+jobs:
+  verify-xray-downloads:
+    name: Verify Windows & Android Xray-core Download URLs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test Xray-core v25.3.6 downloads (Windows x64, Android arm64-v8a, Android armeabi-v7a)
+        run: |
+          set -euo pipefail
+          XRAY_VER="v25.3.6"
+          mkdir -p /tmp/xray-test/win64 /tmp/xray-test/arm64 /tmp/xray-test/arm32
+
+          echo "=== [1/3] Windows x64 (Xray-windows-64.zip) ==="
+          WIN_URL="https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-windows-64.zip"
+          curl -fsSL "$WIN_URL" -o /tmp/xray-test/win64.zip
+          unzip -o -j /tmp/xray-test/win64.zip xray.exe geoip.dat geosite.dat -d /tmp/xray-test/win64
+          test -s /tmp/xray-test/win64/xray.exe
+          test -s /tmp/xray-test/win64/geoip.dat
+          test -s /tmp/xray-test/win64/geosite.dat
+          ls -lh /tmp/xray-test/win64/
+          file /tmp/xray-test/win64/xray.exe
+
+          echo ""
+          echo "=== [2/3] Android arm64-v8a (Xray-android-arm64-v8a.zip) ==="
+          ARM64_URL="https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-android-arm64-v8a.zip"
+          curl -fsSL "$ARM64_URL" -o /tmp/xray-test/arm64.zip
+          unzip -o -j /tmp/xray-test/arm64.zip xray -d /tmp/xray-test/arm64
+          test -s /tmp/xray-test/arm64/xray
+          ls -lh /tmp/xray-test/arm64/xray
+          file /tmp/xray-test/arm64/xray
+
+          echo ""
+          echo "=== [3/3] Android armeabi-v7a (arm32-v7a with linux fallback) ==="
+          ARM32_PRIMARY="https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-android-arm32-v7a.zip"
+          ARM32_FALLBACK="https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-linux-arm32-v7a.zip"
+          if curl -fsSL "$ARM32_PRIMARY" -o /tmp/xray-test/arm32.zip; then
+            echo "Downloaded primary: $ARM32_PRIMARY"
+          else
+            echo "Primary 404, falling back to: $ARM32_FALLBACK"
+            curl -fsSL "$ARM32_FALLBACK" -o /tmp/xray-test/arm32.zip
+          fi
+          unzip -o -j /tmp/xray-test/arm32.zip xray -d /tmp/xray-test/arm32
+          test -s /tmp/xray-test/arm32/xray
+          ls -lh /tmp/xray-test/arm32/xray
+          file /tmp/xray-test/arm32/xray
+
+          echo ""
+          echo "=== SHA-256 Checksums ==="
+          sha256sum /tmp/xray-test/win64/xray.exe /tmp/xray-test/arm64/xray /tmp/xray-test/arm32/xray
+          echo "[OK] All 3 Xray-core download URLs verified successfully!"
