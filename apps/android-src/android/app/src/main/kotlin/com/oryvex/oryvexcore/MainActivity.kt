@@ -59,7 +59,7 @@ class MainActivity : FlutterActivity() {
                         pendingFilePick = result
                         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "*/*"
+                            type = "*" + "/" + "*"
                         }
                         @Suppress("DEPRECATION")
                         startActivityForResult(intent, REQUEST_PICK_FILE)

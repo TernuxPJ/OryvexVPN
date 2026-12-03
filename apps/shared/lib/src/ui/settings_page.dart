@@ -780,7 +780,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _addQuickSettingsTile(BuildContext context, AndroidBackend backend) async {
     try {
-      final res = await backend.requestQuickSettingsTile();
+      final res = await backend.requestAddQuickTile();
       if (!context.mounted) return;
       final msg = switch (res) {
         'added' => 'OryvexVPN tile added to Quick Settings',
