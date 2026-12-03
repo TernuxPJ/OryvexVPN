@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
-SITE = ROOT / 'site'
+SITE = ROOT / 'oryvex-site-worker' / 'public'
 ACTIVE_PROTOCOLS = {
     'auto.svg', 'wg.svg', 'masque.svg', 'mim.svg',
     'gool.svg', 'bypass.svg', 'fox.svg', 'towix.svg',

@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
-SITE = ROOT / "site"
+SITE = ROOT / "oryvex-site-worker" / "public"
 
 
 def resolve_local(raw_path: str) -> Path | None:
