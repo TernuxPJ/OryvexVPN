@@ -618,7 +618,13 @@ class XrayEngine {
           title = rawTitle.trim();
         }
       }
-      if (title.isEmpty) title = uri.host;
+      if (title.isEmpty) {
+        final h = uri.host.replaceFirst(RegExp(r'^www\.'), '');
+        final firstLabel = h.split('.').first;
+        title = (firstLabel.length >= 3 && (h.endsWith('.workers.dev') || h.endsWith('.pages.dev')))
+            ? firstLabel
+            : h;
+      }
 
       final profiles = parseMany(body, subscriptionId: subId);
       final sub = XraySubscription(
@@ -655,7 +661,7 @@ class XrayEngine {
   }
 
   /// Generates a complete, valid `xray-core` `config.json` string from [profile] and [settings].
-  static String buildXrayConfig(XrayProfile profile, CoreSettings settings, {required bool android}) {
+  static String buildXrayConfig(XrayProfile profile, CoreSettings settings, {required bool android, int? apiPort}) {
     if (profile.protocol == XrayProtocol.raw && profile.rawJson.trim().isNotEmpty) {
       return profile.rawJson;
     }
@@ -685,6 +691,14 @@ class XrayEngine {
             'routeOnly': true,
           },
         },
+      if (apiPort != null && apiPort > 0)
+        <String, dynamic>{
+          'tag': 'api-in',
+          'listen': '127.0.0.1',
+          'port': apiPort,
+          'protocol': 'dokodemo-door',
+          'settings': <String, dynamic>{'address': '127.0.0.1'},
+        },
     ];
 
     final outbounds = <Map<String, dynamic>>[
@@ -706,6 +720,8 @@ class XrayEngine {
     ];
 
     final rules = <Map<String, dynamic>>[
+      if (apiPort != null && apiPort > 0)
+        <String, dynamic>{'type': 'field', 'inboundTag': <String>['api-in'], 'outboundTag': 'api'},
       if (settings.xrayBlockQuic)
         <String, dynamic>{'type': 'field', 'network': 'udp', 'port': '443', 'outboundTag': 'block'},
       if (settings.xrayBlockAds && !android)
@@ -731,8 +747,23 @@ class XrayEngine {
 
     final config = <String, dynamic>{
       'log': <String, dynamic>{'loglevel': settings.verbose ? 'debug' : 'warning'},
+      if (apiPort != null && apiPort > 0) 'stats': <String, dynamic>{},
+      if (apiPort != null && apiPort > 0)
+        'api': <String, dynamic>{
+          'tag': 'api',
+          'services': <String>['StatsService'],
+        },
+      if (apiPort != null && apiPort > 0)
+        'policy': <String, dynamic>{
+          'system': <String, dynamic>{
+            'statsInboundUplink': true,
+            'statsInboundDownlink': true,
+            'statsOutboundUplink': true,
+            'statsOutboundDownlink': true,
+          },
+        },
       'dns': <String, dynamic>{
-        'servers': <dynamic>['1.1.1.1', '8.8.8.8', 'https+local://1.1.1.1/dns-query'],
+        'servers': <dynamic>['1.1.1.1', '8.8.8.8'],
         'queryStrategy': settings.xrayDomainStrategy,
       },
       'inbounds': inbounds,
@@ -941,41 +972,171 @@ class XrayEngine {
     return null;
   }
 
-  /// Measures real end-to-end HTTP delay through [profile] using a temporary Xray core
-  /// instance connected to [url] (default `https://www.google.com/generate_204`).
-  /// Falls back to TCP ping when the Xray binary is unavailable (e.g. in unit tests).
-  static Future<int?> realPingProfile(
-    XrayProfile profile,
+  /// Builds a lightweight, isolated Xray config for v2rayN-style real-delay testing.
+  /// Each `(port, profile)` pair gets its own ephemeral `http` inbound routed 1:1 to its
+  /// proxy outbound — zero port 1820 conflicts, zero `geosite.dat` overhead, zero blocked local DoH.
+  static String buildXrayTestConfig(
+    List<(int, XrayProfile)> entries,
+    CoreSettings settings,
+  ) {
+    final inbounds = <Map<String, dynamic>>[];
+    final outbounds = <Map<String, dynamic>>[];
+    final rules = <Map<String, dynamic>>[];
+
+    for (var i = 0; i < entries.length; i++) {
+      final (port, profile) = entries[i];
+      final inTag = 'test-in-$i';
+      final outTag = 'test-out-$i';
+      inbounds.add(<String, dynamic>{
+        'tag': inTag,
+        'listen': '127.0.0.1',
+        'port': port,
+        'protocol': 'http',
+        'settings': <String, dynamic>{'allowTransparent': false},
+      });
+      final outbound = _buildProxyOutbound(profile, settings);
+      outbound['tag'] = outTag;
+      outbounds.add(outbound);
+      rules.add(<String, dynamic>{
+        'type': 'field',
+        'inboundTag': <String>[inTag],
+        'outboundTag': outTag,
+      });
+    }
+
+    if (settings.xrayFragmentEnabled) {
+      outbounds.add(<String, dynamic>{
+        'tag': 'fragment-out',
+        'protocol': 'freedom',
+        'settings': <String, dynamic>{
+          'fragment': <String, dynamic>{
+            'packets': settings.xrayFragmentPackets,
+            'length': settings.xrayFragmentLength,
+            'interval': settings.xrayFragmentInterval,
+          },
+        },
+      });
+    }
+
+    final config = <String, dynamic>{
+      'log': <String, dynamic>{'loglevel': 'none'},
+      'inbounds': inbounds,
+      'outbounds': outbounds,
+      'routing': <String, dynamic>{
+        'domainStrategy': 'AsIs',
+        'rules': rules,
+      },
+    };
+    return jsonEncode(config);
+  }
+
+  /// Reserves [count] free ephemeral loopback ports for concurrent real-delay testing.
+  static Future<List<int>> _reserveFreePorts(int count) async {
+    final sockets = <ServerSocket>[];
+    final ports = <int>[];
+    try {
+      for (var i = 0; i < count; i++) {
+        final s = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        sockets.add(s);
+        ports.add(s.port);
+      }
+    } finally {
+      for (final s in sockets) {
+        try {
+          await s.close();
+        } catch (_) {}
+      }
+    }
+    return ports;
+  }
+
+  /// Probes [targetUri] through an ephemeral local HTTP proxy on `127.0.0.1:[proxyPort]`,
+  /// matching v2rayN / v2rayNG real-delay testing. Returns latency in ms or null on failure.
+  static Future<int?> _httpProxyDelayProbe({
+    required int proxyPort,
+    required Uri targetUri,
+    required Duration timeout,
+  }) async {
+    final client = HttpClient()
+      ..connectionTimeout = timeout
+      ..badCertificateCallback = (_, __, ___) => true
+      ..findProxy = (_) => 'PROXY 127.0.0.1:$proxyPort';
+    try {
+      final sw = Stopwatch()..start();
+      final req = await client.getUrl(targetUri).timeout(timeout);
+      req.followRedirects = false;
+      req.headers.set(HttpHeaders.userAgentHeader, 'OryvexVPN');
+      req.headers.set(HttpHeaders.connectionHeader, 'close');
+      final res = await req.close().timeout(timeout);
+      sw.stop();
+      // Drain briefly so the socket closes cleanly without hanging.
+      unawaited(res.drain<void>().catchError((_) {}));
+      if (res.statusCode >= 100 && res.statusCode < 600) {
+        return sw.elapsedMilliseconds.clamp(1, 99999);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Tests a batch of [profiles] in a single lightweight temporary Xray instance (v2rayN style).
+  /// Calls [onResult] live as each server finishes. Falls back to TCP ping if Xray binary is absent.
+  static Future<Map<String, int?>> realPingBatch(
+    List<XrayProfile> profiles,
     CoreSettings settings, {
     String? testUrl,
     Duration? timeout,
+    void Function(String profileId, int? ms)? onResult,
   }) async {
-    final effectiveTimeout = timeout ?? Duration(milliseconds: settings.xrayPingTimeoutMs.clamp(1500, 15000));
+    final results = <String, int?>{};
+    if (profiles.isEmpty) return results;
+
+    final effectiveTimeout = timeout ?? Duration(milliseconds: settings.xrayPingTimeoutMs.clamp(2500, 15000));
     final rawUrl = (testUrl ?? settings.xrayPingUrl).trim();
-    final targetUri = Uri.tryParse(rawUrl.isNotEmpty ? rawUrl : 'https://www.google.com/generate_204');
-    if (targetUri == null || targetUri.host.isEmpty) {
-      return pingProfile(profile, timeout: effectiveTimeout);
-    }
-
+    final targetUri = Uri.tryParse(rawUrl.isNotEmpty ? rawUrl : 'https://www.gstatic.com/generate_204');
     final bin = _findXrayBinary();
-    if (bin == null) {
-      return pingProfile(profile, timeout: effectiveTimeout);
+
+    if (bin == null || targetUri == null || targetUri.host.isEmpty) {
+      await Future.wait(profiles.map((p) async {
+        final ms = await pingProfile(p, timeout: effectiveTimeout);
+        results[p.id] = ms;
+        onResult?.call(p.id, ms);
+      }));
+      return results;
     }
 
-    // Reserve a free ephemeral loopback port for the temporary Xray SOCKS5 inbound.
-    int port;
+    final testable = <XrayProfile>[];
+    for (final p in profiles) {
+      if (p.protocol == XrayProtocol.raw) {
+        final ms = await realPingProfile(p, settings, testUrl: testUrl, timeout: effectiveTimeout);
+        results[p.id] = ms;
+        onResult?.call(p.id, ms);
+      } else {
+        testable.add(p);
+      }
+    }
+    if (testable.isEmpty) return results;
+
+    List<int> ports;
     try {
-      final probeSock = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      port = probeSock.port;
-      await probeSock.close();
+      ports = await _reserveFreePorts(testable.length);
     } catch (_) {
-      return pingProfile(profile, timeout: effectiveTimeout);
+      for (final p in testable) {
+        results[p.id] = null;
+        onResult?.call(p.id, null);
+      }
+      return results;
     }
 
-    final tempSettings = settings.copy()..socksPort = port;
-    final cfgJson = buildXrayConfig(profile, tempSettings, android: Platform.isAndroid);
+    final pairs = <(int, XrayProfile)>[
+      for (var i = 0; i < testable.length; i++) (ports[i], testable[i]),
+    ];
+    final cfgJson = buildXrayTestConfig(pairs, settings);
     final cfgFile = File(
-      '${Directory.systemTemp.path}${Platform.pathSeparator}ox_xping_${port}_${DateTime.now().microsecondsSinceEpoch}.json',
+      '${Directory.systemTemp.path}${Platform.pathSeparator}ox_xbatch_${ports.first}_${DateTime.now().microsecondsSinceEpoch}.json',
     );
     Process? proc;
     try {
@@ -986,48 +1147,55 @@ class XrayEngine {
         <String>['run', '-c', cfgFile.path],
         environment: <String, String>{'XRAY_LOCATION_ASSET': assetDir},
       );
+      // Drain stdout/stderr so Xray never blocks on a full OS pipe buffer.
+      unawaited(proc.stdout.drain<void>().catchError((_) {}));
+      unawaited(proc.stderr.drain<void>().catchError((_) {}));
 
-      // Wait briefly for the local Xray SOCKS5 listener to open.
-      final readyDeadline = DateTime.now().add(const Duration(milliseconds: 1400));
-      Socket? sock;
+      // Wait for the temporary Xray HTTP inbound to start listening.
+      final readyDeadline = DateTime.now().add(const Duration(milliseconds: 2200));
+      var ready = false;
       while (DateTime.now().isBefore(readyDeadline)) {
         try {
-          sock = await Socket.connect(
+          final probe = await Socket.connect(
             InternetAddress.loopbackIPv4,
-            port,
-            timeout: const Duration(milliseconds: 220),
+            ports.first,
+            timeout: const Duration(milliseconds: 200),
           );
+          probe.destroy();
+          ready = true;
           break;
         } catch (_) {
           await Future<void>.delayed(const Duration(milliseconds: 60));
         }
       }
-      if (sock == null) return null;
 
-      final targetHost = targetUri.host;
-      final isHttps = targetUri.scheme.toLowerCase() == 'https';
-      final targetPort = targetUri.hasPort ? targetUri.port : (isHttps ? 443 : 80);
-      final reqPath = targetUri.path.isEmpty
-          ? '/'
-          : (targetUri.hasQuery ? '${targetUri.path}?${targetUri.query}' : targetUri.path);
+      if (!ready) {
+        for (final p in testable) {
+          results[p.id] = null;
+          onResult?.call(p.id, null);
+        }
+        return results;
+      }
 
-      final sw = Stopwatch()..start();
-      try {
-        final ok = await _socks5HttpProbe(
-          sock,
-          host: targetHost,
-          port: targetPort,
-          path: reqPath,
-          https: isHttps,
+      await Future.wait(pairs.map((entry) async {
+        final (port, profile) = entry;
+        final ms = await _httpProxyDelayProbe(
+          proxyPort: port,
+          targetUri: targetUri,
           timeout: effectiveTimeout,
         );
-        sw.stop();
-        return ok ? sw.elapsedMilliseconds.clamp(1, 99999) : null;
-      } finally {
-        sock.destroy();
-      }
+        results[profile.id] = ms;
+        onResult?.call(profile.id, ms);
+      }));
+      return results;
     } catch (_) {
-      return null;
+      for (final p in testable) {
+        results.putIfAbsent(p.id, () {
+          onResult?.call(p.id, null);
+          return null;
+        });
+      }
+      return results;
     } finally {
       try {
         proc?.kill();
@@ -1038,93 +1206,30 @@ class XrayEngine {
     }
   }
 
-  static Future<bool> _socks5HttpProbe(
-    Socket sock, {
-    required String host,
-    required int port,
-    required String path,
-    required bool https,
-    required Duration timeout,
+  /// Measures real end-to-end HTTP delay through [profile] using a temporary Xray core
+  /// instance connected to [testUrl] (default `https://www.gstatic.com/generate_204`).
+  /// Falls back to TCP ping when the Xray binary is unavailable (e.g. in unit tests).
+  static Future<int?> realPingProfile(
+    XrayProfile profile,
+    CoreSettings settings, {
+    String? testUrl,
+    Duration? timeout,
   }) async {
-    final iter = StreamIterator<List<int>>(sock);
-    final buf = <int>[];
-
-    Future<List<int>> readExact(int n) async {
-      while (buf.length < n) {
-        final hasNext = await iter.moveNext().timeout(timeout);
-        if (!hasNext) throw const SocketException('EOF');
-        buf.addAll(iter.current);
-      }
-      final out = buf.sublist(0, n);
-      buf.removeRange(0, n);
-      return out;
+    final effectiveTimeout = timeout ?? Duration(milliseconds: settings.xrayPingTimeoutMs.clamp(2500, 15000));
+    final rawUrl = (testUrl ?? settings.xrayPingUrl).trim();
+    final targetUri = Uri.tryParse(rawUrl.isNotEmpty ? rawUrl : 'https://www.gstatic.com/generate_204');
+    if (targetUri == null || targetUri.host.isEmpty) {
+      return pingProfile(profile, timeout: effectiveTimeout);
     }
-
-    try {
-      // SOCKS5 greeting: VER=5, NMETHODS=1, NO AUTH=0
-      sock.add(const <int>[5, 1, 0]);
-      await sock.flush().timeout(timeout);
-      final greet = await readExact(2);
-      if (greet[0] != 5 || greet[1] != 0) return false;
-
-      // SOCKS5 CONNECT with domain name (ATYP=3)
-      final hostBytes = utf8.encode(host);
-      final req = <int>[
-        5, 1, 0, 3, hostBytes.length, ...hostBytes,
-        (port >> 8) & 0xFF, port & 0xFF,
-      ];
-      sock.add(req);
-      await sock.flush().timeout(timeout);
-
-      final hdr = await readExact(4);
-      if (hdr[0] != 5 || hdr[1] != 0) return false;
-      final atyp = hdr[3];
-      if (atyp == 1) {
-        await readExact(6);
-      } else if (atyp == 3) {
-        final len = (await readExact(1))[0];
-        await readExact(len + 2);
-      } else if (atyp == 4) {
-        await readExact(18);
-      } else {
-        return false;
-      }
-
-      // Stop consuming raw socket stream before upgrading to TLS or reading HTTP
-      await iter.cancel();
-
-      final httpReq = 'HEAD $path HTTP/1.1\r\n'
-          'Host: $host\r\n'
-          'User-Agent: OryvexVPN\r\n'
-          'Connection: close\r\n\r\n';
-
-      if (https) {
-        final tls = await SecureSocket.secure(
-          sock,
-          host: host,
-          onBadCertificate: (_) => true,
-        ).timeout(timeout);
-        try {
-          tls.write(httpReq);
-          await tls.flush().timeout(timeout);
-          final firstChunk = await tls.first.timeout(timeout);
-          final line = utf8.decode(firstChunk, allowMalformed: true);
-          return line.startsWith('HTTP/');
-        } finally {
-          tls.destroy();
-        }
-      } else {
-        sock.write(httpReq);
-        await sock.flush().timeout(timeout);
-        final firstChunk = await sock.first.timeout(timeout);
-        final line = utf8.decode(firstChunk, allowMalformed: true);
-        return line.startsWith('HTTP/');
-      }
-    } catch (_) {
-      try {
-        await iter.cancel();
-      } catch (_) {}
-      return false;
+    if (profile.protocol != XrayProtocol.raw) {
+      final res = await realPingBatch(
+        <XrayProfile>[profile],
+        settings,
+        testUrl: targetUri.toString(),
+        timeout: effectiveTimeout,
+      );
+      return res[profile.id];
     }
+    return pingProfile(profile, timeout: effectiveTimeout);
   }
 }

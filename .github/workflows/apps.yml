@@ -162,7 +162,7 @@ jobs:
   # ------------------------------------------------------------------
   android-apk:
     name: Android APKs
-    needs: [android-core, android-tun]
+    needs: [android-core, android-tun, windows-core]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -215,6 +215,13 @@ jobs:
         with:
           name: native-android-tun
           path: apps/android-src/android/app/src/main
+
+      - name: Fetch Towix pre-bootstrap cache
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: towix-seed-cache
+          path: apps/android-src/android/app/src/main/assets/towix-cache
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
@@ -460,12 +467,22 @@ jobs:
           curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-windows-64.zip" -o /tmp/xray-win64.zip
           unzip -o -j /tmp/xray-win64.zip xray.exe geoip.dat geosite.dat -d ../stage/core/
           cp -R pt LICENSES ../stage/core/
+          # Pre-bootstrap public Tor directory consensus for Towix fast-resume (bounded 90s, non-fatal).
+          mkdir -p ../stage/core/towix-cache
+          timeout 90 ./target/x86_64-pc-windows-msvc/release/oryvexcore.exe --towix-seed-cache ../stage/core/towix-cache || echo "::notice::Towix pre-bootstrap skipped (directory unreachable); app will bootstrap on device."
+          ls -la ../stage/core/towix-cache || true
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: native-windows-core-x64
           path: stage/core
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: towix-seed-cache
+          path: stage/core/towix-cache
+          if-no-files-found: ignore
 
 
   # ------------------------------------------------------------------

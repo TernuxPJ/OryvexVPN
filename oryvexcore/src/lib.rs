@@ -118,6 +118,15 @@ pub async fn run_with(args: Vec<String>) -> Result<()> {
         return register_identities(wanted, &base_config).await;
     }
 
+    // Pre-bootstrap mode (used during release builds): fetch a fresh Tor directory
+    // consensus cache into the target directory and exit immediately.
+    if let Ok(seed_out) = std::env::var("ORYVEXCORE_TOWIX_SEED_CACHE_OUT") {
+        let trimmed = seed_out.trim();
+        if !trimmed.is_empty() {
+            return tor::export_seed_cache(std::path::Path::new(trimmed)).await;
+        }
+    }
+
     let listen: SocketAddr = std::env::var("ORYVEXCORE_SOCKS")
         .ok()
         .and_then(|s| s.parse().ok())

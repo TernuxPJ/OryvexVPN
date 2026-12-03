@@ -209,6 +209,7 @@ class OryvexVpnService : VpnService() {
             put("RUST_LOG_STYLE", "never")
             put("NO_COLOR", "1")
             if (bypassBin.exists()) put("ORYVEXCORE_BYPASS_BIN", bypassBin.absolutePath)
+            ensureTowixSeedCache()?.let { put("ORYVEX_TOWIX_SEED_CACHE", it.absolutePath) }
         }
 
         val proc = try {
@@ -672,7 +673,11 @@ class OryvexVpnService : VpnService() {
         }
         val nameIdx = req.args.indexOf("--xray-name")
         val serverName = if (nameIdx >= 0 && nameIdx + 1 < req.args.size) req.args[nameIdx + 1] else "Xray"
-        val cleanArgs = req.args.filterIndexed { idx, _ -> idx != nameIdx && idx != nameIdx + 1 }
+        val apiIdx = req.args.indexOf("--xray-api-port")
+        val apiPort = if (apiIdx >= 0 && apiIdx + 1 < req.args.size) req.args[apiIdx + 1].toIntOrNull() else null
+        val cleanArgs = req.args.filterIndexed { idx, _ ->
+            idx != nameIdx && idx != nameIdx + 1 && idx != apiIdx && idx != apiIdx + 1
+        }
         CoreBus.line(run, "[*] xray: starting $serverName")
         val cmd = mutableListOf(bin.absolutePath)
         cmd.addAll(cleanArgs)
@@ -700,6 +705,9 @@ class OryvexVpnService : VpnService() {
                 CoreBus.line(run, "[+] socks5 server listening on 127.0.0.1:${req.socksPort}")
                 CoreBus.line(run, "[+] xray is ready · $serverName")
                 onTunnelUp(proc)
+                if (apiPort != null && apiPort > 0) {
+                    startXrayStatsThread(run, proc, bin, apiPort)
+                }
             }
         }
     }
@@ -1029,5 +1037,28 @@ class OryvexVpnService : VpnService() {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.notify(NOTIFICATION_ID, buildNotification(text))
         } catch (_: Throwable) {}
+    }
+
+    private fun ensureTowixSeedCache(): File? {
+        return try {
+            val entries = assets.list("towix-cache") ?: return null
+            if (entries.isEmpty()) return null
+            val outDir = File(filesDir, "towix-seed-cache")
+            if (!outDir.exists()) outDir.mkdirs()
+            val marker = File(outDir, ".seeded")
+            if (!marker.exists()) {
+                for (name in entries) {
+                    if (name.endsWith(".lock") || name == "lock") continue
+                    val dst = File(outDir, name)
+                    assets.open("towix-cache/$name").use { input ->
+                        dst.outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
+                marker.writeText("ok")
+            }
+            outDir
+        } catch (_: Throwable) {
+            null
+        }
     }
 }

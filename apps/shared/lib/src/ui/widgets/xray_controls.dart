@@ -30,6 +30,8 @@ class _XrayControlsState extends State<XrayControls> {
   final TextEditingController _search = TextEditingController();
   String _query = '';
   _XraySort _sort = _XraySort.fastest;
+  // 'all' = all servers, 'manual' = manually imported, otherwise a subscriptionId.
+  String _selectedGroup = 'all';
 
   @override
   void dispose() {
@@ -97,8 +99,13 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
       if (context.mounted) OxToast.show(context, 'Clipboard is empty.', kind: OxToastKind.error);
       return;
     }
+    final prevSubIds = c.settings.xraySubscriptions.map((s) => s.id).toSet();
     try {
       final count = await c.importXrayText(text);
+      final newSubs = c.settings.xraySubscriptions.where((s) => !prevSubIds.contains(s.id)).toList();
+      if (newSubs.isNotEmpty && mounted) {
+        setState(() => _selectedGroup = newSubs.last.id);
+      }
       if (!context.mounted) return;
       if (count > 0) {
         OxToast.show(context, 'Imported $count Xray server${count == 1 ? '' : 's'} from clipboard.');
@@ -301,6 +308,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                                 Navigator.of(dialogCtx).pop();
                                 try {
                                   final res = await c.addXraySubscription(url, name: subNameCtrl.text.trim());
+                                  if (mounted) setState(() => _selectedGroup = res.subscription.id);
                                   if (!context.mounted) return;
                                   OxToast.show(context, 'Added "${res.subscription.name}" (${res.profiles.length} servers).');
                                 } catch (e) {
@@ -439,8 +447,30 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
   Widget build(BuildContext context) {
     final c = widget.controller;
     final s = c.settings;
+    final subs = s.xraySubscriptions;
+    final manualCount = s.xrayProfiles.where((p) => p.subscriptionId.isEmpty).length;
+
+    // Reset active group if its subscription was deleted.
+    var activeGroup = _selectedGroup;
+    if (activeGroup != 'all' && activeGroup != 'manual') {
+      if (subs.every((sub) => sub.id != activeGroup)) {
+        activeGroup = 'all';
+      }
+    } else if (activeGroup == 'manual' && manualCount == 0 && subs.isNotEmpty) {
+      activeGroup = 'all';
+    }
+
+    final activeSubIndex = subs.indexWhere((sub) => sub.id == activeGroup);
+    final XraySubscription? activeSub = activeSubIndex >= 0 ? subs[activeSubIndex] : null;
+
+    final groupProfiles = s.xrayProfiles.where((p) {
+      if (activeGroup == 'all') return true;
+      if (activeGroup == 'manual') return p.subscriptionId.isEmpty;
+      return p.subscriptionId == activeGroup;
+    }).toList();
+
     final q = _query.trim().toLowerCase();
-    final filtered = s.xrayProfiles.where((p) {
+    final filtered = groupProfiles.where((p) {
       if (q.isEmpty) return true;
       return p.name.toLowerCase().contains(q) ||
           p.host.toLowerCase().contains(q) ||
@@ -546,8 +576,14 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
             children: [
               _SmallActionPill(
                 icon: c.xrayPinging ? Icons.hourglass_top_rounded : Icons.speed_rounded,
-                label: c.xrayPinging ? 'Testing…' : (s.xrayRealPing ? 'Real Ping' : 'TCP Ping'),
-                onTap: c.xrayPinging || s.xrayProfiles.isEmpty ? null : () => unawaited(c.pingAllXrayProfiles()),
+                label: c.xrayPinging
+                    ? 'Testing…'
+                    : (activeSub != null
+                        ? (s.xrayRealPing ? 'Test Sub ${activeSubIndex + 1}' : 'TCP Sub ${activeSubIndex + 1}')
+                        : (s.xrayRealPing ? 'Real Ping' : 'TCP Ping')),
+                onTap: c.xrayPinging || groupProfiles.isEmpty
+                    ? null
+                    : () => unawaited(c.pingAllXrayProfiles(subset: groupProfiles)),
               ),
               _SmallActionPill(
                 icon: Icons.sort_rounded,
@@ -573,47 +609,121 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                 ),
             ],
           ),
-          // Subscription badges
-          if (s.xraySubscriptions.isNotEmpty) ...[
+          // Subscription category tabs (v2rayNG / v2rayN style: All, Manual, Sub 1, Sub 2, ...)
+          if (subs.isNotEmpty) ...[
             const SizedBox(height: 10),
-            for (final sub in s.xraySubscriptions)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: Ox.surface,
-                    borderRadius: BorderRadius.circular(11),
-                    border: Border.all(color: Ox.hairline),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _SubGroupPill(
+                    label: 'All',
+                    count: s.xrayProfiles.length,
+                    selected: activeGroup == 'all',
+                    onTap: () => setState(() => _selectedGroup = 'all'),
                   ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.rss_feed_rounded, size: 15, color: Color(0xFF38BDF8)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(sub.name, style: Ox.body(12.5, weight: FontWeight.w600), overflow: TextOverflow.ellipsis),
-                            Text(
-                              sub.totalBytes > 0
-                                  ? '${_formatGb(sub.usedBytes)} / ${_formatGb(sub.totalBytes)}'
-                                  : '${s.xrayProfiles.where((p) => p.subscriptionId == sub.id).length} servers',
-                              style: Ox.code(10.5, color: Ox.secondary),
-                            ),
-                          ],
+                  if (manualCount > 0) ...[
+                    const SizedBox(width: 6),
+                    _SubGroupPill(
+                      label: 'Manual',
+                      count: manualCount,
+                      selected: activeGroup == 'manual',
+                      onTap: () => setState(() => _selectedGroup = 'manual'),
+                    ),
+                  ],
+                  for (var idx = 0; idx < subs.length; idx++) ...[
+                    const SizedBox(width: 6),
+                    _SubGroupPill(
+                      badge: 'SUB ${idx + 1}',
+                      label: subs[idx].name,
+                      count: s.xrayProfiles.where((p) => p.subscriptionId == subs[idx].id).length,
+                      selected: activeGroup == subs[idx].id,
+                      onTap: () => setState(() => _selectedGroup = subs[idx].id),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (activeSub != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Ox.surface,
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: const Color(0xFF3B82F6).withValues(alpha: 0.35)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0A6CFF).withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            'SUB ${activeSubIndex + 1}',
+                            style: Ox.code(10, color: const Color(0xFF60A5FA)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(activeSub.name, style: Ox.body(12.5, weight: FontWeight.w600), overflow: TextOverflow.ellipsis),
+                              Text(
+                                activeSub.totalBytes > 0
+                                    ? '${_formatGb(activeSub.usedBytes)} / ${_formatGb(activeSub.totalBytes)} · ${groupProfiles.length} servers'
+                                    : '${groupProfiles.length} server${groupProfiles.length == 1 ? '' : 's'}',
+                                style: Ox.code(10.5, color: Ox.secondary),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Refresh subscription',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: c.xraySubBusy
+                              ? null
+                              : () async {
+                                  final n = await c.refreshXraySubscription(activeSub.id);
+                                  if (context.mounted) {
+                                    OxToast.show(context, 'Updated "${activeSub.name}" ($n servers).');
+                                  }
+                                },
+                          icon: Icon(Icons.refresh_rounded, size: 16, color: c.xraySubBusy ? Ox.muted : const Color(0xFF60A5FA)),
+                        ),
+                        IconButton(
+                          tooltip: 'Delete subscription',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () {
+                            setState(() => _selectedGroup = 'all');
+                            unawaited(c.deleteXraySubscription(activeSub.id));
+                          },
+                          icon: Icon(Icons.delete_outline_rounded, size: 16, color: Ox.muted),
+                        ),
+                      ],
+                    ),
+                    if (activeSub.totalBytes > 0) ...[
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          minHeight: 4,
+                          value: (activeSub.usedBytes / activeSub.totalBytes).clamp(0.0, 1.0),
+                          backgroundColor: Ox.field,
+                          valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF38BDF8)),
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Delete subscription',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => unawaited(c.deleteXraySubscription(sub.id)),
-                        icon: Icon(Icons.delete_outline_rounded, size: 16, color: Ox.muted),
-                      ),
                     ],
-                  ),
+                  ],
                 ),
               ),
+            ],
           ],
           // Search bar (shown when 4+ servers)
           if (s.xrayProfiles.length >= 4) ...[
@@ -847,6 +957,85 @@ class _ServerRow extends StatelessWidget {
                 onPressed: onDelete,
                 icon: Icon(Icons.delete_outline_rounded, size: 16, color: Ox.muted),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SubGroupPill extends StatelessWidget {
+  const _SubGroupPill({
+    this.badge,
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String? badge;
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFF0A6CFF).withValues(alpha: 0.22) : Ox.surface,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? const Color(0xFF3B82F6) : Ox.hairline,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (badge != null) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? const Color(0xFF3B82F6).withValues(alpha: 0.3)
+                      : Ox.field,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  badge!,
+                  style: Ox.code(
+                    9.5,
+                    color: selected ? Colors.white : const Color(0xFF60A5FA),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 130),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Ox.body(
+                  12,
+                  weight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? Ox.text : Ox.secondary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              '$count',
+              style: Ox.code(
+                10.5,
+                color: selected ? const Color(0xFF93C5FD) : Ox.muted,
+              ),
+            ),
           ],
         ),
       ),

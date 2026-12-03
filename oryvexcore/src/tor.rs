@@ -214,8 +214,13 @@ pub async fn start_reverse(_state: PathBuf) -> Result<(SocketAddr, tokio::task::
     Err(unsupported())
 }
 
+#[cfg(not(feature = "tor"))]
+pub async fn export_seed_cache(_out_dir: &std::path::Path) -> Result<()> {
+    Err(unsupported())
+}
+
 #[cfg(feature = "tor")]
-pub use with_tor::{run_chain, run_only, start_reverse};
+pub use with_tor::{export_seed_cache, run_chain, run_only, start_reverse};
 
 #[cfg(feature = "tor")]
 mod with_tor {
@@ -392,6 +397,92 @@ mod with_tor {
         false
     }
 
+    fn dir_has_cache_data(dir: &Path) -> bool {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return false;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() {
+                if let Ok(meta) = path.metadata() {
+                    if meta.len() > 16 * 1024 {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    fn seed_master_cache_from_bundle(master_cache: &Path) {
+        let mut candidates: Vec<PathBuf> = Vec::new();
+        if let Ok(env_dir) = std::env::var("ORYVEX_TOWIX_SEED_CACHE") {
+            let trimmed = env_dir.trim();
+            if !trimmed.is_empty() {
+                candidates.push(PathBuf::from(trimmed));
+            }
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                candidates.push(dir.join("towix-cache"));
+            }
+        }
+        for src in candidates {
+            if dir_has_cache_data(&src) {
+                copy_dir_skip_locks(&src, master_cache);
+                log::info!(
+                    "[+] towix: seeded pre-bootstrapped consensus cache from {} (fast-resume ready)",
+                    src.display()
+                );
+                return;
+            }
+        }
+    }
+
+    /// Bootstraps a clean Arti directory consensus directly (used during CI release packaging)
+    /// and exports the flushed SQLite cache into `out_dir` without lock files.
+    pub async fn export_seed_cache(out_dir: &Path) -> Result<()> {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let work = std::env::temp_dir().join(format!("oryvex-towix-seed-{stamp}"));
+        let cache = work.join("cache");
+        let data = work.join("state");
+        prepare_dir(&cache)?;
+        prepare_dir(&data)?;
+        prepare_dir(out_dir)?;
+
+        let mut builder = TorClientConfigBuilder::default();
+        builder
+            .storage()
+            .cache_dir(CfgPath::new(cache.to_string_lossy().to_string()));
+        builder
+            .storage()
+            .state_dir(CfgPath::new(data.to_string_lossy().to_string()));
+        let cfg = builder
+            .build()
+            .map_err(|e| OryvexCoreError::Other(format!("seed config build failed: {e}")))?;
+
+        log::info!("[*] towix-seed: fetching public Tor directory consensus...");
+        let client = TorClient::create_bootstrapped(cfg)
+            .await
+            .map_err(|e| OryvexCoreError::Other(format!("seed bootstrap failed: {e}")))?;
+        // Drop the client cleanly so SQLite flushes WAL and releases advisory locks.
+        drop(client);
+        tokio::time::sleep(Duration::from_millis(400)).await;
+
+        copy_dir_skip_locks(&cache, out_dir);
+        let _ = std::fs::remove_dir_all(&work);
+        if !dir_has_cache_data(out_dir) {
+            return Err(OryvexCoreError::Other(
+                "towix-seed produced an empty cache directory".to_string(),
+            ));
+        }
+        log::info!("[+] towix-seed: exported consensus cache to {}", out_dir.display());
+        Ok(())
+    }
+
     fn build_config(
         state: &Path,
         through: Option<SocketAddr>,
@@ -411,6 +502,11 @@ mod with_tor {
         prepare_dir(&master_cache)?;
         prepare_dir(&cache)?;
         prepare_dir(&data)?;
+        // On a fresh install (cold master cache), seed from the bundled pre-bootstrapped
+        // Towix consensus cache shipped beside the executable or via ORYVEX_TOWIX_SEED_CACHE.
+        if !has_warm_cache(state) {
+            seed_master_cache_from_bundle(&master_cache);
+        }
         // Seed this attempt's isolated cache from the persistent master cache (skipping locks)
         // so Arti never hits "Another process is bootstrapping the directory" across waves,
         // while still getting instant warm-cache reconnects (15% -> 65% -> 95% -> 100%).

@@ -294,9 +294,17 @@ class AndroidBackend implements CoreBackend {
         }
         chosen = fastest ?? settings.xrayProfiles.first;
       }
+      int apiPort = 18290;
+      try {
+        final probeSock = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        apiPort = probeSock.port;
+        await probeSock.close();
+      } catch (_) {}
       final cfgPath = '$dir/xray_config.json';
-      File(cfgPath).writeAsStringSync(XrayEngine.buildXrayConfig(chosen, settings, android: true));
-      args = <String>['run', '-c', cfgPath, '--xray-name', chosen.name];
+      File(cfgPath).writeAsStringSync(
+        XrayEngine.buildXrayConfig(chosen, settings, android: true, apiPort: apiPort),
+      );
+      args = <String>['run', '-c', cfgPath, '--xray-name', chosen.name, '--xray-api-port', '$apiPort'];
     } else if (settings.dnsOnly) {
       var primary = settings.dnsPrimary.trim();
       var secondary = settings.dnsSecondary.trim();

@@ -403,8 +403,17 @@ class DesktopBackend implements CoreBackend {
       chosen = fastest ?? settings.xrayProfiles.first;
     }
 
+    int? apiPort;
+    try {
+      final probeSock = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      apiPort = probeSock.port;
+      await probeSock.close();
+    } catch (_) {}
+
     final configFile = File('${dir.path}${_sep}xray_config.json');
-    configFile.writeAsStringSync(XrayEngine.buildXrayConfig(chosen, settings, android: false));
+    configFile.writeAsStringSync(
+      XrayEngine.buildXrayConfig(chosen, settings, android: false, apiPort: apiPort),
+    );
 
     final coreDir = File(coreExe).parent.path;
     final exeName = Platform.isWindows ? 'xray.exe' : 'xray';
@@ -469,7 +478,70 @@ class DesktopBackend implements CoreBackend {
       }
       _emit(s, '[+] socks5 server listening on 127.0.0.1:${settings.socksPort}');
       _emit(s, '[+] xray is ready · ${chosen.name}');
+      if (apiPort != null) {
+        _startXrayStatsPoller(s, xrayBin ?? exeName, coreDir, apiPort);
+      }
     }
+  }
+
+  void _startXrayStatsPoller(_Session s, String xrayBin, String assetDir, int apiPort) {
+    final startedAt = DateTime.now();
+    var lastUp = 0;
+    var lastDown = 0;
+    var lastTick = startedAt;
+    var busy = false;
+    Timer? timer;
+    timer = Timer.periodic(const Duration(seconds: 2), (_) async {
+      if (!identical(_current, s) || !s.alive) {
+        timer?.cancel();
+        return;
+      }
+      if (busy) return;
+      busy = true;
+      try {
+        final res = await Process.run(
+          xrayBin,
+          <String>['api', 'statsquery', '-s', '127.0.0.1:$apiPort'],
+          environment: <String, String>{'XRAY_LOCATION_ASSET': assetDir},
+        ).timeout(const Duration(seconds: 3));
+        if (res.exitCode != 0 || !identical(_current, s) || !s.alive) return;
+        final out = (res.stdout is String ? res.stdout as String : '').trim();
+        if (out.isEmpty) return;
+        final decoded = jsonDecode(out);
+        if (decoded is! Map) return;
+        final statList = decoded['stat'];
+        if (statList is! List) return;
+        var upBytes = 0;
+        var downBytes = 0;
+        for (final item in statList) {
+          if (item is! Map) continue;
+          final name = (item['name'] ?? '').toString();
+          if (!name.startsWith('outbound>>>')) continue;
+          final rawVal = item['value'];
+          final val = rawVal is int ? rawVal : int.tryParse(rawVal?.toString() ?? '') ?? 0;
+          if (name.endsWith('>>>uplink')) upBytes += val;
+          if (name.endsWith('>>>downlink')) downBytes += val;
+        }
+        final now = DateTime.now();
+        final dtMs = now.difference(lastTick).inMilliseconds;
+        final upRate = (dtMs > 200 && upBytes >= lastUp) ? ((upBytes - lastUp) * 1000 ~/ dtMs) : 0;
+        final downRate = (dtMs > 200 && downBytes >= lastDown) ? ((downBytes - lastDown) * 1000 ~/ dtMs) : 0;
+        lastUp = upBytes;
+        lastDown = downBytes;
+        lastTick = now;
+        final elapsed = now.difference(startedAt);
+        final h = elapsed.inHours.toString().padLeft(2, '0');
+        final m = (elapsed.inMinutes % 60).toString().padLeft(2, '0');
+        final sec = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
+        _emit(
+          s,
+          '[=] up ${CoreController.formatBytes(upBytes)} down ${CoreController.formatBytes(downBytes)} uptime $h:$m:$sec bytes $upBytes $downBytes rate $upRate $downRate',
+        );
+      } catch (_) {
+      } finally {
+        busy = false;
+      }
+    });
   }
 
   Future<void> _startDnsSession(CoreSettings settings, int run) async {

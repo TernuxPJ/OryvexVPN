@@ -1586,24 +1586,61 @@ class CoreController extends ChangeNotifier {
     _notify();
   }
 
-  /// Tests TCP latency across all saved Xray profiles concurrently.
-  Future<void> pingAllXrayProfiles() async {
-    if (xrayPinging || settings.xrayProfiles.isEmpty) return;
+  /// Refreshes a single saved Xray subscription by ID.
+  Future<int> refreshXraySubscription(String subId) async {
+    if (xraySubBusy) return 0;
+    final idx = settings.xraySubscriptions.indexWhere((s) => s.id == subId);
+    if (idx < 0) return 0;
+    final sub = settings.xraySubscriptions[idx];
+    xraySubBusy = true;
+    _notify();
+    try {
+      final res = await XrayEngine.fetchSubscription(url: sub.url, customName: sub.name, existingId: sub.id);
+      await updateSettings((x) {
+        x.xraySubscriptions = x.xraySubscriptions
+            .map((s) => s.id == sub.id ? res.subscription : s)
+            .toList();
+        x.xrayProfiles = x.xrayProfiles.where((p) => p.subscriptionId != sub.id).toList()
+          ..addAll(res.profiles);
+      });
+      return res.profiles.length;
+    } finally {
+      xraySubBusy = false;
+      _notify();
+    }
+  }
+
+  /// Tests real HTTP delay (v2rayN style) or TCP latency across all or a [subset] of Xray profiles.
+  Future<void> pingAllXrayProfiles({List<XrayProfile>? subset}) async {
+    final profiles = List<XrayProfile>.of(subset ?? settings.xrayProfiles);
+    if (xrayPinging || profiles.isEmpty) return;
     xrayPinging = true;
     _notify();
     try {
-      final profiles = List<XrayProfile>.of(settings.xrayProfiles);
       final useReal = settings.xrayRealPing;
-      final batch = useReal ? settings.xrayPingConcurrency.clamp(1, 10) : 8;
-      for (var i = 0; i < profiles.length; i += batch) {
-        final chunk = profiles.sublist(i, math.min(i + batch, profiles.length));
-        await Future.wait(chunk.map((p) async {
-          final ms = useReal
-              ? await XrayEngine.realPingProfile(p, settings)
-              : await XrayEngine.pingProfile(p);
-          xrayPings[p.id] = ms ?? -1;
-        }));
-        _notify();
+      if (useReal) {
+        final batchSize = settings.xrayPingConcurrency.clamp(4, 12);
+        for (var i = 0; i < profiles.length; i += batchSize) {
+          final chunk = profiles.sublist(i, math.min(i + batchSize, profiles.length));
+          await XrayEngine.realPingBatch(
+            chunk,
+            settings,
+            onResult: (id, ms) {
+              xrayPings[id] = ms ?? -1;
+              _notify();
+            },
+          );
+        }
+      } else {
+        const batchSize = 8;
+        for (var i = 0; i < profiles.length; i += batchSize) {
+          final chunk = profiles.sublist(i, math.min(i + batchSize, profiles.length));
+          await Future.wait(chunk.map((p) async {
+            final ms = await XrayEngine.pingProfile(p);
+            xrayPings[p.id] = ms ?? -1;
+          }));
+          _notify();
+        }
       }
     } finally {
       xrayPinging = false;
@@ -1846,11 +1883,32 @@ class CoreController extends ChangeNotifier {
           var resolvedCc = cc;
           var resolvedName = (cname.length > 2) ? cname : (isCountryCode(cc) ? countryName(cc) : '');
           var resolvedCity = city;
-          final coloCode = (decoded['colo'] as String?)?.trim().toUpperCase() ?? '';
+          var coloCode = (decoded['colo'] as String?)?.trim().toUpperCase() ?? '';
           final isWarpIp = ip.startsWith('104.28.') ||
               ip.startsWith('172.71.') ||
               ip.toLowerCase().startsWith('2a09:bac') ||
               isp.toLowerCase().contains('cloudflare');
+          if (!settings.bypassOnly && isWarpIp && coloCode.isEmpty) {
+            // Cloudflare WARP Anycast IPs (104.28.x.x / 172.71.x.x) are often geofeed-mapped
+            // by ipwho.is to the user's home country (e.g. Iran). Query /cdn-cgi/trace through
+            // the tunnel to resolve the real Cloudflare exit PoP (colo).
+            try {
+              final trace = await HttpsGet.fetch(
+                'www.cloudflare.com',
+                '/cdn-cgi/trace',
+                socksPort: socksPort,
+                timeout: const Duration(seconds: 5),
+              );
+              if (trace.ok && trace.body.isNotEmpty) {
+                for (final tl in trace.body.split('\n')) {
+                  if (tl.startsWith('colo=')) {
+                    coloCode = tl.substring(5).trim().toUpperCase();
+                    break;
+                  }
+                }
+              }
+            } catch (_) {}
+          }
           if (!settings.bypassOnly &&
               isWarpIp &&
               coloCode.isNotEmpty &&

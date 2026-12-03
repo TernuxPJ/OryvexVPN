@@ -406,7 +406,9 @@ class _Hero extends StatelessWidget {
             padding: const EdgeInsets.only(top: 10),
             child: _ConnectedCountryBadge(
               code: countryCode,
-              name: countryLabel ?? route,
+              name: (countryLabel != null && c.connectedCity != null && c.connectedCity!.trim().isNotEmpty && !countryLabel.contains(c.connectedCity!.trim()))
+                  ? '${c.connectedCity!.trim()}, $countryLabel'
+                  : (countryLabel ?? route),
             ),
           ),
         ),
