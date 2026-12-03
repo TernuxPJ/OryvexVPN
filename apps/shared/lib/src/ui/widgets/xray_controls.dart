@@ -1,0 +1,783 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/controller.dart';
+import '../../core/xray_engine.dart';
+import '../theme.dart';
+import 'motion.dart';
+import 'ox_toast.dart';
+
+enum _XraySort { fastest, name, protocol }
+
+/// Complete Xray server & subscription manager shown on the Connect page when "Xray" is selected.
+/// Supports Clipboard, QR Code, File, Subscription URL, and manual URI/JSON import, live TCP ping,
+/// sorting, search, sharing, and one-tap server switching.
+class XrayControls extends StatefulWidget {
+  const XrayControls({super.key, required this.controller});
+
+  final CoreController controller;
+
+  @override
+  State<XrayControls> createState() => _XrayControlsState();
+}
+
+class _XrayControlsState extends State<XrayControls> {
+  final TextEditingController _search = TextEditingController();
+  String _query = '';
+  _XraySort _sort = _XraySort.fastest;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Color _pingColor(int ms) {
+    if (ms <= 0) return Ox.bad;
+    if (ms <= 1000) return Ox.ok;
+    if (ms <= 2000) return Ox.warn;
+    return Ox.bad;
+  }
+
+  String _formatGb(int bytes) {
+    if (bytes <= 0) return '0 B';
+    final gb = bytes / (1024 * 1024 * 1024);
+    if (gb >= 1) return '${gb.toStringAsFixed(1)} GB';
+    final mb = bytes / (1024 * 1024);
+    return '${mb.toStringAsFixed(0)} MB';
+  }
+
+  Future<void> _importFromClipboard(BuildContext context, CoreController c) async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim() ?? '';
+    if (text.isEmpty) {
+      if (context.mounted) OxToast.show(context, 'Clipboard is empty.', kind: OxToastKind.error);
+      return;
+    }
+    try {
+      final count = await c.importXrayText(text);
+      if (!context.mounted) return;
+      if (count > 0) {
+        OxToast.show(context, 'Imported $count Xray server${count == 1 ? '' : 's'} from clipboard.');
+      } else {
+        OxToast.show(context, 'No valid VLESS, VMess, Trojan, SS, JSON, or subscription link found.', kind: OxToastKind.error);
+      }
+    } catch (e) {
+      if (context.mounted) OxToast.show(context, 'Import failed: $e', kind: OxToastKind.error);
+    }
+  }
+
+  Future<void> _openAddConfigModal(BuildContext context, CoreController c) async {
+    final linkCtrl = TextEditingController();
+    final subNameCtrl = TextEditingController();
+    final filePathCtrl = TextEditingController();
+    var mode = 0; // 0 = quick import, 1 = subscription, 2 = file / QR payload
+
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Add Xray config',
+      barrierColor: Colors.black.withValues(alpha: 0.72),
+      transitionDuration: const Duration(milliseconds: 200),
+      pageBuilder: (dialogCtx, _, __) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return Center(
+              child: Material(
+                color: Colors.transparent,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF06090F),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: const Color(0xFF3B82F6).withValues(alpha: 0.45)),
+                    ),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF0A6CFF).withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(11),
+                                  border: Border.all(color: const Color(0xFF3B82F6).withValues(alpha: 0.45)),
+                                ),
+                                child: const Icon(Icons.add_link_rounded, size: 20, color: Color(0xFF60A5FA)),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Add Xray Config or Subscription', style: Ox.headline(16.5, weight: FontWeight.w700)),
+                                    Text(
+                                      'VLESS, VMess, Trojan, SS, SOCKS, JSON or Subscription URL',
+                                      style: Ox.body(11.5, color: Ox.secondary),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: () => Navigator.of(dialogCtx).pop(),
+                                icon: const Icon(Icons.close_rounded, size: 19),
+                                color: Ox.secondary,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          // Quick action tiles: Clipboard, Subscription, File, QR Code
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              _ModalActionChip(
+                                icon: Icons.content_paste_rounded,
+                                label: 'From Clipboard',
+                                active: false,
+                                onTap: () {
+                                  Navigator.of(dialogCtx).pop();
+                                  unawaited(_importFromClipboard(context, c));
+                                },
+                              ),
+                              _ModalActionChip(
+                                icon: Icons.link_rounded,
+                                label: 'Paste URI / JSON',
+                                active: mode == 0,
+                                onTap: () => setModalState(() => mode = 0),
+                              ),
+                              _ModalActionChip(
+                                icon: Icons.rss_feed_rounded,
+                                label: 'Subscription URL',
+                                active: mode == 1,
+                                onTap: () => setModalState(() => mode = 1),
+                              ),
+                              _ModalActionChip(
+                                icon: Icons.qr_code_scanner_rounded,
+                                label: 'QR / File Import',
+                                active: mode == 2,
+                                onTap: () => setModalState(() => mode = 2),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          if (mode == 0) ...[
+                            Text('Paste one or more links, Base64 bundle, or Xray JSON', style: Ox.body(12.5, color: Ox.secondary)),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: linkCtrl,
+                              maxLines: 4,
+                              style: Ox.code(12, color: Ox.text),
+                              decoration: InputDecoration(
+                                hintText: 'vless://...  vmess://...  trojan://...  ss://...  or  {"outbounds":[...]}',
+                                hintStyle: Ox.code(11.5, color: Ox.muted),
+                                filled: true,
+                                fillColor: Ox.well,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: Ox.hairline),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: Ox.hairline),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Pressable(
+                              onTap: () async {
+                                final raw = linkCtrl.text.trim();
+                                if (raw.isEmpty) return;
+                                Navigator.of(dialogCtx).pop();
+                                try {
+                                  final n = await c.importXrayText(raw);
+                                  if (!context.mounted) return;
+                                  if (n > 0) {
+                                    OxToast.show(context, 'Imported $n Xray server${n == 1 ? '' : 's'}.');
+                                  } else {
+                                    OxToast.show(context, 'Could not parse any valid config.', kind: OxToastKind.error);
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) OxToast.show(context, 'Import failed: $e', kind: OxToastKind.error);
+                                }
+                              },
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                height: 42,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: Ox.blueCta,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text('Import Config', style: Ox.body(14, weight: FontWeight.w600, color: Colors.white)),
+                              ),
+                            ),
+                          ] else if (mode == 1) ...[
+                            Text('Subscription name (optional)', style: Ox.body(12.5, color: Ox.secondary)),
+                            const SizedBox(height: 6),
+                            TextField(
+                              controller: subNameCtrl,
+                              style: Ox.body(13, color: Ox.text),
+                              decoration: InputDecoration(
+                                hintText: 'My Subscription',
+                                hintStyle: Ox.body(12.5, color: Ox.muted),
+                                filled: true,
+                                fillColor: Ox.well,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text('Subscription URL', style: Ox.body(12.5, color: Ox.secondary)),
+                            const SizedBox(height: 6),
+                            TextField(
+                              controller: linkCtrl,
+                              style: Ox.code(12, color: Ox.text),
+                              decoration: InputDecoration(
+                                hintText: 'https://example.com/sub/...',
+                                hintStyle: Ox.code(11.5, color: Ox.muted),
+                                filled: true,
+                                fillColor: Ox.well,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Pressable(
+                              onTap: () async {
+                                final url = linkCtrl.text.trim();
+                                if (url.isEmpty) return;
+                                Navigator.of(dialogCtx).pop();
+                                try {
+                                  final res = await c.addXraySubscription(url, name: subNameCtrl.text.trim());
+                                  if (!context.mounted) return;
+                                  OxToast.show(context, 'Added "${res.subscription.name}" (${res.profiles.length} servers).');
+                                } catch (e) {
+                                  if (context.mounted) OxToast.show(context, 'Subscription error: $e', kind: OxToastKind.error);
+                                }
+                              },
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                height: 42,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: Ox.blueCta,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text('Fetch & Add Subscription', style: Ox.body(14, weight: FontWeight.w600, color: Colors.white)),
+                              ),
+                            ),
+                          ] else ...[
+                            Text(
+                              'Import from a local config file (.txt / .json) or paste a scanned QR code payload:',
+                              style: Ox.body(12.5, color: Ox.secondary),
+                            ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: filePathCtrl,
+                              style: Ox.code(12, color: Ox.text),
+                              decoration: InputDecoration(
+                                hintText: r'C:\Users\...\configs.txt  or  /sdcard/Download/sub.txt',
+                                hintStyle: Ox.code(11.5, color: Ox.muted),
+                                filled: true,
+                                fillColor: Ox.well,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Pressable(
+                                    onTap: () async {
+                                      final path = filePathCtrl.text.trim().replaceAll('"', '');
+                                      if (path.isEmpty) return;
+                                      Navigator.of(dialogCtx).pop();
+                                      try {
+                                        final content = await File(path).readAsString();
+                                        final n = await c.importXrayText(content);
+                                        if (!context.mounted) return;
+                                        if (n > 0) {
+                                          OxToast.show(context, 'Imported $n server${n == 1 ? '' : 's'} from file.');
+                                        } else {
+                                          OxToast.show(context, 'No valid configs found in file.', kind: OxToastKind.error);
+                                        }
+                                      } catch (e) {
+                                        if (context.mounted) OxToast.show(context, 'Could not read file: $e', kind: OxToastKind.error);
+                                      }
+                                    },
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: Container(
+                                      height: 40,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(color: Ox.blueCta, borderRadius: BorderRadius.circular(12)),
+                                      child: Text('Import File', style: Ox.body(13.5, weight: FontWeight.w600, color: Colors.white)),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Pressable(
+                                    onTap: () {
+                                      Navigator.of(dialogCtx).pop();
+                                      unawaited(_importFromClipboard(context, c));
+                                    },
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: Container(
+                                      height: 40,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: Ox.well,
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(color: Ox.hairline),
+                                      ),
+                                      child: Text('Paste QR Payload', style: Ox.body(13, weight: FontWeight.w600, color: Ox.text)),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    linkCtrl.dispose();
+    subNameCtrl.dispose();
+    filePathCtrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    final s = c.settings;
+    final q = _query.trim().toLowerCase();
+    final filtered = s.xrayProfiles.where((p) {
+      if (q.isEmpty) return true;
+      return p.name.toLowerCase().contains(q) ||
+          p.host.toLowerCase().contains(q) ||
+          p.protocol.badge.toLowerCase().contains(q);
+    }).toList();
+
+    filtered.sort((a, b) {
+      switch (_sort) {
+        case _XraySort.fastest:
+          final pa = c.xrayPings[a.id];
+          final pb = c.xrayPings[b.id];
+          final va = (pa != null && pa > 0) ? pa : 999999;
+          final vb = (pb != null && pb > 0) ? pb : 999999;
+          final cmp = va.compareTo(vb);
+          return cmp != 0 ? cmp : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        case _XraySort.name:
+          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        case _XraySort.protocol:
+          final cmp = a.protocol.badge.compareTo(b.protocol.badge);
+          return cmp != 0 ? cmp : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      }
+    });
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Ox.well,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Ox.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Header + Action Toolbar
+          Row(
+            children: [
+              const Icon(Icons.hub_rounded, size: 18, color: Color(0xFF38BDF8)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Xray Servers (${s.xrayProfiles.length})', style: Ox.body(14, weight: FontWeight.w600)),
+                    Text(
+                      c.selectedXrayProfile != null
+                          ? 'Active: ${c.selectedXrayProfile!.name}'
+                          : 'Auto · picks fastest live server',
+                      style: Ox.body(12, color: Ox.secondary),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              Pressable(
+                onTap: () => unawaited(_importFromClipboard(context, c)),
+                semanticLabel: 'Paste from clipboard',
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: Ox.surface,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: Ox.hairline),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.content_paste_rounded, size: 14, color: Color(0xFF60A5FA)),
+                      const SizedBox(width: 5),
+                      Text('Paste', style: Ox.body(12, weight: FontWeight.w600, color: Ox.text)),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Pressable(
+                onTap: () => unawaited(_openAddConfigModal(context, c)),
+                semanticLabel: 'Add Xray config',
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: Ox.blueCta,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.add_rounded, size: 15, color: Colors.white),
+                      const SizedBox(width: 4),
+                      Text('Add', style: Ox.body(12.5, weight: FontWeight.w600, color: Colors.white)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          // Secondary toolbar: Ping All, Sort, Refresh Subs
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              _SmallActionPill(
+                icon: c.xrayPinging ? Icons.hourglass_top_rounded : Icons.speed_rounded,
+                label: c.xrayPinging ? 'Testing…' : 'Ping All',
+                onTap: c.xrayPinging || s.xrayProfiles.isEmpty ? null : () => unawaited(c.pingAllXrayProfiles()),
+              ),
+              _SmallActionPill(
+                icon: Icons.sort_rounded,
+                label: switch (_sort) {
+                  _XraySort.fastest => 'Sort: Fastest',
+                  _XraySort.name => 'Sort: Name',
+                  _XraySort.protocol => 'Sort: Protocol',
+                },
+                onTap: () => setState(() {
+                  _sort = _XraySort.values[(_sort.index + 1) % _XraySort.values.length];
+                }),
+              ),
+              if (s.xraySubscriptions.isNotEmpty)
+                _SmallActionPill(
+                  icon: Icons.refresh_rounded,
+                  label: c.xraySubBusy ? 'Updating…' : 'Update Subs (${s.xraySubscriptions.length})',
+                  onTap: c.xraySubBusy
+                      ? null
+                      : () async {
+                          final n = await c.refreshAllXraySubscriptions();
+                          if (context.mounted) OxToast.show(context, 'Updated subscriptions ($n servers).');
+                        },
+                ),
+            ],
+          ),
+          // Subscription badges
+          if (s.xraySubscriptions.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            for (final sub in s.xraySubscriptions)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Ox.surface,
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(color: Ox.hairline),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.rss_feed_rounded, size: 15, color: Color(0xFF38BDF8)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(sub.name, style: Ox.body(12.5, weight: FontWeight.w600), overflow: TextOverflow.ellipsis),
+                            Text(
+                              sub.totalBytes > 0
+                                  ? '${_formatGb(sub.usedBytes)} / ${_formatGb(sub.totalBytes)}'
+                                  : '${s.xrayProfiles.where((p) => p.subscriptionId == sub.id).length} servers',
+                              style: Ox.code(10.5, color: Ox.secondary),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Delete subscription',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => unawaited(c.deleteXraySubscription(sub.id)),
+                        icon: Icon(Icons.delete_outline_rounded, size: 16, color: Ox.muted),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+          // Search bar (shown when 4+ servers)
+          if (s.xrayProfiles.length >= 4) ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _search,
+              onChanged: (v) => setState(() => _query = v),
+              style: Ox.body(12.5, color: Ox.text),
+              decoration: InputDecoration(
+                isDense: true,
+                prefixIcon: Icon(Icons.search_rounded, size: 16, color: Ox.muted),
+                hintText: 'Search servers by name, host, or protocol…',
+                hintStyle: Ox.body(12, color: Ox.muted),
+                filled: true,
+                fillColor: Ox.surface,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: Ox.hairline),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: Ox.hairline),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          // Auto (Fastest) card
+          _ServerRow(
+            title: 'Auto · Fastest Live Server',
+            subtitle: s.xrayProfiles.isEmpty
+                ? 'Tap Add or Paste to import your first server'
+                : 'Tests saved nodes and connects to the lowest-latency one',
+            badge: 'AUTO',
+            selected: s.xraySelectedId == XrayEngine.autoProfileId,
+            pingMs: null,
+            pingColor: _pingColor,
+            onTap: () => c.updateSettings((x) => x.xraySelectedId = XrayEngine.autoProfileId),
+          ),
+          // Server rows
+          if (filtered.isNotEmpty)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 280),
+              child: ListView.separated(
+                shrinkWrap: true,
+                padding: const EdgeInsets.only(top: 6),
+                itemCount: filtered.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 6),
+                itemBuilder: (ctx, i) {
+                  final p = filtered[i];
+                  return _ServerRow(
+                    title: p.name,
+                    subtitle: '${p.transportSummary} · ${p.host}:${p.port}',
+                    badge: p.protocol.badge,
+                    selected: s.xraySelectedId == p.id,
+                    pingMs: c.xrayPings[p.id],
+                    pingColor: _pingColor,
+                    onTap: () => c.updateSettings((x) => x.xraySelectedId = p.id),
+                    onCopy: p.rawUri.isNotEmpty
+                        ? () {
+                            Clipboard.setData(ClipboardData(text: p.rawUri));
+                            OxToast.show(context, 'Copied "${p.name}" URI');
+                          }
+                        : null,
+                    onDelete: () => unawaited(c.deleteXrayProfile(p.id)),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ModalActionChip extends StatelessWidget {
+  const _ModalActionChip({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(11),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFF0A6CFF).withValues(alpha: 0.22) : Ox.well,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(color: active ? const Color(0xFF3B82F6) : Ox.hairline),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: active ? const Color(0xFF60A5FA) : Ox.secondary),
+            const SizedBox(width: 6),
+            Text(label, style: Ox.body(12.5, weight: FontWeight.w600, color: active ? Ox.text : Ox.secondary)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SmallActionPill extends StatelessWidget {
+  const _SmallActionPill({required this.icon, required this.label, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+        decoration: BoxDecoration(
+          color: Ox.surface,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: Ox.hairline),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13.5, color: onTap != null ? const Color(0xFF60A5FA) : Ox.muted),
+            const SizedBox(width: 5),
+            Text(label, style: Ox.body(12, weight: FontWeight.w500, color: onTap != null ? Ox.text : Ox.muted)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ServerRow extends StatelessWidget {
+  const _ServerRow({
+    required this.title,
+    required this.subtitle,
+    required this.badge,
+    required this.selected,
+    required this.pingMs,
+    required this.pingColor,
+    required this.onTap,
+    this.onCopy,
+    this.onDelete,
+  });
+
+  final String title;
+  final String subtitle;
+  final String badge;
+  final bool selected;
+  final int? pingMs;
+  final Color Function(int ms) pingColor;
+  final VoidCallback onTap;
+  final VoidCallback? onCopy;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFF0A6CFF).withValues(alpha: 0.16) : Ox.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: selected ? const Color(0xFF3B82F6) : Ox.hairline),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              decoration: BoxDecoration(
+                color: selected ? const Color(0xFF0A6CFF) : Ox.well,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: selected ? const Color(0xFF3B82F6) : Ox.hairline),
+              ),
+              child: Text(
+                badge,
+                style: Ox.code(10, weight: FontWeight.w700, color: selected ? Colors.white : const Color(0xFF60A5FA)),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: Ox.body(13, weight: selected ? FontWeight.w600 : FontWeight.w500, color: Ox.text),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    subtitle,
+                    style: Ox.code(10.5, color: Ox.muted),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            if (pingMs != null) ...[
+              const SizedBox(width: 8),
+              Text(
+                pingMs! > 0 ? '${pingMs!} ms' : 'Fail',
+                style: Ox.code(11.5, weight: FontWeight.w700, color: pingColor(pingMs!)),
+              ),
+            ],
+            if (onCopy != null)
+              IconButton(
+                tooltip: 'Copy URI',
+                visualDensity: VisualDensity.compact,
+                onPressed: onCopy,
+                icon: Icon(Icons.copy_rounded, size: 15, color: Ox.secondary),
+              ),
+            if (onDelete != null)
+              IconButton(
+                tooltip: 'Delete server',
+                visualDensity: VisualDensity.compact,
+                onPressed: onDelete,
+                icon: Icon(Icons.delete_outline_rounded, size: 16, color: Ox.muted),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

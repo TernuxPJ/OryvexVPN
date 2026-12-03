@@ -1,0 +1,800 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'settings.dart';
+
+/// Supported Xray outbound proxy protocols.
+enum XrayProtocol {
+  vless('vless', 'VLESS'),
+  vmess('vmess', 'VMess'),
+  trojan('trojan', 'Trojan'),
+  shadowsocks('shadowsocks', 'SS'),
+  socks('socks', 'SOCKS'),
+  http('http', 'HTTP'),
+  raw('raw', 'JSON');
+
+  const XrayProtocol(this.wire, this.badge);
+  final String wire;
+  final String badge;
+
+  static XrayProtocol fromWire(String v) => switch (v.toLowerCase()) {
+        'vless' => XrayProtocol.vless,
+        'vmess' => XrayProtocol.vmess,
+        'trojan' => XrayProtocol.trojan,
+        'shadowsocks' || 'ss' => XrayProtocol.shadowsocks,
+        'socks' || 'socks5' => XrayProtocol.socks,
+        'http' => XrayProtocol.http,
+        'raw' => XrayProtocol.raw,
+        _ => XrayProtocol.vless,
+      };
+}
+
+/// A parsed Xray proxy server configuration (VLESS, VMess, Trojan, SS, SOCKS, HTTP, or raw JSON).
+class XrayProfile {
+  const XrayProfile({
+    required this.id,
+    required this.name,
+    required this.protocol,
+    required this.host,
+    required this.port,
+    required this.credential,
+    this.network = 'tcp',
+    this.security = 'tls',
+    this.sni = '',
+    this.headerHost = '',
+    this.path = '',
+    this.alpn = '',
+    this.fingerprint = 'chrome',
+    this.allowInsecure = false,
+    this.flow = '',
+    this.encryption = 'none',
+    this.alterId = 0,
+    this.serviceName = '',
+    this.authority = '',
+    this.headerType = '',
+    this.xhttpMode = '',
+    this.ech = '',
+    this.realityPublicKey = '',
+    this.realityShortId = '',
+    this.realitySpiderX = '',
+    this.ssMethod = 'aes-256-gcm',
+    this.subscriptionId = '',
+    this.rawUri = '',
+    this.rawJson = '',
+  });
+
+  final String id;
+  final String name;
+  final XrayProtocol protocol;
+  final String host;
+  final int port;
+  final String credential;
+  final String network;
+  final String security;
+  final String sni;
+  final String headerHost;
+  final String path;
+  final String alpn;
+  final String fingerprint;
+  final bool allowInsecure;
+  final String flow;
+  final String encryption;
+  final int alterId;
+  final String serviceName;
+  final String authority;
+  final String headerType;
+  final String xhttpMode;
+  final String ech;
+  final String realityPublicKey;
+  final String realityShortId;
+  final String realitySpiderX;
+  final String ssMethod;
+  final String subscriptionId;
+  final String rawUri;
+  final String rawJson;
+
+  String get transportSummary {
+    if (protocol == XrayProtocol.raw) return 'Custom JSON';
+    final parts = <String>[
+      network.toUpperCase(),
+      if (security.isNotEmpty && security != 'none') security.toUpperCase(),
+    ];
+    return parts.join(' · ');
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'protocol': protocol.wire,
+        'host': host,
+        'port': port,
+        'credential': credential,
+        'network': network,
+        'security': security,
+        'sni': sni,
+        'headerHost': headerHost,
+        'path': path,
+        'alpn': alpn,
+        'fingerprint': fingerprint,
+        'allowInsecure': allowInsecure,
+        'flow': flow,
+        'encryption': encryption,
+        'alterId': alterId,
+        'serviceName': serviceName,
+        'authority': authority,
+        'headerType': headerType,
+        'xhttpMode': xhttpMode,
+        'ech': ech,
+        'realityPublicKey': realityPublicKey,
+        'realityShortId': realityShortId,
+        'realitySpiderX': realitySpiderX,
+        'ssMethod': ssMethod,
+        'subscriptionId': subscriptionId,
+        'rawUri': rawUri,
+        'rawJson': rawJson,
+      };
+
+  static XrayProfile? fromJson(Map<String, dynamic> j) {
+    final id = j['id'];
+    final host = j['host'];
+    final port = j['port'];
+    if (id is! String || host is! String || port is! int) return null;
+    String s(String k, [String d = '']) => j[k] is String ? j[k] as String : d;
+    bool b(String k, [bool d = false]) => j[k] is bool ? j[k] as bool : d;
+    int i(String k, [int d = 0]) => j[k] is int ? j[k] as int : d;
+    return XrayProfile(
+      id: id,
+      name: s('name', host),
+      protocol: XrayProtocol.fromWire(s('protocol', 'vless')),
+      host: host,
+      port: port.clamp(1, 65535),
+      credential: s('credential'),
+      network: s('network', 'tcp'),
+      security: s('security', 'tls'),
+      sni: s('sni'),
+      headerHost: s('headerHost'),
+      path: s('path'),
+      alpn: s('alpn'),
+      fingerprint: s('fingerprint', 'chrome'),
+      allowInsecure: b('allowInsecure'),
+      flow: s('flow'),
+      encryption: s('encryption', 'none'),
+      alterId: i('alterId'),
+      serviceName: s('serviceName'),
+      authority: s('authority'),
+      headerType: s('headerType'),
+      xhttpMode: s('xhttpMode'),
+      ech: s('ech'),
+      realityPublicKey: s('realityPublicKey'),
+      realityShortId: s('realityShortId'),
+      realitySpiderX: s('realitySpiderX'),
+      ssMethod: s('ssMethod', 'aes-256-gcm'),
+      subscriptionId: s('subscriptionId'),
+      rawUri: s('rawUri'),
+      rawJson: s('rawJson'),
+    );
+  }
+}
+
+/// A remote Xray subscription URL with optional traffic/expiry metadata from `Subscription-Userinfo`.
+class XraySubscription {
+  const XraySubscription({
+    required this.id,
+    required this.name,
+    required this.url,
+    this.updatedAtMs = 0,
+    this.uploadBytes = 0,
+    this.downloadBytes = 0,
+    this.totalBytes = 0,
+    this.expireEpochSec = 0,
+  });
+
+  final String id;
+  final String name;
+  final String url;
+  final int updatedAtMs;
+  final int uploadBytes;
+  final int downloadBytes;
+  final int totalBytes;
+  final int expireEpochSec;
+
+  int get usedBytes => uploadBytes + downloadBytes;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'url': url,
+        'updatedAtMs': updatedAtMs,
+        'uploadBytes': uploadBytes,
+        'downloadBytes': downloadBytes,
+        'totalBytes': totalBytes,
+        'expireEpochSec': expireEpochSec,
+      };
+
+  static XraySubscription? fromJson(Map<String, dynamic> j) {
+    final id = j['id'];
+    final url = j['url'];
+    if (id is! String || url is! String) return null;
+    String s(String k, [String d = '']) => j[k] is String ? j[k] as String : d;
+    int i(String k, [int d = 0]) => j[k] is int ? j[k] as int : d;
+    return XraySubscription(
+      id: id,
+      name: s('name', 'Subscription'),
+      url: url,
+      updatedAtMs: i('updatedAtMs'),
+      uploadBytes: i('uploadBytes'),
+      downloadBytes: i('downloadBytes'),
+      totalBytes: i('totalBytes'),
+      expireEpochSec: i('expireEpochSec'),
+    );
+  }
+}
+
+/// Result of importing a subscription URL.
+class XraySubImportResult {
+  const XraySubImportResult({required this.subscription, required this.profiles});
+
+  final XraySubscription subscription;
+  final List<XrayProfile> profiles;
+}
+
+/// Complete Xray URI/JSON/Subscription parser, TCP latency tester, and Xray config.json builder.
+class XrayEngine {
+  XrayEngine._();
+
+  static const String autoProfileId = 'xray:auto';
+
+  static const Map<String, String> dohPresets = <String, String>{
+    'https://cloudflare-dns.com/dns-query': 'Cloudflare',
+    'https://dns.google/dns-query': 'Google',
+    'https://dns.quad9.net/dns-query': 'Quad9',
+    'https://dns.adguard-dns.com/dns-query': 'AdGuard',
+  };
+
+  static const Map<String, String> domainStrategies = <String, String>{
+    'UseIPv4': 'UseIPv4 (Best for Iran)',
+    'UseIP': 'UseIP (IPv4 + IPv6)',
+    'AsIs': 'AsIs (Server decides)',
+  };
+
+  static const Map<String, String> mtuChoices = <String, String>{
+    '1280': '1280 (Safest)',
+    '1350': '1350 (Balanced)',
+    '1400': '1400 (Fast)',
+    '1500': '1500 (Wi-Fi)',
+  };
+
+  static const Map<String, String> fragmentPacketModes = <String, String>{
+    'tlshello': 'tlshello (TLS ClientHello)',
+    '1-3': '1-3 (First 3 packets)',
+  };
+
+  static String _makeId(String seed) {
+    final hash = seed.codeUnits.fold<int>(0x811c9dc5, (h, c) => ((h ^ c) * 0x01000193) & 0x7fffffff);
+    return 'xr_${hash.toRadixString(16)}_${seed.length}';
+  }
+
+  static String? _tryDecodeBase64(String input) {
+    final cleaned = input.trim().replaceAll(RegExp(r'\s+'), '');
+    if (cleaned.length < 16 || !RegExp(r'^[A-Za-z0-9+/=_-]+$').hasMatch(cleaned)) return null;
+    try {
+      final normalized = base64Url.normalize(cleaned.replaceAll('+', '-').replaceAll('/', '_'));
+      final decoded = utf8.decode(base64Url.decode(normalized), allowMalformed: true);
+      if (decoded.contains('://') || decoded.trimLeft().startsWith('{')) return decoded;
+    } catch (_) {}
+    return null;
+  }
+
+  /// Parses any text: single URI, multi-line URIs, Base64-encoded subscription bundle, or raw Xray JSON.
+  static List<XrayProfile> parseMany(String rawText, {String subscriptionId = ''}) {
+    final trimmed = rawText.trim();
+    if (trimmed.isEmpty) return const <XrayProfile>[];
+
+    // 1. Raw Xray JSON object
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        final decoded = jsonDecode(trimmed);
+        if (decoded is Map<String, dynamic> && decoded.containsKey('outbounds')) {
+          return <XrayProfile>[
+            XrayProfile(
+              id: _makeId('raw:$trimmed'),
+              name: (decoded['remarks'] is String && (decoded['remarks'] as String).trim().isNotEmpty)
+                  ? (decoded['remarks'] as String).trim()
+                  : 'Custom Xray JSON',
+              protocol: XrayProtocol.raw,
+              host: 'custom-json',
+              port: 443,
+              credential: '',
+              subscriptionId: subscriptionId,
+              rawUri: trimmed,
+              rawJson: trimmed,
+            ),
+          ];
+        }
+      } catch (_) {}
+    }
+
+    // 2. Decode Base64 bundle if applicable
+    final expanded = _tryDecodeBase64(trimmed) ?? trimmed;
+    final out = <XrayProfile>[];
+    final seen = <String>{};
+    for (final rawLine in expanded.split(RegExp(r'[\r\n]+'))) {
+      final line = rawLine.trim();
+      if (line.isEmpty || line.startsWith('#')) continue;
+      final profile = parseUri(line, subscriptionId: subscriptionId);
+      if (profile != null && seen.add(profile.id)) {
+        out.add(profile);
+      }
+    }
+    return out;
+  }
+
+  /// Parses a single proxy URI (`vless://`, `vmess://`, `trojan://`, `ss://`, `socks://`, `http://`).
+  static XrayProfile? parseUri(String raw, {String subscriptionId = ''}) {
+    final line = raw.trim();
+    final lower = line.toLowerCase();
+    if (lower.startsWith('vless://')) return _parseVlessOrTrojan(line, XrayProtocol.vless, subscriptionId);
+    if (lower.startsWith('trojan://')) return _parseVlessOrTrojan(line, XrayProtocol.trojan, subscriptionId);
+    if (lower.startsWith('vmess://')) return _parseVmess(line, subscriptionId);
+    if (lower.startsWith('ss://')) return _parseShadowsocks(line, subscriptionId);
+    if (lower.startsWith('socks://') || lower.startsWith('socks5://')) {
+      return _parseSimpleProxy(line, XrayProtocol.socks, subscriptionId);
+    }
+    if (lower.startsWith('http://')) {
+      return _parseSimpleProxy(line, XrayProtocol.http, subscriptionId);
+    }
+    return null;
+  }
+
+  static XrayProfile? _parseVlessOrTrojan(String raw, XrayProtocol proto, String subscriptionId) {
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.host.isEmpty) return null;
+    final q = uri.queryParameters;
+    final port = uri.hasPort ? uri.port : 443;
+    final name = uri.fragment.isNotEmpty ? Uri.decodeComponent(uri.fragment).trim() : '${proto.badge} ${uri.host}';
+    final security = (q['security'] ?? (proto == XrayProtocol.trojan ? 'tls' : 'none')).toLowerCase();
+    final network = (q['type'] ?? 'tcp').toLowerCase();
+    return XrayProfile(
+      id: _makeId(raw),
+      name: name.isEmpty ? uri.host : name,
+      protocol: proto,
+      host: uri.host,
+      port: port.clamp(1, 65535),
+      credential: Uri.decodeComponent(uri.userInfo),
+      network: network,
+      security: security,
+      sni: q['sni'] ?? q['peer'] ?? '',
+      headerHost: q['host'] ?? '',
+      path: q['path'] ?? '',
+      alpn: q['alpn'] ?? '',
+      fingerprint: q['fp'] ?? 'chrome',
+      allowInsecure: q['allowInsecure'] == '1' || q['allowInsecure'] == 'true' || q['insecure'] == '1',
+      flow: q['flow'] ?? '',
+      encryption: q['encryption'] ?? 'none',
+      serviceName: q['serviceName'] ?? '',
+      authority: q['authority'] ?? '',
+      headerType: q['headerType'] ?? '',
+      xhttpMode: q['mode'] ?? '',
+      ech: q['ech'] ?? '',
+      realityPublicKey: q['pbk'] ?? '',
+      realityShortId: q['sid'] ?? '',
+      realitySpiderX: q['spx'] ?? '',
+      subscriptionId: subscriptionId,
+      rawUri: raw,
+    );
+  }
+
+  static XrayProfile? _parseVmess(String raw, String subscriptionId) {
+    final payload = raw.substring('vmess://'.length).trim();
+    final decoded = _tryDecodeBase64(payload);
+    if (decoded == null) return null;
+    try {
+      final j = jsonDecode(decoded);
+      if (j is! Map<String, dynamic>) return null;
+      String s(String k, [String d = '']) => j[k]?.toString().trim() ?? d;
+      final host = s('add');
+      final port = int.tryParse(s('port', '443')) ?? 443;
+      if (host.isEmpty) return null;
+      final ps = s('ps');
+      return XrayProfile(
+        id: _makeId(raw),
+        name: ps.isNotEmpty ? ps : 'VMess $host',
+        protocol: XrayProtocol.vmess,
+        host: host,
+        port: port.clamp(1, 65535),
+        credential: s('id'),
+        network: s('net', 'tcp').toLowerCase(),
+        security: s('tls').toLowerCase() == 'tls' ? 'tls' : 'none',
+        sni: s('sni'),
+        headerHost: s('host'),
+        path: s('path'),
+        alpn: s('alpn'),
+        fingerprint: s('fp', 'chrome'),
+        encryption: s('scy', 'auto'),
+        alterId: int.tryParse(s('aid', '0')) ?? 0,
+        headerType: s('type'),
+        subscriptionId: subscriptionId,
+        rawUri: raw,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static XrayProfile? _parseShadowsocks(String raw, String subscriptionId) {
+    try {
+      var body = raw.substring('ss://'.length);
+      var name = '';
+      final hashIdx = body.indexOf('#');
+      if (hashIdx >= 0) {
+        name = Uri.decodeComponent(body.substring(hashIdx + 1)).trim();
+        body = body.substring(0, hashIdx);
+      }
+      final qIdx = body.indexOf('?');
+      if (qIdx >= 0) body = body.substring(0, qIdx);
+
+      String method = 'aes-256-gcm';
+      String password = '';
+      String host = '';
+      int port = 443;
+
+      if (body.contains('@')) {
+        final atIdx = body.lastIndexOf('@');
+        final userPart = body.substring(0, atIdx);
+        final hostPart = body.substring(atIdx + 1);
+        final decodedUser = _tryDecodeBase64(userPart) ?? Uri.decodeComponent(userPart);
+        final colonIdx = decodedUser.indexOf(':');
+        if (colonIdx > 0) {
+          method = decodedUser.substring(0, colonIdx);
+          password = decodedUser.substring(colonIdx + 1);
+        }
+        final parsedHost = Uri.tryParse('http://$hostPart');
+        if (parsedHost == null || parsedHost.host.isEmpty) return null;
+        host = parsedHost.host;
+        port = parsedHost.hasPort ? parsedHost.port : 443;
+      } else {
+        final decoded = _tryDecodeBase64(body);
+        if (decoded == null || !decoded.contains('@')) return null;
+        final atIdx = decoded.lastIndexOf('@');
+        final userPart = decoded.substring(0, atIdx);
+        final hostPart = decoded.substring(atIdx + 1);
+        final colonIdx = userPart.indexOf(':');
+        if (colonIdx > 0) {
+          method = userPart.substring(0, colonIdx);
+          password = userPart.substring(colonIdx + 1);
+        }
+        final parsedHost = Uri.tryParse('http://$hostPart');
+        if (parsedHost == null || parsedHost.host.isEmpty) return null;
+        host = parsedHost.host;
+        port = parsedHost.hasPort ? parsedHost.port : 443;
+      }
+
+      return XrayProfile(
+        id: _makeId(raw),
+        name: name.isNotEmpty ? name : 'SS $host',
+        protocol: XrayProtocol.shadowsocks,
+        host: host,
+        port: port.clamp(1, 65535),
+        credential: password,
+        ssMethod: method,
+        network: 'tcp',
+        security: 'none',
+        subscriptionId: subscriptionId,
+        rawUri: raw,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static XrayProfile? _parseSimpleProxy(String raw, XrayProtocol proto, String subscriptionId) {
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.host.isEmpty) return null;
+    final name = uri.fragment.isNotEmpty ? Uri.decodeComponent(uri.fragment).trim() : '${proto.badge} ${uri.host}';
+    return XrayProfile(
+      id: _makeId(raw),
+      name: name,
+      protocol: proto,
+      host: uri.host,
+      port: (uri.hasPort ? uri.port : (proto == XrayProtocol.socks ? 1080 : 8080)).clamp(1, 65535),
+      credential: Uri.decodeComponent(uri.userInfo),
+      network: 'tcp',
+      security: 'none',
+      subscriptionId: subscriptionId,
+      rawUri: raw,
+    );
+  }
+
+  /// Fetches a remote subscription URL, parses `Subscription-Userinfo`, and returns parsed profiles.
+  static Future<XraySubImportResult> fetchSubscription({
+    required String url,
+    String? customName,
+    String? existingId,
+  }) async {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || (!uri.isScheme('http') && !uri.isScheme('https'))) {
+      throw const FormatException('Subscription URL must start with http:// or https://');
+    }
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+    try {
+      final req = await client.getUrl(uri);
+      req.headers.set(HttpHeaders.userAgentHeader, 'OryvexVPN/Xray');
+      final res = await req.close().timeout(const Duration(seconds: 18));
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw HttpException('Subscription returned HTTP ${res.statusCode}');
+      }
+      final body = await res.transform(utf8.decoder).join();
+      final subId = existingId ?? _makeId('sub:${uri.toString()}');
+
+      var upload = 0;
+      var download = 0;
+      var total = 0;
+      var expire = 0;
+      final infoHeader = res.headers.value('subscription-userinfo') ?? '';
+      for (final part in infoHeader.split(';')) {
+        final kv = part.trim().split('=');
+        if (kv.length != 2) continue;
+        final val = int.tryParse(kv[1].trim()) ?? 0;
+        switch (kv[0].trim().toLowerCase()) {
+          case 'upload':
+            upload = val;
+          case 'download':
+            download = val;
+          case 'total':
+            total = val;
+          case 'expire':
+            expire = val;
+        }
+      }
+
+      var title = customName?.trim() ?? '';
+      if (title.isEmpty) {
+        final rawTitle = res.headers.value('profile-title') ?? '';
+        if (rawTitle.startsWith('base64:')) {
+          title = _tryDecodeBase64(rawTitle.substring(7))?.trim() ?? '';
+        } else {
+          title = rawTitle.trim();
+        }
+      }
+      if (title.isEmpty) title = uri.host;
+
+      final profiles = parseMany(body, subscriptionId: subId);
+      final sub = XraySubscription(
+        id: subId,
+        name: title,
+        url: uri.toString(),
+        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+        uploadBytes: upload,
+        downloadBytes: download,
+        totalBytes: total,
+        expireEpochSec: expire,
+      );
+      return XraySubImportResult(subscription: sub, profiles: profiles);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Measures direct TCP handshake latency (ms) to a server's `host:port`, or returns null on timeout/error.
+  static Future<int?> pingProfile(
+    XrayProfile profile, {
+    Duration timeout = const Duration(milliseconds: 2800),
+  }) async {
+    if (profile.protocol == XrayProtocol.raw || profile.host.isEmpty) return null;
+    final sw = Stopwatch()..start();
+    try {
+      final socket = await Socket.connect(profile.host, profile.port, timeout: timeout);
+      final ms = math.max(1, sw.elapsedMilliseconds);
+      socket.destroy();
+      return ms;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Generates a complete, valid `xray-core` `config.json` string from [profile] and [settings].
+  static String buildXrayConfig(XrayProfile profile, CoreSettings settings, {required bool android}) {
+    if (profile.protocol == XrayProtocol.raw && profile.rawJson.trim().isNotEmpty) {
+      return profile.rawJson;
+    }
+    final bindHost = settings.shareLan ? '0.0.0.0' : '127.0.0.1';
+    final inbounds = <Map<String, dynamic>>[
+      <String, dynamic>{
+        'tag': 'socks-in',
+        'listen': bindHost,
+        'port': settings.socksPort,
+        'protocol': 'socks',
+        'settings': <String, dynamic>{'auth': 'noauth', 'udp': true},
+        'sniffing': <String, dynamic>{
+          'enabled': settings.xraySniffing,
+          'destOverride': <String>['http', 'tls', 'quic'],
+          'routeOnly': true,
+        },
+      },
+      if (settings.hasHttpProxyListener(android: android))
+        <String, dynamic>{
+          'tag': 'http-in',
+          'listen': bindHost,
+          'port': settings.httpPort,
+          'protocol': 'http',
+          'sniffing': <String, dynamic>{
+            'enabled': settings.xraySniffing,
+            'destOverride': <String>['http', 'tls', 'quic'],
+            'routeOnly': true,
+          },
+        },
+    ];
+
+    final outbounds = <Map<String, dynamic>>[
+      _buildProxyOutbound(profile, settings),
+      <String, dynamic>{'tag': 'direct', 'protocol': 'freedom', 'settings': <String, dynamic>{}},
+      <String, dynamic>{'tag': 'block', 'protocol': 'blackhole', 'settings': <String, dynamic>{}},
+      if (settings.xrayFragmentEnabled)
+        <String, dynamic>{
+          'tag': 'fragment-out',
+          'protocol': 'freedom',
+          'settings': <String, dynamic>{
+            'fragment': <String, dynamic>{
+              'packets': settings.xrayFragmentPackets,
+              'length': settings.xrayFragmentLength,
+              'interval': settings.xrayFragmentInterval,
+            },
+          },
+        },
+    ];
+
+    final rules = <Map<String, dynamic>>[
+      if (settings.xrayBlockQuic)
+        <String, dynamic>{'type': 'field', 'network': 'udp', 'port': '443', 'outboundTag': 'block'},
+      if (settings.xrayBlockAds)
+        <String, dynamic>{'type': 'field', 'domain': <String>['geosite:category-ads-all'], 'outboundTag': 'block'},
+      if (settings.xrayIranDirect) ...<Map<String, dynamic>>[
+        <String, dynamic>{'type': 'field', 'domain': <String>['regexp:.*\\.ir\$'], 'outboundTag': 'direct'},
+        <String, dynamic>{'type': 'field', 'ip': <String>['geoip:private'], 'outboundTag': 'direct'},
+      ],
+    ];
+
+    final config = <String, dynamic>{
+      'log': <String, dynamic>{'loglevel': settings.verbose ? 'debug' : 'warning'},
+      'dns': <String, dynamic>{
+        'servers': <dynamic>[settings.xrayDohUrl, '1.1.1.1', '8.8.8.8'],
+        'queryStrategy': settings.xrayDomainStrategy,
+      },
+      'inbounds': inbounds,
+      'outbounds': outbounds,
+      'routing': <String, dynamic>{
+        'domainStrategy': settings.xrayDomainStrategy == 'AsIs' ? 'AsIs' : 'IPIfNonMatch',
+        'rules': rules,
+      },
+    };
+    return const JsonEncoder.withIndent('  ').convert(config);
+  }
+
+  static Map<String, dynamic> _buildProxyOutbound(XrayProfile p, CoreSettings s) {
+    final Map<String, dynamic> protoSettings;
+    switch (p.protocol) {
+      case XrayProtocol.vless:
+        protoSettings = <String, dynamic>{
+          'vnext': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'address': p.host,
+              'port': p.port,
+              'users': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': p.credential,
+                  'encryption': p.encryption.isEmpty ? 'none' : p.encryption,
+                  if (p.flow.isNotEmpty) 'flow': p.flow,
+                },
+              ],
+            },
+          ],
+        };
+      case XrayProtocol.vmess:
+        protoSettings = <String, dynamic>{
+          'vnext': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'address': p.host,
+              'port': p.port,
+              'users': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': p.credential,
+                  'alterId': p.alterId,
+                  'security': p.encryption.isEmpty ? 'auto' : p.encryption,
+                },
+              ],
+            },
+          ],
+        };
+      case XrayProtocol.trojan:
+        protoSettings = <String, dynamic>{
+          'servers': <Map<String, dynamic>>[
+            <String, dynamic>{'address': p.host, 'port': p.port, 'password': p.credential},
+          ],
+        };
+      case XrayProtocol.shadowsocks:
+        protoSettings = <String, dynamic>{
+          'servers': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'address': p.host,
+              'port': p.port,
+              'method': p.ssMethod,
+              'password': p.credential,
+            },
+          ],
+        };
+      case XrayProtocol.socks:
+      case XrayProtocol.http:
+        protoSettings = <String, dynamic>{
+          'servers': <Map<String, dynamic>>[
+            <String, dynamic>{'address': p.host, 'port': p.port},
+          ],
+        };
+      case XrayProtocol.raw:
+        protoSettings = <String, dynamic>{};
+    }
+
+    final stream = <String, dynamic>{
+      'network': p.network.isEmpty ? 'tcp' : p.network,
+      'security': p.security.isEmpty ? 'none' : p.security,
+    };
+
+    if (p.security == 'tls') {
+      stream['tlsSettings'] = <String, dynamic>{
+        'serverName': p.sni.isNotEmpty ? p.sni : p.host,
+        'allowInsecure': p.allowInsecure || s.xrayAllowInsecure,
+        if (p.fingerprint.isNotEmpty) 'fingerprint': p.fingerprint,
+        if (p.alpn.isNotEmpty)
+          'alpn': p.alpn.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList(),
+      };
+    } else if (p.security == 'reality') {
+      stream['realitySettings'] = <String, dynamic>{
+        'serverName': p.sni.isNotEmpty ? p.sni : p.host,
+        'fingerprint': p.fingerprint.isNotEmpty ? p.fingerprint : 'chrome',
+        'publicKey': p.realityPublicKey,
+        'shortId': p.realityShortId,
+        'spiderX': p.realitySpiderX,
+      };
+    }
+
+    switch (p.network) {
+      case 'ws':
+        stream['wsSettings'] = <String, dynamic>{
+          'path': p.path.isEmpty ? '/' : p.path,
+          if (p.headerHost.isNotEmpty) 'headers': <String, String>{'Host': p.headerHost},
+        };
+      case 'grpc':
+        stream['grpcSettings'] = <String, dynamic>{
+          'serviceName': p.serviceName,
+          if (p.authority.isNotEmpty) 'authority': p.authority,
+        };
+      case 'xhttp' || 'splithttp':
+        stream['xhttpSettings'] = <String, dynamic>{
+          'path': p.path.isEmpty ? '/' : p.path,
+          if (p.headerHost.isNotEmpty) 'host': p.headerHost,
+          if (p.xhttpMode.isNotEmpty) 'mode': p.xhttpMode,
+        };
+      case 'httpupgrade':
+        stream['httpupgradeSettings'] = <String, dynamic>{
+          'path': p.path.isEmpty ? '/' : p.path,
+          if (p.headerHost.isNotEmpty) 'host': p.headerHost,
+        };
+    }
+
+    final sockopt = <String, dynamic>{
+      if (s.xrayTcpFastOpen) 'tcpFastOpen': true,
+      if (s.xrayFragmentEnabled) 'dialerProxy': 'fragment-out',
+    };
+    if (sockopt.isNotEmpty) stream['sockopt'] = sockopt;
+
+    return <String, dynamic>{
+      'tag': 'proxy',
+      'protocol': p.protocol.wire,
+      'settings': protoSettings,
+      'streamSettings': stream,
+      if (s.xrayMuxEnabled && p.flow.isEmpty)
+        'mux': <String, dynamic>{'enabled': true, 'concurrency': s.xrayMuxConcurrency},
+    };
+  }
+}
