@@ -1057,10 +1057,10 @@ class XrayEngine {
     required Uri targetUri,
     required Duration timeout,
   }) async {
-    final client = HttpClient()
-      ..connectionTimeout = timeout
-      ..badCertificateCallback = (_, __, ___) => true
-      ..findProxy = (_) => 'PROXY 127.0.0.1:$proxyPort';
+    final client = HttpClient();
+    client.connectionTimeout = timeout;
+    client.badCertificateCallback = (_, __, ___) => true;
+    client.findProxy = (_) => 'PROXY 127.0.0.1:$proxyPort';
     try {
       final sw = Stopwatch()..start();
       final req = await client.getUrl(targetUri).timeout(timeout);

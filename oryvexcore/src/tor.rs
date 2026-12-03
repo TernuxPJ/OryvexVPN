@@ -465,11 +465,31 @@ mod with_tor {
             .map_err(|e| OryvexCoreError::Other(format!("seed config build failed: {e}")))?;
 
         log::info!("[*] towix-seed: fetching public Tor directory consensus...");
-        let client = TorClient::create_bootstrapped(cfg)
-            .await
-            .map_err(|e| OryvexCoreError::Other(format!("seed bootstrap failed: {e}")))?;
+        let client = TorClient::builder()
+            .config(cfg)
+            .bootstrap_behavior(arti_client::BootstrapBehavior::Manual)
+            .create_unbootstrapped()
+            .map_err(|e| OryvexCoreError::Other(format!("seed client init failed: {e}")))?;
+        let mut events = client.bootstrap_events();
+        let watcher = tokio::spawn(async move {
+            use futures::StreamExt;
+            let mut last_pct = 255u8;
+            while let Some(st) = events.next().await {
+                let pct = (st.as_frac() * 100.0).round() as u8;
+                if pct != last_pct {
+                    last_pct = pct;
+                    log::info!("[*] towix-seed: {pct}% ({st})");
+                }
+                if st.ready_for_traffic() {
+                    break;
+                }
+            }
+        });
+        let boot_res = client.bootstrap().await;
+        watcher.abort();
         // Drop the client cleanly so SQLite flushes WAL and releases advisory locks.
         drop(client);
+        boot_res.map_err(|e| OryvexCoreError::Other(format!("seed bootstrap failed: {e}")))?;
         tokio::time::sleep(Duration::from_millis(400)).await;
 
         copy_dir_skip_locks(&cache, out_dir);

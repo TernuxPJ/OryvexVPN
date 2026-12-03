@@ -469,7 +469,7 @@ jobs:
           cp -R pt LICENSES ../stage/core/
           # Pre-bootstrap public Tor directory consensus for Towix fast-resume (bounded 90s, non-fatal).
           mkdir -p ../stage/core/towix-cache
-          timeout 90 ./target/x86_64-pc-windows-msvc/release/oryvexcore.exe --towix-seed-cache ../stage/core/towix-cache || echo "::notice::Towix pre-bootstrap skipped (directory unreachable); app will bootstrap on device."
+          timeout 180 ./target/x86_64-pc-windows-msvc/release/oryvexcore.exe --towix-seed-cache ../stage/core/towix-cache || echo "::notice::Towix pre-bootstrap skipped (directory unreachable); app will bootstrap on device."
           ls -la ../stage/core/towix-cache || true
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
