@@ -818,15 +818,24 @@ class _FoxRelaySection extends StatefulWidget {
 }
 
 class _FoxRelaySectionState extends State<_FoxRelaySection> {
+  final TextEditingController _customUrl = TextEditingController();
   List<CloudflareRelayRecord> _records = const [];
   FoxRelayInfo? _active;
   bool _loading = true;
+  bool _savingCustom = false;
   String? _error;
+  String? _notice;
 
   @override
   void initState() {
     super.initState();
     unawaited(_refresh());
+  }
+
+  @override
+  void dispose() {
+    _customUrl.dispose();
+    super.dispose();
   }
 
   Future<void> _refresh() async {
@@ -845,9 +854,54 @@ class _FoxRelaySectionState extends State<_FoxRelaySection> {
       } catch (_) {
         error = 'Could not load the current Fox relay status.';
       }
-      if (mounted) setState(() { _active = active; _records = records; _error = error; });
+      if (mounted) {
+        setState(() {
+          _active = active;
+          _records = records;
+          _error = error;
+          if (_customUrl.text.trim().isEmpty && active != null && active.displayAddress.isNotEmpty) {
+            _customUrl.text = active.displayAddress;
+          }
+        });
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _applyCustomUrl() async {
+    final raw = _customUrl.text.trim();
+    if (raw.isEmpty) {
+      setState(() { _error = 'Enter a custom Fox relay URL (e.g. https://relay.example.workers.dev).'; _notice = null; });
+      return;
+    }
+    final normalized = raw.contains('://') ? raw : 'https://$raw';
+    final uri = Uri.tryParse(normalized);
+    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http') || uri.host.isEmpty) {
+      setState(() { _error = 'Invalid relay URL. Use a full https:// address.'; _notice = null; });
+      return;
+    }
+    setState(() { _savingCustom = true; _error = null; _notice = null; });
+    final client = CloudflareRelayClient();
+    try {
+      await client.configureFoxRelay(widget.backend, normalized);
+      final publicUrl = '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}';
+      final scriptName = uri.host.split('.').first.isNotEmpty ? uri.host.split('.').first : uri.host;
+      try {
+        await CloudflareRelayStore.remember(
+          CloudflareRelayDeployment(scriptName: scriptName, publicUrl: publicUrl),
+        );
+      } catch (_) {}
+      if (!mounted) return;
+      setState(() { _notice = 'Custom Fox relay URL saved and activated.'; });
+      await _refresh();
+    } on BackendException catch (e) {
+      if (mounted) setState(() => _error = 'Could not save custom Fox relay URL: ${e.message}');
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not apply custom Fox relay URL.');
+    } finally {
+      client.close();
+      if (mounted) setState(() => _savingCustom = false);
     }
   }
 
@@ -890,10 +944,15 @@ class _FoxRelaySectionState extends State<_FoxRelaySection> {
             padding: const EdgeInsets.only(top: 4, bottom: 8),
             child: Text(_error!, style: Ox.body(13, color: Ox.warn)),
           ),
+        if (_notice != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
+            child: Text(_notice!, style: Ox.body(13, color: Ox.success)),
+          ),
         if (!_loading && _records.isEmpty && _active == null)
           Padding(
             padding: const EdgeInsets.only(top: 4, bottom: 8),
-            child: Text('No relays added yet. Add a personal Cloudflare relay for Fox.', style: Ox.body(13, color: Ox.secondary)),
+            child: Text('No relays added yet. Add a personal Cloudflare relay or paste a custom relay URL below.', style: Ox.body(13, color: Ox.secondary)),
           ),
         if (_active != null && !_records.any((relay) => relay.endpointKey == _active!.endpointKey))
           ListTile(
@@ -919,7 +978,47 @@ class _FoxRelaySectionState extends State<_FoxRelaySection> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+        const SizedBox(height: 10),
+        Text('Custom Fox Relay URL', style: Ox.body(12.5, weight: FontWeight.w600, color: Ox.secondary)),
         const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _customUrl,
+                enabled: !_savingCustom,
+                keyboardType: TextInputType.url,
+                style: Ox.code(12.5),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'https://your-relay.workers.dev/?key=...',
+                  hintStyle: Ox.code(12, color: Ox.tertiary),
+                  filled: true,
+                  fillColor: Ox.field,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(Ox.radiusField),
+                    borderSide: BorderSide(color: Ox.hairline),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(Ox.radiusField),
+                    borderSide: BorderSide(color: Ox.hairline),
+                  ),
+                ),
+                onSubmitted: (_) => _applyCustomUrl(),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+              onPressed: (_loading || _savingCustom) ? null : _applyCustomUrl,
+              icon: _savingCustom
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.check_rounded, size: 17),
+              label: const Text('Use URL'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
         Wrap(
           spacing: 8,
           runSpacing: 4,
@@ -927,7 +1026,7 @@ class _FoxRelaySectionState extends State<_FoxRelaySection> {
             OutlinedButton.icon(
               onPressed: _loading ? null : _addRelay,
               icon: const Icon(Icons.add_link_rounded),
-              label: const Text('Add relay'),
+              label: const Text('Deploy CF relay'),
             ),
             TextButton.icon(
               onPressed: _manageRelays,
@@ -936,6 +1035,7 @@ class _FoxRelaySectionState extends State<_FoxRelaySection> {
             ),
           ],
         ),
+        const SizedBox(height: 4),
         Text(
           'Fox relays carry account and service requests only, not general VPN traffic.',
           style: Ox.body(12, color: Ox.tertiary),

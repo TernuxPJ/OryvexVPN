@@ -179,13 +179,6 @@ class _ConnectOrbState extends State<ConnectOrb> with TickerProviderStateMixin, 
                                         : const Color(0xFF3B82F6).withValues(alpha: 0.65))),
                         width: (connected || busy) ? 2.4 : 1.9,
                       ),
-                      boxShadow: <BoxShadow>[
-                        BoxShadow(
-                          color: accent.withValues(alpha: connected ? 0.34 : (busy ? 0.38 : (_hovered ? 0.28 : 0.18))),
-                          blurRadius: connected ? 28 : (busy ? 32 : 20),
-                          spreadRadius: connected ? 2 : 0,
-                        ),
-                      ],
                     ),
                     child: Stack(
                       alignment: Alignment.center,

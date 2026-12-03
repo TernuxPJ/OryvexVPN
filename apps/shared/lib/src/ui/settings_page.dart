@@ -278,278 +278,6 @@ class _SettingsPageState extends State<SettingsPage> {
               )
             : null;
 
-        final dnsResolversSection = OxSection(
-          title: 'DNS resolvers & live race',
-          icon: Icons.dns_rounded,
-          footer: 'Used by the DNS connection mode. Only DNS lookups pass through the resolver while game and app traffic stays direct.',
-          children: [
-            SwitchRow(
-              title: 'Auto-select fastest DNS on connect',
-              subtitle: 'Race enabled resolvers with live UDP port-53 queries and pick the lowest-latency Primary & Secondary.',
-              value: s.dnsAutoSelect,
-              onChanged: (v) => set((x) => x.dnsAutoSelect = v),
-            ),
-            NavRow(
-              title: c.dnsRacing ? 'Racing DNS resolvers…' : 'Run live DNS race now',
-              value: c.dnsRaceResults.isNotEmpty
-                  ? '${DirectDnsEngine.rank(c.dnsRaceResults).length} live'
-                  : 'Test latency',
-              icon: Icons.speed_rounded,
-              iconColor: const Color(0xFF3B82F6),
-              onTap: c.dnsRacing
-                  ? null
-                  : () async {
-                      final results = await c.runDnsRace(applyWinner: true);
-                      if (!context.mounted) return;
-                      final ranked = DirectDnsEngine.rank(results);
-                      if (ranked.isNotEmpty) {
-                        final top = ranked.first;
-                        OxToast.show(
-                          context,
-                          'Fastest DNS: ${top.server.name} (${top.server.ip}) · ${top.medianMs} ms',
-                        );
-                      } else {
-                        OxToast.show(context, 'No DNS resolver answered the race.', kind: OxToastKind.error);
-                      }
-                    },
-            ),
-            FieldRow(
-              label: 'Primary DNS (IPv4)',
-              hint: 'Auto or e.g. 10.202.10.10',
-              value: s.dnsPrimary,
-              mono: true,
-              onChanged: (v) => set((x) => x.dnsPrimary = v.trim()),
-            ),
-            FieldRow(
-              label: 'Secondary DNS (IPv4)',
-              hint: 'Optional fallback, e.g. 10.202.10.11',
-              value: s.dnsSecondary,
-              mono: true,
-              onChanged: (v) => set((x) => x.dnsSecondary = v.trim()),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Built-in resolvers', style: Ox.body(13.5, weight: FontWeight.w600)),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Tap to include or exclude each built-in gaming, anti-sanction, or public resolver from races.',
-                    style: Ox.body(12, color: Ox.secondary),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 7,
-                    runSpacing: 7,
-                    children: [
-                      for (final srv in DirectDnsEngine.defaults)
-                        _ResolverToggleChip(
-                          server: srv,
-                          enabled: !s.dnsDisabledDefaults.contains(srv.ip),
-                          onTap: () => set((x) {
-                            final next = List<String>.of(x.dnsDisabledDefaults);
-                            if (next.contains(srv.ip)) {
-                              next.remove(srv.ip);
-                            } else {
-                              next.add(srv.ip);
-                            }
-                            x.dnsDisabledDefaults = next;
-                          }),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            FieldRow(
-              label: 'Custom DNS servers (IP Name, one per line)',
-              hint: '1.1.1.1 MyDNS',
-              value: s.dnsUserList,
-              mono: true,
-              onChanged: (v) => set((x) => x.dnsUserList = v),
-            ),
-            FieldRow(
-              label: 'Race test domains',
-              hint: 'api.steampowered.com, epicgames.com, ea.com',
-              value: s.dnsRaceDomains.replaceAll('\n', ', '),
-              mono: true,
-              onChanged: (v) => set((x) => x.dnsRaceDomains = v.replaceAll(',', '\n')),
-            ),
-            NavRow(
-              title: 'Reset Direct / DNS defaults',
-              value: 'Restore factory list',
-              icon: Icons.restart_alt_rounded,
-              onTap: () {
-                set((x) => x.resetDirectDnsDefaults());
-                OxToast.show(context, 'Direct / DNS settings reset to defaults');
-              },
-            ),
-          ],
-        );
-
-        final directRoutingSection = OxSection(
-          title: 'Direct routing & DoH',
-          icon: Icons.route_rounded,
-          children: [
-            ChoiceRow(
-              label: 'Direct scan mode',
-              segmented: true,
-              options: DirectDnsEngine.scanModes,
-              value: s.dnsScanMode,
-              onChanged: (v) => set((x) => x.dnsScanMode = v),
-            ),
-            ChoiceRow(
-              label: 'Unfiltered DoH preset',
-              options: DirectDnsEngine.unfilteredDohPresets,
-              value: DirectDnsEngine.unfilteredDohPresets.containsKey(s.dnsUnfiltered)
-                  ? s.dnsUnfiltered
-                  : DirectDnsEngine.defaultUnfilteredDns,
-              onChanged: (v) => set((x) => x.dnsUnfiltered = v),
-            ),
-            FieldRow(
-              label: 'Unfiltered DNS / DoH URL',
-              hint: 'https://1.1.1.1/dns-query',
-              value: s.dnsUnfiltered,
-              mono: true,
-              onChanged: (v) => set((x) => x.dnsUnfiltered = v.trim()),
-            ),
-            FieldRow(
-              label: 'Domestic DNS',
-              hint: 'localhost',
-              value: s.dnsDomestic,
-              mono: true,
-              onChanged: (v) => set((x) => x.dnsDomestic = v.trim().isEmpty ? 'localhost' : v.trim()),
-            ),
-            SwitchRow(
-              title: 'Keep Iran domestic traffic direct',
-              subtitle: 'Bypass tunneling for local Iranian domains and services.',
-              value: s.dnsIranDirect,
-              onChanged: (v) => set((x) => x.dnsIranDirect = v),
-            ),
-            SwitchRow(
-              title: 'Block QUIC (UDP 443)',
-              subtitle: 'Force browsers onto TCP so TLS/DNS rules apply reliably.',
-              value: s.dnsBlockQuic,
-              onChanged: (v) => set((x) => x.dnsBlockQuic = v),
-            ),
-            SwitchRow(
-              title: 'Enable IPv6 in Direct / DNS',
-              subtitle: 'Allow IPv6 lookups alongside IPv4.',
-              value: s.dnsIpv6,
-              onChanged: (v) => set((x) => x.dnsIpv6 = v),
-            ),
-            SwitchRow(
-              title: 'UDP noise padding',
-              subtitle: 'Send lightweight decoy packets before UDP flows.',
-              value: s.dnsUdpNoise,
-              onChanged: (v) => set((x) => x.dnsUdpNoise = v),
-            ),
-          ],
-        );
-
-        final directFragmentSection = OxSection(
-          title: 'Direct fragmentation',
-          icon: Icons.grain_rounded,
-          footer: 'Fine-grained TLS ClientHello, second-stage, and TCP stream split profiles.',
-          children: [
-            SwitchRow(
-              title: 'Enable TLS ClientHello fragment',
-              subtitle: 'Split initial TLS handshake packets to resist SNI resets.',
-              value: s.dnsFragmentEnabled,
-              onChanged: (v) => set((x) => x.dnsFragmentEnabled = v),
-            ),
-            ChoiceRow(
-              label: 'ClientHello variant',
-              segmented: true,
-              options: DirectDnsEngine.fragmentVariants,
-              value: s.dnsFragmentVariant,
-              onChanged: (v) => set((x) {
-                x.dnsFragmentVariant = v;
-                x.dnsHelloLengths = v == DirectDnsEngine.variantB
-                    ? DirectDnsEngine.helloLengthsB
-                    : DirectDnsEngine.helloLengthsA;
-              }),
-            ),
-            FieldRow(
-              label: 'Hello split lengths',
-              hint: '6,98,1',
-              value: s.dnsHelloLengths,
-              mono: true,
-              onChanged: (v) => set((x) => x.dnsHelloLengths = DirectDnsEngine.cleanRangeList(v, DirectDnsEngine.helloLengthsA)),
-            ),
-            FieldRow(
-              label: 'Hello split delays (ms)',
-              hint: '0',
-              value: s.dnsHelloDelays,
-              mono: true,
-              onChanged: (v) => set((x) => x.dnsHelloDelays = DirectDnsEngine.cleanRangeList(v, '0')),
-            ),
-            FieldRow(
-              label: 'Hello max split (0–1000)',
-              value: '${s.dnsHelloMaxSplit}',
-              number: true,
-              onChanged: (v) => set((x) => x.dnsHelloMaxSplit = boundedInt(v, 0, 0, 1000)),
-            ),
-            SwitchRow(
-              title: 'Second-stage fragmentation',
-              subtitle: 'Apply secondary packet splitting after ClientHello.',
-              value: s.dnsSecondStageEnabled,
-              onChanged: (v) => set((x) => x.dnsSecondStageEnabled = v),
-            ),
-            if (s.dnsSecondStageEnabled) ...[
-              FieldRow(
-                label: 'Second-stage lengths',
-                hint: '114,1',
-                value: s.dnsSecondLengths,
-                mono: true,
-                onChanged: (v) => set((x) => x.dnsSecondLengths = DirectDnsEngine.cleanRangeList(v, '114,1')),
-              ),
-              FieldRow(
-                label: 'Second-stage delays (ms)',
-                hint: '1',
-                value: s.dnsSecondDelays,
-                mono: true,
-                onChanged: (v) => set((x) => x.dnsSecondDelays = DirectDnsEngine.cleanRangeList(v, '1')),
-              ),
-              FieldRow(
-                label: 'Second-stage max split (0–1000)',
-                value: '${s.dnsSecondMaxSplit}',
-                number: true,
-                onChanged: (v) => set((x) => x.dnsSecondMaxSplit = boundedInt(v, 11, 0, 1000)),
-              ),
-            ],
-            SwitchRow(
-              title: 'TCP stream fragmentation',
-              subtitle: 'Split raw TCP payload segments on filtered routes.',
-              value: s.dnsTcpFragmentEnabled,
-              onChanged: (v) => set((x) => x.dnsTcpFragmentEnabled = v),
-            ),
-            if (s.dnsTcpFragmentEnabled) ...[
-              FieldRow(
-                label: 'TCP split lengths',
-                hint: '1',
-                value: s.dnsTcpLengths,
-                mono: true,
-                onChanged: (v) => set((x) => x.dnsTcpLengths = DirectDnsEngine.cleanRangeList(v, '1')),
-              ),
-              FieldRow(
-                label: 'TCP split delays (ms)',
-                hint: '1',
-                value: s.dnsTcpDelays,
-                mono: true,
-                onChanged: (v) => set((x) => x.dnsTcpDelays = DirectDnsEngine.cleanRangeList(v, '1')),
-              ),
-              FieldRow(
-                label: 'TCP max split (0–1000)',
-                value: '${s.dnsTcpMaxSplit}',
-                number: true,
-                onChanged: (v) => set((x) => x.dnsTcpMaxSplit = boundedInt(v, 201, 0, 1000)),
-              ),
-            ],
-          ],
-        );
-
         final xrayRoutingSection = OxSection(
           title: 'Xray routing & DNS',
           icon: Icons.hub_rounded,
@@ -923,7 +651,231 @@ class _SettingsPageState extends State<SettingsPage> {
             if (torExitSection != null) torExitSection,
             if (foxSection != null) foxSection,
           ],
+          if (show(_SettingsCategory.xray)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.xray),
+            xrayRoutingSection,
+            xrayTransportSection,
+          ],
+        ];
+
+        final rightColumn = <Widget>[
+          if (show(_SettingsCategory.proxyVpn)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.proxyVpn),
+            if (androidVpnSection != null) androidVpnSection,
+            localProxySection,
+          ],
+          if (show(_SettingsCategory.advanced)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.advanced),
+            advancedSection,
+          ],
+          if (show(_SettingsCategory.system)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.system),
+            changelogsSection,
+            const _Updates(),
+          ],
+        ];
+
+        final allSections = <Widget>[...leftColumn, ...rightColumn];
+
+        return LayoutBuilder(
+          builder: (context, box) {
+            final wide = box.maxWidth >= 900 && _category == _SettingsCategory.all;
+            return CustomScrollView(
+              controller: _scroll,
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    wide ? 32 : 16,
+                    pad.top + 16,
+                    wide ? 32 : 16,
+                    12,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: Ox.contentMax),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text('Settings', style: Ox.headline(28)),
+                            const SizedBox(height: 14),
+                            _CategoryRail(
+                              selected: _category,
+                              onSelect: _selectCategory,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    wide ? 32 : 16,
+                    4,
+                    wide ? 32 : 16,
+                    pad.bottom + 36,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: Ox.contentMax),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, anim) => FadeTransition(
+                            opacity: anim,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: Offset(0.03 * _categoryDir, 0),
+                                end: Offset.zero,
+                              ).animate(anim),
+                              child: child,
+                            ),
+                          ),
+                          child: wide
+                              ? Row(
+                                  key: ValueKey<String>('wide-${_category.name}'),
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          for (final w in leftColumn) ...[w, const SizedBox(height: 16)],
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 20),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          for (final w in rightColumn) ...[w, const SizedBox(height: 16)],
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Column(
+                                  key: ValueKey<String>('narrow-${_category.name}'),
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (final w in allSections) ...[w, const SizedBox(height: 16)],
+                                  ],
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         );
+      },
+    );
+  }
+
+  Future<void> _addQuickSettingsTile(BuildContext context, AndroidBackend backend) async {
+    try {
+      final res = await backend.requestQuickSettingsTile();
+      if (!context.mounted) return;
+      final msg = switch (res) {
+        'added' => 'OryvexVPN tile added to Quick Settings',
+        'already_added' => 'OryvexVPN tile is already in Quick Settings',
+        'unsupported' => 'Open your Quick Settings edit menu to add the OryvexVPN tile',
+        _ => 'Quick Settings tile request finished',
+      };
+      OxToast.show(context, msg);
+    } catch (_) {
+      if (!context.mounted) return;
+      OxToast.show(context, 'Could not request Quick Settings tile', kind: OxToastKind.error);
+    }
+  }
+}
+
+class _CategoryRail extends StatelessWidget {
+  const _CategoryRail({required this.selected, required this.onSelect});
+  final _SettingsCategory selected;
+  final ValueChanged<_SettingsCategory> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final cat in _SettingsCategory.values) ...[
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(980),
+                onTap: () => onSelect(cat),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: selected == cat ? Ox.blue : Ox.tile,
+                    borderRadius: BorderRadius.circular(980),
+                    border: Border.all(
+                      color: selected == cat ? Ox.blue : Ox.hairline,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        cat.icon,
+                        size: 15,
+                        color: selected == cat ? Colors.white : Ox.secondary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        cat.label,
+                        style: Ox.body(
+                          13,
+                          weight: FontWeight.w600,
+                          color: selected == cat ? Colors.white : Ox.text,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CategoryBanner extends StatelessWidget {
+  const _CategoryBanner({required this.category});
+  final _SettingsCategory category;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8, top: 4),
+      child: Row(
+        children: [
+          Icon(category.icon, size: 16, color: Ox.link),
+          const SizedBox(width: 8),
+          Text(category.label, style: Ox.body(14, weight: FontWeight.w700, color: Ox.text)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              category.subtitle,
+              style: Ox.body(12, color: Ox.tertiary),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

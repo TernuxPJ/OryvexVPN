@@ -81,19 +81,13 @@ jobs:
           assert "'tor': 'Tor'" not in pathlib.Path("apps/shared/lib/src/core/settings.dart").read_text("utf-8")
           assert "id: 'tor'" not in pathlib.Path("oryvex-site-worker/public/app.js").read_text("utf-8")
 
-          # Verify all 8 protocol icons exist and match across app, site, and worker
-          icons = ["auto.svg", "wg.svg", "masque.svg", "mim.svg", "gool.svg", "bypass.svg", "fox.svg", "towix.svg", "dns.svg", "xray.svg"]
+          # Verify GitHub Pages site/ folder is removed and all 9 active protocol icons match app <-> worker
+          assert not pathlib.Path("site").exists(), "Legacy GitHub Pages site/ folder should be deleted"
+          icons = ["auto.svg", "wg.svg", "masque.svg", "mim.svg", "gool.svg", "bypass.svg", "fox.svg", "towix.svg", "xray.svg"]
           for ic in icons:
               a = (pathlib.Path("apps/shared/assets/protocols") / ic).read_bytes()
-              b = (pathlib.Path("site/assets/protocols") / ic).read_bytes()
               c = (pathlib.Path("oryvex-site-worker/public/assets/protocols") / ic).read_bytes()
-              assert a == b == c and len(a) > 200, f"Icon mismatch or empty: {ic}"
-
-          # Verify oryvex-site-worker/public <-> site mirror parity for core assets
-          for rel in ["style.css", "app.js", "admin.js", "modal.js", "ox-alert-react.js", "index.html", "downloads.html", "protocols.html"]:
-              p1 = (pathlib.Path("oryvex-site-worker/public") / rel).read_bytes()
-              p2 = (pathlib.Path("site") / rel).read_bytes()
-              assert p1 == p2, f"Site mirror mismatch for {rel}"
+              assert a == c and len(a) > 200, f"Icon mismatch or empty: {ic}"
 
           # Verify UI Real Black & Blue + zero BoxShadow + zero raw showDialog
           for dart in sorted(pathlib.Path("apps/shared/lib/src/ui").rglob("*.dart")):

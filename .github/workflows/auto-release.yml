@@ -21,7 +21,6 @@ on:
       - "maintenance/**"
       - "changelogs/**"
       - "bypasslist/**"
-      - "site/**"
       - "docs/**"
       - "branding/**"
       - "**.md"
