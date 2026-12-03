@@ -14,7 +14,7 @@ import 'package:flutter/material.dart';
 class Ox {
   Ox._();
 
-  static const black = Color(0xFF000000);
+  static const black = Color(0xFF070F22);
   static bool darkMode = true;
 
   /// Bumped on every appearance change, for painters that cache what they drew.
@@ -25,28 +25,28 @@ class Ox {
   static const auroraCyan = Color(0xFF3B82F6);
   static const cosmicRim = Color(0xFF1A2D54);
 
-  static Color canvas = const Color(0xFF000000);
-  static Color nav = const Color(0xFA03050A);
-  static Color tile = const Color(0xFF06090F);
-  static Color tileHi = const Color(0xFF0B111E);
-  static Color tileTop = const Color(0xFF10192D);
-  static Color field = const Color(0xFF080C15);
-  static Color hairline = const Color(0xFF15223B);
-  static Color hairlineSoft = const Color(0xFF0D1526);
+  static Color canvas = const Color(0xFF070F22);
+  static Color nav = const Color(0xFA09142B);
+  static Color tile = const Color(0xFF0D1933);
+  static Color tileHi = const Color(0xFF132347);
+  static Color tileTop = const Color(0xFF1A2E5A);
+  static Color field = const Color(0xFF0A1429);
+  static Color hairline = const Color(0xFF1E3563);
+  static Color hairlineSoft = const Color(0xFF142547);
 
   /// A wash for hover, pressed and "selected" fills that works on any surface.
   static Color overlay = const Color(0x0FFFFFFF);
 
   // Blue: the one accent. Unchanged across appearances.
-  static const blue = Color(0xFF0A6CFF);
-  static const blueCta = Color(0xFF0A6CFF);
-  static const blueCtaHi = Color(0xFF2A80FF); // its hover
+  static const blue = Color(0xFF2563EB);
+  static const blueCta = Color(0xFF2563EB);
+  static const blueCtaHi = Color(0xFF3B82F6); // its hover
   static const blueSoft = Color(0xFF4C9BFF);
   static const blueDeep = Color(0xFF0046D5);
   static const blueIce = Color(0xFF8CC2FF);
 
   /// Blue for text and small glyphs: lifted on ink, the full blue on paper.
-  static Color link = const Color(0xFF5AA5FF);
+  static Color link = const Color(0xFF60A5FA);
 
   /// A blue-tinted fill for selected tiles and "on" capsules.
   static Color blueWash = const Color(0x290A6CFF);
@@ -83,16 +83,16 @@ class Ox {
   static void setDarkMode(bool dark) {
     if (dark != darkMode) palette++;
     darkMode = dark;
-    canvas = dark ? const Color(0xFF000000) : const Color(0xFFF4F5F9);
-    nav = dark ? const Color(0xFA03050A) : const Color(0xEEFFFFFF);
-    tile = dark ? const Color(0xFF06090F) : const Color(0xFFFFFFFF);
-    tileHi = dark ? const Color(0xFF0B111E) : const Color(0xFFE9ECF5);
-    tileTop = dark ? const Color(0xFF10192D) : const Color(0xFFFFFFFF);
-    field = dark ? const Color(0xFF080C15) : const Color(0xFFF0F2F8);
-    hairline = dark ? const Color(0xFF15223B) : const Color(0xFFD5D9E4);
-    hairlineSoft = dark ? const Color(0xFF0D1526) : const Color(0xFFE5E8F0);
+    canvas = dark ? const Color(0xFF070F22) : const Color(0xFFF4F5F9);
+    nav = dark ? const Color(0xFA09142B) : const Color(0xEEFFFFFF);
+    tile = dark ? const Color(0xFF0D1933) : const Color(0xFFFFFFFF);
+    tileHi = dark ? const Color(0xFF132347) : const Color(0xFFE9ECF5);
+    tileTop = dark ? const Color(0xFF1A2E5A) : const Color(0xFFFFFFFF);
+    field = dark ? const Color(0xFF0A1429) : const Color(0xFFF0F2F8);
+    hairline = dark ? const Color(0xFF1E3563) : const Color(0xFFD5D9E4);
+    hairlineSoft = dark ? const Color(0xFF142547) : const Color(0xFFE5E8F0);
     overlay = dark ? const Color(0x0FFFFFFF) : const Color(0x0D000000);
-    link = dark ? const Color(0xFF3B82F6) : const Color(0xFF0A6CFF);
+    link = dark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
     blueWash = dark ? const Color(0x260A6CFF) : const Color(0x1A0A6CFF);
     text = dark ? const Color(0xFFF4F6FA) : const Color(0xFF111318);
     secondary = dark ? const Color(0xFFA0AEC0) : const Color(0xFF555B69);

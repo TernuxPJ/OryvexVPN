@@ -4,10 +4,12 @@ import 'dart:io';
 /// Update-safe, atomic local file database for OryvexVPN on Windows Desktop & Android.
 ///
 /// Mirrors every critical store (`settings`, `xray_configs`, `history`, `fox_relays`)
-/// outside `Program Files` (Windows `%APPDATA%\OryvexVPN\db` + `%LOCALAPPDATA%\OryvexVPN\db`)
-/// and inside Android's persistent app-files directory (`/data/user/0/com.oryvex.oryvexcore/files/oryvex_db`),
-/// using atomic `.tmp` -> `.bak` -> `.json` writes so app updates, UAC elevation,
-/// or interrupted exits never wipe Xray configs, subscriptions, DNS lists, or history.
+/// across THREE independent persistent locations on Windows:
+///   1. `%APPDATA%\OryvexVPN\db`
+///   2. `%LOCALAPPDATA%\OryvexVPN\db`
+///   3. `%USERPROFILE%\.oryvexvpn\db` (indestructible across NSIS reinstall/portable updates)
+/// and persistent app-files directories on Android, using atomic `.tmp` -> `.bak` -> `.json`
+/// writes plus non-empty downgrade protection so updates never wipe user configs or history.
 class OryvexDb {
   OryvexDb._();
 
@@ -29,16 +31,19 @@ class OryvexDb {
         if (local != null && local.trim().isNotEmpty) {
           dirs.add(Directory('${local.trim()}\\OryvexVPN\\db'));
         }
-        if (dirs.isEmpty && profile != null && profile.trim().isNotEmpty) {
-          dirs.add(Directory('${profile.trim()}\\AppData\\Roaming\\OryvexVPN\\db'));
+        if (profile != null && profile.trim().isNotEmpty) {
+          dirs.add(Directory('${profile.trim()}\\.oryvexvpn\\db'));
         }
       } else if (Platform.isAndroid) {
         dirs.add(Directory('/data/user/0/com.oryvex.oryvexcore/files/oryvex_db'));
         dirs.add(Directory('/data/data/com.oryvex.oryvexcore/files/oryvex_db'));
+        dirs.add(Directory('/data/user/0/com.oryvex.oryvexvpn/files/oryvex_db'));
+        dirs.add(Directory('/data/data/com.oryvex.oryvexvpn/files/oryvex_db'));
       } else {
         final home = Platform.environment['HOME'];
         if (home != null && home.trim().isNotEmpty) {
           dirs.add(Directory('${home.trim()}/.config/oryvexvpn/db'));
+          dirs.add(Directory('${home.trim()}/.oryvexvpn/db'));
         }
       }
     } catch (_) {}
@@ -68,7 +73,6 @@ class OryvexDb {
         try {
           await tmp.rename(target.path);
         } catch (_) {
-          // On Windows rename over existing file can throw if briefly locked; overwrite directly.
           await target.writeAsString(payload, flush: true);
           try {
             if (await tmp.exists()) await tmp.delete();
@@ -120,7 +124,6 @@ class OryvexDb {
           if (!await file.exists()) continue;
           final raw = await file.readAsString();
           if (raw.trim().isNotEmpty) {
-            // Verify valid JSON before accepting candidate
             jsonDecode(raw);
             results.add(raw);
           }

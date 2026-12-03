@@ -5,18 +5,18 @@ import 'package:flutter/material.dart';
 import '../../core/controller.dart';
 import '../theme.dart';
 
-/// Signature OryvexVPN flagship power button:
-/// - Clean, iconic VPN silhouette (zero cluttered clock ticks) with a machined obsidian-glass core,
-///   concentric energy halo rings, and a top-arc specular bevel highlight.
-/// - Idle: calm electric-blue breathing halo with a bold centered power glyph.
-/// - Connecting: silky liquid-electric SweepGradient comet ring + dual phase-offset outward ripples.
-/// - Connected: solid emerald perimeter lock with ambient green shield halo and verified power state.
+/// Next-generation OryvexVPN Magnetic Navy Sapphire Connect Button:
+/// - Precision 32-tick perimeter dial that fills with luminous cyan/sapphire as connection progresses
+///   and locks into solid emerald when connected.
+/// - Dual counter-rotating orbital comet arcs while establishing a route.
+/// - Deep midnight-navy glassmorphic medallion with top specular bevel, tactile magnetic press depth,
+///   and a crisp centered power/shield glyph.
 class ConnectOrb extends StatefulWidget {
   const ConnectOrb({
     super.key,
     required this.state,
     required this.progress,
-    this.size = 192,
+    this.size = 198,
     this.onTap,
   });
 
@@ -31,14 +31,13 @@ class ConnectOrb extends StatefulWidget {
 
 class _ConnectOrbState extends State<ConnectOrb> with TickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _spin =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 2000));
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 2200));
   late final AnimationController _pulse =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 2100));
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1900));
   late final AnimationController _breath =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 3000));
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 3200));
 
   late final Listenable _painterTick = Listenable.merge(<Listenable>[_spin, _pulse, _breath]);
-  late final Listenable _iconTick = Listenable.merge(<Listenable>[_pulse, _breath]);
   bool _pressed = false;
   bool _hovered = false;
   bool _appVisible = true;
@@ -97,9 +96,9 @@ class _ConnectOrbState extends State<ConnectOrb> with TickerProviderStateMixin, 
   }
 
   Color _accent() => switch (widget.state) {
-        CoreState.connected => Ox.ok,
-        CoreState.stopping => Ox.warn,
-        _ => const Color(0xFF0A6CFF),
+        CoreState.connected => const Color(0xFF22C55E),
+        CoreState.stopping => const Color(0xFFF59E0B),
+        _ => const Color(0xFF3B82F6),
       };
 
   @override
@@ -109,155 +108,169 @@ class _ConnectOrbState extends State<ConnectOrb> with TickerProviderStateMixin, 
     final stopping = widget.state == CoreState.stopping;
     final busy = widget.state.busy || stopping;
     final s = widget.size;
-    final coreSize = s * 0.66;
+    final coreSize = s * 0.64;
 
     return RepaintBoundary(
       child: MouseRegion(
-      cursor: widget.onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        onTapDown: widget.onTap != null ? (_) => setState(() => _pressed = true) : null,
-        onTapUp: widget.onTap != null ? (_) => setState(() => _pressed = false) : null,
-        onTapCancel: () => setState(() => _pressed = false),
-        onTap: widget.onTap,
-        child: AnimatedScale(
-          scale: _pressed ? 0.92 : (_hovered ? 1.038 : 1.0),
-          duration: _pressed ? const Duration(milliseconds: 110) : const Duration(milliseconds: 260),
-          curve: _pressed ? Curves.easeOutCubic : Curves.easeOutBack,
-          child: SizedBox(
-            width: s,
-            height: s,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                RepaintBoundary(
-                  child: CustomPaint(
-                    size: Size(s, s),
-                    painter: _VpnPowerPainter(
-                      repaint: _painterTick,
-                      accent: accent,
-                      connected: connected,
-                      stopping: stopping,
-                      busy: busy,
-                      hovered: _hovered,
-                      spinAnim: _spin,
-                      pulseAnim: _pulse,
-                      breathAnim: _breath,
-                    ),
-                  ),
-                ),
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 320),
-                  curve: Curves.easeOutCubic,
-                  width: coreSize,
-                  height: coreSize,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      center: const Alignment(0, -0.45),
-                      radius: 0.95,
-                      colors: connected
-                          ? <Color>[
-                              accent.withValues(alpha: 0.30),
-                              const Color(0xFF061E12),
-                              const Color(0xFF020906),
-                            ]
-                          : stopping
-                              ? <Color>[
-                                  accent.withValues(alpha: 0.24),
-                                  const Color(0xFF1F1607),
-                                  const Color(0xFF0A0703),
-                                ]
-                              : busy
-                                  ? const <Color>[
-                                      Color(0xFF14387A),
-                                      Color(0xFF071734),
-                                      Color(0xFF020712),
-                                    ]
-                                  : (_hovered
-                                      ? const <Color>[
-                                          Color(0xFF142D5E),
-                                          Color(0xFF08142B),
-                                          Color(0xFF020610),
-                                        ]
-                                      : const <Color>[
-                                          Color(0xFF0E2042),
-                                          Color(0xFF060E1E),
-                                          Color(0xFF020409),
-                                        ]),
-                    ),
-                    border: Border.all(
-                      color: connected
-                          ? accent.withValues(alpha: 0.90)
-                          : stopping
-                              ? accent.withValues(alpha: 0.80)
-                              : (busy
-                                  ? const Color(0xFF38BDF8).withValues(alpha: 0.85)
-                                  : (_hovered
-                                      ? const Color(0xFF3B82F6)
-                                      : const Color(0xFF0A6CFF).withValues(alpha: 0.58))),
-                      width: (connected || busy) ? 2.2 : 1.8,
-                    ),
-                  ),
-                  child: Center(
-                    child: AnimatedBuilder(
-                      animation: _iconTick,
-                      builder: (_, child) {
-                        final wave = math.sin(_pulse.value * math.pi * 2);
-                        final scale = busy
-                            ? 0.95 + 0.055 * wave
-                            : 0.985 + 0.025 * _breath.value;
-                        return Transform.scale(scale: scale, child: child);
-                      },
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 320),
-                        reverseDuration: const Duration(milliseconds: 220),
-                        switchInCurve: Curves.easeOutQuart,
-                        switchOutCurve: Curves.easeInCubic,
-                        transitionBuilder: (child, anim) => FadeTransition(
-                          opacity: anim,
-                          child: ScaleTransition(
-                            scale: Tween<double>(begin: 0.78, end: 1.0).animate(anim),
-                            child: child,
-                          ),
-                        ),
-                        child: Icon(
-                          Icons.power_settings_new_rounded,
-                          key: ValueKey<CoreState>(widget.state),
-                          size: s * 0.30,
-                          color: connected
-                              ? accent
-                              : stopping
-                                  ? accent
-                                  : (busy
-                                      ? const Color(0xFFBAE6FD)
-                                      : (_hovered
-                                          ? const Color(0xFFE0F2FE)
-                                          : const Color(0xFF60A5FA))),
-                        ),
+        cursor: widget.onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTapDown: widget.onTap != null ? (_) => setState(() => _pressed = true) : null,
+          onTapUp: widget.onTap != null ? (_) => setState(() => _pressed = false) : null,
+          onTapCancel: () => setState(() => _pressed = false),
+          onTap: widget.onTap,
+          child: AnimatedScale(
+            scale: _pressed ? 0.92 : (_hovered ? 1.04 : 1.0),
+            duration: _pressed ? const Duration(milliseconds: 110) : const Duration(milliseconds: 260),
+            curve: _pressed ? Curves.easeOutCubic : Curves.easeOutBack,
+            child: SizedBox(
+              width: s,
+              height: s,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  RepaintBoundary(
+                    child: CustomPaint(
+                      size: Size(s, s),
+                      painter: _NavyCoreDialPainter(
+                        repaint: _painterTick,
+                        accent: accent,
+                        connected: connected,
+                        stopping: stopping,
+                        busy: busy,
+                        hovered: _hovered,
+                        progress: widget.progress.clamp(0.0, 1.0),
+                        spinAnim: _spin,
+                        pulseAnim: _pulse,
+                        breathAnim: _breath,
                       ),
                     ),
                   ),
-                ),
-              ],
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOutCubic,
+                    width: coreSize,
+                    height: coreSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: connected
+                            ? const <Color>[Color(0xFF103828), Color(0xFF0A241B), Color(0xFF071712)]
+                            : stopping
+                                ? const <Color>[Color(0xFF33220A), Color(0xFF1F1507), Color(0xFF120C04)]
+                                : busy
+                                    ? const <Color>[Color(0xFF1A3A78), Color(0xFF0F234A), Color(0xFF09152E)]
+                                    : (_hovered
+                                        ? const <Color>[Color(0xFF1B366B), Color(0xFF102247), Color(0xFF0A1630)]
+                                        : const <Color>[Color(0xFF142A54), Color(0xFF0D1B38), Color(0xFF081226)]),
+                      ),
+                      border: Border.all(
+                        color: connected
+                            ? const Color(0xFF4ADE80).withValues(alpha: 0.92)
+                            : stopping
+                                ? const Color(0xFFFBBF24).withValues(alpha: 0.85)
+                                : (busy
+                                    ? const Color(0xFF38BDF8).withValues(alpha: 0.90)
+                                    : (_hovered
+                                        ? const Color(0xFF60A5FA)
+                                        : const Color(0xFF3B82F6).withValues(alpha: 0.65))),
+                        width: (connected || busy) ? 2.4 : 1.9,
+                      ),
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(
+                          color: accent.withValues(alpha: connected ? 0.34 : (busy ? 0.38 : (_hovered ? 0.28 : 0.18))),
+                          blurRadius: connected ? 28 : (busy ? 32 : 20),
+                          spreadRadius: connected ? 2 : 0,
+                        ),
+                      ],
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // Subtle top specular highlight bevel
+                        Positioned(
+                          top: 4,
+                          child: Container(
+                            width: coreSize * 0.62,
+                            height: coreSize * 0.28,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(coreSize),
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: <Color>[
+                                  Colors.white.withValues(alpha: 0.16),
+                                  Colors.white.withValues(alpha: 0.0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 280),
+                          switchInCurve: Curves.easeOutQuart,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, anim) => FadeTransition(
+                            opacity: anim,
+                            child: ScaleTransition(
+                              scale: Tween<double>(begin: 0.84, end: 1.0).animate(anim),
+                              child: child,
+                            ),
+                          ),
+                          child: Column(
+                            key: ValueKey<String>('${widget.state.name}-${connected ? 1 : 0}'),
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                connected
+                                    ? Icons.verified_user_rounded
+                                    : (stopping ? Icons.power_off_rounded : Icons.power_settings_new_rounded),
+                                size: coreSize * 0.42,
+                                color: connected
+                                    ? const Color(0xFF4ADE80)
+                                    : (stopping
+                                        ? const Color(0xFFFBBF24)
+                                        : (busy ? const Color(0xFF7DD3FC) : const Color(0xFFE0F2FE))),
+                              ),
+                              if (busy && !stopping && widget.progress > 0.02) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${(widget.progress * 100).round().clamp(1, 99)}%',
+                                  style: Ox.code(
+                                    11,
+                                    weight: FontWeight.w700,
+                                    color: const Color(0xFF7DD3FC),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
         ),
       ),
     );
   }
 }
 
-class _VpnPowerPainter extends CustomPainter {
-  _VpnPowerPainter({
+class _NavyCoreDialPainter extends CustomPainter {
+  _NavyCoreDialPainter({
     required super.repaint,
     required this.accent,
     required this.connected,
     required this.stopping,
     required this.busy,
     required this.hovered,
+    required this.progress,
     required this.spinAnim,
     required this.pulseAnim,
     required this.breathAnim,
@@ -268,174 +281,130 @@ class _VpnPowerPainter extends CustomPainter {
   final bool stopping;
   final bool busy;
   final bool hovered;
+  final double progress;
   final Animation<double> spinAnim;
   final Animation<double> pulseAnim;
   final Animation<double> breathAnim;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final spin = spinAnim.value;
-    final pulse = pulseAnim.value;
-    final breath = Curves.easeInOutSine.transform(breathAnim.value);
-    final c = Offset(size.width / 2, size.height / 2);
-    final outerR = size.width / 2 - 4.0;
-    final ringR = outerR - 11.0;
-    final coreR = size.width * 0.33;
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2;
 
-    // 1. Soft radial ambient aura behind the power button (zero BoxShadow)
-    final auraAlpha = connected
-        ? 0.16 + 0.06 * breath
-        : (busy ? 0.20 : (hovered ? 0.18 : 0.08 + 0.07 * breath));
-    final auraPaint = Paint()
+    // 1. Soft radial navy-sapphire ambient bloom
+    final breath = 0.5 + 0.5 * math.sin(breathAnim.value * math.pi);
+    final bloomAlpha = connected ? 0.22 : (busy ? 0.26 : (hovered ? 0.20 : 0.10 + 0.06 * breath));
+    final bloomPaint = Paint()
       ..shader = RadialGradient(
         colors: <Color>[
-          accent.withValues(alpha: auraAlpha),
-          accent.withValues(alpha: auraAlpha * 0.35),
+          accent.withValues(alpha: bloomAlpha),
           accent.withValues(alpha: 0.0),
         ],
-        stops: const <double>[0.45, 0.78, 1.0],
-      ).createShader(Rect.fromCircle(center: c, radius: outerR + 2));
-    canvas.drawCircle(c, outerR + 2, auraPaint);
+      ).createShader(Rect.fromCircle(center: center, radius: radius));
+    canvas.drawCircle(center, radius, bloomPaint);
 
-    // 2. Machined outer bezel well ring
-    canvas.drawCircle(
-      c,
-      ringR,
-      Paint()
-        ..color = connected
-            ? accent.withValues(alpha: 0.14)
-            : const Color(0xFF0A1428).withValues(alpha: 0.85)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 10.0,
-    );
-
-    // Crisp outer hairline ring
-    canvas.drawCircle(
-      c,
-      ringR + 5.0,
-      Paint()
-        ..color = connected
-            ? accent.withValues(alpha: 0.36)
-            : (busy
-                ? const Color(0xFF38BDF8).withValues(alpha: 0.30)
-                : const Color(0xFF1A2D52).withValues(alpha: hovered ? 0.85 : 0.55))
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
-    );
-
-    final rect = Rect.fromCircle(center: c, radius: ringR);
-
-    if (connected) {
-      // Solid emerald lock ring + gentle breathing outer halo wave
+    // 2. Outward pulse wave when connecting
+    if (busy) {
+      final t = pulseAnim.value;
+      final waveRadius = radius * (0.64 + 0.34 * t);
+      final waveAlpha = (1.0 - t) * 0.42;
       canvas.drawCircle(
-        c,
-        ringR,
+        center,
+        waveRadius,
         Paint()
-          ..color = accent.withValues(alpha: 0.92)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.0,
+          ..strokeWidth = 1.6
+          ..color = const Color(0xFF38BDF8).withValues(alpha: waveAlpha),
       );
-      final haloR = ringR + 5.0 + breath * 6.0;
-      canvas.drawCircle(
-        c,
-        haloR,
-        Paint()
-          ..color = accent.withValues(alpha: (1.0 - breath) * 0.28)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.4,
-      );
-    } else if (busy) {
-      // Dual phase-offset smooth expanding energy ripples (zero loop snap)
-      for (final offset in const <double>[0.0, 0.5]) {
-        final phase = (pulse + offset) % 1.0;
-        final eased = Curves.easeOutCubic.transform(phase);
-        final waveAlpha = math.sin(phase * math.pi) * 0.34;
-        final waveR = coreR + 4.0 + eased * (outerR - coreR);
-        canvas.drawCircle(
-          c,
-          waveR,
-          Paint()
-            ..color = (stopping ? accent : const Color(0xFF38BDF8)).withValues(alpha: waveAlpha)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5,
-        );
-      }
+    }
 
-      // Silky liquid-electric SweepGradient comet arc gliding around the button rim
-      final headAngle = -math.pi / 2 + spin * math.pi * 2;
-      const sweep = math.pi * 1.25;
-      final start = headAngle - sweep;
-      final sweepColors = stopping
-          ? <Color>[
-              accent.withValues(alpha: 0.0),
-              accent.withValues(alpha: 0.55),
-              accent,
-              const Color(0xFFFFFBEB),
-            ]
-          : const <Color>[
-              Color(0x000A6CFF),
-              Color(0x880A6CFF),
-              Color(0xFF38BDF8),
-              Color(0xFFF0F9FF),
-            ];
-      final shader = SweepGradient(
-        startAngle: 0.0,
-        endAngle: sweep,
-        colors: sweepColors,
-        stops: const <double>[0.0, 0.42, 0.86, 1.0],
-        transform: GradientRotation(start),
-      ).createShader(rect);
+    // 3. Precision 32-tick outer dial
+    const tickCount = 32;
+    final outerR = radius * 0.91;
+    final innerR = radius * 0.84;
+    final activeTicks = connected
+        ? tickCount
+        : (busy ? (progress * tickCount).round().clamp(2, tickCount) : 0);
 
-      canvas.drawArc(
-        rect,
-        start,
-        sweep,
-        false,
+    for (var i = 0; i < tickCount; i++) {
+      final angle = -math.pi / 2 + (i * 2 * math.pi / tickCount);
+      final p1 = Offset(center.dx + math.cos(angle) * innerR, center.dy + math.sin(angle) * innerR);
+      final p2 = Offset(center.dx + math.cos(angle) * outerR, center.dy + math.sin(angle) * outerR);
+      final isLit = i < activeTicks;
+      final tickColor = isLit
+          ? (connected ? const Color(0xFF4ADE80) : const Color(0xFF38BDF8))
+          : (hovered ? const Color(0xFF3B82F6).withValues(alpha: 0.42) : const Color(0xFF1E3563).withValues(alpha: 0.72));
+      canvas.drawLine(
+        p1,
+        p2,
         Paint()
-          ..shader = shader
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.4
+          ..color = tickColor
+          ..strokeWidth = isLit ? 2.4 : 1.5
           ..strokeCap = StrokeCap.round,
       );
+    }
 
-      // Luminous leading energy orb at comet head
-      final tip = Offset(c.dx + math.cos(headAngle) * ringR, c.dy + math.sin(headAngle) * ringR);
-      final headColor = stopping ? accent : const Color(0xFF38BDF8);
-      canvas.drawCircle(tip, 6.2, Paint()..color = headColor.withValues(alpha: 0.22));
-      canvas.drawCircle(tip, 3.6, Paint()..color = headColor.withValues(alpha: 0.55));
-      canvas.drawCircle(tip, 2.1, Paint()..color = const Color(0xFFF8FAFC));
-    } else {
-      // Idle: iconic clean VPN ring with subtle electric-blue breathing highlight
-      canvas.drawCircle(
-        c,
-        ringR,
-        Paint()
-          ..color = const Color(0xFF0A6CFF).withValues(alpha: hovered ? 0.65 : 0.28 + 0.22 * breath)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = hovered ? 2.6 : 2.0,
-      );
+    // 4. Dual counter-rotating orbital comet arcs while connecting/stopping
+    if (busy) {
+      final arcRect = Rect.fromCircle(center: center, radius: radius * 0.76);
+      final start1 = spinAnim.value * 2 * math.pi - math.pi / 2;
+      final paint1 = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.0
+        ..strokeCap = StrokeCap.round
+        ..shader = SweepGradient(
+          startAngle: start1,
+          endAngle: start1 + math.pi * 1.15,
+          colors: <Color>[
+            accent.withValues(alpha: 0.0),
+            const Color(0xFF38BDF8).withValues(alpha: 0.95),
+          ],
+          transform: GradientRotation(start1),
+        ).createShader(arcRect);
+      canvas.drawArc(arcRect, start1, math.pi * 0.85, false, paint1);
 
-      // Subtle top-arc specular glass crescent (unique OryvexVPN signature)
-      final specRect = Rect.fromCircle(center: c, radius: coreR + 3.5);
+      final innerArcRect = Rect.fromCircle(center: center, radius: radius * 0.71);
+      final start2 = -spinAnim.value * 2 * math.pi + math.pi / 4;
       canvas.drawArc(
-        specRect,
-        -math.pi * 0.78,
-        math.pi * 0.56,
+        innerArcRect,
+        start2,
+        math.pi * 0.55,
         false,
         Paint()
-          ..color = const Color(0xFF93C5FD).withValues(alpha: hovered ? 0.45 : 0.22 + 0.14 * breath)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..strokeCap = StrokeCap.round
+          ..color = const Color(0xFF60A5FA).withValues(alpha: 0.55),
+      );
+    } else if (connected) {
+      // Crisp solid emerald perimeter lock ring
+      canvas.drawCircle(
+        center,
+        radius * 0.76,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0
+          ..color = const Color(0xFF4ADE80).withValues(alpha: 0.65),
+      );
+    } else {
+      // Calm hairline navy sapphire ring
+      canvas.drawCircle(
+        center,
+        radius * 0.76,
+        Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.4
-          ..strokeCap = StrokeCap.round,
+          ..color = const Color(0xFF3B82F6).withValues(alpha: hovered ? 0.55 : 0.28 + 0.14 * breath),
       );
     }
   }
 
   @override
-  bool shouldRepaint(_VpnPowerPainter old) =>
+  bool shouldRepaint(covariant _NavyCoreDialPainter old) =>
       old.accent != accent ||
       old.connected != connected ||
       old.stopping != stopping ||
       old.busy != busy ||
-      old.hovered != hovered;
+      old.hovered != hovered ||
+      old.progress != progress;
 }

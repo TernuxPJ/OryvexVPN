@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Every choice the GUI makes for the core. Each field maps onto CLI flags in `args.dart`.
 class CoreSettings {
   CoreSettings();
+  static bool _loadedFromDisk = false;
 
   /// auto | wg | masque | mim | gool | tor | bypass | fox.
   ///
@@ -469,6 +470,7 @@ class CoreSettings {
 
     // Unknown protocols (SSTP, removed in 3) fall back on Auto through the allowed list.
     s.protocol = str('protocol', s.protocol, Choices.protocols);
+    if (s.protocol == 'dns') s.protocol = 'auto';
     final version = j['protocolVersion'];
     if ((version is! int || version < 2) && s.protocol == 'masque') s.protocol = 'auto';
     s.bypassDoh = flag('bypassDoh', s.bypassDoh);
@@ -719,10 +721,15 @@ class CoreSettings {
     } else if (diskRaws.isEmpty && candidates.isNotEmpty) {
       await chosen.save();
     }
+    _loadedFromDisk = true;
     return chosen;
   }
 
   Future<void> save() async {
+    if (!_loadedFromDisk && xrayProfiles.isEmpty && xraySubscriptions.isEmpty) {
+      final existingDisk = await OryvexDb.readAllCandidates('settings');
+      if (existingDisk.isNotEmpty) return;
+    }
     final fullPayload = jsonEncode(toJson());
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -760,7 +767,6 @@ class Choices {
     'bypass': 'Bypass',
     'fox': 'Fox',
     'towix': 'Towix',
-    'dns': 'DNS',
     'xray': 'Xray',
   };
 
@@ -809,7 +815,6 @@ class Choices {
     'bypass': 'Go out directly and reshape the first packets of each connection so filters cannot read the site name. Your address does not change. Beats packet-by-packet filters and DNS blocking, not filters that block by address.',
     'fox': 'Connect through Mozilla’s unofficial Firefox VPN service with a Firefox Account. Manage sign-in and locations in the Route card.',
     'towix': 'Towix Core full-auto route: disguises traffic as standard HTTPS with warm-cache fast resume, TLS-verified nodes, and 30 top exit countries with exit-node ping testing.',
-    'dns': 'Direct / DNS-only mode: races gaming, anti-sanction, and public DNS resolvers and routes only DNS queries while keeping app and game traffic direct with zero tunnel latency.',
     'xray': 'Connect with VLESS, VMess, Trojan, Shadowsocks, custom JSON, or subscription links imported via Clipboard, QR Code, File, or URL.',
   };
 
@@ -823,7 +828,6 @@ class Choices {
     'bypass': 'Direct route that slips past site-name filters',
     'fox': 'Mozilla Firefox Account connection',
     'towix': 'Towix Core · warm-cache fast resume + 30 top countries',
-    'dns': 'Zero-latency Direct DNS · race gaming & anti-sanction resolvers',
     'xray': 'VLESS / VMess / Trojan / SS · Clipboard, QR & Subscriptions',
   };
 
@@ -881,7 +885,6 @@ class Choices {
         'bypass' => 'Bypass',
         'fox' => 'Fox (Firefox Account)',
         'towix' => 'Towix Core',
-        'dns' => 'DNS',
         'xray' => 'Xray',
         _ => p,
       };

@@ -380,7 +380,6 @@
     { id: 'bypass', folder: 'Bypass', name: 'Bypass', icon: '/assets/protocols/bypass.svg', tag: 'Zero-Hop DPI', summary: 'Reshapes initial TLS ClientHello packets locally for services on the live Bypass List with near-zero added latency.', bestFor: ['blocked', 'open'], speed: 99, stealth: 84 },
     { id: 'fox', folder: 'Fox', name: 'Fox', icon: '/assets/protocols/fox.svg', tag: 'Personal Relay', summary: 'Connects with your Mozilla VPN account and optional personal Cloudflare relay so sign-in and location lists stay reachable.', bestFor: ['blocked', 'mozilla'], speed: 94, stealth: 89 },
     { id: 'towix', folder: 'Towix', name: 'Towix', icon: '/assets/protocols/towix.svg', tag: 'Towix Core', summary: 'Full-auto Towix Core route that disguises traffic as standard HTTPS, probes and rotates live bridges on failure, and offers 30 top exit countries with zero account.', bestFor: ['blocked', 'privacy'], speed: 76, stealth: 99 },
-    { id: 'dns', folder: 'DNS', name: 'DNS', icon: '/assets/protocols/dns.svg', tag: 'Zero-Ping DNS', summary: 'Direct / DNS-only mode that races gaming, anti-sanction, and public resolvers and routes only DNS lookups so games and apps stay direct with zero tunnel latency.', bestFor: ['open', 'gaming'], speed: 100, stealth: 60 },
     { id: 'xray', folder: 'Xray', name: 'Xray', icon: '/assets/protocols/xray.svg', tag: 'VLESS / VMess', summary: 'Full Xray & V2Ray client supporting VLESS Reality/XHTTP/WS/gRPC, VMess, Trojan, Shadowsocks, WireGuard, custom JSON, and subscriptions via Clipboard, QR, or File.', bestFor: ['dpi', 'blocked'], speed: 95, stealth: 96 },
   ];
 
@@ -1305,7 +1304,7 @@
     // HOME PAGE — Complete Remake v7 (Generous Vertical Rhythm + 10-Protocol Showcase)
     const cmpRows = [
       ['Zero account required', true, false, false],
-      ['10 resilient connections (Auto, WG, MASQUE, MASQUE², Gool, Bypass, Fox, Towix, DNS, Xray)', true, false, false],
+      ['10 resilient connections (Auto, WG, MASQUE, MASQUE², Gool, Bypass, Fox, Towix, Xray)', true, false, false],
       ['Zero ads, trackers, or telemetry SDKs', true, false, true],
       ['Direct Cloudflare Edge binary downloads', true, false, false],
       ['Personal Cloudflare Worker relay for censorship bypass', true, false, false],
@@ -1330,14 +1329,14 @@
             Private internet, engineered for <span class="text-accent">every network.</span>
           </h1>
           <p class="text-base sm:text-lg text-muted leading-relaxed mt-5 max-w-2xl mx-auto">
-            Zero-log, zero-account VPN for Windows and Android with ten censorship-resistant connections—Auto, WireGuard, HTTP/3 MASQUE, double-hop MASQUE², Gool, Fox, Towix Core, DPI Bypass, Direct DNS, and Xray.
+            Zero-log, zero-account VPN for Windows and Android with nine censorship-resistant connections—Auto, WireGuard, HTTP/3 MASQUE, double-hop MASQUE², Gool, Fox, Towix Core, DPI Bypass, and Xray.
           </p>
           <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 mt-7 w-full sm:w-auto">
             <a data-primary-dl href="${esc(getPrimaryUrl())}" class="ox-btn-primary">
               ${DETECTED.icon}<span>${esc(DETECTED.cta)}</span>
             </a>
             <a href="/protocols" class="ox-btn-secondary">
-              <span>Explore 10 Protocols</span>
+              <span>Explore 9 Protocols</span>
             </a>
           </div>
           <div class="ox-hero-spec-center">

@@ -23,20 +23,20 @@
   --font-sans: "Geist", "Vazirmatn", "VexoArabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", "Vazirmatn", "VexoArabic", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --bg: #000000;
-  --surface: #05080f;
-  --surface-2: #0a0f1c;
-  --surface-3: #10182b;
-  --nav-bg: rgba(0, 0, 0, 0.90);
-  --line: #15223b;
+  --bg: #070f22;
+  --surface: #0d1933;
+  --surface-2: #132347;
+  --surface-3: #1a2e5a;
+  --nav-bg: rgba(7, 15, 34, 0.88);
+  --line: #1e3563;
   --line-hi: rgba(255, 255, 255, 0.14);
   --ring: rgba(255, 255, 255, 0.07);
   --text: #f4f5f8;
   --muted: #abaeb6;
   --soft: #777a83;
-  --accent: #0a6cff;
-  --accent-hover: #2563eb;
-  --link: #3b82f6;
+  --accent: #2563eb;
+  --accent-hover: #3b82f6;
+  --link: #60a5fa;
   --glow: transparent;
   --accent-wash: rgba(55, 142, 255, 0.16);
   --accent-line: rgba(55, 142, 255, 0.45);
@@ -374,7 +374,7 @@ code, pre, .font-mono { font-family: var(--font-mono) !important; }
   --nav-bg: rgba(6, 9, 17, 0.94);
   --line: #1e283b;
   --line-hi: #384b6e;
-  --accent: #0a6cff;
+  --accent: #2563eb;
   --accent-hi: #1d4ed8;
   --link: #60a5fa;
   --glow: transparent;
@@ -392,7 +392,7 @@ code, pre, .font-mono { font-family: var(--font-mono) !important; }
   --nav-bg: rgba(246, 248, 251, 0.95);
   --line: #d6dde8;
   --line-hi: #94a3b8;
-  --accent: #0a6cff;
+  --accent: #2563eb;
   --accent-hi: #1d4ed8;
   --link: #1d4ed8;
   --glow: transparent;

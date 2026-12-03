@@ -140,25 +140,6 @@ const routeAbout = <String, RouteAbout>{
     limits: ['Does not beat filters that rebuild the whole stream or block by address'],
     platforms: 'Android 7.0+ (ARM64 and ARMv7) and Windows 10/11 (x64).',
   ),
-  'dns': RouteAbout(
-    title: 'DNS',
-    summary: 'Zero-latency Direct/DNS mode that races gaming, anti-sanction, and public DNS resolvers and routes only DNS lookups while keeping all app and game traffic direct.',
-    how: [
-      'Races enabled built-in and custom IPv4 resolvers with real UDP port-53 queries against your test domains.',
-      'Ranks resolvers by median latency and answer reliability, automatically picking the fastest Primary and Secondary DNS.',
-      'On Android, creates a lightweight /32 DNS-only VPN interface so only port-53 lookups pass through while game traffic stays direct.',
-      'On Windows, applies the winning DNS servers to your active network adapter and restores your original DNS on disconnect.',
-    ],
-    good: [
-      'Zero added ping or tunnel overhead for online games and local apps',
-      'Built-in Radar Game, Electro, Shecan, 403.online, Begzar, Cloudflare, Google, and Quad9 presets plus custom servers',
-      'Full Direct/DNS configuration including race domains, DoH, Iran direct routing, and fragmentation profiles',
-    ],
-    limits: [
-      'Does not hide your IP address or bypass full IP/DPI blocks (use Towix, MASQUE, or WireGuard for full VPN tunneling)',
-    ],
-    platforms: 'Windows 10/11 (x64) and Android 7.0+ (ARM64 and ARMv7).',
-  ),
   'xray': RouteAbout(
     title: 'Xray',
     summary: 'Full Xray-core proxy client supporting VLESS (Reality/TLS/XHTTP/WS/gRPC), VMess, Trojan, Shadowsocks, raw JSON configs, and subscription links.',

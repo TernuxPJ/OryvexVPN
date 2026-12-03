@@ -22,7 +22,6 @@ import 'widgets/section.dart';
 import 'widgets/sparkline.dart';
 import 'widgets/steps_view.dart';
 import 'widgets/tor_exit_picker.dart' show CountryFlag, TorExitPicker;
-import 'widgets/dns_controls.dart';
 import 'widgets/xray_controls.dart';
 import 'widgets/fox_controls.dart';
 
@@ -943,10 +942,6 @@ class _RouteAndMode extends StatelessWidget {
           if (s.xrayOnly) ...[
             const SizedBox(height: 18),
             XrayControls(controller: c),
-          ],
-          if (s.dnsOnly) ...[
-            const SizedBox(height: 18),
-            DnsControls(controller: c),
           ],
           if (s.foxOnly) ...[
             const SizedBox(height: 18),

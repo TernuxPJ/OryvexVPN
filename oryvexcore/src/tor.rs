@@ -598,22 +598,22 @@ mod with_tor {
                             // - Reached 45%..74% (actively downloading consensus/descriptors):
                             //   allow 75s on cold cache, 20s on warm cache.
                             // - Reached >=75% (building circuits): drop after 22s if stalled.
-                            let effective_limit = if reached < 150 {
-                                limit.as_secs().min(18)
+                            let effective_limit = if reached < 80 {
+                                limit.as_secs().min(30)
                             } else if reached < 450 {
                                 if warm_cache {
-                                    limit.as_secs().min(15)
+                                    limit.as_secs().min(30)
                                 } else {
-                                    limit.as_secs().min(20)
+                                    limit.as_secs().min(55)
                                 }
                             } else if reached < 750 {
                                 if warm_cache {
-                                    limit.as_secs().min(20)
+                                    limit.as_secs().min(30)
                                 } else {
-                                    75
+                                    80
                                 }
                             } else {
-                                limit.as_secs().min(22)
+                                limit.as_secs().min(35)
                             };
 
                             if quiet >= effective_limit {
@@ -927,9 +927,9 @@ mod with_tor {
             .unwrap_or_else(|| {
                 if crate::bridges::is_towix() {
                     if has_warm_cache(state) {
-                        Duration::from_secs(20)
+                        Duration::from_secs(30)
                     } else {
-                        Duration::from_secs(38)
+                        Duration::from_secs(55)
                     }
                 } else {
                     STALL_LIMIT

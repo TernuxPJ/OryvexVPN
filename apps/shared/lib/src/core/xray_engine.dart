@@ -279,14 +279,15 @@ class XrayEngine {
   }
 
   static String? _tryDecodeBase64(String input) {
-    final cleaned = input.trim().replaceAll(RegExp(r'\s+'), '');
-    if (cleaned.length < 16 || !RegExp(r'^[A-Za-z0-9+/=_-]+$').hasMatch(cleaned)) return null;
     try {
-      final normalized = base64Url.normalize(cleaned.replaceAll('+', '-').replaceAll('/', '_'));
-      final decoded = utf8.decode(base64Url.decode(normalized), allowMalformed: true);
-      if (decoded.contains('://') || decoded.trimLeft().startsWith('{')) return decoded;
-    } catch (_) {}
-    return null;
+      var s = input.replaceAll(RegExp(r'\s+'), '').replaceAll('-', '+').replaceAll('_', '/');
+      if (s.isEmpty) return null;
+      final rem = s.length % 4;
+      if (rem != 0) s = s.padRight(s.length + (4 - rem), '=');
+      return utf8.decode(base64Decode(s), allowMalformed: true);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Parses any text: single URI, multi-line URIs, Base64-encoded subscription bundle, or raw Xray JSON.
@@ -428,15 +429,21 @@ class XrayEngine {
 
   static XrayProfile? _parseShadowsocks(String raw, String subscriptionId) {
     try {
-      var body = raw.substring('ss://'.length);
+      var body = raw.substring('ss://'.length).trim();
       var name = '';
       final hashIdx = body.indexOf('#');
       if (hashIdx >= 0) {
-        name = Uri.decodeComponent(body.substring(hashIdx + 1)).trim();
+        name = _safeDecodeComponent(body.substring(hashIdx + 1)).trim();
         body = body.substring(0, hashIdx);
       }
+
+      var queryStr = '';
       final qIdx = body.indexOf('?');
-      if (qIdx >= 0) body = body.substring(0, qIdx);
+      if (qIdx >= 0) {
+        queryStr = body.substring(qIdx + 1);
+        body = body.substring(0, qIdx);
+      }
+      if (body.endsWith('/')) body = body.substring(0, body.length - 1);
 
       String method = 'aes-256-gcm';
       String password = '';
@@ -445,12 +452,20 @@ class XrayEngine {
 
       if (body.contains('@')) {
         final atIdx = body.lastIndexOf('@');
-        final userPart = body.substring(0, atIdx);
-        final hostPart = body.substring(atIdx + 1);
-        final decodedUser = _tryDecodeBase64(userPart) ?? Uri.decodeComponent(userPart);
+        final rawUser = body.substring(0, atIdx).trim();
+        final hostPart = body.substring(atIdx + 1).trim();
+        final unescapedUser = _safeDecodeComponent(rawUser).trim();
+
+        String decodedUser = unescapedUser;
+        if (!unescapedUser.contains(':')) {
+          final b64 = _tryDecodeBase64(unescapedUser) ?? _tryDecodeBase64(rawUser);
+          if (b64 != null && b64.contains(':')) {
+            decodedUser = b64;
+          }
+        }
         final colonIdx = decodedUser.indexOf(':');
         if (colonIdx > 0) {
-          method = decodedUser.substring(0, colonIdx);
+          method = decodedUser.substring(0, colonIdx).trim();
           password = decodedUser.substring(colonIdx + 1);
         }
         final parsedHost = Uri.tryParse('http://$hostPart');
@@ -458,20 +473,51 @@ class XrayEngine {
         host = parsedHost.host;
         port = parsedHost.hasPort ? parsedHost.port : 443;
       } else {
-        final decoded = _tryDecodeBase64(body);
+        final unescapedBody = _safeDecodeComponent(body).trim();
+        final decoded = _tryDecodeBase64(unescapedBody) ?? _tryDecodeBase64(body);
         if (decoded == null || !decoded.contains('@')) return null;
         final atIdx = decoded.lastIndexOf('@');
         final userPart = decoded.substring(0, atIdx);
-        final hostPart = decoded.substring(atIdx + 1);
+        final hostPart = decoded.substring(atIdx + 1).trim();
         final colonIdx = userPart.indexOf(':');
         if (colonIdx > 0) {
-          method = userPart.substring(0, colonIdx);
+          method = userPart.substring(0, colonIdx).trim();
           password = userPart.substring(colonIdx + 1);
         }
         final parsedHost = Uri.tryParse('http://$hostPart');
         if (parsedHost == null || parsedHost.host.isEmpty) return null;
         host = parsedHost.host;
         port = parsedHost.hasPort ? parsedHost.port : 443;
+      }
+
+      if (method.isEmpty || password.isEmpty) return null;
+
+      String network = 'tcp';
+      String security = 'none';
+      String headerHost = '';
+      String sni = '';
+      String path = '';
+      if (queryStr.isNotEmpty) {
+        final qp = Uri.splitQueryString(queryStr);
+        final pluginRaw = _safeDecodeComponent(qp['plugin'] ?? '');
+        if (pluginRaw.isNotEmpty) {
+          final parts = pluginRaw.split(';').map((e) => e.trim()).where((e) => e.isNotEmpty);
+          for (final item in parts) {
+            final lowerItem = item.toLowerCase();
+            if (lowerItem == 'tls') {
+              security = 'tls';
+            } else if (lowerItem == 'mode=websocket' || lowerItem == 'mode=ws') {
+              network = 'ws';
+            } else if (lowerItem.startsWith('host=')) {
+              headerHost = item.substring(5).trim();
+              if (sni.isEmpty) sni = headerHost;
+            } else if (lowerItem.startsWith('path=')) {
+              path = item.substring(5).trim();
+            } else if (lowerItem.startsWith('sni=')) {
+              sni = item.substring(4).trim();
+            }
+          }
+        }
       }
 
       return XrayProfile(
@@ -482,13 +528,24 @@ class XrayEngine {
         port: port.clamp(1, 65535),
         credential: password,
         ssMethod: method,
-        network: 'tcp',
-        security: 'none',
+        network: network,
+        security: security,
+        sni: sni,
+        headerHost: headerHost,
+        path: path,
         subscriptionId: subscriptionId,
         rawUri: raw,
       );
     } catch (_) {
       return null;
+    }
+  }
+
+  static String _safeDecodeComponent(String s) {
+    try {
+      return Uri.decodeComponent(s);
+    } catch (_) {
+      return s;
     }
   }
 
