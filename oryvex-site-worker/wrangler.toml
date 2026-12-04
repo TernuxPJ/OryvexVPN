@@ -13,17 +13,17 @@ routes = [
 [assets]
 directory = "./public"
 binding = "ASSETS"
-# Serve static assets directly from Cloudflare's FREE, unlimited Static Assets CDN
-# (negative patterns bypass the Worker script so fonts, CSS, JS, icons & flags use 0 Worker requests).
+html_handling = "auto-trailing-slash"
+not_found_handling = "404-page"
+# Serve ALL HTML pages and static assets directly from Cloudflare's FREE, unlimited Static Assets CDN (0 Worker requests).
+# Invoke the Worker ONLY for dynamic API, download proxy, and live GitHub relay endpoints.
 run_worker_first = [
-  "/*",
-  "!/assets/*",
-  "!/style.css",
-  "!/app.js",
-  "!/favicon.ico",
-  "!/site.webmanifest",
-  "!/robots.txt",
-  "!/sitemap.xml"
+  "/api/*",
+  "/download/*",
+  "/fox-relay-worker.js",
+  "/towix-relay-worker.js",
+  "/admin/api/*",
+  "/json"
 ]
 
 [[d1_databases]]
