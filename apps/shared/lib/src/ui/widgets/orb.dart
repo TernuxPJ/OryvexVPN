@@ -1,24 +1,215 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../core/controller.dart';
 import '../theme.dart';
+import 'motion.dart';
 
-/// Material-3-Expressive 10-lobed scalloped Connect button:
-/// - Smooth continuous gentle rotation (slow and calm when idle/connected, faster while connecting).
-/// - Live Electric Animation on the circular border ring behind the scalloped silhouette
-///   (rotating plasma sweep + crackling harmonic electric lightning arcs).
-/// - Carbon-Black & Electric Royal Blue when idle/connecting, transitioning smoothly (420ms)
-///   into vibrant Emerald Green when connected with the `Connected` label.
-/// - Automatically pauses animations when the app is backgrounded.
+const Color _kOffTrack = Color(0xFF2B3140);
+const Color _kOffKnob = Color(0xFF4A5265);
+const Color _kOnBlue = Color(0xFF1F6CFF);
+
+enum _ConnAnimState { off, connecting, on }
+
+class _Spring {
+  _Spring(double initial, this.k, this.c)
+      : x = initial,
+        v = 0.0,
+        target = initial;
+
+  double x;
+  double v;
+  double target;
+  double k;
+  double c;
+
+  void step(double dt) {
+    const int n = 4;
+    final double h = dt / n;
+    for (int i = 0; i < n; i++) {
+      final double a = k * (target - x) - c * v;
+      v += a * h;
+      x += v * h;
+    }
+  }
+
+  void settle() {
+    x = target;
+    v = 0.0;
+  }
+}
+
+class _ButtonFrame {
+  const _ButtonFrame({
+    required this.scale,
+    required this.ringScale,
+    required this.gap,
+    required this.rot,
+    required this.dotDist,
+    required this.onT,
+    required this.glow,
+    required this.ripple,
+    required this.ringAlpha,
+    required this.progress,
+    required this.vel,
+  });
+
+  final double scale;
+  final double ringScale;
+  final double gap;
+  final double rot;
+  final double dotDist;
+  final double onT;
+  final double glow;
+  final double ripple;
+  final double ringAlpha;
+  final double progress;
+  final double vel;
+}
+
+/// Pure spring-physics animation engine matching the Oryvex Oval Pill Switch spec:
+/// - press: scale -> 0.95, stiff spring, soft release
+/// - connecting: ring spins (1.2s/turn), gap half-closes
+/// - connected: ring seals + dot springs into the core (~7% overshoot),
+///              one-shot ripple (700ms ease-out), 3s breathing glow
+/// - disconnect: smooth reverse; ring glides back to its home angle, dot pops out
+/// - every value is a spring => interruptible mid-flight with zero jumps.
+class _VpnButtonAnim {
+  _VpnButtonAnim({required this.reduceMotion})
+      : _progress = _Spring(0.0, 170.0, 17.0),
+        _rot = _Spring(0.0, 90.0, 14.0),
+        _press = _Spring(1.0, 600.0, 32.0) {
+    _applyMotionPrefs();
+  }
+
+  static const double _tau = math.pi * 2.0;
+  static const double _spinPeriod = 1.2;
+  static const double _rippleSecs = 0.7;
+  static const double _breathSecs = 3.0;
+
+  _ConnAnimState _state = _ConnAnimState.off;
+  final _Spring _progress;
+  final _Spring _rot;
+  double _rotTarget = 0.0;
+  final _Spring _press;
+  double _ripple = 1.0;
+  double _time = 0.0;
+  bool reduceMotion;
+
+  _ConnAnimState get state => _state;
+
+  void setReduceMotion(bool value) {
+    if (reduceMotion == value) return;
+    reduceMotion = value;
+    _applyMotionPrefs();
+  }
+
+  void _applyMotionPrefs() {
+    double crit(double k) => 2.0 * math.sqrt(k);
+    if (reduceMotion) {
+      _progress.c = crit(_progress.k);
+      _press.c = crit(_press.k);
+    } else {
+      _progress.c = 17.0;
+      _press.c = 32.0;
+    }
+  }
+
+  void setState(_ConnAnimState next, {bool immediate = false}) {
+    if (next == _state && !immediate) return;
+    if (_state == _ConnAnimState.connecting) {
+      _rotTarget = (_rotTarget / _tau).ceilToDouble() * _tau;
+    }
+    if (next == _ConnAnimState.on && !reduceMotion && !immediate) {
+      _ripple = 0.0;
+    }
+    _progress.target = switch (next) {
+      _ConnAnimState.off => 0.0,
+      _ConnAnimState.connecting => 0.4,
+      _ConnAnimState.on => 1.0,
+    };
+    _state = next;
+    if (immediate) {
+      _progress.settle();
+      _rot.target = _rotTarget;
+      _rot.settle();
+      _press.settle();
+      _ripple = 1.0;
+    }
+  }
+
+  void setPressed(bool down) {
+    _press.target = down ? 0.95 : 1.0;
+  }
+
+  bool get isAnimating =>
+      _state != _ConnAnimState.off ||
+      _ripple < 1.0 ||
+      (_progress.x - _progress.target).abs() > 1e-3 ||
+      _progress.v.abs() > 1e-3 ||
+      (_rot.x - _rot.target).abs() > 1e-3 ||
+      (_press.x - _press.target).abs() > 1e-3;
+
+  _ButtonFrame update(double rawDt) {
+    final double dt = rawDt.clamp(0.0, 1.0 / 30.0);
+    _time += dt;
+
+    if (_state == _ConnAnimState.connecting && !reduceMotion) {
+      _rotTarget += (_tau / _spinPeriod) * dt;
+    }
+    _rot.target = _rotTarget;
+    _rot.step(dt);
+    _progress.step(dt);
+    _press.step(dt);
+    if (_ripple < 1.0) {
+      _ripple = math.min(1.0, _ripple + dt / _rippleSecs);
+    }
+    if (_state == _ConnAnimState.off && (_rot.x - _rot.target).abs() < 1e-3) {
+      _rot.settle();
+    }
+
+    final double p = _progress.x;
+    final double breath = 0.5 + 0.5 * math.sin(_time * _tau / _breathSecs);
+    final double onW = ((p - 0.4) / 0.6).clamp(0.0, 1.0);
+    final double glow = switch (_state) {
+      _ConnAnimState.on => onW * (0.55 + 0.25 * breath),
+      _ConnAnimState.connecting when reduceMotion => 0.25 + 0.25 * breath,
+      _ConnAnimState.connecting => 0.2,
+      _ConnAnimState.off => onW * 0.5,
+    };
+
+    return _ButtonFrame(
+      scale: _press.x,
+      ringScale: 1.0 + 0.5 * math.max(0.0, p - 1.0),
+      gap: (1.0 - p).clamp(0.0, 1.0),
+      rot: _rot.x,
+      dotDist: (1.0 - p).clamp(0.0, 1.0),
+      onT: p.clamp(0.0, 1.0),
+      glow: glow,
+      ripple: _ripple,
+      ringAlpha: 0.78 + 0.22 * p.clamp(0.0, 1.0),
+      progress: p,
+      vel: _progress.v,
+    );
+  }
+}
+
+double _easeOutQuad4(double t) {
+  final double inv = 1.0 - t.clamp(0.0, 1.0);
+  return 1.0 - inv * inv * inv * inv;
+}
+
+/// Spring-physics Oval (Pill) VPN Connect Switch with the Oryvex ring+dot icon
+/// inside the sliding knob, live rolling connecting percentage, and clean status label.
 class ConnectOrb extends StatefulWidget {
   const ConnectOrb({
     super.key,
     required this.state,
     required this.progress,
     this.connectedAt,
-    this.size = 204,
+    this.size = 220,
     this.onTap,
   });
 
@@ -32,133 +223,51 @@ class ConnectOrb extends StatefulWidget {
   State<ConnectOrb> createState() => _ConnectOrbState();
 }
 
-class _OrbPalette {
-  const _OrbPalette({
-    required this.c0,
-    required this.c1,
-    required this.c2,
-    required this.glow,
-    required this.rim,
-    required this.orbit,
-    required this.electricCore,
-    required this.electricGlow,
-  });
-
-  final Color c0;
-  final Color c1;
-  final Color c2;
-  final Color glow;
-  final Color rim;
-  final Color orbit;
-  final Color electricCore;
-  final Color electricGlow;
-
-  static _OrbPalette lerp(_OrbPalette a, _OrbPalette b, double t) => _OrbPalette(
-        c0: Color.lerp(a.c0, b.c0, t) ?? b.c0,
-        c1: Color.lerp(a.c1, b.c1, t) ?? b.c1,
-        c2: Color.lerp(a.c2, b.c2, t) ?? b.c2,
-        glow: Color.lerp(a.glow, b.glow, t) ?? b.glow,
-        rim: Color.lerp(a.rim, b.rim, t) ?? b.rim,
-        orbit: Color.lerp(a.orbit, b.orbit, t) ?? b.orbit,
-        electricCore: Color.lerp(a.electricCore, b.electricCore, t) ?? b.electricCore,
-        electricGlow: Color.lerp(a.electricGlow, b.electricGlow, t) ?? b.electricGlow,
-      );
-
-  static _OrbPalette forState(CoreState state, {required bool hovered, required bool darkMode}) {
-    switch (state) {
-      case CoreState.connected:
-        return _OrbPalette(
-          c0: const Color(0xFF065F46),
-          c1: const Color(0xFF16A34A),
-          c2: const Color(0xFF34D399),
-          glow: const Color(0xFF22C55E).withValues(alpha: hovered ? 0.44 : 0.34),
-          rim: const Color(0xFF86EFAC).withValues(alpha: hovered ? 0.75 : 0.52),
-          orbit: const Color(0xFF4ADE80).withValues(alpha: 0.28),
-          electricCore: const Color(0xFFDCFCE7),
-          electricGlow: const Color(0xFF34D399),
-        );
-      case CoreState.starting:
-      case CoreState.connecting:
-      case CoreState.reconnecting:
-        return _OrbPalette(
-          c0: const Color(0xFF172554),
-          c1: const Color(0xFF1D4ED8),
-          c2: const Color(0xFF38BDF8),
-          glow: const Color(0xFF3B82F6).withValues(alpha: 0.36),
-          rim: const Color(0xFF93C5FD).withValues(alpha: 0.56),
-          orbit: const Color(0xFF3B82F6).withValues(alpha: 0.28),
-          electricCore: const Color(0xFFE0F2FE),
-          electricGlow: const Color(0xFF38BDF8),
-        );
-      case CoreState.stopping:
-        return _OrbPalette(
-          c0: const Color(0xFF111827),
-          c1: const Color(0xFF1E293B),
-          c2: const Color(0xFF334155),
-          glow: const Color(0xFFF59E0B).withValues(alpha: 0.22),
-          rim: const Color(0xFFFBBF24).withValues(alpha: 0.42),
-          orbit: const Color(0xFFF59E0B).withValues(alpha: 0.22),
-          electricCore: const Color(0xFFFEF3C7),
-          electricGlow: const Color(0xFFF59E0B),
-        );
-      case CoreState.stopped:
-        return _OrbPalette(
-          c0: darkMode ? const Color(0xFF0A1120) : const Color(0xFF1E3A8A),
-          c1: darkMode ? const Color(0xFF102043) : const Color(0xFF2563EB),
-          c2: darkMode ? const Color(0xFF1D4ED8) : const Color(0xFF3B82F6),
-          glow: const Color(0xFF1D4ED8).withValues(alpha: hovered ? 0.34 : 0.20),
-          rim: const Color(0xFF3B82F6).withValues(alpha: hovered ? 0.68 : 0.40),
-          orbit: (darkMode ? const Color(0xFF3B82F6) : const Color(0xFF2563EB))
-              .withValues(alpha: hovered ? 0.34 : 0.20),
-          electricCore: const Color(0xFFDBEAFE),
-          electricGlow: const Color(0xFF3B82F6),
-        );
-    }
-  }
-}
-
 class _ConnectOrbState extends State<ConnectOrb>
-    with TickerProviderStateMixin, WidgetsBindingObserver {
-  // Smooth continuous slow rotation of the 10-lobed scalloped button
-  late final AnimationController _spin =
-      AnimationController(vsync: this, duration: const Duration(seconds: 22));
-  // Smooth electric pulse/crackle phase for the circular border ring behind the button
-  late final AnimationController _electric =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 2800));
-  // Smooth 420ms color/glow/rim interpolation across state & hover transitions
-  late final AnimationController _colorAnim =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 420), value: 1.0);
-
-  late _OrbPalette _fromPalette;
-  late _OrbPalette _toPalette;
-  bool _pressed = false;
-  bool _hovered = false;
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  late final _VpnButtonAnim _anim;
+  late _ButtonFrame _frame;
+  late final Ticker _ticker;
+  Duration _lastTick = Duration.zero;
   bool _appVisible = true;
+  bool _initialized = false;
 
-  bool get _isBusy =>
+  static _ConnAnimState _mapState(CoreState state) {
+    return switch (state) {
+      CoreState.connected => _ConnAnimState.on,
+      CoreState.starting ||
+      CoreState.connecting ||
+      CoreState.reconnecting =>
+        _ConnAnimState.connecting,
+      CoreState.stopped || CoreState.stopping => _ConnAnimState.off,
+    };
+  }
+
+  bool get _isConnecting =>
       widget.state == CoreState.starting ||
       widget.state == CoreState.connecting ||
-      widget.state == CoreState.reconnecting ||
-      widget.state == CoreState.stopping;
+      widget.state == CoreState.reconnecting;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _toPalette = _OrbPalette.forState(widget.state, hovered: false, darkMode: Ox.darkMode);
-    _fromPalette = _toPalette;
-    _syncAnimations();
+    _anim = _VpnButtonAnim(reduceMotion: false);
+    _anim.setState(_mapState(widget.state), immediate: true);
+    _frame = _anim.update(0.0);
+    _ticker = createTicker(_onTick);
+    _ensureTicking();
   }
 
-  void _animatePaletteToTarget() {
-    final current = _OrbPalette.lerp(
-      _fromPalette,
-      _toPalette,
-      Curves.easeOutCubic.transform(_colorAnim.value),
-    );
-    _fromPalette = current;
-    _toPalette = _OrbPalette.forState(widget.state, hovered: _hovered, darkMode: Ox.darkMode);
-    _colorAnim.forward(from: 0.0);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    _anim.setReduceMotion(reduce);
+    if (!_initialized) {
+      _initialized = true;
+      _frame = _anim.update(0.0);
+    }
   }
 
   @override
@@ -166,482 +275,402 @@ class _ConnectOrbState extends State<ConnectOrb>
     final visible = state == AppLifecycleState.resumed;
     if (visible == _appVisible) return;
     _appVisible = visible;
-    _syncAnimations();
+    if (!_appVisible && _ticker.isActive) {
+      _ticker.stop();
+      _lastTick = Duration.zero;
+    } else if (_appVisible) {
+      _ensureTicking();
+    }
   }
 
   @override
   void didUpdateWidget(covariant ConnectOrb old) {
     super.didUpdateWidget(old);
     if (old.state != widget.state) {
-      _animatePaletteToTarget();
-      _syncAnimations();
+      _anim.setState(_mapState(widget.state));
+      _ensureTicking();
     }
   }
 
-  void _syncAnimations() {
-    if (_appVisible) {
-      final targetSpin = _isBusy ? const Duration(milliseconds: 6200) : const Duration(seconds: 22);
-      if (_spin.duration != targetSpin) {
-        final cur = _spin.value;
-        _spin.duration = targetSpin;
-        _spin.forward(from: cur);
-        _spin.repeat();
-      } else if (!_spin.isAnimating) {
-        _spin.repeat();
-      }
-
-      final targetElec = _isBusy
-          ? const Duration(milliseconds: 1650)
-          : const Duration(milliseconds: 2800);
-      if (_electric.duration != targetElec) {
-        final cur = _electric.value;
-        _electric.duration = targetElec;
-        _electric.forward(from: cur);
-        _electric.repeat();
-      } else if (!_electric.isAnimating) {
-        _electric.repeat();
-      }
-    } else {
-      if (_spin.isAnimating) _spin.stop();
-      if (_electric.isAnimating) _electric.stop();
+  void _ensureTicking() {
+    if (!_appVisible) return;
+    if (_anim.isAnimating && !_ticker.isActive) {
+      _lastTick = Duration.zero;
+      _ticker.start();
     }
+  }
 
+  void _onTick(Duration elapsed) {
+    final double dt = _lastTick == Duration.zero
+        ? (1.0 / 60.0)
+        : (elapsed - _lastTick).inMicroseconds / 1000000.0;
+    _lastTick = elapsed;
+
+    final next = _anim.update(dt);
+    if (mounted) {
+      setState(() => _frame = next);
+    }
+    if (!_anim.isAnimating && _ticker.isActive) {
+      _ticker.stop();
+      _lastTick = Duration.zero;
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _spin.dispose();
-    _electric.dispose();
-    _colorAnim.dispose();
+    _ticker.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final enabled = widget.onTap != null;
-    final connected = widget.state == CoreState.connected;
-    final busy = _isBusy;
-    final scale = _pressed ? 0.935 : (_hovered && enabled ? 1.03 : 1.0);
+    final bool enabled = widget.onTap != null;
+    final bool connected = widget.state == CoreState.connected;
+    final double pillW = (widget.size * 0.96).clamp(176.0, 224.0);
+    final double pillH = pillW * (100.0 / 220.0);
+    final double padV = pillH * 0.48;
+    final double padH = pillH * 0.48;
 
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: connected ? 'Disconnect VPN' : 'Connect VPN',
-      child: MouseRegion(
-        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        onEnter: (_) {
-          setState(() => _hovered = true);
-          _animatePaletteToTarget();
-        },
-        onExit: (_) {
-          setState(() {
-            _hovered = false;
-            _pressed = false;
-          });
-          _animatePaletteToTarget();
-        },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
-          onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
-          onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
-          onTap: enabled
-              ? () {
-                  setState(() => _pressed = false);
-                  widget.onTap?.call();
-                }
-              : null,
-          child: AnimatedScale(
-            scale: scale,
-            duration: const Duration(milliseconds: 140),
-            curve: Curves.easeOutCubic,
-            child: SizedBox(
-              width: widget.size,
-              height: widget.size,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween<double>(end: widget.progress.clamp(0.0, 1.0)),
-                duration: const Duration(milliseconds: 320),
-                curve: Curves.easeOutCubic,
-                builder: (context, smoothProgress, _) {
-                  return Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      RepaintBoundary(
-                        child: AnimatedBuilder(
-                          animation: Listenable.merge(<Listenable>[_spin, _electric, _colorAnim]),
-                          builder: (context, _) {
-                            final palette = _OrbPalette.lerp(
-                              _fromPalette,
-                              _toPalette,
-                              Curves.easeOutCubic.transform(_colorAnim.value),
-                            );
-                            return CustomPaint(
-                              size: Size.square(widget.size),
-                              painter: _ScallopedElectricOrbPainter(
-                                busy: busy,
-                                connected: connected,
-                                progress: smoothProgress,
-                                spinPhase: _spin.value,
-                                electricPhase: _electric.value,
-                                palette: palette,
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 280),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
-                        transitionBuilder: (child, anim) => FadeTransition(
-                          opacity: anim,
-                          child: ScaleTransition(
-                            scale: Tween<double>(begin: 0.88, end: 1.0).animate(anim),
-                            child: child,
-                          ),
-                        ),
-                        child: _buildCenterContent(
-                          connected: connected,
-                          busy: busy,
-                          progress: smoothProgress,
-                        ),
-                      ),
-                    ],
-                  );
-                },
+    final int pct = (widget.progress.clamp(0.0, 1.0) * 100).round();
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          button: true,
+          enabled: enabled,
+          label: connected ? 'Disconnect VPN' : 'Connect VPN',
+          child: MouseRegion(
+            cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: enabled
+                  ? (_) {
+                      _anim.setPressed(true);
+                      _ensureTicking();
+                    }
+                  : null,
+              onTapUp: enabled
+                  ? (_) {
+                      _anim.setPressed(false);
+                      _ensureTicking();
+                    }
+                  : null,
+              onTapCancel: enabled
+                  ? () {
+                      _anim.setPressed(false);
+                      _ensureTicking();
+                    }
+                  : null,
+              onTap: enabled
+                  ? () {
+                      _anim.setPressed(false);
+                      _ensureTicking();
+                      widget.onTap?.call();
+                    }
+                  : null,
+              child: SizedBox(
+                width: pillW + padH * 2,
+                height: pillH + padV * 2,
+                child: CustomPaint(
+                  painter: _VpnPillSwitchPainter(
+                    pillW: pillW,
+                    pillH: pillH,
+                    frame: _frame,
+                  ),
+                ),
               ),
             ),
           ),
         ),
-      ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 26,
+          child: _buildStatusRow(pct: pct),
+        ),
+      ],
     );
   }
 
-  Widget _buildCenterContent({
-    required bool connected,
-    required bool busy,
-    required double progress,
-  }) {
-    if (connected) {
-      return Text(
-        'Connected',
-        key: const ValueKey<String>('orb-connected'),
-        style: TextStyle(
-          fontFamily: Ox.display,
-          fontFamilyFallback: Ox.fallback,
-          fontSize: widget.size * 0.142,
-          fontWeight: FontWeight.w700,
-          color: Colors.white,
-          letterSpacing: 0.2,
-          height: 1.0,
-          shadows: const <Shadow>[
-            Shadow(color: Color(0x40042214), blurRadius: 8, offset: Offset(0, 2)),
-          ],
-        ),
-      );
-    }
-
-    if (busy) {
-      final pct = (progress * 100).round();
-      final isStopping = widget.state == CoreState.stopping;
-      final text = isStopping ? '...' : (pct > 0 ? '$pct%' : '...');
-      return Column(
-        key: ValueKey<String>('orb-busy-${isStopping ? 'stop' : 'go'}'),
+  Widget _buildStatusRow({required int pct}) {
+    if (_isConnecting) {
+      final label = widget.state == CoreState.reconnecting
+          ? 'Reconnecting'
+          : 'Connecting';
+      return Row(
+        key: const ValueKey<String>('status-connecting'),
         mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Text(
-            text,
+            label,
             style: TextStyle(
               fontFamily: Ox.display,
               fontFamilyFallback: Ox.fallback,
-              fontSize: widget.size * 0.19,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-              letterSpacing: 0.4,
-              height: 1.0,
-              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: const Color(0xFFD2DBE8),
+              letterSpacing: 0.1,
             ),
           ),
-          const SizedBox(height: 5),
-          Text(
-            isStopping
-                ? 'STOPPING'
-                : (widget.state == CoreState.reconnecting ? 'RECONNECTING' : 'CONNECTING'),
-            style: Ox.code(
-              10,
-              weight: FontWeight.w600,
-              color: const Color(0xFFE0F2FE),
-              height: 1.1,
-            ).copyWith(letterSpacing: 1.2),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: _kOnBlue.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: _kOnBlue.withValues(alpha: 0.36)),
+            ),
+            child: _ScrollingPercent(
+              value: pct,
+              style: Ox.code(
+                13,
+                weight: FontWeight.w700,
+                color: const Color(0xFF7CB4FF),
+              ).copyWith(
+                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+              ),
+            ),
           ),
         ],
       );
     }
 
-    return Column(
-      key: const ValueKey<String>('orb-idle'),
+    final (String label, Color color) = switch (widget.state) {
+      CoreState.connected => ('Connected', _kOnBlue),
+      CoreState.stopping => ('Disconnecting…', Ox.secondary),
+      _ => ('Disconnected', const Color(0xFF96A0B2)),
+    };
+
+    return BlurSwitcher(
+      duration: const Duration(milliseconds: 240),
+      child: Text(
+        label,
+        key: ValueKey<String>('status-$label'),
+        style: TextStyle(
+          fontFamily: Ox.display,
+          fontFamilyFallback: Ox.fallback,
+          fontSize: 16.5,
+          fontWeight: FontWeight.w700,
+          color: color,
+          letterSpacing: 0.15,
+        ),
+      ),
+    );
+  }
+}
+
+/// Smooth vertical-scrolling odometer counter for connecting percentage (0%–100%).
+class _ScrollingPercent extends StatelessWidget {
+  const _ScrollingPercent({required this.value, required this.style});
+
+  final int value;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final clamped = value.clamp(0, 100);
+    final digits = clamped.toString().split('');
+    final reduce = MediaQuery.disableAnimationsOf(context);
+
+    return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        CustomPaint(
-          size: Size.square(widget.size * 0.23),
-          painter: const _PowerGlyphPainter(color: Colors.white),
-        ),
-        SizedBox(height: widget.size * 0.05),
-        Text(
-          'CONNECT',
-          style: Ox.code(
-            11,
-            weight: FontWeight.w700,
-            color: const Color(0xFFDBEAFE),
-            height: 1.1,
-          ).copyWith(letterSpacing: 1.4),
-        ),
+        for (int i = 0; i < digits.length; i++)
+          _RollingDigit(
+            digit: digits[i],
+            style: style,
+            reduceMotion: reduce,
+          ),
+        Text('%', style: style),
       ],
     );
   }
 }
 
-class _ScallopedElectricOrbPainter extends CustomPainter {
-  const _ScallopedElectricOrbPainter({
-    required this.busy,
-    required this.connected,
-    required this.progress,
-    required this.spinPhase,
-    required this.electricPhase,
-    required this.palette,
+class _RollingDigit extends StatelessWidget {
+  const _RollingDigit({
+    required this.digit,
+    required this.style,
+    required this.reduceMotion,
   });
 
-  final bool busy;
-  final bool connected;
-  final double progress;
-  final double spinPhase;
-  final double electricPhase;
-  final _OrbPalette palette;
-
-  static const int _lobes = 10;
-  static const int _samples = 140;
-
-  Path _buildScallopedPath(Offset center, double baseR, double amp, double angleOffset) {
-    final path = Path();
-    for (var i = 0; i <= _samples; i++) {
-      final t = (i / _samples) * math.pi * 2;
-      final r = baseR * (1.0 + amp * math.cos(_lobes * t));
-      final a = t - math.pi / 2 + angleOffset;
-      final x = center.dx + r * math.cos(a);
-      final y = center.dy + r * math.sin(a);
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    path.close();
-    return path;
-  }
-
-  /// Draws a live crackling harmonic electric lightning arc along the circular border ring.
-  void _drawElectricBorder(Canvas canvas, Offset center, double orbitR) {
-    final rect = Rect.fromCircle(center: center, radius: orbitR);
-    final phaseRad = electricPhase * math.pi * 2;
-
-    // 1. Base hairline circular ring
-    canvas.drawCircle(
-      center,
-      orbitR,
-      Paint()
-        ..color = palette.orbit
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.25,
-    );
-
-    // 2. Rotating electric plasma SweepGradient energy ring
-    final plasmaShader = SweepGradient(
-      startAngle: 0,
-      endAngle: math.pi * 2,
-      transform: GradientRotation(phaseRad),
-      colors: <Color>[
-        palette.electricGlow.withValues(alpha: 0.0),
-        palette.electricGlow.withValues(alpha: 0.65),
-        palette.electricCore.withValues(alpha: 0.95),
-        palette.electricGlow.withValues(alpha: 0.45),
-        palette.electricGlow.withValues(alpha: 0.0),
-        palette.electricGlow.withValues(alpha: 0.55),
-        palette.electricCore.withValues(alpha: 0.85),
-        palette.electricGlow.withValues(alpha: 0.0),
-      ],
-      stops: const <double>[0.0, 0.14, 0.22, 0.30, 0.50, 0.66, 0.74, 1.0],
-    ).createShader(rect);
-
-    canvas.drawCircle(
-      center,
-      orbitR,
-      Paint()
-        ..shader = plasmaShader
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = busy ? 3.2 : 2.4
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-    );
-
-    // 3. Three crackling harmonic lightning bolts dancing along the circular border
-    final boltAmp = busy ? 3.6 : (connected ? 2.8 : 2.1);
-    const arcCount = 3;
-    for (var k = 0; k < arcCount; k++) {
-      final baseStart = phaseRad + (k * math.pi * 2 / arcCount);
-      final arcSpan = busy ? 0.85 : 0.68;
-      const steps = 18;
-      final boltPath = Path();
-      for (var i = 0; i <= steps; i++) {
-        final f = i / steps;
-        final angle = baseStart + f * arcSpan;
-        // Taper jitter cleanly to 0 at endpoints so arcs merge smoothly into the ring
-        final env = math.sin(f * math.pi);
-        final jitter = env *
-            boltAmp *
-            (0.62 * math.sin(angle * 19.0 + phaseRad * 7.0 + k * 2.1) +
-                0.38 * math.cos(angle * 31.0 - phaseRad * 11.0 + k * 4.3));
-        final r = orbitR + jitter;
-        final x = center.dx + r * math.cos(angle);
-        final y = center.dy + r * math.sin(angle);
-        if (i == 0) {
-          boltPath.moveTo(x, y);
-        } else {
-          boltPath.lineTo(x, y);
-        }
-      }
-
-      // Outer electric halo stroke
-      canvas.drawPath(
-        boltPath,
-        Paint()
-          ..color = palette.electricGlow.withValues(alpha: busy ? 0.80 : 0.60)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.0
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5),
-      );
-      // Crisp bright white-cyan/mint inner lightning core
-      canvas.drawPath(
-        boltPath,
-        Paint()
-          ..color = palette.electricCore.withValues(alpha: busy ? 0.95 : 0.82)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.25
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
-    }
-
-    // 4. Progress sweep overlay while connecting
-    if (busy && progress > 0.04) {
-      canvas.drawArc(
-        rect,
-        -math.pi / 2,
-        math.pi * 2 * progress.clamp(0.08, 0.96),
-        false,
-        Paint()
-          ..color = palette.electricCore.withValues(alpha: 0.90)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.4
-          ..strokeCap = StrokeCap.round,
-      );
-    }
-  }
+  final String digit;
+  final TextStyle style;
+  final bool reduceMotion;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final outerR = size.width / 2 - 5;
-    final orbitR = outerR * 0.89;
-    final baseR = outerR * 0.81;
-    const amp = 0.125;
-
-    // 1. Live Electric circular border behind the scalloped button
-    _drawElectricBorder(canvas, center, orbitR);
-
-    // 2. Smoothly rotating 10-lobed scalloped path
-    final rotation = spinPhase * math.pi * 2;
-    final shapePath = _buildScallopedPath(center, baseR, amp, rotation);
-
-    // Soft outer ambient glow
-    canvas.drawPath(
-      shapePath,
-      Paint()
-        ..color = palette.glow
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
+  Widget build(BuildContext context) {
+    if (reduceMotion) {
+      return Text(digit, style: style);
+    }
+    return ClipRect(
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 220),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (currentChild, previousChildren) => Stack(
+          alignment: Alignment.center,
+          children: [
+            ...previousChildren,
+            if (currentChild != null) currentChild,
+          ],
+        ),
+        transitionBuilder: (child, animation) {
+          final isIncoming = child.key == ValueKey<String>(digit);
+          final beginOffset =
+              isIncoming ? const Offset(0, 0.75) : const Offset(0, -0.75);
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(begin: beginOffset, end: Offset.zero)
+                  .animate(animation),
+              child: child,
+            ),
+          );
+        },
+        child: Text(
+          digit,
+          key: ValueKey<String>(digit),
+          style: style,
+        ),
+      ),
     );
-
-    // 3. Smoothly interpolated diagonal gradient fill
-    final bounds = Rect.fromCircle(center: center, radius: outerR);
-    final fillPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: <Color>[palette.c0, palette.c1, palette.c2],
-        stops: const <double>[0.0, 0.55, 1.0],
-      ).createShader(bounds)
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(shapePath, fillPaint);
-
-    // 4. Crisp inner rim highlight along the scalloped edge
-    canvas.drawPath(
-      shapePath,
-      Paint()
-        ..color = palette.rim
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _ScallopedElectricOrbPainter old) {
-    return old.busy != busy ||
-        old.connected != connected ||
-        old.progress != progress ||
-        old.spinPhase != spinPhase ||
-        old.electricPhase != electricPhase ||
-        old.palette.c0 != palette.c0 ||
-        old.palette.c1 != palette.c1 ||
-        old.palette.c2 != palette.c2 ||
-        old.palette.glow != palette.glow ||
-        old.palette.rim != palette.rim;
   }
 }
 
-class _PowerGlyphPainter extends CustomPainter {
-  const _PowerGlyphPainter({required this.color});
+class _VpnPillSwitchPainter extends CustomPainter {
+  const _VpnPillSwitchPainter({
+    required this.pillW,
+    required this.pillH,
+    required this.frame,
+  });
 
-  final Color color;
+  final double pillW;
+  final double pillH;
+  final _ButtonFrame frame;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2 + size.height * 0.04);
-    final radius = size.width * 0.37;
-    final stroke = (size.width * 0.092).clamp(2.4, 4.2);
+    final Offset c = Offset(size.width / 2.0, size.height / 2.0);
+    final double w = pillW * frame.scale;
+    final double h = pillH * frame.scale;
+    final Rect track = Rect.fromCenter(center: c, width: w, height: h);
+    final double rTrack = h / 2.0;
 
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.round;
+    // 1) Halo around the pill
+    if (frame.glow > 0.01) {
+      for (int i = 0; i < 5; i++) {
+        final double k = i / 4.0;
+        final double e = h * (0.06 + 0.30 * k);
+        final RRect halo = RRect.fromRectAndRadius(
+          track.inflate(e),
+          Radius.circular(rTrack + e),
+        );
+        canvas.drawRRect(
+          halo,
+          Paint()
+            ..color = _kOnBlue.withValues(
+              alpha: (frame.glow * 0.10 * (1.0 - k * 0.7)).clamp(0.0, 1.0),
+            )
+            ..style = PaintingStyle.fill,
+        );
+      }
+    }
 
-    const gap = 0.64;
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -math.pi / 2 + gap,
-      math.pi * 2 - gap * 2,
-      false,
-      paint,
+    // 2) One-shot expanding pill outline ripple
+    if (frame.ripple < 1.0) {
+      final double t = _easeOutQuad4(frame.ripple);
+      final double e = h * 0.45 * t;
+      final RRect rippleRect = RRect.fromRectAndRadius(
+        track.inflate(e),
+        Radius.circular(rTrack + e),
+      );
+      canvas.drawRRect(
+        rippleRect,
+        Paint()
+          ..color = _kOnBlue.withValues(alpha: (0.6 * (1.0 - t)).clamp(0.0, 1.0))
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = h * 0.04 * (1.0 - t) + 0.5,
+      );
+    }
+
+    // 3) Track
+    final Color trackColor =
+        Color.lerp(_kOffTrack, _kOnBlue, frame.onT) ?? _kOffTrack;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(track, Radius.circular(rTrack)),
+      Paint()
+        ..color = trackColor
+        ..style = PaintingStyle.fill,
     );
 
-    canvas.drawLine(
-      Offset(center.dx, center.dy - radius * 1.06),
-      Offset(center.dx, center.dy - radius * 0.14),
-      paint,
+    // 4) Sliding knob with spring overshoot & velocity squash-and-stretch
+    final double pad = h * 0.09;
+    final double d = h - 2.0 * pad;
+    final double xLeft = track.left + pad + d / 2.0;
+    final double xRight = track.right - pad - d / 2.0;
+    final double kx = xLeft + (xRight - xLeft) * frame.progress;
+    final double stretch = math.min(0.22, frame.vel.abs() * 0.045);
+    final double kw = d * (1.0 + stretch);
+    final double kh = d * (1.0 - stretch * 0.35);
+    final Rect knob =
+        Rect.fromCenter(center: Offset(kx, c.dy), width: kw, height: kh);
+    final Color knobColor =
+        Color.lerp(_kOffKnob, Colors.white, frame.onT) ?? _kOffKnob;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(knob, Radius.circular(kh / 2.0)),
+      Paint()
+        ..color = knobColor
+        ..style = PaintingStyle.fill,
+    );
+
+    // 5) Oryvex Icon inside the knob (open ring with top-right gap + dot)
+    final Offset ic = Offset(kx, c.dy);
+    final double s = d * 0.9;
+    Offset polar(double ang, double dist) =>
+        ic + Offset(math.cos(ang) * dist, math.sin(ang) * dist);
+
+    final Color baseInk = Color.lerp(Colors.white, _kOnBlue, frame.onT) ?? Colors.white;
+    final Color ink = baseInk.withValues(alpha: frame.ringAlpha.clamp(0.0, 1.0));
+    final double r = s * 0.255 * frame.ringScale;
+    final double sw = s * 0.105;
+    const double gapCenter = -math.pi / 4.0;
+    final double half = frame.gap * (38.0 * math.pi / 180.0);
+
+    final Paint ringPaint = Paint()
+      ..color = ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = sw
+      ..strokeCap = StrokeCap.round;
+
+    if (frame.gap < 0.01) {
+      canvas.drawCircle(ic, r, ringPaint);
+    } else {
+      final double startAngle = gapCenter + half + frame.rot;
+      final double sweepAngle = (math.pi * 2.0) - (2.0 * half);
+      canvas.drawArc(
+        Rect.fromCircle(center: ic, radius: r),
+        startAngle,
+        sweepAngle,
+        false,
+        ringPaint,
+      );
+    }
+
+    final double dotR = s * (0.055 + 0.02 * (1.0 - frame.dotDist));
+    final double dotOffset = frame.dotDist * r * 1.25 / frame.ringScale;
+    canvas.drawCircle(
+      polar(gapCenter + frame.rot, dotOffset),
+      dotR,
+      Paint()
+        ..color = ink
+        ..style = PaintingStyle.fill,
     );
   }
 
   @override
-  bool shouldRepaint(covariant _PowerGlyphPainter old) => old.color != color;
+  bool shouldRepaint(covariant _VpnPillSwitchPainter old) => true;
 }

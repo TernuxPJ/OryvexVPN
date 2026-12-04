@@ -8,7 +8,7 @@ import 'motion.dart';
 
 /// Optional Cloudflare Relay card shown inside the Towix route.
 /// Off by default — clearly informs the user it is optional and improves reliability
-/// on heavily restricted networks by routing WebTunnel bridges through Cloudflare Edge.
+/// on heavily restricted networks by fetching fresh Tor bridges and directory updates via Cloudflare Edge.
 class TowixRelayCard extends StatefulWidget {
   const TowixRelayCard({super.key, required this.controller});
 

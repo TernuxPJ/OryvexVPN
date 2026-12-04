@@ -387,7 +387,7 @@ class _Hero extends StatelessWidget {
               c.state.headline,
               textAlign: TextAlign.center,
               maxLines: 1,
-              style: Ox.headline(compact ? 44 : 64),
+              style: Ox.headline(compact ? 30 : 38),
             ),
           ),
         ),
@@ -418,7 +418,7 @@ class _Hero extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 12),
         ConnectOrb(
           state: c.state,
           progress: c.plan.progress,
@@ -426,7 +426,7 @@ class _Hero extends StatelessWidget {
           size: orbSize,
           onTap: c.canToggle ? () => unawaited(handleConnectTap(context, c)) : null,
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 14),
         _Cta(
           state: c.state,
           onTap: c.canToggle ? () => unawaited(handleConnectTap(context, c)) : null,

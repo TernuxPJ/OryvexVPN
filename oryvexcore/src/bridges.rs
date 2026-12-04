@@ -46,32 +46,37 @@ fn parse_towix_relay_url(raw: &str) -> Option<(String, String)> {
     Some((authority.to_string(), secret?.to_string()))
 }
 
-/// Rewrites a WebTunnel bridge line's `url=https://<host>/<path>` to route through the
-/// user's optional Cloudflare Relay Worker (`/wt/<secret>/<host>/<path>`).
-fn rewrite_webtunnel_line_for_relay(line: &str, relay_host: &str, relay_secret: &str) -> String {
-    if !line.trim_start().starts_with("webtunnel ") {
-        return line.to_string();
-    }
-    let mut changed = false;
-    let mut parts: Vec<String> = Vec::new();
-    for token in line.split_whitespace() {
-        if let Some(raw_url) = token.strip_prefix("url=").or_else(|| token.strip_prefix("URL=")) {
-            if let Some(rest) = raw_url.strip_prefix("https://") {
-                if !rest.starts_with(relay_host) {
-                    let clean_rest = rest.trim_start_matches('/');
-                    parts.push(format!("url=https://{relay_host}/wt/{relay_secret}/{clean_rest}"));
-                    changed = true;
-                    continue;
-                }
-            }
+fn percent_encode_query_value(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() + 16);
+    for &b in input.as_bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
         }
-        parts.push(token.to_string());
     }
-    if changed {
-        parts.join(" ")
-    } else {
-        line.to_string()
+    out
+}
+
+/// Wraps an HTTPS Tor directory / BridgeDB URL so it routes through the user's
+/// optional Towix Cloudflare Worker Relay (`https://<host>/?secret=<secret>&url=<target>`).
+/// Note: WebTunnel bridge lines themselves are NOT rewritten because Tor WebTunnel
+/// speaks raw unframed TCP after HTTP 101, which Cloudflare Workers HTTP fetch cannot proxy.
+fn wrap_url_via_relay(target_url: &str, relay_host: &str, relay_secret: &str) -> String {
+    format!(
+        "https://{relay_host}/?secret={}&url={}",
+        percent_encode_query_value(relay_secret),
+        percent_encode_query_value(target_url)
+    )
+}
+
+fn towix_relay_wrap_url(target_url: &str) -> String {
+    if is_towix() {
+        if let Some((relay_host, relay_secret)) = towix_relay_parts() {
+            return wrap_url_via_relay(target_url, &relay_host, &relay_secret);
+        }
     }
+    target_url.to_string()
 }
 
 pub fn is_towix() -> bool {
@@ -625,7 +630,7 @@ async fn from_settings(client: &reqwest::Client, country: Option<&str>) -> Optio
     };
 
     let reply: MoatReply = client
-        .post(format!("{MOAT}/settings"))
+        .post(towix_relay_wrap_url(&format!("{MOAT}/settings")))
         .header("Content-Type", "application/vnd.api+json")
         .json(&body)
         .send()
@@ -674,7 +679,7 @@ async fn from_settings(client: &reqwest::Client, country: Option<&str>) -> Optio
 
 async fn from_builtin(client: &reqwest::Client) -> Option<Vec<String>> {
     let grouped: BTreeMap<String, Vec<String>> = client
-        .get(format!("{MOAT}/builtin"))
+        .get(towix_relay_wrap_url(&format!("{MOAT}/builtin")))
         .send()
         .await
         .ok()?
@@ -799,13 +804,11 @@ async fn from_relays(client: &reqwest::Client, want: usize) -> Option<Vec<String
         if web_only { " on ports 80 and 443" } else { "" }
     );
 
+    let onionoo_url = towix_relay_wrap_url(&format!(
+        "{ONIONOO}?type=relay&running=true&fields=fingerprint,or_addresses"
+    ));
     let answer = match client
-        .get(ONIONOO)
-        .query(&[
-            ("type", "relay"),
-            ("running", "true"),
-            ("fields", "fingerprint,or_addresses"),
-        ])
+        .get(onionoo_url)
         .send()
         .await
     {
@@ -871,12 +874,66 @@ pub async fn fetch(
     let cached = read_cache(state);
     if is_towix() && through.is_none() {
         let mut out: Vec<String> = Vec::new();
+        let mut fetched_via_relay = 0usize;
+        if let Some((relay_host, _)) = towix_relay_parts() {
+            log::info!(
+                "[+] towix: optional Cloudflare Relay active ({relay_host}) — fetching fresh Tor bridges via Cloudflare Edge"
+            );
+            if let Ok(relay_client) = reqwest::Client::builder()
+                .timeout(Duration::from_secs(10))
+                .user_agent("oryvexcore/1.0")
+                .build()
+            {
+                let country = detect_country();
+                let relay_fut = async {
+                    let mut fresh = Vec::new();
+                    if let Some(found) = from_settings(&relay_client, country.as_deref()).await {
+                        fresh.extend(found);
+                    }
+                    if let Some(found) = from_builtin(&relay_client).await {
+                        fresh.extend(found);
+                    }
+                    fresh
+                };
+                match tokio::time::timeout(Duration::from_secs(12), relay_fut).await {
+                    Ok(fresh) if !fresh.is_empty() => {
+                        fetched_via_relay = fresh.len();
+                        out.extend(fresh);
+                        log::info!(
+                            "[+] towix: fetched {} fresh bridge(s) via Cloudflare Relay ({relay_host})",
+                            fetched_via_relay
+                        );
+                    }
+                    Ok(_) => {
+                        log::warn!(
+                            "[-] towix: Cloudflare Relay ({relay_host}) returned no bridges; continuing with built-in & cached bridges"
+                        );
+                    }
+                    Err(_) => {
+                        log::warn!(
+                            "[-] towix: Cloudflare Relay ({relay_host}) timed out after 12s; continuing with built-in & cached bridges"
+                        );
+                    }
+                }
+            }
+        }
         if let Some(entry) = cached {
             out.extend(entry.lines);
         }
         out.extend(EMBEDDED_WEBTUNNEL.iter().map(|line| (*line).to_string()));
         out.extend(EMBEDDED.iter().map(|line| (*line).to_string()));
         let out = dedup(out);
+        if fetched_via_relay > 0 {
+            write_cache(
+                state,
+                &Cached {
+                    fetched: now(),
+                    country: detect_country(),
+                    lines: out.clone(),
+                },
+            );
+            return (out, "towix relay + built-in");
+        }
         log::info!(
             "[+] towix: loaded {} built-in & cached bridge(s) immediately (skipping blocked bridgedb)",
             out.len()
@@ -1480,20 +1537,8 @@ pub fn plan_with(
             .retain(|protocol| used.contains(protocol));
     }
 
-    let kept = if is_towix() {
-        if let Some((relay_host, relay_secret)) = towix_relay_parts() {
-            log::info!(
-                "[+] towix: optional Cloudflare Relay active ({relay_host}) — routing WebTunnel bridges via Cloudflare Edge"
-            );
-            kept.into_iter()
-                .map(|l| rewrite_webtunnel_line_for_relay(&l, &relay_host, &relay_secret))
-                .collect()
-        } else {
-            kept
-        }
-    } else {
-        kept
-    };
+    // WebTunnel bridge lines connect directly over their native TLS/HTTP-101 endpoints.
+    // The optional Cloudflare Relay is used above for HTTPS BridgeDB / Onionoo directory fetches.
 
     Plan {
         lines: kept,
@@ -1508,17 +1553,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn towix_relay_rewrites_webtunnel_url_cleanly() {
+    fn towix_relay_wraps_directory_url_cleanly() {
         let (host, secret) = parse_towix_relay_url(
             "https://oryvex-towix-abc123.example.workers.dev/?secret=supersecretvalue1234567890abcdef"
         ).expect("parse relay url");
         assert_eq!(host, "oryvex-towix-abc123.example.workers.dev");
         assert_eq!(secret, "supersecretvalue1234567890abcdef");
-        let orig = "webtunnel [2001:db8:1::1]:443 AAAA url=https://foglab.net/abc123 ver=0.0.4";
-        let out = rewrite_webtunnel_line_for_relay(orig, &host, &secret);
+        let wrapped = wrap_url_via_relay("https://bridges.torproject.org/moat/circumvention/builtin", &host, &secret);
         assert_eq!(
-            out,
-            "webtunnel [2001:db8:1::1]:443 AAAA url=https://oryvex-towix-abc123.example.workers.dev/wt/supersecretvalue1234567890abcdef/foglab.net/abc123 ver=0.0.4"
+            wrapped,
+            "https://oryvex-towix-abc123.example.workers.dev/?secret=supersecretvalue1234567890abcdef&url=https%3A%2F%2Fbridges.torproject.org%2Fmoat%2Fcircumvention%2Fbuiltin"
         );
     }
 

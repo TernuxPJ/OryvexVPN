@@ -967,15 +967,15 @@ class _SideNav extends StatelessWidget {
                       shortcut: desktop ? 'Ctrl ${i + 1}' : null,
                       onTap: () => onSelect(i),
                     ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
-                    child: ListenableBuilder(
-                      listenable: controller,
-                      builder: (context, _) => PingCard(controller: controller, compact: true),
-                    ),
-                  ),
                 ],
               ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) => PingCard(controller: controller, compact: true),
             ),
           ),
           ListenableBuilder(
