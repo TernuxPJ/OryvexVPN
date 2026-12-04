@@ -586,13 +586,23 @@ function drawMap() {
       var img = tileCache[key];
       if (!img) {
         img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.src = 'https://basemaps.cartocdn.com/dark_all/' + key + '@2x.png';
+        var sub = Math.abs(wrappedX + ty) % 4;
+        var osmUrl = 'https://tile.openstreetmap.org/' + z + '/' + wrappedX + '/' + ty + '.png';
+        img.onerror = function() {
+          if (!this._fallback) {
+            this._fallback = true;
+            this.src = osmUrl;
+          }
+        };
         img.onload = function() { drawMap(); };
+        img.src = 'https://mt' + sub + '.google.com/vt/lyrs=m&x=' + wrappedX + '&y=' + ty + '&z=' + z + '&hl=en';
         tileCache[key] = img;
       }
       if (img.complete && img.naturalWidth > 0) {
+        ctx.save();
+        ctx.filter = 'invert(94%) hue-rotate(185deg) brightness(84%) contrast(108%) saturate(85%)';
         ctx.drawImage(img, drawX, drawY, tileSize, tileSize);
+        ctx.restore();
       }
     }
   }
