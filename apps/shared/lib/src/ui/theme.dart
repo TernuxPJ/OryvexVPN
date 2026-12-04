@@ -69,8 +69,8 @@ class Ox {
   static const sans = 'packages/oryvex_shared/Geist';
   static const display = 'packages/oryvex_shared/Geist';
   static const mono = 'packages/oryvex_shared/GeistMono';
-  static const fallback = <String>['packages/oryvex_shared/Inter', 'Segoe UI', 'Roboto', 'sans-serif'];
-  static const monoFallback = <String>['packages/oryvex_shared/JetBrainsMono', 'Cascadia Mono', 'Consolas', 'monospace'];
+  static const fallback = <String>['packages/oryvex_shared/Inter', 'packages/oryvex_shared/Vazirmatn', 'Segoe UI', 'Roboto', 'sans-serif'];
+  static const monoFallback = <String>['packages/oryvex_shared/JetBrainsMono', 'packages/oryvex_shared/Vazirmatn', 'Cascadia Mono', 'Consolas', 'monospace'];
 
   // Short names used across the widgets.
   static Color get card => tile;

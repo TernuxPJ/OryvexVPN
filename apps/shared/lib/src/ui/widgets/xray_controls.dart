@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'tor_exit_picker.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/controller.dart';
+import '../../core/text_direction_util.dart';
 import '../../core/xray_engine.dart';
 import '../theme.dart';
 import 'motion.dart';
@@ -612,37 +614,34 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
           // Subscription category tabs (v2rayNG / v2rayN style: All, Manual, Sub 1, Sub 2, ...)
           if (subs.isNotEmpty) ...[
             const SizedBox(height: 10),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
+            _HorizontalSubBar(
+              children: [
+                _SubGroupPill(
+                  label: 'All',
+                  count: s.xrayProfiles.length,
+                  selected: activeGroup == 'all',
+                  onTap: () => setState(() => _selectedGroup = 'all'),
+                ),
+                if (manualCount > 0) ...[
+                  const SizedBox(width: 6),
                   _SubGroupPill(
-                    label: 'All',
-                    count: s.xrayProfiles.length,
-                    selected: activeGroup == 'all',
-                    onTap: () => setState(() => _selectedGroup = 'all'),
+                    label: 'Manual',
+                    count: manualCount,
+                    selected: activeGroup == 'manual',
+                    onTap: () => setState(() => _selectedGroup = 'manual'),
                   ),
-                  if (manualCount > 0) ...[
-                    const SizedBox(width: 6),
-                    _SubGroupPill(
-                      label: 'Manual',
-                      count: manualCount,
-                      selected: activeGroup == 'manual',
-                      onTap: () => setState(() => _selectedGroup = 'manual'),
-                    ),
-                  ],
-                  for (var idx = 0; idx < subs.length; idx++) ...[
-                    const SizedBox(width: 6),
-                    _SubGroupPill(
-                      badge: 'SUB ${idx + 1}',
-                      label: subs[idx].name,
-                      count: s.xrayProfiles.where((p) => p.subscriptionId == subs[idx].id).length,
-                      selected: activeGroup == subs[idx].id,
-                      onTap: () => setState(() => _selectedGroup = subs[idx].id),
-                    ),
-                  ],
                 ],
-              ),
+                for (var idx = 0; idx < subs.length; idx++) ...[
+                  const SizedBox(width: 6),
+                  _SubGroupPill(
+                    badge: 'SUB ${idx + 1}',
+                    label: subs[idx].name,
+                    count: s.xrayProfiles.where((p) => p.subscriptionId == subs[idx].id).length,
+                    selected: activeGroup == subs[idx].id,
+                    onTap: () => setState(() => _selectedGroup = subs[idx].id),
+                  ),
+                ],
+              ],
             ),
             if (activeSub != null) ...[
               const SizedBox(height: 8),
@@ -674,7 +673,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(activeSub.name, style: Ox.body(12.5, weight: FontWeight.w600), overflow: TextOverflow.ellipsis),
+                              Text(activeSub.name, textDirection: textDirectionFor(activeSub.name), style: Ox.body(12.5, weight: FontWeight.w600), overflow: TextOverflow.ellipsis),
                               Text(
                                 activeSub.totalBytes > 0
                                     ? '${_formatGb(activeSub.usedBytes)} / ${_formatGb(activeSub.totalBytes)} · ${groupProfiles.length} servers'
@@ -1037,6 +1036,159 @@ class _SubGroupPill extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Desktop & mobile horizontal scroller for subscription tabs:
+/// - Translates mouse wheel vertical scrolls into smooth horizontal scrolling.
+/// - Enables mouse click-and-drag scrolling alongside touch & trackpad swipes.
+/// - Shows crisp Left / Right chevron buttons automatically whenever tabs overflow.
+class _HorizontalSubBar extends StatefulWidget {
+  const _HorizontalSubBar({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  State<_HorizontalSubBar> createState() => _HorizontalSubBarState();
+}
+
+class _HorizontalSubBarState extends State<_HorizontalSubBar> {
+  final ScrollController _ctrl = ScrollController();
+  bool _canLeft = false;
+  bool _canRight = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl.addListener(_updateArrows);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _updateArrows());
+  }
+
+  @override
+  void didUpdateWidget(covariant _HorizontalSubBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _updateArrows());
+  }
+
+  @override
+  void dispose() {
+    _ctrl.removeListener(_updateArrows);
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _updateArrows() {
+    if (!mounted || !_ctrl.hasClients) return;
+    final pos = _ctrl.position;
+    final left = pos.pixels > 2;
+    final right = pos.maxScrollExtent > 2 && pos.pixels < pos.maxScrollExtent - 2;
+    if (left != _canLeft || right != _canRight) {
+      setState(() {
+        _canLeft = left;
+        _canRight = right;
+      });
+    }
+  }
+
+  void _scrollBy(double delta) {
+    if (!_ctrl.hasClients) return;
+    final target = (_ctrl.offset + delta).clamp(0.0, _ctrl.position.maxScrollExtent);
+    unawaited(_ctrl.animateTo(
+      target,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        if (_canLeft) ...[
+          _SubScrollArrow(
+            icon: Icons.chevron_left_rounded,
+            tooltip: 'Scroll left',
+            onTap: () => _scrollBy(-180),
+          ),
+          const SizedBox(width: 4),
+        ],
+        Expanded(
+          child: Listener(
+            onPointerSignal: (signal) {
+              if (signal is PointerScrollEvent && _ctrl.hasClients && _ctrl.position.maxScrollExtent > 0) {
+                final delta = signal.scrollDelta.dx != 0 ? signal.scrollDelta.dx : signal.scrollDelta.dy;
+                final next = (_ctrl.offset + delta).clamp(0.0, _ctrl.position.maxScrollExtent);
+                _ctrl.jumpTo(next);
+              }
+            },
+            child: NotificationListener<ScrollMetricsNotification>(
+              onNotification: (_) {
+                _updateArrows();
+                return false;
+              },
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context).copyWith(
+                  scrollbars: false,
+                  dragDevices: const <PointerDeviceKind>{
+                    PointerDeviceKind.touch,
+                    PointerDeviceKind.mouse,
+                    PointerDeviceKind.trackpad,
+                    PointerDeviceKind.stylus,
+                  },
+                ),
+                child: SingleChildScrollView(
+                  controller: _ctrl,
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: widget.children),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (_canRight) ...[
+          const SizedBox(width: 4),
+          _SubScrollArrow(
+            icon: Icons.chevron_right_rounded,
+            tooltip: 'Scroll right',
+            onTap: () => _scrollBy(180),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _SubScrollArrow extends StatelessWidget {
+  const _SubScrollArrow({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Pressable(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          width: 28,
+          height: 28,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: Ox.tileHi,
+            shape: BoxShape.circle,
+            border: Border.all(color: Ox.blue.withValues(alpha: 0.4)),
+          ),
+          child: Icon(icon, size: 17, color: Ox.link),
         ),
       ),
     );

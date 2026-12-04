@@ -77,3 +77,13 @@ flutter:
           weight: 500
         - asset: fonts/JetBrainsMono-Bold.ttf
           weight: 700
+    - family: Vazirmatn
+      fonts:
+        - asset: fonts/Vazirmatn-Regular.ttf
+          weight: 400
+        - asset: fonts/Vazirmatn-Medium.ttf
+          weight: 500
+        - asset: fonts/Vazirmatn-SemiBold.ttf
+          weight: 600
+        - asset: fonts/Vazirmatn-Bold.ttf
+          weight: 700

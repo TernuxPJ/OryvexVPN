@@ -2673,3 +2673,10 @@ body.ox-page-entered > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-s
   animation: oxToastOutV91 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
 }
 /* === End OryvexVPN v91 === */
+
+/* Bundled local Persian font fallback (Vazirmatn, Persian/Arabic unicode-range only) */
+@font-face { font-family: "Vazirmatn"; src: url("/assets/fonts/Vazirmatn-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+@font-face { font-family: "Vazirmatn"; src: url("/assets/fonts/Vazirmatn-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+@font-face { font-family: "Vazirmatn"; src: url("/assets/fonts/Vazirmatn-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+@font-face { font-family: "Vazirmatn"; src: url("/assets/fonts/Vazirmatn-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+.ox-bidi, [dir="auto"], .notice-banner, .notice-body, .changelog-body, input, textarea { unicode-bidi: plaintext; }

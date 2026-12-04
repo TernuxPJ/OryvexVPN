@@ -394,13 +394,27 @@ jobs:
 
       - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
 
+      - name: Install NASM for BoringSSL assembly on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          choco install -y nasm --no-progress
+          $nasmDir = "C:\Program Files\NASM"
+          if (Test-Path $nasmDir) {
+            Add-Content -Path $env:GITHUB_PATH -Value $nasmDir
+            $env:PATH = "$nasmDir;$env:PATH"
+          }
+          nasm -v
+
       - name: Build & test Tor/Towix core + live Windows consensus pre-bootstrap
         working-directory: oryvexcore
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           cargo test --lib --features tor,tor-exit-country
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed with exit code $LASTEXITCODE" }
           cargo build --release --features tor,tor-exit-country
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed with exit code $LASTEXITCODE" }
           $seedDir = Join-Path $env:TEMP "oryvex-towix-win-seed"
           if (Test-Path $seedDir) { Remove-Item -Recurse -Force $seedDir }
           New-Item -ItemType Directory -Force -Path $seedDir | Out-Null
