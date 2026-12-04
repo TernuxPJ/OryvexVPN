@@ -144,49 +144,17 @@ function getCountryName(code: string): string {
   }
 }
 
-interface GeoFallback {
-  country_code?: string;
-  city?: string;
-  region?: string;
-  latitude?: number;
-  longitude?: number;
-  timezone?: string;
-}
+const US_REGIONS = new Set([
+  'Alabama','Alaska','Arizona','Arkansas','California','Colorado','Connecticut','Delaware',
+  'Florida','Georgia','Hawaii','Idaho','Illinois','Indiana','Iowa','Kansas','Kentucky',
+  'Louisiana','Maine','Maryland','Massachusetts','Michigan','Minnesota','Mississippi',
+  'Missouri','Montana','Nebraska','Nevada','New Hampshire','New Jersey','New Mexico',
+  'New York','North Carolina','North Dakota','Ohio','Oklahoma','Oregon','Pennsylvania',
+  'Rhode Island','South Carolina','South Dakota','Tennessee','Texas','Utah','Vermont',
+  'Virginia','Washington','West Virginia','Wisconsin','Wyoming','District of Columbia',
+]);
 
-async function lookupRealGeo(ip: string): Promise<GeoFallback | null> {
-  if (!ip || ip === '0.0.0.0' || ip === '127.0.0.1' || ip === '::1') return null;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 1500);
-  try {
-    const res = await fetch(
-      `https://ipwho.is/${encodeURIComponent(ip)}?fields=success,country_code,city,region,latitude,longitude,timezone`,
-      {
-        signal: ctrl.signal,
-        headers: { Accept: 'application/json', 'User-Agent': 'OryvexMyIP/2.2' },
-      },
-    );
-    if (!res.ok) return null;
-    const data = (await res.json()) as Record<string, any>;
-    if (!data || data.success === false) return null;
-    const cc = String(data.country_code || '').trim().toUpperCase();
-    return {
-      country_code: isRealIsoCountry(cc) ? cc : undefined,
-      city: typeof data.city === 'string' ? data.city.trim() : undefined,
-      region: typeof data.region === 'string' ? data.region.trim() : undefined,
-      latitude: typeof data.latitude === 'number' && Number.isFinite(data.latitude) ? data.latitude : undefined,
-      longitude: typeof data.longitude === 'number' && Number.isFinite(data.longitude) ? data.longitude : undefined,
-      timezone: typeof data.timezone?.id === 'string'
-        ? data.timezone.id.trim()
-        : (typeof data.timezone === 'string' ? data.timezone.trim() : undefined),
-    };
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function handleSelfAPI(request: Request): Promise<Response> {
+function handleSelfAPI(request: Request): Promise<Response> {
   const cf: Record<string, any> = (request as any).cf || {};
   const cfConnecting = request.headers.get('CF-Connecting-IP');
   const trueClient = request.headers.get('True-Client-IP');
@@ -211,17 +179,12 @@ async function handleSelfAPI(request: Request): Promise<Response> {
   let countryCode = isRealIsoCountry(rawCountry) ? rawCountry : '';
 
   // When Cloudflare tags a Tor/Towix exit as T1 (or XX), resolve the real ISO country code
-  if (!countryCode) {
-    const geo = await lookupRealGeo(ip);
-    if (geo?.country_code) countryCode = geo.country_code;
-    if (!city && geo?.city) city = geo.city;
-    if (!region && geo?.region) region = geo.region;
-    if ((latitude == null || !Number.isFinite(latitude)) && geo?.latitude != null) latitude = geo.latitude;
-    if ((longitude == null || !Number.isFinite(longitude)) && geo?.longitude != null) longitude = geo.longitude;
-    if (!timezone && geo?.timezone) timezone = geo.timezone;
-  }
+  // 100% locally from Cloudflare's own timezone, region, and edge colo (zero external APIs).
   if (!countryCode && timezone && TZ_TO_COUNTRY[timezone]) {
     countryCode = TZ_TO_COUNTRY[timezone];
+  }
+  if (!countryCode && region && US_REGIONS.has(region)) {
+    countryCode = 'US';
   }
   if (!countryCode && colo && COLO_TO_COUNTRY[colo]) {
     countryCode = COLO_TO_COUNTRY[colo];
@@ -260,7 +223,7 @@ export async function handleMyIpRequest(request: Request, env: Env): Promise<Res
   }
 
   if (path === '/api' || path === '/api/ip' || path === '/json') {
-    return await handleSelfAPI(request);
+    return handleSelfAPI(request);
   }
 
   if (path === '/' || path === '/dashboard') {
