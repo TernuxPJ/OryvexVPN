@@ -1062,13 +1062,13 @@ class OryvexVpnService : VpnService() {
         }
     }
 
-    private fun startXrayStatsThread(run: Int, proc: Process, bin: File, apiPort: Int) {
+    private fun startXrayStatsThread(run: Long, proc: Process, bin: File, apiPort: Int) {
         thread(name = "oryvex-xray-stats-$run", isDaemon = true) {
             val startedMs = System.currentTimeMillis()
             var lastUp = 0L
             var lastDown = 0L
             var lastTick = startedMs
-            val entryRe = Regex("\"name\"\s*:\s*\"(outbound>>>[^\"]+)\"[\s\S]*?\"value\"\s*:\s*\"?(\d+)\"?")
+            val entryRe = Regex("""\x22name\x22\s*:\s*\x22(outbound>>>[^\x22]+)\x22[\s\S]*?\x22value\x22\s*:\s*\x22?(\d+)\x22?""")
             while (process === proc && !stopping) {
                 try {
                     Thread.sleep(2000L)
