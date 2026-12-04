@@ -322,6 +322,30 @@ async function fetchLatestRelease(env: Env, sysOpt?: SystemConfig, bypassCache =
   return list.find((r) => !r.draft && Array.isArray(r.assets) && r.assets.length > 0) || list.find((r) => !r.draft) || list[0];
 }
 
+async function fetchOlderReleases(
+  env: Env,
+  latestTag: string,
+  sysOpt?: SystemConfig,
+  bypassCache = false
+): Promise<any[]> {
+  const sys = sysOpt || await readSystemConfig(env);
+  const cfOpts = bypassCache
+    ? { cacheTtl: 0, cacheEverything: false }
+    : { cacheTtlByStatus: { '200-299': sys.cacheTtl, '400-599': 0 }, cacheEverything: true };
+  const headers = ghHeadersWithToken(sys.token);
+  const listUrl = `https://api.github.com/repos/${sys.repo}/releases?per_page=10`;
+  const listRes = await fetch(listUrl, { headers, cf: cfOpts as any });
+  if (!listRes.ok) return [];
+  const list = (await listRes.json()) as any[];
+  if (!Array.isArray(list)) return [];
+  const latestNorm = String(latestTag || '').trim();
+  const prev = list
+    .filter((r) => r && !r.draft && String(r.tag_name || '').trim() !== latestNorm)
+    .filter((r) => Array.isArray(r.assets) && r.assets.some((a: any) => isPublicDownloadAsset(a.name, sys)))
+    .slice(0, 3);
+  return prev.map((r) => buildReleasePayload(env, r, sys)).filter((r) => r.ok && r.assets.length > 0);
+}
+
 function buildReleasePayload(env: Env, data: any | null, sys?: SystemConfig) {
   const origin = siteOrigin(env);
   if (!data) {
@@ -764,11 +788,13 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       };
       let bypassServices: BypassService[] | undefined;
       let changelogs: ChangelogEntry[] | undefined;
+      let olderReleases: any[] | undefined;
       if (page === 'bypass') bypassServices = await readBypassServices(env, 'Auto');
       else if (page === 'changelog') changelogs = await readChangelogs(env);
+      else if (page === 'downloads') olderReleases = await fetchOlderReleases(env, release.tag || '', sys);
 
       return jsonResponse(
-        { ok: true, settings: cfg.settings, faqs: cfg.faqs, release, notices: cfg.notices, maintenance, bypassServices, changelogs },
+        { ok: true, settings: cfg.settings, faqs: cfg.faqs, release, olderReleases, notices: cfg.notices, maintenance, bypassServices, changelogs },
         200,
         20
       );
@@ -944,7 +970,12 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     }
 
     if (path === '/api/site-config') return jsonResponse(await readSiteConfig(env), 200, 0);
-    if (path === '/api/release') { const sys = await readSystemConfig(env); return jsonResponse(buildReleasePayload(env, await fetchLatestRelease(env, sys), sys), 200, sys.cacheTtl); }
+    if (path === '/api/release') {
+      const sys = await readSystemConfig(env);
+      const rel = buildReleasePayload(env, await fetchLatestRelease(env, sys), sys);
+      const olderReleases = await fetchOlderReleases(env, rel.tag || '', sys);
+      return jsonResponse({ ...rel, olderReleases }, 200, 60);
+    }
     if (path === '/api/notices') {
       const cfg = await readSiteConfig(env);
       return jsonResponse({ ok: true, notices: cfg.notices }, 200, 15);

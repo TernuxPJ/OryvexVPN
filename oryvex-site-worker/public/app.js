@@ -449,6 +449,7 @@
     bypassLoading: false,
     bypassError: false,
     release: { ok: false, tag: '', publishedAt: '', assets: [] },
+    olderReleases: [],
     releaseLoaded: false,
     notices: [],
     faqs: FAQS,
@@ -842,6 +843,43 @@
     }
 
     if (allSlot) {
+      const olderList = Array.isArray(state.olderReleases) ? state.olderReleases.slice(0, 3) : [];
+      const olderHtml = olderList.length ? `
+        <div class="max-w-4xl mx-auto mt-8 rounded-2xl border border-line bg-surface overflow-hidden anim-slide-in">
+          <div class="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-line bg-surface-2">
+            <div>
+              <h3 class="text-sm font-bold text-main">Older Versions</h3>
+              <p class="text-xs text-muted mt-0.5">Only the 3 most recent previous versions are shown here — we do not list all historical versions.</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full border border-line bg-surface font-mono text-xs text-muted">Last ${olderList.length} previous</span>
+          </div>
+          <div class="divide-y">
+            ${olderList.map((rel) => `
+              <details class="group">
+                <summary class="flex items-center justify-between gap-4 px-6 py-4 cursor-pointer list-none hover:bg-surface-2 transition">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <span class="px-2.5 py-1 rounded-full border border-line bg-surface-2 font-mono text-xs font-semibold text-main">${esc(rel.tag)}</span>
+                    ${rel.publishedAt ? `<span class="font-mono text-xs text-muted">${esc(rel.publishedAt)}</span>` : ''}
+                  </div>
+                  <div class="flex items-center gap-3 shrink-0">
+                    <span class="font-mono text-xs text-muted">${rel.assets.length} builds</span>
+                    <span class="text-xs font-semibold text-accent">View files</span>
+                  </div>
+                </summary>
+                <div class="divide-y border-t border-line bg-surface-2/40">
+                  ${rel.assets.map((a) => `
+                    <div class="flex items-center justify-between gap-4 px-6 py-3 hover:bg-surface-2 transition">
+                      <span class="font-mono text-xs sm:text-sm text-main truncate">${esc(a.name)}</span>
+                      <div class="flex items-center gap-3 shrink-0">
+                        <span class="font-mono text-xs text-muted hidden sm:inline">${esc(fmtBytes(a.size))}</span>
+                        <a href="${esc(a.downloadUrl)}" class="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full border border-line bg-surface text-xs font-semibold text-main hover:border-accent transition">${SVG.dl}<span>Get</span></a>
+                      </div>
+                    </div>`).join('')}
+                </div>
+              </details>`).join('')}
+          </div>
+        </div>` : '';
+
       allSlot.innerHTML = `
         <div class="max-w-4xl mx-auto mt-10 rounded-2xl border border-line bg-surface overflow-hidden anim-slide-in">
           <div class="flex items-center justify-between gap-3 px-6 py-4 border-b border-line bg-surface-2">
@@ -858,7 +896,7 @@
                 </div>
               </div>`).join('')}
           </div>
-        </div>`;
+        </div>${olderHtml}`;
     }
   }
 
@@ -1832,13 +1870,14 @@
         clearTimeout(safety);
         if (d) {
           if (d.release) { state.release = d.release; state.releaseLoaded = true; }
+          if (Array.isArray(d.olderReleases)) { state.olderReleases = d.olderReleases.slice(0, 3); }
           if (Array.isArray(d.notices)) { state.notices = d.notices; renderNotices(); }
           if (Array.isArray(d.changelogs)) { state.changelogs = d.changelogs; state.changelogsLoaded = true; }
         }
         if (!state.releaseLoaded) {
           return fetch('/api/release', { cache: 'no-store' })
             .then((r) => (r.ok ? r.json() : null))
-            .then((rel) => { if (rel) state.release = rel; finish(); })
+            .then((rel) => { if (rel) { state.release = rel; if (Array.isArray(rel.olderReleases)) state.olderReleases = rel.olderReleases.slice(0, 3); } finish(); })
             .catch(finish);
         }
         finish();
