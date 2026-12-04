@@ -466,6 +466,7 @@ mod with_tor {
     /// Bootstraps a clean Arti directory consensus directly (used during CI release packaging)
     /// and exports the flushed SQLite cache into `out_dir` without lock files.
     pub async fn export_seed_cache(out_dir: &Path) -> Result<()> {
+        init_tracing();
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())

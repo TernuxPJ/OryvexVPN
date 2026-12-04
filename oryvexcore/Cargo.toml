@@ -34,7 +34,6 @@ octets = { path = "vendor/quiche/octets" }
 log = "0.4"
 env_logger = "0.11"
 thiserror = "2"
-anyhow = "1"
 futures = "0.3"
 smoltcp = { version = "0.14", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "proto-ipv6", "socket-tcp", "socket-udp"] }
 boringtun = "0.7"
@@ -76,3 +75,8 @@ lto = "fat"
 codegen-units = 1
 panic = "unwind"
 strip = true
+
+[patch.crates-io]
+# Fixes upstream Windows FILETIME 100ns infinite loop in saturating-time 0.4.0
+# during Arti Tor consensus parsing (~15% bootstrap hang on Windows).
+saturating-time = { path = "vendor/saturating-time" }

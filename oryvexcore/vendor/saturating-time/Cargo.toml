@@ -1,0 +1,6 @@
+[package]
+name = "saturating-time"
+version = "0.4.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Patched saturating-time 0.4.0 fixing Windows FILETIME 100ns find_limit infinite loop"

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -11,7 +10,7 @@ import '../theme.dart';
 /// - Live Electric Animation on the circular border ring behind the scalloped silhouette
 ///   (rotating plasma sweep + crackling harmonic electric lightning arcs).
 /// - Carbon-Black & Electric Royal Blue when idle/connecting, transitioning smoothly (420ms)
-///   into vibrant Emerald Green when connected with the live session timer (`MM:SS`).
+///   into vibrant Emerald Green when connected with the `Connected` label.
 /// - Automatically pauses animations when the app is backgrounded.
 class ConnectOrb extends StatefulWidget {
   const ConnectOrb({
@@ -132,8 +131,6 @@ class _ConnectOrbState extends State<ConnectOrb>
 
   late _OrbPalette _fromPalette;
   late _OrbPalette _toPalette;
-  Timer? _clockTimer;
-  DateTime? _fallbackConnectedAt;
   bool _pressed = false;
   bool _hovered = false;
   bool _appVisible = true;
@@ -150,7 +147,7 @@ class _ConnectOrbState extends State<ConnectOrb>
     WidgetsBinding.instance.addObserver(this);
     _toPalette = _OrbPalette.forState(widget.state, hovered: false, darkMode: Ox.darkMode);
     _fromPalette = _toPalette;
-    _syncTimers();
+    _syncAnimations();
   }
 
   void _animatePaletteToTarget() {
@@ -169,26 +166,19 @@ class _ConnectOrbState extends State<ConnectOrb>
     final visible = state == AppLifecycleState.resumed;
     if (visible == _appVisible) return;
     _appVisible = visible;
-    _syncTimers();
+    _syncAnimations();
   }
 
   @override
   void didUpdateWidget(covariant ConnectOrb old) {
     super.didUpdateWidget(old);
-    if (old.state != widget.state || old.connectedAt != widget.connectedAt) {
-      if (widget.state == CoreState.connected && old.state != CoreState.connected) {
-        _fallbackConnectedAt = widget.connectedAt ?? DateTime.now();
-      } else if (widget.state != CoreState.connected) {
-        _fallbackConnectedAt = null;
-      }
-      if (old.state != widget.state) {
-        _animatePaletteToTarget();
-      }
-      _syncTimers();
+    if (old.state != widget.state) {
+      _animatePaletteToTarget();
+      _syncAnimations();
     }
   }
 
-  void _syncTimers() {
+  void _syncAnimations() {
     if (_appVisible) {
       final targetSpin = _isBusy ? const Duration(milliseconds: 6200) : const Duration(seconds: 22);
       if (_spin.duration != targetSpin) {
@@ -216,37 +206,15 @@ class _ConnectOrbState extends State<ConnectOrb>
       if (_electric.isAnimating) _electric.stop();
     }
 
-    _clockTimer?.cancel();
-    _clockTimer = null;
-    if (_appVisible && widget.state == CoreState.connected) {
-      _fallbackConnectedAt ??= widget.connectedAt ?? DateTime.now();
-      _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) setState(() {});
-      });
-    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _clockTimer?.cancel();
     _spin.dispose();
     _electric.dispose();
     _colorAnim.dispose();
     super.dispose();
-  }
-
-  String _formattedDuration() {
-    final since = widget.connectedAt ?? _fallbackConnectedAt;
-    if (since == null) return '00:00';
-    final totalSecs = DateTime.now().difference(since).inSeconds.clamp(0, 359999);
-    final h = totalSecs ~/ 3600;
-    final m = (totalSecs % 3600) ~/ 60;
-    final s = totalSecs % 60;
-    final mm = m.toString().padLeft(2, '0');
-    final ss = s.toString().padLeft(2, '0');
-    if (h > 0) return '$h:$mm:$ss';
-    return '$mm:$ss';
   }
 
   @override
@@ -357,17 +325,16 @@ class _ConnectOrbState extends State<ConnectOrb>
   }) {
     if (connected) {
       return Text(
-        _formattedDuration(),
-        key: const ValueKey<String>('orb-timer'),
+        'Connected',
+        key: const ValueKey<String>('orb-connected'),
         style: TextStyle(
           fontFamily: Ox.display,
           fontFamilyFallback: Ox.fallback,
-          fontSize: widget.size * 0.215,
+          fontSize: widget.size * 0.142,
           fontWeight: FontWeight.w700,
           color: Colors.white,
-          letterSpacing: 0.6,
+          letterSpacing: 0.2,
           height: 1.0,
-          fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
           shadows: const <Shadow>[
             Shadow(color: Color(0x40042214), blurRadius: 8, offset: Offset(0, 2)),
           ],
