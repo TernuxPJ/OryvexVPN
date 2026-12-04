@@ -1701,6 +1701,7 @@
                 <ul class="space-y-2 text-sm text-muted">
                   <li><a href="/bypass" class="hover:text-main transition">Bypass List</a></li>
                   <li><a href="/changelog" class="hover:text-main transition">Changelog</a></li>
+                  <li><a href="https://myip.oryvex.top" class="hover:text-main transition">MyIP</a></li>
                   <li><a href="/status" class="hover:text-main transition">Status</a></li>
                   <li><a href="/privacy" class="hover:text-main transition">Privacy Policy</a></li>
                 </ul>

@@ -1,6 +1,6 @@
 // ============================================================================
 // ORYVEX MYIP — Minimal IP, Country & City Edge Service (myip.oryvex.top)
-// Exact OryvexVPN Obsidian Design System · Real Local Flags & Icons
+// Uses exact OryvexVPN main-page header, footer, /style.css & Tailwind tokens
 // ============================================================================
 
 import type { Env } from './types';
@@ -19,7 +19,7 @@ function myipJson(obj: unknown, status = 200): Response {
       ...CORS_HEADERS,
       'Content-Type': 'application/json; charset=UTF-8',
       'Cache-Control': 'no-store, no-cache, must-revalidate',
-      'X-Powered-By': 'oryvex-myip/2.0',
+      'X-Powered-By': 'oryvex-myip/2.1',
     },
   });
 }
@@ -84,7 +84,6 @@ export async function handleMyIpRequest(request: Request, env: Env): Promise<Res
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '') || '/';
 
-  // Serve shared Oryvex fonts, icons, flags, and CSS directly from ASSETS
   if (
     path.startsWith('/assets/') ||
     path === '/favicon.ico' ||
@@ -114,13 +113,15 @@ function getOryvexMyIpHTML(): string {
   return `<!DOCTYPE html>
 <html lang="en" dir="ltr">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>MyIP — OryvexVPN</title>
 <meta name="description" content="Check your live public IP address, country, and city via OryvexVPN Edge.">
-<meta name="theme-color" content="#020408">
+<meta name="theme-color" content="#04070F">
 <link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/icon-180.png">
+<link rel="stylesheet" href="/style.css?v=20261204v120">
+<link rel="stylesheet" href="/assets/css/tailwind.css?v=20261204v120">
 <script>
 (function(){
   try {
@@ -130,247 +131,248 @@ function getOryvexMyIpHTML(): string {
 })();
 </script>
 <style>
-@font-face{font-family:"Geist";src:url("/assets/fonts/Geist-Regular.ttf") format("truetype");font-weight:400;font-display:swap;}
-@font-face{font-family:"Geist";src:url("/assets/fonts/Geist-Medium.ttf") format("truetype");font-weight:500;font-display:swap;}
-@font-face{font-family:"Geist";src:url("/assets/fonts/Geist-SemiBold.ttf") format("truetype");font-weight:600;font-display:swap;}
-@font-face{font-family:"Geist";src:url("/assets/fonts/Geist-Bold.ttf") format("truetype");font-weight:700;font-display:swap;}
-@font-face{font-family:"Geist Mono";src:url("/assets/fonts/GeistMono-Regular.ttf") format("truetype");font-weight:400;font-display:swap;}
-@font-face{font-family:"Geist Mono";src:url("/assets/fonts/GeistMono-SemiBold.ttf") format("truetype");font-weight:600;font-display:swap;}
-
-:root{
-  color-scheme:dark;
-  --bg:#04070f; --surface:#0a101f; --surface-2:#10192d; --line:#1b2845; --line-hi:rgba(255,255,255,0.14);
-  --nav-bg:rgba(4,6,10,0.86); --text:#f4f5f8; --muted:#abaeb6; --soft:#777a83;
-  --accent:#2563eb; --accent-hover:#3b82f6; --accent-wash:rgba(55,142,255,0.16); --accent-line:rgba(55,142,255,0.45);
-  --green:#51c672; --green-wash:rgba(81,198,114,0.14); --red:#f85452;
-  --radius:20px;
-}
-[data-theme="light"]{
-  color-scheme:light;
-  --bg:#f6f8fc; --surface:#ffffff; --surface-2:#eef2f9; --line:#d9e2f0; --line-hi:rgba(10,18,36,0.12);
-  --nav-bg:rgba(246,248,252,0.88); --text:#070b14; --muted:#525b70; --soft:#7a8499;
-  --accent:#2563eb; --accent-hover:#1d4ed8; --accent-wash:rgba(37,99,235,0.10); --accent-line:rgba(37,99,235,0.35);
-  --green:#16a34a; --green-wash:rgba(22,163,74,0.12); --red:#dc2626;
-}
-*{box-sizing:border-box;margin:0;padding:0;}
-body{
-  font-family:"Geist",ui-sans-serif,system-ui,sans-serif;
-  background:var(--bg);color:var(--text);line-height:1.55;font-size:14px;
-  min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;
-}
-.mono{font-family:"Geist Mono",ui-monospace,monospace;}
-a{color:inherit;text-decoration:none;}
-
-/* Exact Oryvex Header */
-header{
-  position:sticky;top:0;z-index:50;background:var(--nav-bg);backdrop-filter:blur(16px);
-  border-bottom:1px solid var(--line);
-}
-.nav-inner{
-  max-width:1160px;margin:0 auto;padding:0.75rem 1.25rem;
-  display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;
-}
-.brand{display:inline-flex;align-items:center;gap:0.65rem;font-weight:700;font-size:15.5px;letter-spacing:-0.02em;}
-.brand img{width:28px;height:28px;border-radius:8px;display:block;}
-.nav-pills{
-  display:flex;align-items:center;gap:4px;padding:4px;border-radius:999px;
-  background:var(--surface);border:1px solid var(--line);flex-wrap:wrap;
-}
-.nav-link{
-  padding:6px 13px;border-radius:999px;font-size:13px;font-weight:500;color:var(--muted);
-  transition:background .15s,color .15s;
-}
-.nav-link:hover{color:var(--text);background:var(--surface-2);}
-.nav-link.active{background:var(--accent-wash);color:var(--accent-hover);font-weight:600;}
-.nav-actions{display:flex;align-items:center;gap:8px;}
-.pill-btn{
-  height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);
-  background:var(--surface);color:var(--text);font-size:12.5px;font-weight:600;font-family:inherit;
-  cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:border-color .15s,background .15s,color .15s;
-}
-.pill-btn:hover{border-color:var(--accent-line);color:var(--accent-hover);}
-.pill-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;}
-.pill-btn.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover);color:#fff;}
-
-/* Main Content */
-main{flex:1;width:100%;max-width:860px;margin:0 auto;padding:3rem 1.25rem 4rem;}
-.eyebrow{
-  display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;
-  background:var(--surface);border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--muted);
-  margin-bottom:1.1rem;
-}
-.dot-live{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;}
-.hero-card{
-  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
-  padding:2rem;position:relative;overflow:hidden;
-}
-.hero-card::before{
-  content:"";position:absolute;top:0;left:0;right:0;height:2px;
-  background:linear-gradient(90deg,transparent,var(--accent-hover),transparent);
-}
-.ip-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;}
-.ip-label{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.1em;color:var(--muted);}
-.ver-badge{
-  padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;
-  background:var(--accent-wash);border:1px solid var(--accent-line);color:var(--accent-hover);
-}
-.ip-value{
-  margin:0.85rem 0 1.4rem;font-size:clamp(1.9rem,4.6vw,3rem);font-weight:700;
-  letter-spacing:-0.03em;line-height:1.1;word-break:break-all;
-}
-.actions-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
-
-/* 2-Column Country & City Cards */
-.loc-grid{
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-top:1.15rem;
-}
-@media (max-width:640px){.loc-grid{grid-template-columns:1fr;}.nav-pills{display:none;}}
-.info-card{
-  background:var(--surface);border:1px solid var(--line);border-radius:18px;
-  padding:1.35rem 1.5rem;display:flex;align-items:center;gap:1rem;
-}
-.flag-box{
-  width:52px;height:38px;border-radius:8px;overflow:hidden;border:1px solid var(--line);
-  background:var(--surface-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;
-}
-.flag-box img{width:100%;height:100%;object-fit:cover;display:block;}
-.icon-box{
-  width:46px;height:46px;border-radius:12px;background:var(--accent-wash);
-  border:1px solid var(--accent-line);color:var(--accent-hover);
-  display:flex;align-items:center;justify-content:center;flex-shrink:0;
-}
-.card-k{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);}
-.card-v{font-size:1.3rem;font-weight:700;letter-spacing:-0.015em;margin-top:2px;color:var(--text);}
-.card-sub{font-size:12.5px;color:var(--muted);margin-top:2px;}
-
-/* Meta Strip */
-.meta-strip{
-  margin-top:1.15rem;background:var(--surface);border:1px solid var(--line);border-radius:16px;
-  padding:1rem 1.35rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1rem;
-}
-.meta-item .mk{font-size:11.5px;color:var(--muted);font-weight:500;}
-.meta-item .mv{font-size:13.5px;font-weight:600;margin-top:2px;word-break:break-word;}
-
-/* Exact Oryvex Footer */
-footer{border-top:1px solid var(--line);background:var(--surface);}
-.foot-inner{
-  max-width:1160px;margin:0 auto;padding:1.5rem 1.25rem;
-  display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;
-}
-.foot-left{display:flex;align-items:center;gap:0.75rem;font-size:13px;color:var(--muted);}
-.foot-left img{width:22px;height:22px;border-radius:6px;}
-.foot-links{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;font-size:13px;color:var(--muted);}
-.foot-links a:hover{color:var(--text);}
-
-.skeleton{opacity:0.45;}
+  .myip-main { max-width: 960px; margin: 0 auto; padding: 7.5rem 1.25rem 5rem; width: 100%; }
+  .myip-hero {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    padding: 2rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .myip-hero::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent-hover), transparent);
+  }
+  .myip-ip {
+    font-family: var(--font-mono);
+    font-size: clamp(1.9rem, 4.6vw, 3.1rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    word-break: break-all;
+    color: var(--text);
+  }
+  .myip-flag-box {
+    width: 56px; height: 40px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .myip-flag-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .myip-drawer {
+    position: fixed; inset: 0; z-index: 80;
+    background: rgba(4, 7, 15, 0.72);
+    backdrop-filter: blur(8px);
+    display: none; align-items: flex-start; justify-content: flex-end;
+    padding: 1rem;
+  }
+  .myip-drawer.open { display: flex; }
+  .myip-drawer-panel {
+    width: min(300px, 100%);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 1.15rem;
+  }
+  .skeleton { opacity: 0.45; }
 </style>
 </head>
-<body>
-<header>
-  <div class="nav-inner">
-    <a class="brand" href="https://oryvex.top/">
-      <img src="/assets/icons/icon-192.png" alt="OryvexVPN">
-      <span>OryvexVPN</span>
-    </a>
-    <nav class="nav-pills" aria-label="Primary">
-      <a class="nav-link" href="https://oryvex.top/">Home</a>
-      <a class="nav-link" href="https://oryvex.top/downloads">Downloads</a>
-      <a class="nav-link" href="https://oryvex.top/protocols">Protocols</a>
-      <a class="nav-link" href="https://oryvex.top/locations">Locations</a>
-      <a class="nav-link" href="https://oryvex.top/bypass">Bypass List</a>
-      <a class="nav-link" href="https://oryvex.top/changelog">Changelog</a>
-      <a class="nav-link active" href="https://myip.oryvex.top" aria-current="page">MyIP</a>
+<body class="bg-bg text-main min-h-screen flex flex-col">
+
+<!-- Exact Main-Page Floating Header -->
+<header class="ox-floating-nav">
+  <div class="w-full flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <a href="https://oryvex.top/" class="whitespace-nowrap shrink-0 inline-flex items-center gap-2.5 font-extrabold text-base tracking-tight text-main">
+        <img width="30" height="30" class="rounded-xl shrink-0" src="/assets/icons/icon-256.png" alt="OryvexVPN">
+        <span>OryvexVPN</span>
+      </a>
+    </div>
+
+    <nav aria-label="Primary Navigation" class="ox-nav-pills">
+      <a href="https://oryvex.top/" class="ox-nav-link">Home</a>
+      <a href="https://oryvex.top/downloads" class="ox-nav-link">Downloads</a>
+      <a href="https://oryvex.top/protocols" class="ox-nav-link">Protocols</a>
+      <a href="https://oryvex.top/locations" class="ox-nav-link">Locations</a>
+      <a href="https://oryvex.top/bypass" class="ox-nav-link">Bypass List</a>
+      <a href="https://oryvex.top/changelog" class="ox-nav-link">Changelog</a>
+      <a href="https://myip.oryvex.top" aria-current="page" class="ox-nav-link is-active">MyIP</a>
     </nav>
-    <div class="nav-actions">
-      <button class="pill-btn" id="themeBtn" type="button" aria-label="Toggle theme">
-        <svg id="themeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <a href="https://oryvex.top/status" id="header-status-pill" aria-label="System Status" class="whitespace-nowrap shrink-0 inline-flex items-center gap-2 h-9 px-3 rounded-full border border-line bg-surface hover:border-accent text-xs font-semibold text-main transition">
+        <span data-sdot class="ox-dot-live"></span>
+        <span data-stxt class="hidden sm:inline">Operational</span>
+      </a>
+      <a href="https://oryvex.top/downloads" class="whitespace-nowrap shrink-0 hidden sm:inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-full bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Download</span>
+      </a>
+      <button type="button" id="menu-btn" aria-label="Open navigation menu" aria-expanded="false" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-full border border-line bg-surface text-main">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
       </button>
     </div>
   </div>
 </header>
 
-<main>
-  <div class="eyebrow">
-    <span class="dot-live"></span>
-    <span data-i18n="eyebrow">OryvexVPN Live IP &amp; Location</span>
+<!-- Mobile Drawer -->
+<div id="mobile-drawer" class="myip-drawer" aria-hidden="true">
+  <div class="myip-drawer-panel">
+    <div class="flex items-center justify-between mb-3">
+      <span class="font-bold text-sm text-main">Navigation</span>
+      <button type="button" id="drawer-close" class="w-8 h-8 rounded-full border border-line bg-surface-2 text-main inline-flex items-center justify-center">✕</button>
+    </div>
+    <nav class="flex flex-col gap-1">
+      <a href="https://oryvex.top/" class="flex items-center h-10 px-4 rounded-full text-sm font-semibold text-main hover:bg-surface-2">Home</a>
+      <a href="https://oryvex.top/downloads" class="flex items-center h-10 px-4 rounded-full text-sm font-semibold text-main hover:bg-surface-2">Downloads</a>
+      <a href="https://oryvex.top/protocols" class="flex items-center h-10 px-4 rounded-full text-sm font-semibold text-main hover:bg-surface-2">Protocols</a>
+      <a href="https://oryvex.top/locations" class="flex items-center h-10 px-4 rounded-full text-sm font-semibold text-main hover:bg-surface-2">Locations</a>
+      <a href="https://oryvex.top/bypass" class="flex items-center h-10 px-4 rounded-full text-sm font-semibold text-main hover:bg-surface-2">Bypass List</a>
+      <a href="https://oryvex.top/changelog" class="flex items-center h-10 px-4 rounded-full text-sm font-semibold text-main hover:bg-surface-2">Changelog</a>
+      <a href="https://myip.oryvex.top" class="flex items-center h-10 px-4 rounded-full text-sm font-semibold bg-accent-wash text-accent border border-accent">MyIP</a>
+      <a href="https://oryvex.top/status" class="flex items-center h-10 px-4 rounded-full text-sm font-semibold text-main hover:bg-surface-2">Status</a>
+    </nav>
+  </div>
+</div>
+
+<!-- Main MyIP Content -->
+<main class="myip-main flex-1">
+  <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-line bg-surface text-xs font-semibold text-muted mb-5">
+    <span class="ox-dot-live"></span>
+    <span>OryvexVPN Live IP &amp; Location</span>
   </div>
 
-  <section class="hero-card">
-    <div class="ip-row">
-      <span class="ip-label" data-i18n="ip_label">Your Public IP Address</span>
-      <span class="ver-badge mono" id="ip-ver">IPv4</span>
+  <section class="myip-hero">
+    <div class="flex items-center justify-between gap-3 flex-wrap">
+      <span class="text-xs font-bold uppercase tracking-wider text-muted">Your Public IP Address</span>
+      <span id="ip-ver" class="px-3 py-1 rounded-full border border-accent bg-accent-wash font-mono text-xs font-semibold text-accent">IPv4</span>
     </div>
-    <div class="ip-value mono skeleton" id="ip-val">Loading...</div>
-    <div class="actions-row">
-      <button class="pill-btn primary" id="copyBtn" type="button">
+
+    <div id="ip-val" class="myip-ip skeleton mt-3 mb-6">Loading...</div>
+
+    <div class="flex flex-wrap items-center gap-2.5">
+      <button id="copyBtn" type="button" class="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-full bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition cursor-pointer">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-        <span data-i18n="copy">Copy IP</span>
+        <span>Copy IP</span>
       </button>
-      <button class="pill-btn" id="refreshBtn" type="button">
+      <button id="refreshBtn" type="button" class="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-full border border-line bg-surface-2 hover:border-accent text-main text-xs font-semibold transition cursor-pointer">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-        <span data-i18n="refresh">Refresh</span>
+        <span>Refresh</span>
       </button>
-      <a class="pill-btn mono" href="/api" target="_blank" rel="noopener">JSON API</a>
+      <a href="/api" target="_blank" rel="noopener" class="inline-flex items-center justify-center h-10 px-4 rounded-full border border-line bg-surface-2 hover:border-accent text-muted hover:text-main font-mono text-xs font-semibold transition">JSON API</a>
     </div>
   </section>
 
-  <section class="loc-grid">
-    <div class="info-card">
-      <div class="flag-box" id="flag-box">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--muted)"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+  <!-- Country & City Cards -->
+  <section class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-5">
+    <div class="ox-bento-card flex items-center gap-4 p-5 rounded-2xl border border-line bg-surface">
+      <div id="flag-box" class="myip-flag-box">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="text-muted"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
       </div>
-      <div>
-        <div class="card-k" data-i18n="country">Country</div>
-        <div class="card-v" id="country-val">—</div>
-        <div class="card-sub mono" id="country-code">—</div>
+      <div class="min-w-0">
+        <div class="text-xs font-bold uppercase tracking-wider text-muted">Country</div>
+        <div id="country-val" class="text-xl font-bold text-main truncate mt-0.5">—</div>
+        <div id="country-code" class="font-mono text-xs text-muted mt-0.5">—</div>
       </div>
     </div>
 
-    <div class="info-card">
-      <div class="icon-box">
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+    <div class="ox-bento-card flex items-center gap-4 p-5 rounded-2xl border border-line bg-surface">
+      <div class="w-12 h-12 rounded-xl border border-accent bg-accent-wash text-accent flex items-center justify-center shrink-0">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
       </div>
-      <div>
-        <div class="card-k" data-i18n="city">City</div>
-        <div class="card-v" id="city-val">—</div>
-        <div class="card-sub" id="region-val">—</div>
+      <div class="min-w-0">
+        <div class="text-xs font-bold uppercase tracking-wider text-muted">City</div>
+        <div id="city-val" class="text-xl font-bold text-main truncate mt-0.5">—</div>
+        <div id="region-val" class="text-xs text-muted truncate mt-0.5">—</div>
       </div>
     </div>
   </section>
 
-  <section class="meta-strip">
-    <div class="meta-item">
-      <div class="mk" data-i18n="isp">ISP / Network</div>
-      <div class="mv" id="isp-val">—</div>
+  <!-- Minimal Network Details Strip -->
+  <section class="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-4 p-5 rounded-2xl border border-line bg-surface">
+    <div>
+      <div class="text-xs text-muted">ISP / Network</div>
+      <div id="isp-val" class="text-sm font-semibold text-main mt-1 break-words">—</div>
     </div>
-    <div class="meta-item">
-      <div class="mk" data-i18n="asn">ASN</div>
-      <div class="mv mono" id="asn-val">—</div>
+    <div>
+      <div class="text-xs text-muted">ASN</div>
+      <div id="asn-val" class="font-mono text-sm font-semibold text-main mt-1">—</div>
     </div>
-    <div class="meta-item">
-      <div class="mk" data-i18n="coords">Coordinates</div>
-      <div class="mv mono" id="coords-val">—</div>
+    <div>
+      <div class="text-xs text-muted">Coordinates</div>
+      <div id="coords-val" class="font-mono text-sm font-semibold text-main mt-1">—</div>
     </div>
-    <div class="meta-item">
-      <div class="mk" data-i18n="edge">Edge Node</div>
-      <div class="mv mono" id="colo-val">—</div>
+    <div>
+      <div class="text-xs text-muted">Edge Node</div>
+      <div id="colo-val" class="font-mono text-sm font-semibold text-main mt-1">—</div>
     </div>
   </section>
 </main>
 
-<footer>
-  <div class="foot-inner">
-    <div class="foot-left">
-      <img src="/assets/icons/icon-192.png" alt="OryvexVPN">
-      <span>OryvexVPN · Created by <strong style="color:var(--text)">Muvixo</strong></span>
+<!-- Exact Main-Page Footer -->
+<footer class="border-t border-line bg-surface mt-auto">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-14">
+    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 pb-10 border-b border-line">
+      <div>
+        <a href="https://oryvex.top/" class="inline-flex items-center gap-2.5 font-extrabold text-base text-main">
+          <img width="28" height="28" class="rounded-xl" src="/assets/icons/icon-256.png" alt="OryvexVPN">
+          <span>OryvexVPN</span>
+        </a>
+        <p class="text-xs text-muted mt-3 leading-relaxed">Private multi-route VPN for Windows 10/11 and Android 7.0+.</p>
+        <div class="flex flex-wrap gap-1.5 mt-4">
+          <span class="px-2.5 py-1 rounded-full border border-line bg-surface-2 font-mono text-xs text-muted">Windows x64</span>
+          <span class="px-2.5 py-1 rounded-full border border-line bg-surface-2 font-mono text-xs text-muted">Android 7.0+</span>
+        </div>
+      </div>
+      <div>
+        <div class="text-xs font-bold uppercase tracking-wider text-soft mb-3">Platform</div>
+        <ul class="space-y-2 text-sm text-muted">
+          <li><a href="https://oryvex.top/" class="hover:text-main transition">Home</a></li>
+          <li><a href="https://oryvex.top/downloads" class="hover:text-main transition">Downloads</a></li>
+          <li><a href="https://oryvex.top/protocols" class="hover:text-main transition">Protocols</a></li>
+          <li><a href="https://oryvex.top/locations" class="hover:text-main transition">Locations</a></li>
+        </ul>
+      </div>
+      <div>
+        <div class="text-xs font-bold uppercase tracking-wider text-soft mb-3">Resources</div>
+        <ul class="space-y-2 text-sm text-muted">
+          <li><a href="https://oryvex.top/bypass" class="hover:text-main transition">Bypass List</a></li>
+          <li><a href="https://oryvex.top/changelog" class="hover:text-main transition">Changelog</a></li>
+          <li><a href="https://myip.oryvex.top" class="text-accent font-semibold transition">MyIP</a></li>
+          <li><a href="https://oryvex.top/status" class="hover:text-main transition">Status</a></li>
+          <li><a href="https://oryvex.top/privacy" class="hover:text-main transition">Privacy Policy</a></li>
+        </ul>
+      </div>
+      <div>
+        <div class="text-xs font-bold uppercase tracking-wider text-soft mb-3">Direct Builds</div>
+        <ul class="space-y-2 text-sm text-muted">
+          <li><a href="https://oryvex.top/download/latest/windows-installer" class="hover:text-main transition">Windows Installer (.exe)</a></li>
+          <li><a href="https://oryvex.top/download/latest/windows-portable" class="hover:text-main transition">Windows Portable (.zip)</a></li>
+          <li><a href="https://oryvex.top/download/latest/android-arm64" class="hover:text-main transition">Android ARM64 (.apk)</a></li>
+          <li><a href="https://oryvex.top/download/latest/android-universal" class="hover:text-main transition">Android Universal (.apk)</a></li>
+        </ul>
+      </div>
     </div>
-    <div class="foot-links">
-      <a href="https://oryvex.top/">Home</a>
-      <a href="https://oryvex.top/downloads">Downloads</a>
-      <a href="https://oryvex.top/locations">Locations</a>
-      <a href="https://myip.oryvex.top" style="color:var(--accent-hover);font-weight:600;">MyIP</a>
-      <a href="https://oryvex.top/status">Status</a>
-      <a href="https://oryvex.top/privacy">Privacy</a>
+    <div class="pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <span class="font-mono text-xs text-muted">OryvexVPN · Created by <strong class="text-main">Muvixo</strong></span>
+      <div class="flex flex-wrap items-center gap-3">
+        <a href="https://myip.oryvex.top" class="inline-flex items-center gap-2 h-9 px-3.5 rounded-full border border-accent bg-accent-wash text-xs font-semibold text-accent transition">MyIP</a>
+        <a href="https://oryvex.top/status" id="footer-status-pill" class="inline-flex items-center gap-2 h-9 px-3.5 rounded-full border border-line bg-surface-2 text-xs font-semibold text-main hover:border-accent transition">
+          <span data-sdot class="ox-dot-live"></span>
+          <span data-stxt>All systems operational</span>
+        </a>
+        <a href="https://oryvex.top/downloads" class="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-full bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Get OryvexVPN</span>
+        </a>
+      </div>
     </div>
   </div>
 </footer>
@@ -378,13 +380,18 @@ footer{border-top:1px solid var(--line);background:var(--surface);}
 <script>
 var currentIP = '';
 
-document.getElementById('themeBtn').addEventListener('click', function() {
-  var isLight = document.documentElement.getAttribute('data-theme') === 'light';
-  var next = isLight ? 'dark' : 'light';
-  if (next === 'light') document.documentElement.setAttribute('data-theme', 'light');
-  else document.documentElement.removeAttribute('data-theme');
-  try { localStorage.setItem('oryvex-site-theme', next); } catch (e) {}
-});
+var menuBtn = document.getElementById('menu-btn');
+var drawer = document.getElementById('mobile-drawer');
+var drawerClose = document.getElementById('drawer-close');
+if (menuBtn && drawer) {
+  menuBtn.addEventListener('click', function() { drawer.classList.add('open'); });
+}
+if (drawerClose && drawer) {
+  drawerClose.addEventListener('click', function() { drawer.classList.remove('open'); });
+}
+if (drawer) {
+  drawer.addEventListener('click', function(e) { if (e.target === drawer) drawer.classList.remove('open'); });
+}
 
 function loadIP() {
   var ipEl = document.getElementById('ip-val');
@@ -434,10 +441,7 @@ document.getElementById('copyBtn').addEventListener('click', function() {
   });
 });
 
-document.getElementById('refreshBtn').addEventListener('click', function() {
-  loadIP();
-});
-
+document.getElementById('refreshBtn').addEventListener('click', function() { loadIP(); });
 loadIP();
 </script>
 </body>
