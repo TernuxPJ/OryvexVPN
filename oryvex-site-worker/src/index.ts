@@ -152,61 +152,41 @@ function ghHeadersWithToken(token: string, accept = 'application/vnd.github+json
 
 
 async function serveRelayWorkerScript(
-  request: Request,
   env: Env,
   repoFilePath: string,
-  staticFallbackPath: string,
 ): Promise<Response> {
   const sys = await readSystemConfig(env);
-  if (sys.token && sys.repo) {
-    try {
-      const ghUrl = `https://api.github.com/repos/${sys.repo}/contents/${repoFilePath}?ref=${encodeURIComponent(sys.branch || 'main')}`;
-      const ghRes = await fetch(ghUrl, {
-        headers: ghHeadersWithToken(sys.token, 'application/vnd.github.raw+json'),
-        cf: { cacheTtl: 300, cacheEverything: true } as any,
-      });
-      if (ghRes.ok) {
-        const body = await ghRes.text();
-        if (body.includes('export default') && body.includes('ALLOWED_HOSTS')) {
-          const bytes = UTF8_ENC.encode(body);
-          return new Response(bytes, {
-            status: 200,
-            headers: {
-              'Content-Type': 'application/javascript; charset=utf-8',
-              'Content-Length': String(bytes.byteLength),
-              'Cache-Control': 'public, max-age=300, no-transform',
-              'Access-Control-Allow-Origin': '*',
-              'X-Content-Type-Options': 'nosniff',
-              'X-Relay-Source': 'github-private',
-            },
-          });
-        }
-      }
-    } catch (_) {}
+  if (!sys.token || !sys.repo) {
+    return textResponse('GitHub API token not configured on site worker', 503, 0);
   }
-
-  // Fallback to bundled static asset if GitHub is temporarily unreachable
-  if (env.ASSETS) {
-    const assetUrl = new URL(request.url);
-    assetUrl.pathname = staticFallbackPath;
-    const assetRes = await env.ASSETS.fetch(new Request(assetUrl.toString(), { method: 'GET' }));
-    if (assetRes.ok) {
-      const body = await assetRes.text();
-      const bytes = UTF8_ENC.encode(body);
-      return new Response(bytes, {
-        status: 200,
-        headers: {
-          'Content-Type': 'application/javascript; charset=utf-8',
-          'Content-Length': String(bytes.byteLength),
-          'Cache-Control': 'public, max-age=300, no-transform',
-          'Access-Control-Allow-Origin': '*',
-          'X-Content-Type-Options': 'nosniff',
-          'X-Relay-Source': 'site-asset-fallback',
-        },
-      });
+  try {
+    const ghUrl = `https://api.github.com/repos/${sys.repo}/contents/${repoFilePath}?ref=${encodeURIComponent(sys.branch || 'main')}`;
+    const ghRes = await fetch(ghUrl, {
+      headers: ghHeadersWithToken(sys.token, 'application/vnd.github.raw+json'),
+      cf: { cacheTtl: 60, cacheEverything: true } as any,
+    });
+    if (!ghRes.ok) {
+      return textResponse(`GitHub relay fetch failed (HTTP ${ghRes.status})`, 502, 0);
     }
+    const body = await ghRes.text();
+    if (!body.includes('export default') || !body.includes('ALLOWED_HOSTS')) {
+      return textResponse('Invalid relay worker source from repository', 502, 0);
+    }
+    const bytes = UTF8_ENC.encode(body);
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/javascript; charset=utf-8',
+        'Content-Length': String(bytes.byteLength),
+        'Cache-Control': 'public, max-age=60, no-transform',
+        'Access-Control-Allow-Origin': '*',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Relay-Source': 'github-api',
+      },
+    });
+  } catch (_) {
+    return textResponse('Could not load relay worker script from GitHub', 502, 0);
   }
-  return textResponse('Relay worker script unavailable', 503, 0);
 }
 
 function siteOrigin(env: Env): string { return `https://${(env.SITE_DOMAIN || 'oryvex.top').trim()}`; }
@@ -843,13 +823,13 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       (path === '/api/relay/fox-worker.js' || path === '/fox-relay-worker.js') &&
       request.method === 'GET'
     ) {
-      return serveRelayWorkerScript(request, env, 'fox-relay/worker.js', '/fox-relay-worker.js');
+      return serveRelayWorkerScript(env, 'fox-relay/worker.js');
     }
     if (
       (path === '/api/relay/towix-worker.js' || path === '/towix-relay-worker.js') &&
       request.method === 'GET'
     ) {
-      return serveRelayWorkerScript(request, env, 'towix-relay/worker.js', '/towix-relay-worker.js');
+      return serveRelayWorkerScript(env, 'towix-relay/worker.js');
     }
 
     // 3. Single-Request Edge-Cached Bootstrap API for Website Pages (100% D1 + private release)

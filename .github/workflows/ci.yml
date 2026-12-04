@@ -164,7 +164,7 @@ jobs:
           node --check oryvex-site-worker/public/admin.js
           node --check oryvex-site-worker/public/modal.js
           node --check oryvex-site-worker/public/ox-alert-react.js
-          node --check oryvex-site-worker/public/fox-relay-worker.js
+          node --check fox-relay/worker.js && node --check towix-relay/worker.js
           python3 - <<'PY'
           import pathlib, re, sqlite3
 

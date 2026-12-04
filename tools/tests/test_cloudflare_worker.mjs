@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 
 const sourcePath = new URL('../../fox/docs/relay/cloudflare/worker.js', import.meta.url);
 const repoPath = new URL('../../fox-relay/worker.js', import.meta.url);
-const sitePath = new URL('../../oryvex-site-worker/public/fox-relay-worker.js', import.meta.url);
+const towixPath = new URL('../../towix-relay/worker.js', import.meta.url);
 const source = readFileSync(sourcePath, 'utf8');
 assert.equal(readFileSync(repoPath, 'utf8'), source, 'fox-relay/worker.js must match docs Worker source');
-assert.equal(readFileSync(sitePath, 'utf8'), source, 'site public fox-relay-worker.js must match Worker source');
+assert.ok(readFileSync(towixPath, 'utf8').includes('export default'), 'towix-relay/worker.js must export default');
 const moduleUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const { default: worker } = await import(moduleUrl);
 
