@@ -406,12 +406,12 @@ class _ConnectOrbState extends State<ConnectOrb>
         children: [
           Text(
             label,
-            style: TextStyle(
+            style: const TextStyle(
               fontFamily: Ox.display,
               fontFamilyFallback: Ox.fallback,
               fontSize: 16,
               fontWeight: FontWeight.w600,
-              color: const Color(0xFFD2DBE8),
+              color: Color(0xFFD2DBE8),
               letterSpacing: 0.1,
             ),
           ),

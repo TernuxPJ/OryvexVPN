@@ -928,7 +928,7 @@ pub async fn fetch(
                 state,
                 &Cached {
                     fetched: now(),
-                    country: detect_country(),
+                    country: detect_country().unwrap_or_default(),
                     lines: out.clone(),
                 },
             );

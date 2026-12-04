@@ -126,9 +126,9 @@ function getOryvexMyIpHTML(): string {
 <meta name="theme-color" content="#04070F">
 <link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/icon-180.png">
-<link rel="preload" as="font" type="font/ttf" href="/assets/fonts/Inter-Regular.ttf" crossorigin>
-<link rel="preload" as="font" type="font/ttf" href="/assets/fonts/Inter-SemiBold.ttf" crossorigin>
-<link rel="preload" as="font" type="font/ttf" href="/assets/fonts/JetBrainsMono-Regular.ttf" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Inter-Regular.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Inter-SemiBold.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/JetBrainsMono-Regular.woff2" crossorigin>
 <link rel="stylesheet" href="/style.css?v=20261204v130">
 <link rel="stylesheet" href="/assets/css/tailwind.css?v=20261204v130">
 <script>
