@@ -50,8 +50,8 @@ class RepoFetch {
       timeout: const Duration(seconds: 8),
     );
     if (reply == null) return null;
-    final sampleLen = reply.bytes.length > 512 ? 512 : reply.bytes.length;
-    final preview = utf8.decode(reply.bytes.sublist(0, sampleLen), allowMalformed: true);
+    final sampleLen = reply.bodyBytes.length > 512 ? 512 : reply.bodyBytes.length;
+    final preview = utf8.decode(reply.bodyBytes.sublist(0, sampleLen), allowMalformed: true);
     if (isUnavailableResponse(reply.statusCode, preview)) {
       return null;
     }
