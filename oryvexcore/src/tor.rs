@@ -251,7 +251,7 @@ mod with_tor {
     const DIRECT_PROBE: Duration = Duration::from_secs(75);
     const BRIDGE_PROBE: Duration = Duration::from_secs(360);
     const STALL_LIMIT: Duration = Duration::from_secs(75);
-    const STALL_CHECK: Duration = Duration::from_secs(5);
+    const STALL_CHECK: Duration = Duration::from_secs(2);
     const PROOF_LIMIT: Duration = Duration::from_secs(45);
     const WAVE_TRIES: usize = 2;
     const FOREVER: usize = usize::MAX;
@@ -710,28 +710,32 @@ mod with_tor {
                                 .saturating_sub(seen.load(Ordering::Relaxed));
                             let reached = progress_permille.load(Ordering::Relaxed);
                             // Blackdey-style TorBootstrapWatch smart stall budget:
-                            // - Stuck below 15% (guard never connected): drop quickly after 18s.
-                            // - Stuck at 15%..44% (guard accepted WS/TLS but consensus fetch stalled):
-                            //   drop after 20s (cold) / 15s (warm) and rotate to next HTTP-101 bridge batch!
+                            // - Stuck below 8% (guard never connected): drop quickly (12s warm / 15s cold).
+                            // - Stuck at 8%..44% (guard handshook / 15% stall): drop quickly (15s warm / 20s cold)
+                            //   and rotate immediately to the next strict-TLS HTTP-101 batch.
                             // - Reached 45%..74% (actively downloading consensus/descriptors):
-                            //   allow 75s on cold cache, 20s on warm cache.
-                            // - Reached >=75% (building circuits): drop after 22s if stalled.
+                            //   allow 42s on cold cache, 20s on warm cache.
+                            // - Reached >=75% (building circuits): drop after 18s if stalled.
                             let effective_limit = if reached < 80 {
-                                limit.as_secs().min(30)
+                                if warm_cache {
+                                    limit.as_secs().min(12)
+                                } else {
+                                    limit.as_secs().min(15)
+                                }
                             } else if reached < 450 {
                                 if warm_cache {
-                                    limit.as_secs().min(30)
+                                    limit.as_secs().min(15)
                                 } else {
-                                    limit.as_secs().min(55)
+                                    limit.as_secs().min(20)
                                 }
                             } else if reached < 750 {
                                 if warm_cache {
-                                    limit.as_secs().min(30)
+                                    limit.as_secs().min(20)
                                 } else {
-                                    80
+                                    42
                                 }
                             } else {
-                                limit.as_secs().min(35)
+                                limit.as_secs().min(18)
                             };
 
                             if quiet >= effective_limit {
@@ -887,6 +891,11 @@ mod with_tor {
 
     async fn establish(state: &Path, through: Option<SocketAddr>, rounds: usize) -> Result<Client> {
         let _ = std::fs::remove_dir_all(state.join("attempts"));
+        if !has_warm_cache(state) {
+            let master_cache = state.join("cache");
+            let _ = prepare_dir(&master_cache);
+            seed_master_cache_from_bundle(&master_cache);
+        }
         let policy = bridges();
 
         if let Bridges::Manual(lines) = &policy {
@@ -965,8 +974,8 @@ mod with_tor {
                         Some(&fast_plan),
                         "over bridges",
                         1,
-                        Some(bridge_probe()),
-                        Some(Duration::from_secs(30)),
+                        Some(wave_deadline(state)),
+                        Some(Duration::from_secs(18)),
                         Some("towix-fast"),
                     )
                     .await;
@@ -1068,12 +1077,22 @@ mod with_tor {
         .await
     }
 
-    fn bridge_probe() -> Duration {
-        std::env::var("ORYVEXCORE_TOR_BRIDGE_SECS")
+    fn wave_deadline(state: &Path) -> Duration {
+        if let Some(secs) = std::env::var("ORYVEXCORE_TOR_BRIDGE_SECS")
             .ok()
             .and_then(|value| value.trim().parse().ok())
-            .map(Duration::from_secs)
-            .unwrap_or(BRIDGE_PROBE)
+        {
+            return Duration::from_secs(secs);
+        }
+        if crate::bridges::is_towix() {
+            if has_warm_cache(state) {
+                Duration::from_secs(32)
+            } else {
+                Duration::from_secs(55)
+            }
+        } else {
+            BRIDGE_PROBE
+        }
     }
 
     fn stall_limit(state: &Path) -> Duration {
@@ -1084,9 +1103,9 @@ mod with_tor {
             .unwrap_or_else(|| {
                 if crate::bridges::is_towix() {
                     if has_warm_cache(state) {
-                        Duration::from_secs(16)
+                        Duration::from_secs(15)
                     } else {
-                        Duration::from_secs(24)
+                        Duration::from_secs(20)
                     }
                 } else {
                     STALL_LIMIT
@@ -1104,8 +1123,9 @@ mod with_tor {
         if waves.is_empty() {
             return Ok(None);
         }
-        // In Towix mode, interleave transport methods (webtunnel-1 -> obfs4 -> webtunnel-2 -> snowflake -> webtunnel-3)
-        // so if an ISP throttles WebTunnel at 15%, obfs4 or snowflake connects immediately.
+        // In Towix mode, try the top 2 strict-TLS WebTunnel batches first (6 fastest bridges in 2x3),
+        // then interleave obfs4, WebTunnel batch 3, snowflake, and WebTunnel batch 4 so both WebTunnel
+        // and fallback transports connect rapidly without waiting on dead guards.
         if crate::bridges::is_towix() && waves.len() >= 3 {
             let mut wt: Vec<(String, Plan)> = Vec::new();
             let mut other: Vec<(String, Plan)> = Vec::new();
@@ -1118,14 +1138,20 @@ mod with_tor {
             }
             let mut wt_it = wt.into_iter();
             let mut oth_it = other.into_iter();
+            if let Some(w1) = wt_it.next() {
+                waves.push(w1);
+            }
+            if let Some(w2) = wt_it.next() {
+                waves.push(w2);
+            }
             loop {
                 let mut pushed = false;
-                if let Some(w) = wt_it.next() {
-                    waves.push(w);
-                    pushed = true;
-                }
                 if let Some(o) = oth_it.next() {
                     waves.push(o);
+                    pushed = true;
+                }
+                if let Some(w) = wt_it.next() {
+                    waves.push(w);
                     pushed = true;
                 }
                 if !pushed {
@@ -1134,7 +1160,7 @@ mod with_tor {
             }
         }
 
-        let deadline = bridge_probe();
+        let deadline = wave_deadline(state);
         let names: Vec<&str> = waves.iter().map(|(name, _)| name.as_str()).collect();
         log::info!("[*] tor will try {} in turn", names.join(", then "));
 

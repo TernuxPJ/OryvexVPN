@@ -15,7 +15,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(25);
 const PREFERENCE: &[&str] = &["obfs4", "webtunnel", "snowflake", "meek_lite", "meek"];
 const PREFERENCE_TOWIX: &[&str] = &["webtunnel", "obfs4", "snowflake", "meek_lite", "meek"];
 const KEEP_WEBTUNNEL_TOWIX: usize = 24;
-const TOWIX_BATCH_SIZE: usize = 6;
+const TOWIX_BATCH_SIZE: usize = 3;
 
 pub fn is_towix() -> bool {
     matches!(
@@ -97,7 +97,6 @@ pub const EMBEDDED_WEBTUNNEL: &[&str] = &[
     "webtunnel [2001:db8:4b0:feea:81d8:72b9:95c1:cd62]:443 A6A5AF5E8410EB76647925F66AB2B5810A2C3791 url=https://wolkewolkewolke.zip/xrCyxOQH6HOe952fVtzKMGDN ver=0.0.2",
     "webtunnel [2001:db8:7ed3:a85b:fd0f:d2a8:ebbe:a588]:443 A82B7060501179D6131AF6BCCD5DF4EA5F0A0D59 url=https://kochenjessler.de/RhV075MQmlMKQXZ8Bei5AOeQ ver=0.0.3",
     "webtunnel [2001:db8:4953:96a1:8299:af7:7895:2800]:443 AFEA7AA741841104DD4B05BB40EB429D9D9984D3 url=https://cdn.yuvalbloch.com/hFu8FeeWjl9Fq4djXVFzuKPn ver=0.0.3",
-    "webtunnel [2001:db8:6d8e:6634:691b:dc7f:6c25:fb29]:443 B21C146831B809CE3207F177CE39E6CA5460627E url=https://bubatz.legal/maTXktEDbbS5FInhNhO2TPtF ver=0.0.3",
     "webtunnel [2001:db8:ad13:e588:6629:afd2:cc58:6af5]:443 B51FD3150E208A600D00BCA5963B0EF5C867574F url=https://rot.ronaak.eu:443/iUFRXvAp3E3MHDiJ8453BaaM ver=0.0.2",
     "webtunnel [2001:db8:a379:1522:ea89:9c9d:59c8:1d5a]:443 B55A418B4F30181ED304EB2698EE58D283BEE5BF url=https://mirror.sanin.dev/f6VK8vgUKiq3HX6FHdbQpUaa ver=0.0.3",
     "webtunnel [2001:db8:77d3:3892:39fc:d459:869c:44e0]:443 B6650B31F73D0E82DFDD6302233AEA7DBA984DC1 url=https://dev.dumkatze.de/unpack-skinny-purr ver=0.0.3",
@@ -1015,6 +1014,9 @@ async fn probe_tcp_rtt(address: std::net::SocketAddr) -> Option<u64> {
     }
 }
 
+/// Strict TLS HTTP/1.1 client for WebTunnel probing: verifies X.509 certificates
+/// identically to lyrebird.exe so bridges with expired or invalid TLS certificates
+/// are rejected during Step 2 instead of failing inside Arti/lyrebird at 15%.
 fn tls_probe_client(timeout: Duration) -> Option<reqwest::Client> {
     reqwest::Client::builder()
         .http1_only()
@@ -1022,7 +1024,7 @@ fn tls_probe_client(timeout: Duration) -> Option<reqwest::Client> {
         .connect_timeout(timeout)
         .timeout(timeout)
         .redirect(reqwest::redirect::Policy::none())
-        .danger_accept_invalid_certs(true)
+        .danger_accept_invalid_certs(false)
         .build()
         .ok()
 }
@@ -1053,20 +1055,7 @@ async fn probe_webtunnel_rtt(
             _ => None,
         };
     }
-    let addrs = match tokio::time::timeout(
-        timeout,
-        tokio::net::lookup_host((host.as_str(), port)),
-    )
-    .await
-    {
-        Ok(Ok(iter)) => iter.take(2).collect::<Vec<_>>(),
-        _ => return None,
-    };
-    for addr in addrs {
-        if let Ok(Ok(_)) = tokio::time::timeout(timeout, crate::egress::tcp_connect(addr)).await {
-            return Some(started.elapsed().as_millis() as u64);
-        }
-    }
+    let _ = (host, port);
     None
 }
 
@@ -1091,7 +1080,7 @@ pub async fn keep_reachable(
     }
 
     if is_towix() {
-        log::info!("[*] towix: probing {} candidate Towix nodes (TLS verification)", lines.len());
+        log::info!("[*] towix: probing {} candidate Towix nodes (strict TLS + HTTP 101 verification)", lines.len());
     }
 
     let wt_client = tls_probe_client(REACH_TIMEOUT);
@@ -1346,8 +1335,9 @@ pub fn waves(plan: &Plan, first: Option<&str>) -> Vec<(String, Plan)> {
         }
 
         if towix && name == "webtunnel" && lines.len() > TOWIX_BATCH_SIZE {
-            // Try at most 2 fastest WebTunnel batches (12 bridges) before failing over to obfs4 & snowflake.
-            for (idx, chunk) in lines.chunks(TOWIX_BATCH_SIZE).take(3).enumerate() {
+            // Blackdey-style small focused batches (3 verified bridges each, up to 4 batches = 12 fastest)
+            // so one slow or throttled guard never poisons an entire wave.
+            for (idx, chunk) in lines.chunks(TOWIX_BATCH_SIZE).take(4).enumerate() {
                 out.push((
                     format!("webtunnel-batch-{}", idx + 1),
                     Plan {
