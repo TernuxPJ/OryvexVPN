@@ -13,7 +13,19 @@ routes = [
 [assets]
 directory = "./public"
 binding = "ASSETS"
-run_worker_first = true
+# Keep "/*" so oryvex.top, myip.oryvex.top, and admin.oryvex.top all route natively through the Worker,
+# while negative rules serve all 379 static files (fonts, flags, planets, icons, CSS, JS) FREE with 0 Worker requests!
+run_worker_first = [
+  "/*",
+  "!/assets/*",
+  "!/style.css",
+  "!/app.js",
+  "!/ox-alert-react.js",
+  "!/favicon.ico",
+  "!/site.webmanifest",
+  "!/robots.txt",
+  "!/sitemap.xml"
+]
 
 [[d1_databases]]
 binding = "DB"

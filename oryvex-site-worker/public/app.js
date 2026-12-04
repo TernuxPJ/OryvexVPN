@@ -532,7 +532,7 @@
   }
 
   function fetchHealthIndicators() {
-    fetch('/api/health?t=' + Date.now(), { cache: 'no-store' })
+    oxCachedJson('ox_api_health_v1', '/api/health', 60000, false).then((d) => new Response(JSON.stringify(d), { status: 200, headers: { 'Content-Type': 'application/json' } }))
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (d) syncStatusIndicators(d); })
       .catch(() => {});
@@ -541,8 +541,30 @@
   /* =========================================================================
      SHARED NASA PLANET TEXTURE SPRITES (Zero Shadow, Zero Glow, Zero Neon)
      ========================================================================= */
+  function oxCachedJson(cacheKey, url, ttlMs, forceRefresh) {
+    if (!forceRefresh) {
+      try {
+        const raw = sessionStorage.getItem(cacheKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && (Date.now() - parsed.ts) < ttlMs) {
+            return Promise.resolve(parsed.data);
+          }
+        }
+      } catch (_) {}
+    }
+    return fetch(url).then((r) => {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then((data) => {
+      try { sessionStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data })); } catch (_) {}
+      return data;
+    });
+  }
+
   const SOLAR_SPRITES = {};
   (function preloadSolarSprites() {
+    if (!document.getElementById('ox-solar-canvas')) return;
     const names = ['sun', 'mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'];
     for (const n of names) {
       const im = new Image();
@@ -1867,7 +1889,7 @@
       if (PAGE === 'changelog') renderChangelogs();
     };
     const safety = setTimeout(finish, 6000);
-    fetch('/api/boot?page=' + encodeURIComponent(PAGE), { cache: 'no-store' })
+    oxCachedJson('ox_api_boot_' + PAGE, '/api/boot?page=' + encodeURIComponent(PAGE), 60000, false).then((d) => new Response(JSON.stringify(d), { status: 200, headers: { 'Content-Type': 'application/json' } }))
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         clearTimeout(safety);
@@ -1878,7 +1900,7 @@
           if (Array.isArray(d.changelogs)) { state.changelogs = d.changelogs; state.changelogsLoaded = true; }
         }
         if (!state.releaseLoaded) {
-          return fetch('/api/release', { cache: 'no-store' })
+          return oxCachedJson('ox_api_release_v1', '/api/release', 120000, false).then((d) => new Response(JSON.stringify(d), { status: 200, headers: { 'Content-Type': 'application/json' } }))
             .then((r) => (r.ok ? r.json() : null))
             .then((rel) => { if (rel) { state.release = rel; if (Array.isArray(rel.olderReleases)) state.olderReleases = rel.olderReleases.slice(0, 5); } finish(); })
             .catch(finish);

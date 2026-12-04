@@ -162,7 +162,7 @@ class MaintenanceController extends ChangeNotifier {
 
   final CoreController core;
 
-  static const pollInterval = Duration(seconds: 90);
+  static const pollInterval = Duration(minutes: 10);
 
   MaintenanceState state = MaintenanceState.off;
   bool checking = false;
