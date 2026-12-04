@@ -12,6 +12,9 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.net.VpnService
 import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
 import io.flutter.embedding.android.FlutterActivity
 import androidx.browser.customtabs.CustomTabsIntent
 import io.flutter.embedding.engine.FlutterEngine
@@ -147,6 +150,14 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }
+                    "updateDir" -> {
+                        val dir = File(cacheDir, "updates").apply { mkdirs() }
+                        result.success(dir.absolutePath)
+                    }
+                    "installApk" -> {
+                        val apkPath = call.argument<String>("path") ?: ""
+                        result.success(installDownloadedApk(apkPath))
+                    }
                     "deviceInfo" -> result.success(
                         mapOf(
                             "abis" to Build.SUPPORTED_ABIS.toList(),
@@ -172,6 +183,32 @@ class MainActivity : FlutterActivity() {
                 sink = null
             }
         })
+    }
+
+
+    private fun installDownloadedApk(apkPath: String): String {
+        if (apkPath.isBlank()) return "error"
+        val file = File(apkPath)
+        if (!file.exists() || !file.isFile) return "error"
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                val permIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    android.net.Uri.parse("package:$packageName"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(permIntent)
+                return "permission_required"
+            }
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            "launched"
+        } catch (_: Throwable) {
+            "error"
+        }
     }
 
     private fun showAppNotification(id: Int, title: String, body: String, url: String?) {

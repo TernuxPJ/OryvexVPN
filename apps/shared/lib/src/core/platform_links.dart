@@ -53,3 +53,26 @@ Future<List<String>> androidAbis() async {
   } catch (_) {}
   return const [];
 }
+
+/// Returns the app-private cache directory for downloaded APK updates on Android.
+Future<String?> androidUpdateDir() async {
+  if (!Platform.isAndroid) return null;
+  try {
+    return await const MethodChannel('oryvexcore/core').invokeMethod<String>('updateDir');
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Launches the standard Android Package Installer for a downloaded APK.
+/// Returns 'launched', 'permission_required', or 'error'.
+Future<String> installAndroidApk(String path) async {
+  if (!Platform.isAndroid) return 'error';
+  try {
+    return await const MethodChannel('oryvexcore/core')
+            .invokeMethod<String>('installApk', <String, Object>{'path': path}) ??
+        'error';
+  } catch (_) {
+    return 'error';
+  }
+}

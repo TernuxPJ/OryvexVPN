@@ -13,6 +13,8 @@ import 'version.dart';
 
 enum UpdateStatus { idle, checking, upToDate, available, failed }
 
+enum UpdateDownloadPhase { idle, downloading, downloaded, failed, installing }
+
 class ReleaseAsset {
   const ReleaseAsset({required this.name, required this.url, required this.size});
 
@@ -195,6 +197,50 @@ class UpdateService extends ChangeNotifier {
   /// The last check went through the tunnel.
   bool checkedViaTunnel = false;
 
+  UpdateDownloadPhase downloadPhase = UpdateDownloadPhase.idle;
+  int downloadedBytes = 0;
+  int totalBytes = 0;
+  double downloadSpeedBps = 0;
+  String? downloadedFilePath;
+  String? downloadFileName;
+  String? downloadedVersion;
+  String? downloadError;
+  String? installNotice;
+  int downloadModalRequestSeq = 0;
+
+  HttpClient? _activeDownloadClient;
+  int _downloadRunId = 0;
+
+  double? get downloadProgress =>
+      totalBytes > 0 ? (downloadedBytes / totalBytes).clamp(0.0, 1.0) : null;
+
+  int? get downloadPercent =>
+      downloadProgress != null ? (downloadProgress! * 100).round().clamp(0, 100) : null;
+
+  String get formattedDownloadSpeed => _fmtRate(downloadSpeedBps);
+
+  String get formattedDownloadSize => totalBytes > 0
+      ? '${_fmtBytes(downloadedBytes)} / ${_fmtBytes(totalBytes)}'
+      : _fmtBytes(downloadedBytes);
+
+  static String _fmtBytes(int bytes) {
+    if (bytes <= 0) return '0 B';
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  static String _fmtRate(double bps) {
+    if (bps <= 0) return '0 KB/s';
+    if (bps < 1024 * 1024) return '${(bps / 1024).toStringAsFixed(0)} KB/s';
+    return '${(bps / (1024 * 1024)).toStringAsFixed(2)} MB/s';
+  }
+
+  void requestDownloadModal() {
+    downloadModalRequestSeq++;
+    _notify();
+  }
+
   List<String> _abis = const [];
   Timer? _timer;
   Timer? _firstCheck;
@@ -350,6 +396,264 @@ class UpdateService extends ChangeNotifier {
 
   Future<bool> openReleasePage() => openExternal(latest?.pageUrl ?? 'https://oryvex.top/downloads');
 
+  String _resolvedDownloadUrl() {
+    final assetUrl = bestAsset?.url;
+    if (assetUrl != null && assetUrl.isNotEmpty) return assetUrl;
+    if (Platform.isWindows) return 'https://oryvex.top/download/latest/windows-setup.exe';
+    if (Platform.isAndroid) return 'https://oryvex.top/download/latest/android-universal.apk';
+    return latest?.pageUrl ?? 'https://oryvex.top/downloads';
+  }
+
+  String _resolvedFileName(String url) {
+    final assetName = bestAsset?.name;
+    if (assetName != null && assetName.trim().isNotEmpty) {
+      return assetName.trim().replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    }
+    final uri = Uri.tryParse(url);
+    final seg = (uri != null && uri.pathSegments.isNotEmpty) ? uri.pathSegments.last : '';
+    if (seg.contains('.')) return seg.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final ver = latest?.version ?? 'latest';
+    return Platform.isAndroid ? 'OryvexVPN-$ver.apk' : 'OryvexVPN-$ver-setup.exe';
+  }
+
+  /// Downloads the platform installer in-app with real-time progress % and speed.
+  Future<void> startDownload({bool forceRestart = false}) async {
+    if (_disposed) return;
+    final targetVer = latest?.version ?? 'latest';
+    if (!forceRestart) {
+      if (downloadPhase == UpdateDownloadPhase.downloading) return;
+      if (downloadPhase == UpdateDownloadPhase.downloaded &&
+          downloadedVersion == targetVer &&
+          downloadedFilePath != null &&
+          File(downloadedFilePath!).existsSync()) {
+        return;
+      }
+    }
+
+    cancelDownload(silent: true);
+    final runId = ++_downloadRunId;
+    final url = _resolvedDownloadUrl();
+    final fileName = _resolvedFileName(url);
+
+    downloadPhase = UpdateDownloadPhase.downloading;
+    downloadedBytes = 0;
+    totalBytes = bestAsset?.size ?? 0;
+    downloadSpeedBps = 0;
+    downloadedFilePath = null;
+    downloadFileName = fileName;
+    downloadedVersion = targetVer;
+    downloadError = null;
+    installNotice = null;
+    _notify();
+
+    IOSink? sink;
+    File? partFile;
+    try {
+      final baseDirPath = Platform.isAndroid
+          ? ((await androidUpdateDir()) ?? '${Directory.systemTemp.path}${Platform.pathSeparator}oryvex_updates')
+          : '${Directory.systemTemp.path}${Platform.pathSeparator}OryvexVPN_Updates';
+      final dir = Directory(baseDirPath);
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+
+      final finalFile = File('$baseDirPath${Platform.pathSeparator}$fileName');
+      partFile = File('${finalFile.path}.part');
+      if (partFile.existsSync()) {
+        try {
+          partFile.deleteSync();
+        } catch (_) {}
+      }
+
+      HttpClientResponse? response;
+      final useLocalProxyFirst = !Platform.isAndroid && controller.state == CoreState.connected;
+      final attempts = useLocalProxyFirst ? <bool>[true, false] : <bool>[false];
+      Object? lastErr;
+
+      for (final viaProxy in attempts) {
+        if (_disposed || runId != _downloadRunId) return;
+        final client = HttpClient()..connectionTimeout = const Duration(seconds: 25);
+        if (viaProxy) {
+          final httpPort = controller.settings.httpPort;
+          client.findProxy = (_) => 'PROXY 127.0.0.1:$httpPort';
+        }
+        _activeDownloadClient = client;
+        try {
+          final req = await client.getUrl(Uri.parse(url));
+          req.followRedirects = true;
+          req.maxRedirects = 8;
+          req.headers.set(HttpHeaders.userAgentHeader, 'OryvexVPN/$kAppVersion');
+          final resp = await req.close();
+          if (resp.statusCode >= 200 && resp.statusCode < 300) {
+            response = resp;
+            break;
+          }
+          lastErr = 'Server returned HTTP ${resp.statusCode}';
+          client.close(force: true);
+        } on Object catch (e) {
+          lastErr = e;
+          client.close(force: true);
+        }
+      }
+
+      if (response == null) {
+        throw Exception(lastErr?.toString() ?? 'Could not connect to download server.');
+      }
+
+      if (response.contentLength > 0) {
+        totalBytes = response.contentLength;
+      }
+
+      sink = partFile.openWrite();
+      final sw = Stopwatch()..start();
+      var lastSampleMs = 0;
+      var lastSampleBytes = 0;
+
+      await for (final chunk in response) {
+        if (_disposed || runId != _downloadRunId) {
+          await sink.close();
+          try {
+            if (partFile.existsSync()) partFile.deleteSync();
+          } catch (_) {}
+          return;
+        }
+        sink.add(chunk);
+        downloadedBytes += chunk.length;
+
+        final nowMs = sw.elapsedMilliseconds;
+        final dtMs = nowMs - lastSampleMs;
+        if (dtMs >= 200) {
+          final deltaBytes = downloadedBytes - lastSampleBytes;
+          final instantBps = deltaBytes * 1000.0 / dtMs;
+          downloadSpeedBps = downloadSpeedBps <= 0
+              ? instantBps
+              : (downloadSpeedBps * 0.45 + instantBps * 0.55);
+          lastSampleMs = nowMs;
+          lastSampleBytes = downloadedBytes;
+          _notify();
+        }
+      }
+
+      await sink.flush();
+      await sink.close();
+      sink = null;
+      _activeDownloadClient?.close();
+      _activeDownloadClient = null;
+
+      if (_disposed || runId != _downloadRunId) return;
+
+      if (downloadedBytes <= 0) {
+        throw Exception('Downloaded file was empty.');
+      }
+      if (finalFile.existsSync()) {
+        try {
+          finalFile.deleteSync();
+        } catch (_) {}
+      }
+      partFile.renameSync(finalFile.path);
+      partFile = null;
+
+      if (totalBytes < downloadedBytes) totalBytes = downloadedBytes;
+      downloadedFilePath = finalFile.path;
+      downloadSpeedBps = 0;
+      downloadPhase = UpdateDownloadPhase.downloaded;
+      _notify();
+    } on Object catch (e) {
+      try {
+        await sink?.close();
+      } catch (_) {}
+      try {
+        if (partFile != null && partFile.existsSync()) partFile.deleteSync();
+      } catch (_) {}
+      _activeDownloadClient?.close(force: true);
+      _activeDownloadClient = null;
+      if (_disposed || runId != _downloadRunId) return;
+      downloadPhase = UpdateDownloadPhase.failed;
+      downloadSpeedBps = 0;
+      downloadError = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+      _notify();
+    }
+  }
+
+  void cancelDownload({bool silent = false}) {
+    _downloadRunId++;
+    try {
+      _activeDownloadClient?.close(force: true);
+    } catch (_) {}
+    _activeDownloadClient = null;
+    if (!silent) {
+      downloadPhase = UpdateDownloadPhase.idle;
+      downloadedBytes = 0;
+      totalBytes = 0;
+      downloadSpeedBps = 0;
+      downloadError = null;
+      installNotice = null;
+      _notify();
+    }
+  }
+
+  /// Opens the downloaded installer:
+  /// - Windows: cleanly stops VPN/proxy, launches the setup executable via ShellExecute (UAC-safe), and closes OryvexVPN.
+  /// - Android: opens the standard Android Package Installer via FileProvider (requesting Install Unknown Apps if needed).
+  Future<void> openDownloadedInstaller({Future<void> Function()? beforeExit}) async {
+    final path = downloadedFilePath;
+    if (path == null || !File(path).existsSync()) {
+      downloadError = 'Installer file not found. Please download again.';
+      downloadPhase = UpdateDownloadPhase.failed;
+      _notify();
+      return;
+    }
+
+    installNotice = null;
+    if (Platform.isAndroid) {
+      downloadPhase = UpdateDownloadPhase.installing;
+      _notify();
+      final outcome = await installAndroidApk(path);
+      if (_disposed) return;
+      if (outcome == 'permission_required') {
+        installNotice = 'Allow "Install unknown apps" for OryvexVPN in Android settings, then tap Install again.';
+        downloadPhase = UpdateDownloadPhase.downloaded;
+        _notify();
+        return;
+      }
+      if (outcome == 'launched') {
+        downloadPhase = UpdateDownloadPhase.downloaded;
+        _notify();
+        return;
+      }
+      downloadError = 'Could not open Android Package Installer.';
+      downloadPhase = UpdateDownloadPhase.failed;
+      _notify();
+      return;
+    }
+
+    downloadPhase = UpdateDownloadPhase.installing;
+    _notify();
+    try {
+      await controller.shutdown().timeout(const Duration(seconds: 3));
+    } catch (_) {}
+    try {
+      if (beforeExit != null) {
+        await beforeExit().timeout(const Duration(seconds: 2));
+      }
+    } catch (_) {}
+
+    try {
+      if (Platform.isWindows) {
+        await Process.start('cmd', <String>['/c', 'start', '', path], mode: ProcessStartMode.detached);
+      } else if (Platform.isLinux) {
+        await Process.start('xdg-open', <String>[path], mode: ProcessStartMode.detached);
+      } else if (Platform.isMacOS) {
+        await Process.start('open', <String>[path], mode: ProcessStartMode.detached);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      exit(0);
+    } on Object catch (e) {
+      if (_disposed) return;
+      downloadPhase = UpdateDownloadPhase.failed;
+      downloadError = 'Could not launch installer: $e';
+      _notify();
+    }
+  }
+
   Future<void> _loadCache() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -381,6 +685,7 @@ class UpdateService extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    cancelDownload(silent: true);
     _timer?.cancel();
     _firstCheck?.cancel();
     controller.removeListener(_onController);
