@@ -139,7 +139,7 @@ function getOryvexMyIpHTML(): string {
 
 :root{
   color-scheme:dark;
-  --bg:#020408; --surface:#070a10; --surface-2:#0d121c; --line:#192233; --line-hi:rgba(255,255,255,0.14);
+  --bg:#04070f; --surface:#0a101f; --surface-2:#10192d; --line:#1b2845; --line-hi:rgba(255,255,255,0.14);
   --nav-bg:rgba(4,6,10,0.86); --text:#f4f5f8; --muted:#abaeb6; --soft:#777a83;
   --accent:#2563eb; --accent-hover:#3b82f6; --accent-wash:rgba(55,142,255,0.16); --accent-line:rgba(55,142,255,0.45);
   --green:#51c672; --green-wash:rgba(81,198,114,0.14); --red:#f85452;

@@ -95,10 +95,10 @@ try {
       final appData = Platform.environment['APPDATA'];
       if (appData == null || appData.isEmpty) return;
       final dir = Directory('$appData\\OryvexCore');
-      if (!dir.existsSync()) dir.createSync(recursive: true);
+      if (!await dir.exists()) await dir.create(recursive: true);
 
       final verFile = File('${dir.path}\\installed_version.txt');
-      verFile.writeAsStringSync(currentVersion.trim(), flush: true);
+      await verFile.writeAsString(currentVersion.trim(), flush: true);
 
       final psFile = File('${dir.path}\\update_watcher.ps1');
       final vbsFile = File('${dir.path}\\update_watcher.vbs');
@@ -158,11 +158,11 @@ try {
   $n.Dispose()
 }
 ''';
-      psFile.writeAsStringSync(watcherPs, flush: true);
+      await psFile.writeAsString(watcherPs, flush: true);
 
       final vbsContent =
           'CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File ""${psFile.path}""", 0, False\r\n';
-      vbsFile.writeAsStringSync(vbsContent, flush: true);
+      await vbsFile.writeAsString(vbsContent, flush: true);
 
       await Process.run(
         'schtasks.exe',
@@ -353,7 +353,7 @@ try {
     }
     final dir = Directory(dataDir);
     try {
-      if (!dir.existsSync()) dir.createSync(recursive: true);
+      if (!await dir.exists()) await dir.create(recursive: true);
     } on FileSystemException catch (e) {
       throw BackendException('Cannot create the settings folder ${dir.path}: ${e.message}');
     }
@@ -516,7 +516,7 @@ try {
       throw BackendException('No Xray servers added yet. Import a VLESS, VMess, Trojan, SS, or subscription link first.');
     }
     final dir = Directory(dataDir);
-    if (!dir.existsSync()) dir.createSync(recursive: true);
+    if (!await dir.exists()) await dir.create(recursive: true);
 
     XrayProfile? chosen;
     if (settings.xraySelectedId != XrayEngine.autoProfileId) {

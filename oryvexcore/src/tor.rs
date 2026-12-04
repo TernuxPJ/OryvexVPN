@@ -1017,23 +1017,42 @@ mod with_tor {
         }
 
         if crate::bridges::is_towix() {
-            log::warn!("[*] towix: running final bounded combined-bridge attempt (90s limit)");
-            return stage(
+            log::warn!("[*] towix method: combined multi-transport race (webtunnel + obfs4 + snowflake, 45s limit)");
+            match stage(
                 state,
                 through,
                 Some(&last_plan),
                 "over bridges",
                 1,
-                Some(Duration::from_secs(90)),
-                Some(stall_limit(state)),
+                Some(Duration::from_secs(45)),
+                Some(Duration::from_secs(18)),
                 Some("all"),
             )
             .await
-            .map_err(|e| {
-                OryvexCoreError::Other(format!(
-                    "Towix Core could not build a circuit after {max_cycles} failover cycles ({e}).                      If you are on Windows, ensure Windows Firewall / Defender allows core\\pt\\lyrebird.exe."
-                ))
-            });
+            {
+                Ok(client) => return Ok(client),
+                Err(bridge_err) => {
+                    log::warn!(
+                        "[-] towix: combined bridges did not complete ({bridge_err}); trying direct Tor guard fallback (22s)"
+                    );
+                    return stage(
+                        state,
+                        through,
+                        None,
+                        "direct",
+                        1,
+                        Some(Duration::from_secs(22)),
+                        Some(Duration::from_secs(14)),
+                        Some("direct"),
+                    )
+                    .await
+                    .map_err(|direct_err| {
+                        OryvexCoreError::Other(format!(
+                            "Towix Core could not build a circuit across WebTunnel, obfs4, Snowflake, and direct fallback ({bridge_err}; direct: {direct_err})."
+                        ))
+                    });
+                }
+            }
         }
 
         stage(
@@ -1065,9 +1084,9 @@ mod with_tor {
             .unwrap_or_else(|| {
                 if crate::bridges::is_towix() {
                     if has_warm_cache(state) {
-                        Duration::from_secs(30)
+                        Duration::from_secs(16)
                     } else {
-                        Duration::from_secs(55)
+                        Duration::from_secs(24)
                     }
                 } else {
                     STALL_LIMIT
@@ -1081,9 +1100,38 @@ mod with_tor {
         plan: &Plan,
     ) -> Result<Option<Client>> {
         let worked = crate::bridges::recall(state);
-        let waves = crate::bridges::waves(plan, worked.as_deref());
+        let mut waves = crate::bridges::waves(plan, worked.as_deref());
         if waves.is_empty() {
             return Ok(None);
+        }
+        // In Towix mode, interleave transport methods (webtunnel-1 -> obfs4 -> webtunnel-2 -> snowflake -> webtunnel-3)
+        // so if an ISP throttles WebTunnel at 15%, obfs4 or snowflake connects immediately.
+        if crate::bridges::is_towix() && waves.len() >= 3 {
+            let mut wt: Vec<(String, Plan)> = Vec::new();
+            let mut other: Vec<(String, Plan)> = Vec::new();
+            for item in waves.drain(..) {
+                if item.0.starts_with("webtunnel") {
+                    wt.push(item);
+                } else {
+                    other.push(item);
+                }
+            }
+            let mut wt_it = wt.into_iter();
+            let mut oth_it = other.into_iter();
+            loop {
+                let mut pushed = false;
+                if let Some(w) = wt_it.next() {
+                    waves.push(w);
+                    pushed = true;
+                }
+                if let Some(o) = oth_it.next() {
+                    waves.push(o);
+                    pushed = true;
+                }
+                if !pushed {
+                    break;
+                }
+            }
         }
 
         let deadline = bridge_probe();
@@ -1568,12 +1616,7 @@ mod with_tor {
         // The port the system gave, where --bind names port 0.
         let listen = listener.local_addr().unwrap_or(listen);
         let http = match http_listener {
-            Some(h) => {
-                if let Ok(addr) = h.local_addr() {
-                    log::info!("[+] http proxy listening on {addr}");
-                }
-                Some(h)
-            }
+            Some(h) => Some(h),
             None => bind_http().await?,
         };
 
@@ -1642,8 +1685,13 @@ mod with_tor {
             }
             break (client, prefs);
         };
+        if let Some(ref h) = http {
+            if let Ok(addr) = h.local_addr() {
+                log::info!("[+] http proxy listening on {addr}");
+            }
+        }
         if crate::bridges::is_towix() {
-            log::info!("[+] towix is ready; {listen} leaves through Towix (Tor + WebTunnel)");
+            log::info!("[+] towix is ready; {listen} leaves through Towix (Multi-Transport)");
         }
         log::info!("[+] tor is ready; {listen} leaves through tor");
         tokio::spawn(crate::tor_exits::refresh_in_background(

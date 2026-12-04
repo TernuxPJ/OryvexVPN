@@ -14,7 +14,7 @@ import 'package:flutter/material.dart';
 class Ox {
   Ox._();
 
-  static const black = Color(0xFF070F22);
+  static const black = Color(0xFF04070F);
   static bool darkMode = true;
 
   /// Bumped on every appearance change, for painters that cache what they drew.
@@ -25,14 +25,14 @@ class Ox {
   static const auroraCyan = Color(0xFF3B82F6);
   static const cosmicRim = Color(0xFF1A2D54);
 
-  static Color canvas = const Color(0xFF070F22);
-  static Color nav = const Color(0xFA09142B);
-  static Color tile = const Color(0xFF0D1933);
-  static Color tileHi = const Color(0xFF132347);
-  static Color tileTop = const Color(0xFF1A2E5A);
-  static Color field = const Color(0xFF0A1429);
-  static Color hairline = const Color(0xFF1E3563);
-  static Color hairlineSoft = const Color(0xFF142547);
+  static Color canvas = const Color(0xFF04070F);
+  static Color nav = const Color(0xFA070C18);
+  static Color tile = const Color(0xFF0A101F);
+  static Color tileHi = const Color(0xFF10192D);
+  static Color tileTop = const Color(0xFF16223D);
+  static Color field = const Color(0xFF080E1C);
+  static Color hairline = const Color(0xFF1B2845);
+  static Color hairlineSoft = const Color(0xFF131E36);
 
   /// A wash for hover, pressed and "selected" fills that works on any surface.
   static Color overlay = const Color(0x0FFFFFFF);
@@ -66,11 +66,11 @@ class Ox {
 
   // Fonts bundled by the oryvex_shared package (fonts/, SIL OFL 1.1). A font a package bundles
   // is only found under "packages/<package>/<family>".
-  static const sans = 'packages/oryvex_shared/Inter';
-  static const display = 'packages/oryvex_shared/InterDisplay';
-  static const mono = 'packages/oryvex_shared/JetBrainsMono';
-  static const fallback = <String>['packages/oryvex_shared/NotoSansArabic', 'Vazirmatn', 'Segoe UI Variable Text', 'Segoe UI', 'Roboto', 'Noto Sans', 'Arial'];
-  static const monoFallback = <String>['Cascadia Mono', 'Consolas', 'Roboto Mono', 'Noto Sans Mono', 'monospace'];
+  static const sans = 'packages/oryvex_shared/Geist';
+  static const display = 'packages/oryvex_shared/Geist';
+  static const mono = 'packages/oryvex_shared/GeistMono';
+  static const fallback = <String>['packages/oryvex_shared/Inter', 'Segoe UI', 'Roboto', 'sans-serif'];
+  static const monoFallback = <String>['packages/oryvex_shared/JetBrainsMono', 'Cascadia Mono', 'Consolas', 'monospace'];
 
   // Short names used across the widgets.
   static Color get card => tile;
@@ -83,14 +83,14 @@ class Ox {
   static void setDarkMode(bool dark) {
     if (dark != darkMode) palette++;
     darkMode = dark;
-    canvas = dark ? const Color(0xFF070F22) : const Color(0xFFF4F5F9);
-    nav = dark ? const Color(0xFA09142B) : const Color(0xEEFFFFFF);
-    tile = dark ? const Color(0xFF0D1933) : const Color(0xFFFFFFFF);
-    tileHi = dark ? const Color(0xFF132347) : const Color(0xFFE9ECF5);
-    tileTop = dark ? const Color(0xFF1A2E5A) : const Color(0xFFFFFFFF);
-    field = dark ? const Color(0xFF0A1429) : const Color(0xFFF0F2F8);
-    hairline = dark ? const Color(0xFF1E3563) : const Color(0xFFD5D9E4);
-    hairlineSoft = dark ? const Color(0xFF142547) : const Color(0xFFE5E8F0);
+    canvas = dark ? const Color(0xFF04070F) : const Color(0xFFF4F5F9);
+    nav = dark ? const Color(0xFA070C18) : const Color(0xEEFFFFFF);
+    tile = dark ? const Color(0xFF0A101F) : const Color(0xFFFFFFFF);
+    tileHi = dark ? const Color(0xFF10192D) : const Color(0xFFE9ECF5);
+    tileTop = dark ? const Color(0xFF16223D) : const Color(0xFFFFFFFF);
+    field = dark ? const Color(0xFF080E1C) : const Color(0xFFF0F2F8);
+    hairline = dark ? const Color(0xFF1B2845) : const Color(0xFFD5D9E4);
+    hairlineSoft = dark ? const Color(0xFF131E36) : const Color(0xFFE5E8F0);
     overlay = dark ? const Color(0x0FFFFFFF) : const Color(0x0D000000);
     link = dark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
     blueWash = dark ? const Color(0x260A6CFF) : const Color(0x1A0A6CFF);
@@ -110,10 +110,10 @@ class Ox {
   static const tabBarHeight = 64.0;
 
   // Motion. Apple's curves: a quick start that settles slowly, never a bounce on text.
-  static const fast = Duration(milliseconds: 170);
-  static const medium = Duration(milliseconds: 300);
-  static const slow = Duration(milliseconds: 650);
-  static const page = Duration(milliseconds: 340);
+  static const fast = Duration(milliseconds: 140);
+  static const medium = Duration(milliseconds: 240);
+  static const slow = Duration(milliseconds: 520);
+  static const page = Duration(milliseconds: 240);
   static const ease = Cubic(0.25, 0.1, 0.25, 1.0); // apple.com's default ease
   static const easeOut = Cubic(0.16, 1.0, 0.3, 1.0); // expo-out: arrivals
   static const easeInOut = Cubic(0.65, 0.0, 0.35, 1.0); // state morphs

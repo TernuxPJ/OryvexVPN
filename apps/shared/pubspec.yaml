@@ -31,6 +31,24 @@ flutter:
     - assets/protocols/
     - assets/planets/
   fonts:
+    - family: Geist
+      fonts:
+        - asset: fonts/Geist-Regular.ttf
+          weight: 400
+        - asset: fonts/Geist-Medium.ttf
+          weight: 500
+        - asset: fonts/Geist-SemiBold.ttf
+          weight: 600
+        - asset: fonts/Geist-Bold.ttf
+          weight: 700
+    - family: GeistMono
+      fonts:
+        - asset: fonts/GeistMono-Regular.ttf
+          weight: 400
+        - asset: fonts/GeistMono-Medium.ttf
+          weight: 500
+        - asset: fonts/GeistMono-SemiBold.ttf
+          weight: 600
     - family: Inter
       fonts:
         - asset: fonts/Inter-Regular.ttf
@@ -58,10 +76,4 @@ flutter:
         - asset: fonts/JetBrainsMono-Medium.ttf
           weight: 500
         - asset: fonts/JetBrainsMono-Bold.ttf
-          weight: 700
-    - family: NotoSansArabic
-      fonts:
-        - asset: fonts/NotoSansArabic-Regular.ttf
-          weight: 400
-        - asset: fonts/NotoSansArabic-Bold.ttf
           weight: 700

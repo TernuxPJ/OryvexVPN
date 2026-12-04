@@ -23,12 +23,12 @@
   --font-sans: "Geist", "Vazirmatn", "VexoArabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", "Vazirmatn", "VexoArabic", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --bg: #070f22;
-  --surface: #0d1933;
-  --surface-2: #132347;
-  --surface-3: #1a2e5a;
-  --nav-bg: rgba(7, 15, 34, 0.88);
-  --line: #1e3563;
+  --bg: #04070f;
+  --surface: #0a101f;
+  --surface-2: #10192d;
+  --surface-3: #16223d;
+  --nav-bg: rgba(4, 7, 15, 0.88);
+  --line: #1b2845;
   --line-hi: rgba(255, 255, 255, 0.14);
   --ring: rgba(255, 255, 255, 0.07);
   --text: #f4f5f8;

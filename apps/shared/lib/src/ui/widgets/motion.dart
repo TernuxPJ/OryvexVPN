@@ -194,7 +194,7 @@ class PageSwitcher extends StatefulWidget {
 class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 340),
+    duration: const Duration(milliseconds: 240),
     value: 1,
   );
   late int _to = widget.index;
@@ -240,46 +240,46 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
   }
 
   Widget _layer(int i, double raw, bool animating, double dir) {
+    const double split = 0.36;
     final isTo = i == _to;
     final isFrom = animating && i == _from;
-    final visible = isTo || isFrom;
+
+    // Two-phase sequential transition: outgoing page finishes fading out cleanly
+    // before incoming page fades/glides in — never mixes OUT and IN frames together.
+    final bool showFrom = isFrom && raw < split;
+    final bool showTo = isTo && (!animating || raw >= split);
+    final bool visible = showFrom || showTo;
+
     final Widget child = RepaintBoundary(
       key: ValueKey<int>(i),
       child: widget.children[i],
     );
 
-    double opacity = 1.0;
-    double dx = 0.0;
-    double scale = 1.0;
-    if (isTo && animating) {
-      final enterT = Curves.easeOutQuart.transform(raw);
-      opacity = Curves.easeOutCubic.transform(raw).clamp(0.0, 1.0);
-      dx = dir * (1.0 - enterT) * 20.0;
-      scale = 0.978 + 0.022 * enterT;
-    } else if (isFrom) {
-      final exitT = Curves.easeInCubic.transform(raw);
-      opacity = (1.0 - exitT).clamp(0.0, 1.0);
-      dx = -dir * exitT * 16.0;
-      scale = 1.0 - 0.016 * exitT;
-    }
-
     Widget content = child;
-    if (animating && visible) {
+    if (animating && showFrom) {
+      final exitT = Curves.easeInCubic.transform((raw / split).clamp(0.0, 1.0));
+      final opacity = (1.0 - exitT).clamp(0.0, 1.0);
+      final dx = -dir * exitT * 10.0;
       content = Opacity(
         opacity: opacity,
-        child: Transform.translate(
-          offset: Offset(dx, 0),
-          child: Transform.scale(scale: scale, child: child),
-        ),
+        child: Transform.translate(offset: Offset(dx, 0), child: child),
+      );
+    } else if (animating && showTo) {
+      final enterT = Curves.easeOutCubic.transform(((raw - split) / (1.0 - split)).clamp(0.0, 1.0));
+      final opacity = enterT.clamp(0.0, 1.0);
+      final dx = dir * (1.0 - enterT) * 12.0;
+      content = Opacity(
+        opacity: opacity,
+        child: Transform.translate(offset: Offset(dx, 0), child: child),
       );
     }
 
     return Offstage(
       offstage: !visible,
       child: TickerMode(
-        enabled: visible,
+        enabled: isTo,
         child: IgnorePointer(
-          ignoring: !isTo,
+          ignoring: !isTo || (animating && raw < split),
           child: content,
         ),
       ),

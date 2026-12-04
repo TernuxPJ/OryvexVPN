@@ -44,10 +44,10 @@ class _MyLocationCardState extends State<MyLocationCard> with SingleTickerProvid
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1900));
 
   void _syncPulse(bool active) {
-    if (active) {
-      if (!_pulse.isAnimating) _pulse.repeat();
-    } else {
-      if (_pulse.isAnimating) _pulse.stop();
+    // Keep pin crisp without burning 60fps continuous map repaints on desktop/mobile.
+    if (_pulse.isAnimating) _pulse.stop();
+    if (active && _pulse.value != 0.45) {
+      _pulse.value = 0.45;
     }
   }
 

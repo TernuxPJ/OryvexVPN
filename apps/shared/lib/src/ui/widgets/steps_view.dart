@@ -3,7 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/steps.dart';
+import '../../core/country_names.dart';
+import '../../core/flag_codes.dart';
 import '../theme.dart';
+import 'tor_exit_picker.dart' show CountryFlag;
 import 'motion.dart';
 
 /// The connection's stages for the chosen protocol, live from the core's log, as a vertical
@@ -167,13 +170,10 @@ class _StepRow extends StatelessWidget {
                         alignment: Alignment.topRight,
                         children: [...previous, if (current != null) current],
                       ),
-                      child: Text(
-                        step.detail,
+                      child: _StepDetailLabel(
                         key: ValueKey<String>(step.detail),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                        style: Ox.body(14, color: retrying ? Ox.warn : Ox.secondary),
+                        detail: step.detail,
+                        color: retrying ? Ox.warn : Ox.secondary,
                       ),
                     ),
                   ),
@@ -355,6 +355,61 @@ class OxLink extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+
+/// Renders a step detail line, automatically replacing 2-letter country codes
+/// (such as "Trying DE", "Using exit in NL", "Using US (84 ms)") with a crisp
+/// inline [CountryFlag] and full country name.
+class _StepDetailLabel extends StatelessWidget {
+  const _StepDetailLabel({super.key, required this.detail, required this.color});
+
+  final String detail;
+  final Color color;
+
+  static final _countryPattern = RegExp(
+    r'^(Trying|Using exit in|Using|Connected to|Exit)\s+([A-Za-z]{2})(?:\b(.*)$)',
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final m = _countryPattern.firstMatch(detail.trim());
+    if (m != null) {
+      final prefix = m.group(1)!;
+      final cc = m.group(2)!.toLowerCase();
+      final suffix = m.group(3) ?? '';
+      if (hasFlagAsset(cc)) {
+        final label = isCountryCode(cc) ? countryName(cc) : cc.toUpperCase();
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Text(
+              '$prefix ',
+              style: Ox.body(14, color: color),
+            ),
+            CountryFlag(code: cc, size: 15),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                '$label$suffix',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Ox.body(14, weight: FontWeight.w500, color: color),
+              ),
+            ),
+          ],
+        );
+      }
+    }
+    return Text(
+      detail,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.right,
+      style: Ox.body(14, color: color),
     );
   }
 }
