@@ -15,14 +15,17 @@ directory = "./public"
 binding = "ASSETS"
 html_handling = "auto-trailing-slash"
 not_found_handling = "404-page"
-# Serve ALL HTML pages and static assets directly from Cloudflare's FREE, unlimited Static Assets CDN (0 Worker requests).
-# Invoke the Worker ONLY for dynamic API, download proxy, and live GitHub relay endpoints.
+# Serve ALL public HTML pages and static assets directly from Cloudflare's FREE, unlimited Static Assets CDN (0 Worker requests).
+# Invoke the Worker ONLY for dynamic API, app sync, download proxy, admin, and live GitHub relay endpoints.
 run_worker_first = [
+  "/api",
   "/api/*",
   "/download/*",
   "/fox-relay-worker.js",
   "/towix-relay-worker.js",
-  "/admin/api/*",
+  "/changelogs/changelog.txt",
+  "/maintenance/maintenance.txt",
+  "/admin/*",
   "/json"
 ]
 
