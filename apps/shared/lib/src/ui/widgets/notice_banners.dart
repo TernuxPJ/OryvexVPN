@@ -17,7 +17,7 @@ class NoticeBanners extends StatefulWidget {
   final CoreController controller;
 
   /// How often to silently check GitHub for updated, added, or removed notices.
-  static const pollInterval = Duration(seconds: 25);
+  static const pollInterval = Duration(seconds: 90);
 
   @override
   State<NoticeBanners> createState() => _NoticeBannersState();

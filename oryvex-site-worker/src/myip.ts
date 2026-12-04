@@ -181,6 +181,75 @@ function getOryvexMyIpHTML(): string {
     border-radius: 20px;
     padding: 1.15rem;
   }
+  .myip-map-card {
+    margin-top: 1.15rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    overflow: hidden;
+  }
+  .myip-map-wrap {
+    position: relative;
+    width: 100%;
+    height: 310px;
+    background: #060a12;
+    overflow: hidden;
+  }
+  .myip-map-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .myip-map-controls {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 4;
+  }
+  .myip-map-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: rgba(11, 15, 23, 0.88);
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(8px);
+    transition: border-color .15s, color .15s;
+  }
+  .myip-map-btn:hover { border-color: var(--accent-hover); color: var(--accent-hover); }
+  .myip-map-badge {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(11, 15, 23, 0.90);
+    backdrop-filter: blur(10px);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .myip-map-badge img {
+    width: 18px;
+    height: 13px;
+    border-radius: 3px;
+    object-fit: cover;
+    display: block;
+  }
   .skeleton { opacity: 0.45; }
 </style>
 </head>
@@ -314,6 +383,28 @@ function getOryvexMyIpHTML(): string {
       <div id="colo-val" class="font-mono text-sm font-semibold text-main mt-1">—</div>
     </div>
   </section>
+
+  <!-- Live Dark Map -->
+  <section class="myip-map-card">
+    <div class="flex items-center justify-between px-5 py-3.5 border-b border-line bg-surface-2">
+      <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-accent"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+        <span>Live Location Map</span>
+      </div>
+      <span id="map-zoom-lbl" class="font-mono text-xs text-muted">Zoom 9</span>
+    </div>
+    <div class="myip-map-wrap">
+      <canvas id="myip-map-canvas" class="myip-map-canvas"></canvas>
+      <div class="myip-map-controls">
+        <button type="button" id="map-zoom-in" class="myip-map-btn" aria-label="Zoom in">+</button>
+        <button type="button" id="map-zoom-out" class="myip-map-btn" aria-label="Zoom out">−</button>
+      </div>
+      <div id="map-badge" class="myip-map-badge">
+        <span class="ox-dot-live"></span>
+        <span>Locating on map…</span>
+      </div>
+    </div>
+  </section>
 </main>
 
 <!-- Exact Main-Page Footer -->
@@ -423,6 +514,7 @@ function loadIP() {
       document.getElementById('coords-val').textContent =
         (d.latitude != null && d.longitude != null) ? (d.latitude + ', ' + d.longitude) : '—';
       document.getElementById('colo-val').textContent = d.colo || '—';
+      updateMapLocation(d.latitude, d.longitude, d.city, d.country_name || d.country_code, cc);
     })
     .catch(function() {
       ipEl.classList.remove('skeleton');
@@ -441,7 +533,133 @@ document.getElementById('copyBtn').addEventListener('click', function() {
   });
 });
 
-document.getElementById('refreshBtn').addEventListener('click', function() { loadIP(); });
+document.getElementById('refreshBtn').addEventListener('click', function() { 
+var mapState = { lat: null, lon: null, zoom: 9, city: '', country: '', cc: '' };
+var tileCache = {};
+
+function lon2tile(lon, z) { return ((lon + 180) / 360) * Math.pow(2, z); }
+function lat2tile(lat, z) {
+  var rad = (lat * Math.PI) / 180;
+  return ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * Math.pow(2, z);
+}
+
+function drawMap() {
+  var canvas = document.getElementById('myip-map-canvas');
+  if (!canvas || mapState.lat == null || mapState.lon == null) return;
+  var rect = canvas.getBoundingClientRect();
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var w = Math.max(300, Math.round(rect.width));
+  var h = Math.max(220, Math.round(rect.height));
+  if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+  }
+  var ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // Carbon-black ocean/grid background fallback
+  ctx.fillStyle = '#060a12';
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(37, 99, 235, 0.08)';
+  ctx.lineWidth = 1;
+  for (var gx = 0; gx < w; gx += 36) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke(); }
+  for (var gy = 0; gy < h; gy += 36) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke(); }
+
+  var z = mapState.zoom;
+  var n = Math.pow(2, z);
+  var cx = lon2tile(mapState.lon, z);
+  var cy = lat2tile(mapState.lat, z);
+  var tileSize = 256;
+  var tilesX = Math.ceil(w / tileSize / 2) + 1;
+  var tilesY = Math.ceil(h / tileSize / 2) + 1;
+
+  for (var dx = -tilesX; dx <= tilesX; dx++) {
+    for (var dy = -tilesY; dy <= tilesY; dy++) {
+      var tx = Math.floor(cx) + dx;
+      var ty = Math.floor(cy) + dy;
+      if (ty < 0 || ty >= n) continue;
+      var wrappedX = ((tx % n) + n) % n;
+      var drawX = Math.round(w / 2 + (tx - cx) * tileSize);
+      var drawY = Math.round(h / 2 + (ty - cy) * tileSize);
+      var key = z + '/' + wrappedX + '/' + ty;
+      var img = tileCache[key];
+      if (!img) {
+        img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.src = 'https://basemaps.cartocdn.com/dark_all/' + key + '@2x.png';
+        img.onload = function() { drawMap(); };
+        tileCache[key] = img;
+      }
+      if (img.complete && img.naturalWidth > 0) {
+        ctx.drawImage(img, drawX, drawY, tileSize, tileSize);
+      }
+    }
+  }
+
+  // Subtle vignette + Electric Blue Location Pin at center
+  var px = w / 2;
+  var py = h / 2;
+  var glow = ctx.createRadialGradient(px, py, 2, px, py, 34);
+  glow.addColorStop(0, 'rgba(59, 130, 246, 0.45)');
+  glow.addColorStop(1, 'rgba(59, 130, 246, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(px, py, 34, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(px, py, 10, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(37, 99, 235, 0.28)';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#60a5fa';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(px, py, 5, 0, Math.PI * 2);
+  ctx.fillStyle = '#3b82f6';
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+}
+
+function updateMapLocation(lat, lon, city, country, cc) {
+  if (lat == null || lon == null || isNaN(lat) || isNaN(lon)) return;
+  mapState.lat = Number(lat);
+  mapState.lon = Number(lon);
+  mapState.city = city || '';
+  mapState.country = country || '';
+  mapState.cc = cc || '';
+
+  var lbl = [mapState.city, mapState.country].filter(Boolean).join(', ') || 'Location';
+  var badge = document.getElementById('map-badge');
+  if (badge) {
+    var flagHtml = (cc && /^[a-z]{2}$/.test(cc)) ? '<img src="/assets/flags/' + cc + '.png" alt="">' : '<span class="ox-dot-live"></span>';
+    badge.innerHTML = flagHtml + '<span>' + lbl + '</span><span class="font-mono text-muted">(' + mapState.lat.toFixed(2) + ', ' + mapState.lon.toFixed(2) + ')</span>';
+  }
+  var zl = document.getElementById('map-zoom-lbl');
+  if (zl) zl.textContent = 'Zoom ' + mapState.zoom;
+  drawMap();
+}
+
+var zin = document.getElementById('map-zoom-in');
+var zout = document.getElementById('map-zoom-out');
+if (zin) zin.addEventListener('click', function() {
+  mapState.zoom = Math.min(13, mapState.zoom + 1);
+  var zl = document.getElementById('map-zoom-lbl');
+  if (zl) zl.textContent = 'Zoom ' + mapState.zoom;
+  drawMap();
+});
+if (zout) zout.addEventListener('click', function() {
+  mapState.zoom = Math.max(3, mapState.zoom - 1);
+  var zl = document.getElementById('map-zoom-lbl');
+  if (zl) zl.textContent = 'Zoom ' + mapState.zoom;
+  drawMap();
+});
+window.addEventListener('resize', drawMap);
+
+loadIP(); });
 loadIP();
 </script>
 </body>

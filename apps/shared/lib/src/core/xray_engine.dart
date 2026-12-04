@@ -746,7 +746,7 @@ class XrayEngine {
     ];
 
     final config = <String, dynamic>{
-      'log': <String, dynamic>{'loglevel': settings.verbose ? 'debug' : 'warning'},
+      'log': <String, dynamic>{'loglevel': settings.verbose ? 'debug' : 'warning', if (!settings.verbose) 'access': 'none'},
       if (apiPort != null && apiPort > 0) 'stats': <String, dynamic>{},
       if (apiPort != null && apiPort > 0)
         'api': <String, dynamic>{

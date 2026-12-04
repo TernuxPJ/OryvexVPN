@@ -381,7 +381,7 @@ class _StepDetailLabel extends StatelessWidget {
       final cc = m.group(2)!.toLowerCase();
       final suffix = m.group(3) ?? '';
       if (hasFlagAsset(cc)) {
-        final label = isCountryCode(cc) ? countryName(cc) : cc.toUpperCase();
+        final label = countryName(cc);
         return Row(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.end,

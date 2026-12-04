@@ -65,7 +65,7 @@ class CoreController extends ChangeNotifier {
   ConnectionPlan plan;
 
   final List<LogLine> logs = <LogLine>[];
-  static const maxLogs = 3000;
+  static const maxLogs = 400;
 
   /// Bumped on every change to [logs], so views can tell cheaply whether to rebuild.
   int logRevision = 0;

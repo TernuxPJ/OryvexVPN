@@ -629,7 +629,7 @@ try {
     var lastTick = startedAt;
     var busy = false;
     Timer? timer;
-    timer = Timer.periodic(const Duration(seconds: 2), (_) async {
+    timer = Timer.periodic(const Duration(seconds: 3), (_) async {
       if (!identical(_current, s) || !s.alive) {
         timer?.cancel();
         return;
