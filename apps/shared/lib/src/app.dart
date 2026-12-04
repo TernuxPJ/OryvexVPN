@@ -275,7 +275,7 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
             if (updateAvailable) {
               unawaited(u.openDownload());
             } else {
-              unawaited(u.checkNow());
+              unawaited(u.check());
             }
           },
         ),
@@ -1234,7 +1234,7 @@ Future<void> _showUpdateAvailableModal(
                           borderRadius: BorderRadius.circular(13),
                           border: Border.all(color: Ox.blue.withValues(alpha: 0.45)),
                         ),
-                        child: Icon(Icons.system_update_rounded, size: 22, color: Ox.blue),
+                        child: const Icon(Icons.system_update_rounded, size: 22, color: Ox.blue),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -1262,7 +1262,7 @@ Future<void> _showUpdateAvailableModal(
                         ),
                         child: Text(
                           'v${release.version}',
-                          style: Ox.mono(12, weight: FontWeight.w600, color: Ox.link),
+                          style: Ox.body(12, weight: FontWeight.w600, color: Ox.link).copyWith(fontFamily: Ox.mono),
                         ),
                       ),
                     ],
@@ -1290,7 +1290,7 @@ Future<void> _showUpdateAvailableModal(
                                   child: Container(
                                     width: 5,
                                     height: 5,
-                                    decoration: BoxDecoration(
+                                    decoration: const BoxDecoration(
                                       color: Ox.blue,
                                       shape: BoxShape.circle,
                                     ),

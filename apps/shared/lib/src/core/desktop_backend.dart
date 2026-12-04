@@ -118,12 +118,6 @@ try {
   $r = Invoke-RestMethod -Uri 'https://oryvex.top/api/release' -TimeoutSec 12 -Headers @{ 'User-Agent' = 'OryvexVPN-Updater' }
   if ($r -and $r.version) { $latest = "$($r.version)".Trim().TrimStart('v') }
 } catch {}
-if ([string]::IsNullOrWhiteSpace($latest)) {
-  try {
-    $g = Invoke-RestMethod -Uri 'https://api.github.com/repos/TernuxPJ/OryvexVPN/releases/latest' -TimeoutSec 12 -Headers @{ 'User-Agent' = 'OryvexVPN-Updater' }
-    if ($g -and $g.tag_name) { $latest = "$($g.tag_name)".Trim().TrimStart('v') }
-  } catch {}
-}
 if ([string]::IsNullOrWhiteSpace($latest)) { exit 0 }
 
 function Parse-Ver([string]$v) {
@@ -166,9 +160,8 @@ try {
 ''';
       psFile.writeAsStringSync(watcherPs, flush: true);
 
-      const dq = '"';
       final vbsContent =
-          'CreateObject(${dq}WScript.Shell${dq}).Run ${dq}powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File $dq$dq${psFile.path}$dq$dq${dq}, 0, False\r\n';
+          'CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File ""${psFile.path}""", 0, False\r\n';
       vbsFile.writeAsStringSync(vbsContent, flush: true);
 
       await Process.run(
