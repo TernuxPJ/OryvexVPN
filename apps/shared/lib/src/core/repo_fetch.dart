@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'https_client.dart';
 
 /// Shared live data fetcher for `/notice/`, `/maintenance/`, and `/changelogs/`
@@ -12,12 +14,28 @@ class RepoFetch {
     'Pragma': 'no-cache',
   };
 
+  /// Returns true when the server responded with Cloudflare Error 1027, HTTP 429/502/503,
+  /// or an HTML error page instead of plain-text/JSON API data.
+  static bool isUnavailableResponse(int statusCode, String bodyPreview) {
+    if (statusCode == 429 || statusCode == 502 || statusCode == 503 || statusCode == 520 || statusCode == 522) {
+      return true;
+    }
+    final low = bodyPreview.trimLeft().toLowerCase();
+    if (low.startsWith('<!doctype html') || low.startsWith('<html')) {
+      return true;
+    }
+    if (low.contains('error 1027') || low.contains('temporarily rate limited')) {
+      return true;
+    }
+    return false;
+  }
+
   /// Returns a constant live ref identifier (server serves live D1 data directly).
   static Future<String> resolveLiveRef({int? socksPort, bool forceRefresh = false}) async => 'live';
 
   /// Fetches a live file (e.g. `notice/info.txt`, `maintenance/maintenance.txt`,
   /// `changelogs/changelog.txt`) from `https://oryvex.top`.
-  /// Returns `null` only on network failure (HTTP 404 returns the 404 reply).
+  /// Returns `null` on network failure or temporary service outage (Error 1027 / 429 / 503 / HTML).
   static Future<HttpsBytesReply?> fetchFile(
     String relativePath, {
     required String ref,
@@ -25,12 +43,19 @@ class RepoFetch {
     int? socksPort,
   }) async {
     final clean = relativePath.startsWith('/') ? relativePath.substring(1) : relativePath;
-    return _tryHost(
+    final reply = await _tryHost(
       _siteHost,
       '/$clean?cb=$bust',
       socksPort: socksPort,
       timeout: const Duration(seconds: 8),
     );
+    if (reply == null) return null;
+    final sampleLen = reply.bytes.length > 512 ? 512 : reply.bytes.length;
+    final preview = utf8.decode(reply.bytes.sublist(0, sampleLen), allowMalformed: true);
+    if (isUnavailableResponse(reply.statusCode, preview)) {
+      return null;
+    }
+    return reply;
   }
 
   static Future<HttpsBytesReply?> _tryHost(

@@ -81,6 +81,7 @@ class CoreController extends ChangeNotifier {
 
   /// Connected exit location details resolved live through the active VPN tunnel.
   String? connectedCountryCode;
+  bool locationUnavailable = false;
   String? connectedCountryLabel;
   String? connectedCity;
   String? connectedIsp;
@@ -630,6 +631,7 @@ class CoreController extends ChangeNotifier {
     _exitNodeModalTriggered = false;
     torExitMs = null;
     connectedCountryCode = null;
+    locationUnavailable = false;
     connectedCountryLabel = null;
     connectedCity = null;
     connectedIsp = null;
@@ -667,6 +669,7 @@ class CoreController extends ChangeNotifier {
     coreUptime = null;
     connectedAt = null;
     connectedCountryCode = null;
+    locationUnavailable = false;
     connectedCountryLabel = null;
     connectedCity = null;
     connectedIsp = null;
@@ -877,6 +880,7 @@ class CoreController extends ChangeNotifier {
     _exitNodeModalTriggered = false;
     torExitMs = null;
     connectedCountryCode = null;
+    locationUnavailable = false;
     connectedCountryLabel = null;
     connectedCity = null;
     connectedIsp = null;
@@ -1529,6 +1533,7 @@ class CoreController extends ChangeNotifier {
   Future<void> refreshLocation() async {
     if (state != CoreState.connected || _resolvingLocation) return;
     connectedCountryCode = null;
+    locationUnavailable = false;
     connectedCountryLabel = null;
     connectedCity = null;
     connectedIsp = null;
@@ -1888,18 +1893,14 @@ class CoreController extends ChangeNotifier {
     }
   }
 
-  /// Probes rich GeoIP endpoints (ipwho.is, ipinfo.io, ipapi.co) + Cloudflare trace
-  /// through the active tunnel to discover real Exit IP, Country, City, ISP, and Lat/Lon.
+  /// Probes ONLY OryvexVPN's own Location APIs (`myip.oryvex.top/api` and `oryvex.top/api/geo`)
+  /// through the active tunnel. Never falls back to external third-party GeoIP services;
+  /// sets `locationUnavailable = true` if our location API is temporarily unreachable.
   Future<bool> _probeExitCountry(int run, {int? socksPort}) async {
-    // 3a-rich. Rich GeoIP JSON (ipwho.is -> ip, country_code, country, city, latitude, longitude, connection.isp)
     if (_run == run && state == CoreState.connected && (connectedCity == null || connectedLat == null)) {
+      locationUnavailable = false;
       for (final (host, path) in const <(String, String)>[
         ('myip.oryvex.top', '/api'),
-        ('api.ip.sb', '/geoip'),
-        ('ipwho.is', '/'),
-        ('ipinfo.io', '/json'),
-        ('ipapi.co', '/json/'),
-        ('speed.cloudflare.com', '/meta'),
         ('oryvex.top', '/api/geo'),
       ]) {
         if (_run != run || state != CoreState.connected) return false;
@@ -1911,6 +1912,10 @@ class CoreController extends ChangeNotifier {
             timeout: usesTor ? const Duration(seconds: 10) : const Duration(seconds: 6),
           );
           if (!reply.ok || reply.body.isEmpty) continue;
+          final low = reply.body.trimLeft().toLowerCase();
+          if (low.startsWith('<!doctype html') || low.startsWith('<html') || low.contains('error 1027')) {
+            continue;
+          }
           final decoded = jsonDecode(reply.body);
           if (decoded is! Map) continue;
           if (decoded['success'] == false) continue;
@@ -1919,12 +1924,6 @@ class CoreController extends ChangeNotifier {
           final cname = (decoded['country_name'] ?? decoded['country'])?.toString().trim() ?? '';
           final city = (decoded['city'] as String?)?.trim() ?? '';
           final ip = ((decoded['ip'] ?? decoded['clientIp']) as String?)?.trim() ?? '';
-          String isp = '';
-          if (decoded['connection'] is Map) {
-            isp = ((decoded['connection'] as Map)['isp'] ?? (decoded['connection'] as Map)['org'] ?? '').toString().trim();
-          } else {
-            isp = (decoded['isp'] ?? decoded['organization'] ?? decoded['asOrganization'] ?? decoded['org'] ?? '').toString().trim();
-          }
           double? parseCoord(Object? raw) {
             if (raw is num) return raw.toDouble();
             if (raw is String) return double.tryParse(raw.trim());
@@ -1932,76 +1931,17 @@ class CoreController extends ChangeNotifier {
           }
           double? lat = parseCoord(decoded['latitude'] ?? decoded['lat']);
           double? lon = parseCoord(decoded['longitude'] ?? decoded['lon']);
-          if ((lat == null || lon == null) && decoded['loc'] is String) {
-            final parts = (decoded['loc'] as String).split(',');
-            if (parts.length == 2) {
-              lat = double.tryParse(parts[0].trim());
-              lon = double.tryParse(parts[1].trim());
-            }
-          }
 
           var resolvedCc = cc;
           var resolvedName = (cname.length > 2) ? cname : (isCountryCode(cc) ? countryName(cc) : '');
           var resolvedCity = city;
-          var coloCode = (decoded['colo'] as String?)?.trim().toUpperCase() ?? '';
+          final coloCode = (decoded['colo'] as String?)?.trim().toUpperCase() ?? '';
           final isCloudflareIp = ip.startsWith('104.28.') ||
               ip.startsWith('172.70.') ||
               ip.startsWith('172.71.') ||
               ip.startsWith('162.158.') ||
               ip.toLowerCase().startsWith('2a09:bac') ||
-              ip.toLowerCase().startsWith('2a06:98c0:') ||
-              isp.toLowerCase().contains('cloudflare');
-          if (!settings.bypassOnly && isCloudflareIp && host != 'speed.cloudflare.com' && host != 'myip.oryvex.top') {
-            // Third-party GeoIP databases (ipinfo.io / ipwho.is) frequently mis-geolocate
-            // Cloudflare Anycast/WARP/Worker egress IPs to stale cities (e.g. Toronto or Iran).
-            // Query Cloudflare's live /meta endpoint through the tunnel for authoritative PoP geo.
-            try {
-              final meta = await HttpsGet.fetch(
-                'speed.cloudflare.com',
-                '/meta',
-                socksPort: socksPort,
-                timeout: const Duration(seconds: 5),
-              );
-              if (meta.ok && meta.body.isNotEmpty) {
-                final md = jsonDecode(meta.body);
-                if (md is Map) {
-                  final mc = (md['colo'] as String?)?.trim().toUpperCase() ?? '';
-                  final mcc = (md['country'] as String?)?.trim().toLowerCase() ?? '';
-                  final mcity = (md['city'] as String?)?.trim() ?? '';
-                  final mlat = parseCoord(md['latitude']);
-                  final mlon = parseCoord(md['longitude']);
-                  if (mc.isNotEmpty) coloCode = mc;
-                  if (isCountryCode(mcc) && mcc != 'xx' && mcc != 't1') {
-                    resolvedCc = mcc;
-                    resolvedName = countryName(mcc);
-                    if (mcity.isNotEmpty) resolvedCity = mcity;
-                    if (mlat != null && mlon != null) {
-                      lat = mlat;
-                      lon = mlon;
-                    }
-                  }
-                }
-              }
-            } catch (_) {}
-            if (coloCode.isEmpty) {
-              try {
-                final trace = await HttpsGet.fetch(
-                  'www.cloudflare.com',
-                  '/cdn-cgi/trace',
-                  socksPort: socksPort,
-                  timeout: const Duration(seconds: 5),
-                );
-                if (trace.ok && trace.body.isNotEmpty) {
-                  for (final tl in trace.body.split('\n')) {
-                    if (tl.startsWith('colo=')) {
-                      coloCode = tl.substring(5).trim().toUpperCase();
-                      break;
-                    }
-                  }
-                }
-              } catch (_) {}
-            }
-          }
+              ip.toLowerCase().startsWith('2a06:98c0:');
           if (!settings.bypassOnly &&
               isCloudflareIp &&
               coloCode.isNotEmpty &&
@@ -2015,10 +1955,10 @@ class CoreController extends ChangeNotifier {
           }
 
           if (isCountryCode(resolvedCc) && resolvedCc != 'xx' && resolvedCc != 't1') {
+            locationUnavailable = false;
             connectedCountryCode = resolvedCc;
             connectedCountryLabel = resolvedName.isNotEmpty ? resolvedName : countryName(resolvedCc);
             if (resolvedCity.isNotEmpty) connectedCity = resolvedCity;
-            if (isp.isNotEmpty) connectedIsp = isp;
             if (ip.isNotEmpty) {
               connectedIp = ip;
               edge = ip;
@@ -2036,118 +1976,10 @@ class CoreController extends ChangeNotifier {
           continue;
         }
       }
-    }
-
-    // 3a. Cloudflare trace endpoints (fast, zero-key, returns loc=CC, ip=..., colo=...).
-    for (final host in const ['oryvex.top', 'www.cloudflare.com', 'cloudflare.com']) {
-      if (_run != run || state != CoreState.connected) return false;
-      HttpsReply reply;
-      try {
-        reply = await HttpsGet.fetch(
-          host,
-          '/cdn-cgi/trace',
-          socksPort: socksPort,
-          timeout: usesTor ? const Duration(seconds: 10) : const Duration(seconds: 6),
-        );
-      } catch (_) {
-        continue;
+      if (connectedCountryCode == null && _run == run && state == CoreState.connected) {
+        locationUnavailable = true;
+        _notify();
       }
-      if (!reply.ok || reply.body.isEmpty) continue;
-      String? loc;
-      String? ip;
-      String? colo;
-      for (final rawLine in reply.body.split('\n')) {
-        final idx = rawLine.indexOf('=');
-        if (idx <= 0) continue;
-        final k = rawLine.substring(0, idx).trim();
-        final v = rawLine.substring(idx + 1).trim();
-        if (k == 'loc' && v.length == 2) loc = v.toLowerCase();
-        if (k == 'ip' && v.isNotEmpty) ip = v;
-        if (k == 'colo' && v.isNotEmpty) colo = v;
-      }
-      var updated = false;
-      final coloUpper = (colo ?? '').toUpperCase();
-      final traceWarp = (ip ?? '').startsWith('104.28.') ||
-          (ip ?? '').startsWith('172.71.') ||
-          (ip ?? '').toLowerCase().startsWith('2a09:bac');
-      if (!settings.bypassOnly &&
-          traceWarp &&
-          coloUpper.isNotEmpty &&
-          _cfColoGeo.containsKey(coloUpper)) {
-        final cg = _cfColoGeo[coloUpper]!;
-        connectedCountryCode = cg.$1;
-        connectedCountryLabel = countryName(cg.$1);
-        connectedCity ??= cg.$2;
-        connectedLat ??= cg.$3;
-        connectedLon ??= cg.$4;
-        if (ip != null && ip.isNotEmpty) connectedIp ??= ip;
-        _gui('[+] connected location ${cg.$2}, ${connectedCountryLabel!} (${cg.$1.toUpperCase()}) · Edge $coloUpper');
-        updated = true;
-      } else if (loc != null && isCountryCode(loc) && loc != 'xx' && loc != 't1' && connectedCountryCode == null) {
-        connectedCountryCode = loc;
-        connectedCountryLabel = countryName(loc);
-        _gui('[+] connected country ${loc.toUpperCase()} (${connectedCountryLabel!})');
-        updated = true;
-      }
-      if ((edge == null || edge!.isEmpty) && ip != null && ip.isNotEmpty) {
-        edge = (colo != null && colo.isNotEmpty) ? '$ip ($colo)' : ip;
-        _session?.gateway = edge;
-        updated = true;
-      }
-      if (updated) _notify();
-      if (connectedCountryCode != null) return true;
-    }
-
-    // 3b. JSON GeoIP fallback (api.country.is -> {"ip":"...","country":"DE"}).
-    if (_run == run && state == CoreState.connected && connectedCountryCode == null) {
-      try {
-        final reply = await HttpsGet.fetch(
-          'api.country.is',
-          '/',
-          socksPort: socksPort,
-          timeout: const Duration(seconds: 6),
-        );
-        if (reply.ok && reply.body.isNotEmpty) {
-          final decoded = jsonDecode(reply.body);
-          if (decoded is Map) {
-            final cc = (decoded['country'] as String?)?.trim().toLowerCase() ?? '';
-            final ip = (decoded['ip'] as String?)?.trim() ?? '';
-            if (isCountryCode(cc) && cc != 'xx' && cc != 't1') {
-              connectedCountryCode = cc;
-              connectedCountryLabel = countryName(cc);
-              _gui('[+] connected country ${cc.toUpperCase()} (${connectedCountryLabel!})');
-              if ((edge == null || edge!.isEmpty) && ip.isNotEmpty) {
-                edge = ip;
-                _session?.gateway = edge;
-              }
-              _notify();
-              return true;
-            }
-          }
-        }
-      } catch (_) {}
-    }
-
-    // 3c. Plain-text fallback (ipinfo.io/country -> "DE").
-    if (_run == run && state == CoreState.connected && connectedCountryCode == null) {
-      try {
-        final reply = await HttpsGet.fetch(
-          'ipinfo.io',
-          '/country',
-          socksPort: socksPort,
-          timeout: const Duration(seconds: 6),
-        );
-        if (reply.ok && reply.body.isNotEmpty) {
-          final cc = reply.body.trim().toLowerCase();
-          if (isCountryCode(cc) && cc != 'xx' && cc != 't1') {
-            connectedCountryCode = cc;
-            connectedCountryLabel = countryName(cc);
-            _gui('[+] connected country ${cc.toUpperCase()} (${connectedCountryLabel!})');
-            _notify();
-            return true;
-          }
-        }
-      } catch (_) {}
     }
     return connectedCountryCode != null;
   }

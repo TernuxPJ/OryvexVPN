@@ -68,11 +68,10 @@ class _MyLocationCardState extends State<MyLocationCard> with SingleTickerProvid
     final pinLon = c.connectedLon ?? fallbackCoords?.$2;
     final dark = Ox.darkMode;
     final activeRoute = Choices.protocols[c.activeProtocol ?? c.settings.protocol] ?? 'Auto';
-    final countryText = c.connectedCountryLabel ?? (cc.isNotEmpty ? cc.toUpperCase() : 'Locating…');
+    final countryText = c.connectedCountryLabel ?? (cc.isNotEmpty ? cc.toUpperCase() : (c.locationUnavailable ? 'Location temporarily unavailable' : 'Locating…'));
     final cityText = (c.connectedCity ?? '').trim();
     final locationHeadline = cityText.isNotEmpty ? '$cityText, $countryText' : countryText;
     final ipText = (c.connectedIp ?? c.edge ?? '').trim();
-    final ispText = (c.connectedIsp ?? '').trim();
     final allowNetworkTiles = c.backend.platformLabel != 'test';
     final showTileMap = allowNetworkTiles;
     final mapLat = connected && pinLat != null ? pinLat : 38.0;
@@ -321,7 +320,7 @@ class _MyLocationCardState extends State<MyLocationCard> with SingleTickerProvid
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        ispText.isNotEmpty ? '$activeRoute · $ispText' : 'Active via $activeRoute',
+                        (c.locationUnavailable && cc.isEmpty) ? 'Location API currently unavailable · $activeRoute' : 'Active via $activeRoute',
                         style: Ox.body(12, color: Ox.secondary),
                         overflow: TextOverflow.ellipsis,
                       ),

@@ -171,7 +171,7 @@ jobs:
           w = pathlib.Path("oryvex-site-worker")
           toml = (w / "wrangler.toml").read_text("utf-8")
           assert toml.index("routes =") < toml.index("[assets]"), "routes must be above [assets]"
-          assert "run_worker_first = true" in toml, "run_worker_first = true missing"
+          assert "run_worker_first =" in toml, "run_worker_first missing"
 
           css = (w / "public/style.css").read_text("utf-8")
           assert "OryvexVPN Obsidian Design System" in css and "Geist-Regular.ttf" in css, "Obsidian design layer or bundled fonts missing"

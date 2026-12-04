@@ -324,24 +324,35 @@ class UpdateService extends ChangeNotifier {
           'User-Agent': 'OryvexVPN-update-check',
         },
       );
-      if (reply.statusCode == 404) {
+      final bodyLow = reply.body.trimLeft().toLowerCase();
+      final unavailable = reply.statusCode == 429 ||
+          reply.statusCode == 502 ||
+          reply.statusCode == 503 ||
+          bodyLow.startsWith('<!doctype html') ||
+          bodyLow.startsWith('<html') ||
+          bodyLow.contains('error 1027') ||
+          bodyLow.contains('temporarily rate limited');
+      if (unavailable) {
+        problem = 'Update service is temporarily unavailable. Please try again later.';
+        latest = null;
+      } else if (reply.statusCode == 404) {
         problem = 'No release has been published yet.';
       } else if (reply.ok) {
         found = ReleaseInfo.fromGitHub(reply.body);
-        if (found == null) problem = 'The release information could not be read.';
+        if (found == null) {
+          problem = 'Update service is temporarily unavailable. Please try again later.';
+          latest = null;
+        }
       } else {
-        problem = (reply.statusCode == 403 || reply.statusCode == 429)
-            ? 'Update server asked to slow down. Try again in a while.'
-            : 'Update server answered ${reply.statusCode}.';
+        problem = 'Update service is temporarily unavailable. Please try again later.';
+        latest = null;
       }
     } on TimeoutException {
-      problem = viaTunnel
-          ? 'Update server did not answer through the tunnel.'
-          : 'Update server did not answer. Connect and try again.';
+      problem = 'Update service is temporarily unavailable. Please try again later.';
+      latest = null;
     } on Object {
-      problem = viaTunnel
-          ? 'Could not reach the update server through the tunnel.'
-          : 'Could not reach the update server. Connect and try again.';
+      problem = 'Update service is temporarily unavailable. Please try again later.';
+      latest = null;
     }
     if (_disposed) return;
 
@@ -354,8 +365,7 @@ class UpdateService extends ChangeNotifier {
       unawaited(_saveCache());
     } else {
       error = problem;
-      // A cached newer release still counts: keep saying so instead of hiding it on a failure.
-      status = updateAvailable ? UpdateStatus.available : UpdateStatus.failed;
+      status = UpdateStatus.failed;
     }
     _notify();
   }
