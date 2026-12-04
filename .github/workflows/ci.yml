@@ -309,3 +309,113 @@ jobs:
             }
             Write-Host "OK: $s"
           }
+
+
+  xray-download-verification:
+    name: Verify Windows & Android Xray-core Downloads
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify Xray-core v25.3.6 downloads (Windows x64, Android arm64-v8a, Android armeabi-v7a)
+        run: |
+          set -euo pipefail
+          XRAY_VER="v25.3.6"
+          mkdir -p /tmp/xray-test/win64 /tmp/xray-test/arm64 /tmp/xray-test/arm32
+
+          echo "=== [1/3] Windows x64 (Xray-windows-64.zip) ==="
+          curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-windows-64.zip" -o /tmp/xray-test/win64.zip
+          unzip -o -j /tmp/xray-test/win64.zip xray.exe geoip.dat geosite.dat -d /tmp/xray-test/win64
+          test -s /tmp/xray-test/win64/xray.exe
+          test -s /tmp/xray-test/win64/geoip.dat
+          test -s /tmp/xray-test/win64/geosite.dat
+          file /tmp/xray-test/win64/xray.exe
+
+          echo "=== [2/3] Android arm64-v8a (Xray-android-arm64-v8a.zip) ==="
+          curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-android-arm64-v8a.zip" -o /tmp/xray-test/arm64.zip
+          unzip -o -j /tmp/xray-test/arm64.zip xray -d /tmp/xray-test/arm64
+          test -s /tmp/xray-test/arm64/xray
+          file /tmp/xray-test/arm64/xray
+
+          echo "=== [3/3] Android armeabi-v7a (arm32-v7a with linux fallback) ==="
+          if ! curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-android-arm32-v7a.zip" -o /tmp/xray-test/arm32.zip; then
+            curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-linux-arm32-v7a.zip" -o /tmp/xray-test/arm32.zip
+          fi
+          unzip -o -j /tmp/xray-test/arm32.zip xray -d /tmp/xray-test/arm32
+          test -s /tmp/xray-test/arm32/xray
+          file /tmp/xray-test/arm32/xray
+
+          sha256sum /tmp/xray-test/win64/xray.exe /tmp/xray-test/arm64/xray /tmp/xray-test/arm32/xray
+          echo "[OK] All 3 Xray-core download packages verified!"
+
+  tor-towix-android-ci-test:
+    name: Tor / Towix Core Live Pre-Bootstrap & Android Verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: oryvexcore -> target
+          key: ci-tor-android-ubuntu-latest
+
+      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+
+      - name: Test Rust Tor/Towix core (features tor,tor-exit-country) & live pre-bootstrap cache
+        working-directory: oryvexcore
+        run: |
+          set -euo pipefail
+          cargo test --lib --features tor,tor-exit-country
+          cargo build --release --features tor,tor-exit-country
+          mkdir -p /tmp/towix-android-seed
+          timeout 150 ./target/release/oryvexcore --towix-seed-cache /tmp/towix-android-seed
+          TOTAL_BYTES=$(du -sb /tmp/towix-android-seed | awk '{print $1}')
+          echo "Seeded Towix consensus cache size: ${TOTAL_BYTES} bytes"
+          test "${TOTAL_BYTES}" -ge 262144
+          ls -lh /tmp/towix-android-seed
+          echo "[OK] Tor/Towix consensus pre-bootstrap verified for Android bundling!"
+
+  tor-towix-windows-ci-test:
+    name: Tor / Towix Core Live Test (Windows)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: oryvexcore -> target
+          key: ci-tor-windows-2022
+
+      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+
+      - name: Build & test Tor/Towix core + live Windows consensus pre-bootstrap
+        working-directory: oryvexcore
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          cargo test --lib --features tor,tor-exit-country
+          cargo build --release --features tor,tor-exit-country
+          $seedDir = Join-Path $env:TEMP "oryvex-towix-win-seed"
+          if (Test-Path $seedDir) { Remove-Item -Recurse -Force $seedDir }
+          New-Item -ItemType Directory -Force -Path $seedDir | Out-Null
+          $proc = Start-Process -FilePath ".\target\release\oryvexcore.exe" -ArgumentList "--towix-seed-cache", $seedDir -NoNewWindow -PassThru
+          if (-not $proc.WaitForExit(150000)) {
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            throw "Windows Towix pre-bootstrap timed out after 150s"
+          }
+          if ($proc.ExitCode -ne 0) {
+            throw "oryvexcore.exe --towix-seed-cache exited with code $($proc.ExitCode)"
+          }
+          $totalBytes = (Get-ChildItem -Path $seedDir -Recurse -File | Measure-Object -Property Length -Sum).Sum
+          Write-Host "Windows Towix consensus cache size: $totalBytes bytes"
+          if ($totalBytes -lt 262144) {
+            throw "Windows Towix cache too small ($totalBytes bytes < 256 KB)"
+          }
+          Get-ChildItem -Path $seedDir
+          Write-Host "[OK] Tor/Towix core verified cleanly on Windows!"

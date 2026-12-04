@@ -381,17 +381,45 @@ mod with_tor {
             || m.contains("unable to bootstrap a working directory")
     }
 
-    fn has_warm_cache(state: &Path) -> bool {
-        let cache = state.join("cache");
-        let Ok(entries) = std::fs::read_dir(&cache) else {
-            return false;
+    fn dir_cache_bytes(dir: &Path) -> u64 {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return 0;
         };
+        let mut total = 0u64;
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_file() {
                 if let Ok(meta) = path.metadata() {
-                    if meta.len() > 16 * 1024 {
-                        return true;
+                    total = total.saturating_add(meta.len());
+                }
+            } else if path.is_dir() {
+                total = total.saturating_add(dir_cache_bytes(&path));
+            }
+        }
+        total
+    }
+
+    /// True only when the master cache holds a real populated Arti consensus (>256 KB,
+    /// NOT an empty ~40 KB SQLite schema file from an interrupted first run) and was
+    /// refreshed within the last 18 hours so consensus does not need a full cold download.
+    fn has_warm_cache(state: &Path) -> bool {
+        let cache = state.join("cache");
+        if dir_cache_bytes(&cache) < 256 * 1024 {
+            return false;
+        }
+        let Ok(entries) = std::fs::read_dir(&cache) else {
+            return false;
+        };
+        let now = std::time::SystemTime::now();
+        for entry in entries.flatten() {
+            if let Ok(meta) = entry.metadata() {
+                if meta.is_file() && meta.len() >= 128 * 1024 {
+                    if let Ok(modified) = meta.modified() {
+                        if let Ok(age) = now.duration_since(modified) {
+                            if age < Duration::from_secs(18 * 60 * 60) {
+                                return true;
+                            }
+                        }
                     }
                 }
             }
@@ -400,23 +428,13 @@ mod with_tor {
     }
 
     fn dir_has_cache_data(dir: &Path) -> bool {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return false;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_file() {
-                if let Ok(meta) = path.metadata() {
-                    if meta.len() > 16 * 1024 {
-                        return true;
-                    }
-                }
-            }
-        }
-        false
+        dir_cache_bytes(dir) >= 256 * 1024
     }
 
     fn seed_master_cache_from_bundle(master_cache: &Path) {
+        if dir_has_cache_data(master_cache) {
+            return;
+        }
         let mut candidates: Vec<PathBuf> = Vec::new();
         if let Ok(env_dir) = std::env::var("ORYVEX_TOWIX_SEED_CACHE") {
             let trimmed = env_dir.trim();
@@ -431,9 +449,13 @@ mod with_tor {
         }
         for src in candidates {
             if dir_has_cache_data(&src) {
+                // Wipe any tiny empty SQLite file (<256KB) from prior failed runs before seeding.
+                let _ = std::fs::remove_dir_all(master_cache);
+                let _ = prepare_dir(master_cache);
                 copy_dir_skip_locks(&src, master_cache);
                 log::info!(
-                    "[+] towix: seeded pre-bootstrapped consensus cache from {} (fast-resume ready)",
+                    "[+] towix: seeded pre-bootstrapped consensus cache ({} KB) from {}",
+                    dir_cache_bytes(master_cache) / 1024,
                     src.display()
                 );
                 return;
@@ -709,33 +731,23 @@ mod with_tor {
                                 .as_secs()
                                 .saturating_sub(seen.load(Ordering::Relaxed));
                             let reached = progress_permille.load(Ordering::Relaxed);
-                            // Blackdey-style TorBootstrapWatch smart stall budget:
-                            // - Stuck below 8% (guard never connected): drop quickly (12s warm / 15s cold).
-                            // - Stuck at 8%..44% (guard handshook / 15% stall): drop quickly (15s warm / 20s cold)
-                            //   and rotate immediately to the next strict-TLS HTTP-101 batch.
-                            // - Reached 45%..74% (actively downloading consensus/descriptors):
-                            //   allow 42s on cold cache, 20s on warm cache.
-                            // - Reached >=75% (building circuits): drop after 18s if stalled.
+                            // Smart TorBootstrapWatch stall budget:
+                            // - Stuck below 8% (guard/PT never connected): drop fast after 15s.
+                            // - Reached 8%..44% (guard IS connected at 15%; Arti holds at 15% while
+                            //   downloading the ~1.5-2.5 MB consensus over WebTunnel): allow 45s (warm)
+                            //   or 75s (cold) so a working bridge is never killed mid-consensus download!
+                            // - Reached 45%..74% (downloading microdescriptors): allow 45s (warm) / 75s (cold).
+                            // - Reached >=75% (building circuits): allow 30s.
                             let effective_limit = if reached < 80 {
-                                if warm_cache {
-                                    limit.as_secs().min(12)
-                                } else {
-                                    limit.as_secs().min(15)
-                                }
-                            } else if reached < 450 {
-                                if warm_cache {
-                                    limit.as_secs().min(15)
-                                } else {
-                                    limit.as_secs().min(20)
-                                }
+                                15
                             } else if reached < 750 {
                                 if warm_cache {
-                                    limit.as_secs().min(20)
+                                    limit.as_secs().max(45)
                                 } else {
-                                    42
+                                    limit.as_secs().max(75)
                                 }
                             } else {
-                                limit.as_secs().min(18)
+                                limit.as_secs().max(30)
                             };
 
                             if quiet >= effective_limit {
@@ -1086,9 +1098,9 @@ mod with_tor {
         }
         if crate::bridges::is_towix() {
             if has_warm_cache(state) {
-                Duration::from_secs(32)
+                Duration::from_secs(75)
             } else {
-                Duration::from_secs(55)
+                Duration::from_secs(120)
             }
         } else {
             BRIDGE_PROBE
@@ -1103,9 +1115,9 @@ mod with_tor {
             .unwrap_or_else(|| {
                 if crate::bridges::is_towix() {
                     if has_warm_cache(state) {
-                        Duration::from_secs(15)
+                        Duration::from_secs(45)
                     } else {
-                        Duration::from_secs(20)
+                        Duration::from_secs(75)
                     }
                 } else {
                     STALL_LIMIT
