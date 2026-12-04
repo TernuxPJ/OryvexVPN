@@ -46,6 +46,7 @@ pub fn listen_address() -> SocketAddr {
 pub fn http_listen_address() -> Option<SocketAddr> {
     std::env::var("ORYVEXCORE_TOR_HTTP")
         .ok()
+        .or_else(|| std::env::var("ORYVEXCORE_HTTP_PROXY").ok())
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty() && value != "off")
         .and_then(|value| value.parse().ok())
@@ -203,6 +204,7 @@ pub async fn run_chain(_through: SocketAddr, _state: PathBuf) -> Result<()> {
 #[cfg(not(feature = "tor"))]
 pub async fn run_only(
     _listener: tokio::net::TcpListener,
+    _http_listener: Option<tokio::net::TcpListener>,
     _listen: SocketAddr,
     _state: PathBuf,
 ) -> Result<()> {
@@ -1014,6 +1016,26 @@ mod with_tor {
             }
         }
 
+        if crate::bridges::is_towix() {
+            log::warn!("[*] towix: running final bounded combined-bridge attempt (90s limit)");
+            return stage(
+                state,
+                through,
+                Some(&last_plan),
+                "over bridges",
+                1,
+                Some(Duration::from_secs(90)),
+                Some(stall_limit(state)),
+                Some("all"),
+            )
+            .await
+            .map_err(|e| {
+                OryvexCoreError::Other(format!(
+                    "Towix Core could not build a circuit after {max_cycles} failover cycles ({e}).                      If you are on Windows, ensure Windows Firewall / Defender allows core\\pt\\lyrebird.exe."
+                ))
+            });
+        }
+
         stage(
             state,
             through,
@@ -1536,11 +1558,24 @@ mod with_tor {
 
     /// Tor with no tunnel underneath it, serving `listener`, which the core holds on `listen` from
     /// its start; its http proxy is held from the start as well.
-    pub async fn run_only(listener: TcpListener, listen: SocketAddr, state: PathBuf) -> Result<()> {
+    pub async fn run_only(
+        listener: TcpListener,
+        http_listener: Option<TcpListener>,
+        listen: SocketAddr,
+        state: PathBuf,
+    ) -> Result<()> {
         init_tracing();
         // The port the system gave, where --bind names port 0.
         let listen = listener.local_addr().unwrap_or(listen);
-        let http = bind_http().await?;
+        let http = match http_listener {
+            Some(h) => {
+                if let Ok(addr) = h.local_addr() {
+                    log::info!("[+] http proxy listening on {addr}");
+                }
+                Some(h)
+            }
+            None => bind_http().await?,
+        };
 
         if crate::bridges::is_towix() {
             log::info!("[*] bootstrapping Towix Core with fast-resume & full auto-failover");
@@ -1549,6 +1584,8 @@ mod with_tor {
         }
         announce_upstream();
 
+        const MAX_VERIFY_ROTATIONS: usize = 3;
+        let mut verify_rotations: usize = 0;
         let (client, prefs) = loop {
             let client = establish(&state, None, FOREVER).await?;
             let mut prefs = choose_exit(&client, &state).await?;
@@ -1592,7 +1629,13 @@ mod with_tor {
                     }
                 }
                 if !verified {
-                    log::warn!("[-] towix: bridge passed bootstrap but carried 0 bytes; switching to fresh bridges");
+                    verify_rotations += 1;
+                    if verify_rotations >= MAX_VERIFY_ROTATIONS {
+                        return Err(OryvexCoreError::Other(
+                            "Towix connected to a bridge but could not pass live traffic after 3 bridge rotations. Check your network or firewall rules for lyrebird.exe.".into()
+                        ));
+                    }
+                    log::warn!("[-] towix: bridge passed bootstrap but carried 0 bytes (rotation {verify_rotations}/{MAX_VERIFY_ROTATIONS}); switching to fresh bridges");
                     tokio::time::sleep(Duration::from_secs(2)).await;
                     continue;
                 }

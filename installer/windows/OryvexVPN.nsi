@@ -56,6 +56,11 @@ VIAddVersionKey "LegalCopyright" "Created by Muvixo. AGPL-3.0."
 Section "OryvexVPN (required)" SecMain
   SectionIn RO
   !insertmacro OX_INSTALL_FILES
+  ; Allow OryvexCore and Towix pluggable transport (lyrebird.exe) through Windows Firewall.
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="OryvexVPN Core"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="OryvexVPN Towix Transport"'
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="OryvexVPN Core" dir=out action=allow program="$INSTDIR\core\oryvexcore.exe" enable=yes profile=any'
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="OryvexVPN Towix Transport" dir=out action=allow program="$INSTDIR\core\pt\lyrebird.exe" enable=yes profile=any'
 SectionEnd
 
 Section "Desktop shortcut" SecDesktop
@@ -94,5 +99,7 @@ Function un.onInit
 FunctionEnd
 
 Section "Uninstall"
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="OryvexVPN Core"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="OryvexVPN Towix Transport"'
   !insertmacro OX_UNINSTALL
 SectionEnd

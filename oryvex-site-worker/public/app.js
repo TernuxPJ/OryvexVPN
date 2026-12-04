@@ -368,6 +368,7 @@
     ['locations', '/locations', 'Locations'],
     ['bypass', '/bypass', 'Bypass List'],
     ['changelog', '/changelog', 'Changelog'],
+    ['myip', 'https://myip.oryvex.top', 'MyIP'],
     ['status', '/status', 'Status'],
   ];
 
@@ -1717,6 +1718,7 @@
             <div class="pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <span class="font-mono text-xs text-muted">OryvexVPN · Created by <strong class="text-main">Muvixo</strong></span>
               <div class="flex flex-wrap items-center gap-3">
+                <a href="https://myip.oryvex.top" target="_blank" rel="noopener" class="inline-flex items-center gap-2 h-9 px-3.5 rounded-full border border-line bg-surface-2 text-xs font-semibold text-main hover:border-accent transition">MyIP</a>
                 <a href="/status" id="footer-status-pill" class="inline-flex items-center gap-2 h-9 px-3.5 rounded-full border border-line bg-surface-2 text-xs font-semibold text-main hover:border-accent transition">
                   <span data-sdot class="ox-dot-live"></span>
                   <span data-stxt>All systems operational</span>

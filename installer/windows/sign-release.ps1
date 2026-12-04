@@ -19,6 +19,10 @@ if ($Stage -eq 'payload') {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing first-party executable: $relative" }
     $files += (Get-Item -LiteralPath $file)
   }
+  $lyrebird = Join-Path $Path 'core/pt/lyrebird.exe'
+  if (Test-Path -LiteralPath $lyrebird -PathType Leaf) {
+    $files += (Get-Item -LiteralPath $lyrebird)
+  }
 } else {
   $files = @(Get-ChildItem -Path $Path -Filter 'OryvexVPN-Setup-*-x64.exe' -File)
   if ($files.Count -ne 1) { throw 'Expected exactly one Windows installer to sign.' }

@@ -145,7 +145,8 @@ pub async fn run_with(args: Vec<String>) -> Result<()> {
     // Tor alone serves the socks5 listener the core holds, from its start on.
     if tor::mode() == tor::Mode::Only {
         let state = tor::state_dir(&base_config);
-        return tor::run_only(listeners.into_socks(), listen, state).await;
+        let (socks, http) = listeners.into_parts();
+        return tor::run_only(socks, http, listen, state).await;
     }
 
 
@@ -166,7 +167,8 @@ pub async fn run_with(args: Vec<String>) -> Result<()> {
 
     if tor::mode() == tor::Mode::Only {
         let state = tor::state_dir(&base_config);
-        return tor::run_only(listeners.into_socks(), listen, state).await;
+        let (socks, http) = listeners.into_parts();
+        return tor::run_only(socks, http, listen, state).await;
     }
 
 
@@ -367,6 +369,10 @@ impl Listeners {
     /// those, and its port is let go at once.
     fn into_socks(self) -> tokio::net::TcpListener {
         self.socks
+    }
+
+    fn into_parts(self) -> (tokio::net::TcpListener, Option<tokio::net::TcpListener>) {
+        (self.socks, self.http)
     }
 
     /// Serves both through `stack`, the tunnel's, for as long as that tunnel runs. The servers run

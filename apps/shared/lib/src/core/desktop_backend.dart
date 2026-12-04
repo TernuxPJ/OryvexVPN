@@ -377,7 +377,12 @@ try {
         coreExe,
         args,
         workingDirectory: dir.path,
-        environment: const {'RUST_LOG_STYLE': 'never', 'NO_COLOR': '1'},
+        environment: <String, String>{
+          'RUST_LOG_STYLE': 'never',
+          'NO_COLOR': '1',
+          if (Directory('${File(coreExe).parent.path}${_sep}towix-cache').existsSync())
+            'ORYVEX_TOWIX_SEED_CACHE': '${File(coreExe).parent.path}${_sep}towix-cache',
+        },
         mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
       );
     } on ProcessException catch (e) {
