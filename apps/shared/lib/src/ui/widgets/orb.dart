@@ -36,7 +36,7 @@ class _ConnectOrbState extends State<ConnectOrb> with SingleTickerProviderStateM
   bool _hovered = false;
   bool _appVisible = true;
 
-  bool get _isBusy => widget.state == CoreState.starting || widget.state == CoreState.connecting || widget.state == CoreState.stopping;
+  bool get _isBusy => widget.state == CoreState.starting || widget.state == CoreState.connecting || widget.state == CoreState.reconnecting || widget.state == CoreState.stopping;
 
   @override
   void initState() {
@@ -82,6 +82,8 @@ class _ConnectOrbState extends State<ConnectOrb> with SingleTickerProviderStateM
       case CoreState.connecting:
         final pct = (widget.progress.clamp(0.0, 1.0) * 100).round();
         return pct > 0 ? '$pct%' : 'CONNECTING';
+      case CoreState.reconnecting:
+        return 'RECONNECTING';
       case CoreState.stopping:
         return 'STOPPING';
       case CoreState.stopped:
@@ -95,6 +97,7 @@ class _ConnectOrbState extends State<ConnectOrb> with SingleTickerProviderStateM
         return const Color(0xFF34C759);
       case CoreState.starting:
       case CoreState.connecting:
+      case CoreState.reconnecting:
         return const Color(0xFF3B82F6);
       case CoreState.stopping:
         return const Color(0xFFF59E0B);
@@ -252,7 +255,7 @@ class _ModernOrbPainter extends CustomPainter {
     final coreR = ringR - 10;
 
     final connected = state == CoreState.connected;
-    final busy = state == CoreState.starting || state == CoreState.connecting || state == CoreState.stopping;
+    final busy = state == CoreState.starting || state == CoreState.connecting || state == CoreState.reconnecting || state == CoreState.stopping;
 
     // 1. Subtle outer ambient ring (no heavy blur)
     final outerBg = Paint()

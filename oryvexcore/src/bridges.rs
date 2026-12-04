@@ -1050,9 +1050,6 @@ async fn probe_webtunnel_rtt(
             Ok(Ok(resp)) if resp.status() == reqwest::StatusCode::SWITCHING_PROTOCOLS => {
                 Some(started.elapsed().as_millis() as u64)
             }
-            Ok(Ok(resp)) if !resp.status().is_server_error() => {
-                Some((started.elapsed().as_millis() as u64).saturating_add(400))
-            }
             _ => None,
         };
     }

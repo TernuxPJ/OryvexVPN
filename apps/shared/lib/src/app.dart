@@ -217,7 +217,7 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
 
       final xrayItems = <MenuItemBase>[
         MenuItemLabel(
-          label: '${s.xraySelectedId == XrayEngine.autoProfileId ? '✓ ' : '   '}⚡ Auto (Fastest)',
+          label: '${s.xraySelectedId == XrayEngine.autoProfileId ? '✓ ' : '   '}Auto (Fastest)',
           onClicked: (_) {
             unawaited(c.updateSettings((st) {
               st.protocol = 'xray';
@@ -246,20 +246,20 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
       await menu.buildFrom(<MenuItemBase>[
         MenuItemLabel(label: statusLabel, enabled: false),
         MenuItemLabel(
-          label: connected || busy ? '⏹  Disconnect' : '⚡  Connect',
+          label: connected || busy ? 'Disconnect' : 'Connect',
           onClicked: (_) => unawaited(c.toggle()),
         ),
         MenuSeparator(),
         MenuItemLabel(
-          label: s.systemProxy ? '✓  System Proxy: ON' : '○  System Proxy: OFF',
+          label: s.systemProxy ? '✓  System Proxy: ON' : '    System Proxy: OFF',
           onClicked: (_) => unawaited(c.updateSettings((st) => st.systemProxy = !st.systemProxy)),
         ),
-        SubMenu(label: '🛰  Route Mode ($routeName)', children: routeItems),
+        SubMenu(label: 'Route Mode · $routeName', children: routeItems),
         if (s.xrayProfiles.isNotEmpty)
-          SubMenu(label: '📡  Xray Configs (${s.xrayProfiles.length})', children: xrayItems),
+          SubMenu(label: 'Xray Configs (${s.xrayProfiles.length})', children: xrayItems),
         MenuSeparator(),
         MenuItemLabel(
-          label: '📋  Copy Proxy (127.0.0.1:${s.httpPort})',
+          label: 'Copy Proxy (127.0.0.1:${s.httpPort})',
           onClicked: (_) {
             unawaited(Clipboard.setData(ClipboardData(text: proxyAddr)));
             unawaited(c.backend.showNotification(
@@ -270,7 +270,7 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
           },
         ),
         MenuItemLabel(
-          label: updateAvailable ? '⬇  Update Available (v${u.latest!.version})' : '🔄  Check for Updates',
+          label: updateAvailable ? 'Update Available (v${u.latest!.version})' : 'Check for Updates',
           onClicked: (_) {
             if (updateAvailable) {
               unawaited(u.openDownload());
@@ -280,8 +280,8 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
           },
         ),
         MenuSeparator(),
-        MenuItemLabel(label: '🖥  Show OryvexVPN', onClicked: (_) => unawaited(_showWindow())),
-        MenuItemLabel(label: '✕  Quit OryvexVPN', onClicked: (_) => unawaited(_quitFromTray())),
+        MenuItemLabel(label: 'Show OryvexVPN', onClicked: (_) => unawaited(_showWindow())),
+        MenuItemLabel(label: 'Quit OryvexVPN', onClicked: (_) => unawaited(_quitFromTray())),
       ]);
       await _systemTray.setContextMenu(menu);
     } catch (_) {}

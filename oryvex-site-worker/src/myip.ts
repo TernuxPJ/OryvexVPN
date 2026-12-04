@@ -514,7 +514,7 @@ function loadIP() {
       document.getElementById('coords-val').textContent =
         (d.latitude != null && d.longitude != null) ? (d.latitude + ', ' + d.longitude) : '—';
       document.getElementById('colo-val').textContent = d.colo || '—';
-      updateMapLocation(d.latitude, d.longitude, d.city, d.country_name || d.country_code, cc);
+      try { updateMapLocation(d.latitude, d.longitude, d.city, d.country_name || d.country_code, cc); } catch (e) {}
     })
     .catch(function() {
       ipEl.classList.remove('skeleton');
@@ -533,7 +533,8 @@ document.getElementById('copyBtn').addEventListener('click', function() {
   });
 });
 
-document.getElementById('refreshBtn').addEventListener('click', function() { 
+document.getElementById('refreshBtn').addEventListener('click', function() { loadIP(); });
+
 var mapState = { lat: null, lon: null, zoom: 9, city: '', country: '', cc: '' };
 var tileCache = {};
 
@@ -659,7 +660,6 @@ if (zout) zout.addEventListener('click', function() {
 });
 window.addEventListener('resize', drawMap);
 
-loadIP(); });
 loadIP();
 </script>
 </body>
