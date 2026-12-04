@@ -21,7 +21,7 @@ database_name = "oryvex_site_db"
 database_id = "10986194-cb4f-4d9d-a474-3f79867925e9"
 
 [vars]
-GITHUB_REPO = "theoryvex/OryvexVPN"
+GITHUB_REPO = "TernuxPJ/OryvexVPN"
 GITHUB_BRANCH = "main"
 SITE_DOMAIN = "oryvex.top"
 ADMIN_DOMAIN = "admin.oryvex.top"

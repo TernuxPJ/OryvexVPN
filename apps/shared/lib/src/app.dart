@@ -1789,6 +1789,209 @@ Future<void> _showUpdateDownloadModal(
   );
 }
 
+Future<void> _showUpdateAvailableModal(
+  BuildContext context,
+  ReleaseInfo release, {
+  required VoidCallback onStartUpdate,
+}) {
+  final rawNotes = release.notes
+      .split('\n')
+      .map((l) => l.trim().replaceFirst(RegExp(r'^[-*#]+\s*'), ''))
+      .where((l) => l.isNotEmpty)
+      .take(4)
+      .toList(growable: false);
+
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'New update available',
+    barrierColor: Colors.black.withValues(alpha: 0.72),
+    transitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (dialogCtx, _, __) {
+      return Center(
+        child: Material(
+          color: Colors.transparent,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 430),
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: Ox.darkMode ? const Color(0xFF070C16) : Ox.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Ox.blue.withValues(alpha: 0.55), width: 1.25),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: Ox.blueWash,
+                          borderRadius: BorderRadius.circular(13),
+                          border: Border.all(color: Ox.blue.withValues(alpha: 0.45)),
+                        ),
+                        child: const Icon(Icons.system_update_rounded, size: 22, color: Ox.blue),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'New Update Available',
+                              style: Ox.body(17, weight: FontWeight.w700, color: Ox.text),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'OryvexVPN v${release.version} is ready to install',
+                              style: Ox.body(13, color: Ox.secondary),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Ox.blueWash,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: Ox.blue.withValues(alpha: 0.4)),
+                        ),
+                        child: Text(
+                          'v${release.version}',
+                          style: Ox.body(12, weight: FontWeight.w600, color: Ox.link).copyWith(fontFamily: Ox.mono),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  if (rawNotes.isNotEmpty) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Ox.darkMode ? const Color(0xFF0C1424) : Ox.canvas,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Ox.hairline),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (var i = 0; i < rawNotes.length; i++) ...[
+                            if (i > 0) const SizedBox(height: 6),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Container(
+                                    width: 5,
+                                    height: 5,
+                                    decoration: const BoxDecoration(
+                                      color: Ox.blue,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    rawNotes[i],
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Ox.body(12.5, color: Ox.secondary, height: 1.35),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                  ] else ...[
+                    Text(
+                      'A newer version of OryvexVPN is available with fixes and performance improvements.',
+                      style: Ox.body(13.5, color: Ox.secondary, height: 1.45),
+                    ),
+                    const SizedBox(height: 18),
+                  ],
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Pressable(
+                          onTap: () => Navigator.of(dialogCtx).pop(),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            height: 44,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Ox.hairline, width: 1.1),
+                            ),
+                            child: Text(
+                              'Dismiss',
+                              style: Ox.body(14, weight: FontWeight.w600, color: Ox.secondary),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Pressable(
+                          onTap: () {
+                            Navigator.of(dialogCtx).pop();
+                            onStartUpdate();
+                          },
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            height: 44,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Ox.blue,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.download_rounded, size: 17, color: Colors.white),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Update Now',
+                                  style: Ox.body(14, weight: FontWeight.w700, color: Colors.white),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+    transitionBuilder: (_, anim, __, child) {
+      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
 Future<void> _showExitNodeFailureModal(BuildContext context, CoreController c) {
   final target = c.exitNodeFailTarget ?? 'Exit Node';
   return showGeneralDialog<void>(

@@ -292,7 +292,7 @@ class CloudflareRelayClient {
     final workerName = 'oryvex-towix-$suffix';
     final secret = _randomSecret();
     final accountSubdomain = await _ensureAccountSubdomain(token, account.id);
-    final workerSource = await _fetchWorkerSource();
+    final workerSource = await _fetchWorkerSource(towix: true);
 
     await _uploadWorker(token, account.id, workerName, workerSource);
     await _request(token, 'PUT', '/accounts/${_path(account.id)}/workers/scripts/${_path(workerName)}/secrets',
@@ -337,13 +337,20 @@ class CloudflareRelayClient {
     }
   }
 
-  static const List<String> _workerSourceUrls = <String>[
+  static const List<String> _foxWorkerSourceUrls = <String>[
+    'https://oryvex.top/api/relay/fox-worker.js',
     'https://oryvex.top/fox-relay-worker.js',
   ];
 
-  Future<String> _fetchWorkerSource() async {
+  static const List<String> _towixWorkerSourceUrls = <String>[
+    'https://oryvex.top/api/relay/towix-worker.js',
+    'https://oryvex.top/towix-relay-worker.js',
+  ];
+
+  Future<String> _fetchWorkerSource({bool towix = false}) async {
+    final urls = towix ? _towixWorkerSourceUrls : _foxWorkerSourceUrls;
     CloudflareRelayException? lastError;
-    for (final rawUrl in _workerSourceUrls) {
+    for (final rawUrl in urls) {
       if (_disposed) throw const CloudflareRelayException('Cloudflare setup has already closed.');
       try {
         final uri = Uri.parse(rawUrl);

@@ -570,15 +570,16 @@ class UpdateService extends ChangeNotifier {
         totalBytes = appendMode ? (existingBytes + response.contentLength) : response.contentLength;
       }
 
-      sink = partFile.openWrite(mode: appendMode ? FileMode.append : FileMode.write);
+      final activeSink = partFile.openWrite(mode: appendMode ? FileMode.append : FileMode.write);
+      sink = activeSink;
       final sw = Stopwatch()..start();
       var lastSampleMs = 0;
       var lastSampleBytes = downloadedBytes;
 
       await for (final chunk in response) {
         if (_disposed || runId != _downloadRunId) {
-          await sink.flush();
-          await sink.close();
+          await activeSink.flush();
+          await activeSink.close();
           sink = null;
           if (!_pauseRequested) {
             try {
@@ -587,7 +588,7 @@ class UpdateService extends ChangeNotifier {
           }
           return;
         }
-        sink.add(chunk);
+        activeSink.add(chunk);
         downloadedBytes += chunk.length;
 
         final nowMs = sw.elapsedMilliseconds;
@@ -604,8 +605,8 @@ class UpdateService extends ChangeNotifier {
         }
       }
 
-      await sink.flush();
-      await sink.close();
+      await activeSink.flush();
+      await activeSink.close();
       sink = null;
       _activeDownloadClient?.close();
       _activeDownloadClient = null;

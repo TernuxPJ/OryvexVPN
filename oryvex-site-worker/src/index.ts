@@ -150,6 +150,65 @@ function ghHeadersWithToken(token: string, accept = 'application/vnd.github+json
   return headers;
 }
 
+
+async function serveRelayWorkerScript(
+  request: Request,
+  env: Env,
+  repoFilePath: string,
+  staticFallbackPath: string,
+): Promise<Response> {
+  const sys = await readSystemConfig(env);
+  if (sys.token && sys.repo) {
+    try {
+      const ghUrl = `https://api.github.com/repos/${sys.repo}/contents/${repoFilePath}?ref=${encodeURIComponent(sys.branch || 'main')}`;
+      const ghRes = await fetch(ghUrl, {
+        headers: ghHeadersWithToken(sys.token, 'application/vnd.github.raw+json'),
+        cf: { cacheTtl: 300, cacheEverything: true } as any,
+      });
+      if (ghRes.ok) {
+        const body = await ghRes.text();
+        if (body.includes('export default') && body.includes('ALLOWED_HOSTS')) {
+          const bytes = UTF8_ENC.encode(body);
+          return new Response(bytes, {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/javascript; charset=utf-8',
+              'Content-Length': String(bytes.byteLength),
+              'Cache-Control': 'public, max-age=300, no-transform',
+              'Access-Control-Allow-Origin': '*',
+              'X-Content-Type-Options': 'nosniff',
+              'X-Relay-Source': 'github-private',
+            },
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  // Fallback to bundled static asset if GitHub is temporarily unreachable
+  if (env.ASSETS) {
+    const assetUrl = new URL(request.url);
+    assetUrl.pathname = staticFallbackPath;
+    const assetRes = await env.ASSETS.fetch(new Request(assetUrl.toString(), { method: 'GET' }));
+    if (assetRes.ok) {
+      const body = await assetRes.text();
+      const bytes = UTF8_ENC.encode(body);
+      return new Response(bytes, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/javascript; charset=utf-8',
+          'Content-Length': String(bytes.byteLength),
+          'Cache-Control': 'public, max-age=300, no-transform',
+          'Access-Control-Allow-Origin': '*',
+          'X-Content-Type-Options': 'nosniff',
+          'X-Relay-Source': 'site-asset-fallback',
+        },
+      });
+    }
+  }
+  return textResponse('Relay worker script unavailable', 503, 0);
+}
+
 function siteOrigin(env: Env): string { return `https://${(env.SITE_DOMAIN || 'oryvex.top').trim()}`; }
 
 const UTF8_ENC = new TextEncoder();
@@ -777,6 +836,20 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           'X-Content-Type-Options': 'nosniff',
         },
       });
+    }
+
+    // 2b. Live Private-Repo Relay Worker Templates (fetched server-side via GITHUB_TOKEN)
+    if (
+      (path === '/api/relay/fox-worker.js' || path === '/fox-relay-worker.js') &&
+      request.method === 'GET'
+    ) {
+      return serveRelayWorkerScript(request, env, 'fox-relay/worker.js', '/fox-relay-worker.js');
+    }
+    if (
+      (path === '/api/relay/towix-worker.js' || path === '/towix-relay-worker.js') &&
+      request.method === 'GET'
+    ) {
+      return serveRelayWorkerScript(request, env, 'towix-relay/worker.js', '/towix-relay-worker.js');
     }
 
     // 3. Single-Request Edge-Cached Bootstrap API for Website Pages (100% D1 + private release)
