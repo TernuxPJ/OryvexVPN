@@ -416,6 +416,7 @@ class _Hero extends StatelessWidget {
         ConnectOrb(
           state: c.state,
           progress: c.plan.progress,
+          connectedAt: c.connectedAt,
           size: orbSize,
           onTap: c.canToggle ? () => unawaited(handleConnectTap(context, c)) : null,
         ),

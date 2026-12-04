@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,22 +6,26 @@ import 'package:flutter/material.dart';
 import '../../core/controller.dart';
 import '../theme.dart';
 
-/// Modern Obsidian-Sapphire tactile Connect button:
-/// - Clean machined double bezel (zero cluttered tick marks or glossy blobs).
-/// - Smooth live sweep progress arc with leading comet dot while connecting.
-/// - Zero idle 60fps repaint loop (tickers only run during connecting/stopping).
-/// - Instant tactile press feedback with HitTestBehavior.opaque.
+/// Material-3-Expressive 10-lobed scalloped Connect button styled in OryvexVPN's
+/// Carbon-Black & Electric Royal Blue palette:
+/// - Smooth 10-petal organic scalloped silhouette with subtle orbital ring behind it.
+/// - Displays the live connection timer (`MM:SS` / `H:MM:SS`) in crisp bold white
+///   center typography when connected.
+/// - Smooth rotation + orbital progress arc while connecting; zero idle 60fps loops
+///   (uses a lightweight 1-second timer for the connected clock).
 class ConnectOrb extends StatefulWidget {
   const ConnectOrb({
     super.key,
     required this.state,
     required this.progress,
-    this.size = 198,
+    this.connectedAt,
+    this.size = 204,
     this.onTap,
   });
 
   final CoreState state;
   final double progress;
+  final DateTime? connectedAt;
   final double size;
   final VoidCallback? onTap;
 
@@ -28,21 +33,28 @@ class ConnectOrb extends StatefulWidget {
   State<ConnectOrb> createState() => _ConnectOrbState();
 }
 
-class _ConnectOrbState extends State<ConnectOrb> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  late final AnimationController _sweep =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1850));
+class _ConnectOrbState extends State<ConnectOrb>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  late final AnimationController _spin =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 5200));
 
+  Timer? _clockTimer;
+  DateTime? _fallbackConnectedAt;
   bool _pressed = false;
   bool _hovered = false;
   bool _appVisible = true;
 
-  bool get _isBusy => widget.state == CoreState.starting || widget.state == CoreState.connecting || widget.state == CoreState.reconnecting || widget.state == CoreState.stopping;
+  bool get _isBusy =>
+      widget.state == CoreState.starting ||
+      widget.state == CoreState.connecting ||
+      widget.state == CoreState.reconnecting ||
+      widget.state == CoreState.stopping;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _syncTicker();
+    _syncTimers();
   }
 
   @override
@@ -50,70 +62,66 @@ class _ConnectOrbState extends State<ConnectOrb> with SingleTickerProviderStateM
     final visible = state == AppLifecycleState.resumed;
     if (visible == _appVisible) return;
     _appVisible = visible;
-    _syncTicker();
+    _syncTimers();
   }
 
   @override
   void didUpdateWidget(covariant ConnectOrb old) {
     super.didUpdateWidget(old);
-    if (old.state != widget.state) _syncTicker();
+    if (old.state != widget.state || old.connectedAt != widget.connectedAt) {
+      if (widget.state == CoreState.connected && old.state != CoreState.connected) {
+        _fallbackConnectedAt = widget.connectedAt ?? DateTime.now();
+      } else if (widget.state != CoreState.connected) {
+        _fallbackConnectedAt = null;
+      }
+      _syncTimers();
+    }
   }
 
-  void _syncTicker() {
+  void _syncTimers() {
     if (_appVisible && _isBusy) {
-      if (!_sweep.isAnimating) _sweep.repeat();
+      if (!_spin.isAnimating) _spin.repeat();
     } else {
-      if (_sweep.isAnimating) _sweep.stop();
+      if (_spin.isAnimating) _spin.stop();
+    }
+
+    _clockTimer?.cancel();
+    _clockTimer = null;
+    if (_appVisible && widget.state == CoreState.connected) {
+      _fallbackConnectedAt ??= widget.connectedAt ?? DateTime.now();
+      _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() {});
+      });
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _sweep.dispose();
+    _clockTimer?.cancel();
+    _spin.dispose();
     super.dispose();
   }
 
-  String _statusLabel() {
-    switch (widget.state) {
-      case CoreState.connected:
-        return 'CONNECTED';
-      case CoreState.starting:
-      case CoreState.connecting:
-        final pct = (widget.progress.clamp(0.0, 1.0) * 100).round();
-        return pct > 0 ? '$pct%' : 'CONNECTING';
-      case CoreState.reconnecting:
-        return 'RECONNECTING';
-      case CoreState.stopping:
-        return 'STOPPING';
-      case CoreState.stopped:
-        return 'CONNECT';
-    }
-  }
-
-  Color _accentColor() {
-    switch (widget.state) {
-      case CoreState.connected:
-        return const Color(0xFF34C759);
-      case CoreState.starting:
-      case CoreState.connecting:
-      case CoreState.reconnecting:
-        return const Color(0xFF3B82F6);
-      case CoreState.stopping:
-        return const Color(0xFFF59E0B);
-      case CoreState.stopped:
-        return const Color(0xFF2563EB);
-    }
+  String _formattedDuration() {
+    final since = widget.connectedAt ?? _fallbackConnectedAt;
+    if (since == null) return '00:00';
+    final totalSecs = DateTime.now().difference(since).inSeconds.clamp(0, 359999);
+    final h = totalSecs ~/ 3600;
+    final m = (totalSecs % 3600) ~/ 60;
+    final s = totalSecs % 60;
+    final mm = m.toString().padLeft(2, '0');
+    final ss = s.toString().padLeft(2, '0');
+    if (h > 0) return '$h:$mm:$ss';
+    return '$mm:$ss';
   }
 
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
-    final accent = _accentColor();
     final connected = widget.state == CoreState.connected;
     final busy = _isBusy;
-    final scale = _pressed ? 0.94 : (_hovered && enabled ? 1.025 : 1.0);
-    final label = _statusLabel();
+    final scale = _pressed ? 0.93 : (_hovered && enabled ? 1.03 : 1.0);
 
     return Semantics(
       button: true,
@@ -154,72 +162,22 @@ class _ConnectOrbState extends State<ConnectOrb> with SingleTickerProviderStateM
                     children: [
                       RepaintBoundary(
                         child: AnimatedBuilder(
-                          animation: _sweep,
+                          animation: _spin,
                           builder: (context, _) {
                             return CustomPaint(
                               size: Size.square(widget.size),
-                              painter: _ModernOrbPainter(
+                              painter: _ScallopedOrbPainter(
                                 state: widget.state,
                                 progress: smoothProgress,
-                                sweepPhase: _sweep.value,
-                                accent: accent,
+                                spinPhase: _spin.value,
                                 hovered: _hovered,
+                                darkMode: Ox.darkMode,
                               ),
                             );
                           },
                         ),
                       ),
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 220),
-                            switchInCurve: Curves.easeOutCubic,
-                            switchOutCurve: Curves.easeInCubic,
-                            transitionBuilder: (child, anim) => FadeTransition(
-                              opacity: anim,
-                              child: ScaleTransition(
-                                scale: Tween<double>(begin: 0.85, end: 1.0).animate(anim),
-                                child: child,
-                              ),
-                            ),
-                            child: CustomPaint(
-                              key: ValueKey<CoreState>(widget.state),
-                              size: Size.square(widget.size * 0.23),
-                              painter: _PowerGlyphPainter(
-                                color: connected
-                                    ? const Color(0xFF4ADE80)
-                                    : (busy ? const Color(0xFF93C5FD) : const Color(0xFFEFF6FF)),
-                              ),
-                            ),
-                          ),
-                          SizedBox(height: widget.size * 0.055),
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            curve: Curves.easeOutCubic,
-                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3.5),
-                            decoration: BoxDecoration(
-                              color: accent.withValues(alpha: connected || busy ? 0.16 : 0.10),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: accent.withValues(alpha: connected || busy ? 0.50 : 0.28),
-                                width: 1.0,
-                              ),
-                            ),
-                            child: Text(
-                              label,
-                              style: Ox.code(
-                                11,
-                                weight: FontWeight.w600,
-                                color: connected
-                                    ? const Color(0xFF86EFAC)
-                                    : (busy ? const Color(0xFFBFDBFE) : const Color(0xFFCBD5E1)),
-                                height: 1.15,
-                              ).copyWith(letterSpacing: 1.1),
-                            ),
-                          ),
-                        ],
-                      ),
+                      _buildCenterContent(connected: connected, busy: busy, progress: smoothProgress),
                     ],
                   );
                 },
@@ -230,126 +188,268 @@ class _ConnectOrbState extends State<ConnectOrb> with SingleTickerProviderStateM
       ),
     );
   }
+
+  Widget _buildCenterContent({
+    required bool connected,
+    required bool busy,
+    required double progress,
+  }) {
+    if (connected) {
+      return Text(
+        _formattedDuration(),
+        key: const ValueKey<String>('orb-timer'),
+        style: TextStyle(
+          fontFamily: Ox.display,
+          fontFamilyFallback: Ox.fallback,
+          fontSize: widget.size * 0.215,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
+          letterSpacing: 0.6,
+          height: 1.0,
+          fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+          shadows: const <Shadow>[
+            Shadow(color: Color(0x40050A18), blurRadius: 8, offset: Offset(0, 2)),
+          ],
+        ),
+      );
+    }
+
+    if (busy) {
+      final pct = (progress * 100).round();
+      final isStopping = widget.state == CoreState.stopping;
+      final text = isStopping
+          ? '...'
+          : (pct > 0 ? '$pct%' : '...');
+      return Column(
+        key: ValueKey<CoreState>(widget.state),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            text,
+            style: TextStyle(
+              fontFamily: Ox.display,
+              fontFamilyFallback: Ox.fallback,
+              fontSize: widget.size * 0.19,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+              letterSpacing: 0.4,
+              height: 1.0,
+              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            isStopping
+                ? 'STOPPING'
+                : (widget.state == CoreState.reconnecting ? 'RECONNECTING' : 'CONNECTING'),
+            style: Ox.code(
+              10,
+              weight: FontWeight.w600,
+              color: const Color(0xFFE0F2FE),
+              height: 1.1,
+            ).copyWith(letterSpacing: 1.2),
+          ),
+        ],
+      );
+    }
+
+    // Stopped (idle): crisp white power icon + CONNECT caption inside carbon-blue scallop
+    return Column(
+      key: const ValueKey<String>('orb-idle'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CustomPaint(
+          size: Size.square(widget.size * 0.23),
+          painter: const _PowerGlyphPainter(color: Colors.white),
+        ),
+        SizedBox(height: widget.size * 0.05),
+        Text(
+          'CONNECT',
+          style: Ox.code(
+            11,
+            weight: FontWeight.w700,
+            color: const Color(0xFFDBEAFE),
+            height: 1.1,
+          ).copyWith(letterSpacing: 1.4),
+        ),
+      ],
+    );
+  }
 }
 
-class _ModernOrbPainter extends CustomPainter {
-  const _ModernOrbPainter({
+class _ScallopedOrbPainter extends CustomPainter {
+  const _ScallopedOrbPainter({
     required this.state,
     required this.progress,
-    required this.sweepPhase,
-    required this.accent,
+    required this.spinPhase,
     required this.hovered,
+    required this.darkMode,
   });
 
   final CoreState state;
   final double progress;
-  final double sweepPhase;
-  final Color accent;
+  final double spinPhase;
   final bool hovered;
+  final bool darkMode;
+
+  static const int _lobes = 10;
+  static const int _samples = 140;
+
+  Path _buildScallopedPath(Offset center, double baseR, double amp, double angleOffset) {
+    final path = Path();
+    for (var i = 0; i <= _samples; i++) {
+      final t = (i / _samples) * math.pi * 2;
+      final r = baseR * (1.0 + amp * math.cos(_lobes * t));
+      final a = t - math.pi / 2 + angleOffset;
+      final x = center.dx + r * math.cos(a);
+      final y = center.dy + r * math.sin(a);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    path.close();
+    return path;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final outerR = size.width / 2 - 4;
-    final ringR = outerR - 8;
-    final coreR = ringR - 10;
+    final orbitR = outerR * 0.87;
+    final baseR = outerR * 0.82;
+    const amp = 0.125;
 
     final connected = state == CoreState.connected;
-    final busy = state == CoreState.starting || state == CoreState.connecting || state == CoreState.reconnecting || state == CoreState.stopping;
+    final busy = state == CoreState.starting ||
+        state == CoreState.connecting ||
+        state == CoreState.reconnecting ||
+        state == CoreState.stopping;
+    final stopping = state == CoreState.stopping;
 
-    // 1. Subtle outer ambient ring (no heavy blur)
-    final outerBg = Paint()
-      ..color = const Color(0xFF0A1224)
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, outerR, outerBg);
-
-    final outerBorder = Paint()
-      ..color = accent.withValues(alpha: connected ? 0.42 : (hovered ? 0.36 : 0.20))
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.25;
-    canvas.drawCircle(center, outerR, outerBorder);
-
-    // 2. Track groove for progress ring
-    final trackPaint = Paint()
-      ..color = const Color(0xFF162442)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.2;
-    canvas.drawCircle(center, ringR, trackPaint);
-
-    // 3. Active progress / status ring
-    if (connected) {
-      final fullRing = Paint()
-        ..color = accent
+    // 1. Subtle thin orbital ring behind the scalloped badge (matches reference aesthetic)
+    final orbitColor = connected
+        ? const Color(0xFF60A5FA).withValues(alpha: 0.34)
+        : (busy
+            ? const Color(0xFF3B82F6).withValues(alpha: 0.28)
+            : (darkMode
+                ? const Color(0xFF3B82F6).withValues(alpha: hovered ? 0.36 : 0.20)
+                : const Color(0xFF2563EB).withValues(alpha: hovered ? 0.34 : 0.18)));
+    canvas.drawCircle(
+      center,
+      orbitR,
+      Paint()
+        ..color = orbitColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.4;
-      canvas.drawCircle(center, ringR, fullRing);
-    } else if (busy) {
-      final rect = Rect.fromCircle(center: center, radius: ringR);
+        ..strokeWidth = 1.25,
+    );
+
+    // 2. Animated progress sweep on the orbital ring while connecting
+    if (busy) {
+      final rect = Rect.fromCircle(center: center, radius: orbitR);
       final sweepAngle = progress > 0.04
-          ? (math.pi * 2 * progress.clamp(0.08, 0.96))
+          ? (math.pi * 2 * progress.clamp(0.10, 0.96))
           : (math.pi * 0.65);
       final startAngle = progress > 0.04
           ? (-math.pi / 2)
-          : (-math.pi / 2 + sweepPhase * math.pi * 2);
+          : (-math.pi / 2 + spinPhase * math.pi * 2);
 
-      final arcPaint = Paint()
-        ..color = accent
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.6
-        ..strokeCap = StrokeCap.round;
-      canvas.drawArc(rect, startAngle, sweepAngle, false, arcPaint);
-
-      // Subtle orbiting highlight arc
-      final orbitStart = -math.pi / 2 + sweepPhase * math.pi * 2;
-      final orbitPaint = Paint()
-        ..color = const Color(0xFF93C5FD).withValues(alpha: 0.55)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0
-        ..strokeCap = StrokeCap.round;
-      canvas.drawArc(rect, orbitStart, math.pi * 0.26, false, orbitPaint);
-
-      // Leading tip dot
-      final tipAngle = startAngle + sweepAngle;
-      final tip = Offset(
-        center.dx + ringR * math.cos(tipAngle),
-        center.dy + ringR * math.sin(tipAngle),
+      canvas.drawArc(
+        rect,
+        startAngle,
+        sweepAngle,
+        false,
+        Paint()
+          ..color = stopping ? const Color(0xFFF59E0B) : const Color(0xFF38BDF8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.6
+          ..strokeCap = StrokeCap.round,
       );
-      canvas.drawCircle(tip, 3.2, Paint()..color = const Color(0xFFDBEAFE));
     }
 
-    // 4. Inner brushed obsidian-sapphire core medallion
-    final coreGradient = RadialGradient(
-      center: const Alignment(-0.25, -0.35),
-      radius: 1.05,
-      colors: connected
-          ? const <Color>[Color(0xFF0E3426), Color(0xFF071B14)]
-          : (busy
-              ? const <Color>[Color(0xFF1D4ED8), Color(0xFF0F2557)]
-              : (hovered
-                  ? const <Color>[Color(0xFF162C56), Color(0xFF0B162C)]
-                  : const <Color>[Color(0xFF122344), Color(0xFF091224)])),
-    );
-    final coreRect = Rect.fromCircle(center: center, radius: coreR);
-    canvas.drawCircle(
-      center,
-      coreR,
-      Paint()..shader = coreGradient.createShader(coreRect),
+    // 3. 10-lobed scalloped path (gently rotates while busy, sits cleanly upright when idle/connected)
+    final rotation = busy ? (spinPhase * math.pi * 2 * 0.5) : 0.0;
+    final shapePath = _buildScallopedPath(center, baseR, amp, rotation);
+
+    // Soft outer ambient shadow / glow
+    final glowColor = connected
+        ? const Color(0xFF2563EB).withValues(alpha: hovered ? 0.44 : 0.34)
+        : (busy
+            ? const Color(0xFF3B82F6).withValues(alpha: 0.30)
+            : const Color(0xFF1D4ED8).withValues(alpha: hovered ? 0.28 : 0.16));
+    canvas.drawPath(
+      shapePath,
+      Paint()
+        ..color = glowColor
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
     );
 
-    final innerRim = Paint()
-      ..color = accent.withValues(alpha: connected ? 0.58 : (busy ? 0.62 : 0.30))
+    // 4. Diagonal gradient fill fully matched to OryvexVPN's Black & Blue theme
+    final bounds = Rect.fromCircle(center: center, radius: outerR);
+    final List<Color> gradColors;
+    if (connected) {
+      gradColors = const <Color>[
+        Color(0xFF1E3A8A),
+        Color(0xFF2563EB),
+        Color(0xFF38BDF8),
+      ];
+    } else if (stopping) {
+      gradColors = const <Color>[
+        Color(0xFF111827),
+        Color(0xFF1E293B),
+        Color(0xFF334155),
+      ];
+    } else if (busy) {
+      gradColors = const <Color>[
+        Color(0xFF172554),
+        Color(0xFF1D4ED8),
+        Color(0xFF3B82F6),
+      ];
+    } else {
+      gradColors = darkMode
+          ? const <Color>[
+              Color(0xFF0A1120),
+              Color(0xFF102043),
+              Color(0xFF1D4ED8),
+            ]
+          : const <Color>[
+              Color(0xFF1E3A8A),
+              Color(0xFF2563EB),
+              Color(0xFF3B82F6),
+            ];
+    }
+
+    final fillPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: gradColors,
+        stops: const <double>[0.0, 0.55, 1.0],
+      ).createShader(bounds)
+      ..style = PaintingStyle.fill;
+    canvas.drawPath(shapePath, fillPaint);
+
+    // 5. Crisp inner rim highlight along the scalloped edge
+    final rimPaint = Paint()
+      ..color = connected
+          ? const Color(0xFF93C5FD).withValues(alpha: hovered ? 0.65 : 0.45)
+          : (busy
+              ? const Color(0xFF60A5FA).withValues(alpha: 0.45)
+              : const Color(0xFF3B82F6).withValues(alpha: hovered ? 0.62 : 0.36))
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4;
-    canvas.drawCircle(center, coreR, innerRim);
+    canvas.drawPath(shapePath, rimPaint);
   }
 
   @override
-  bool shouldRepaint(covariant _ModernOrbPainter old) =>
-      old.state != state ||
-      old.progress != progress ||
-      old.sweepPhase != sweepPhase ||
-      old.accent != accent ||
-      old.hovered != hovered;
+  bool shouldRepaint(covariant _ScallopedOrbPainter old) {
+    return old.state != state ||
+        old.progress != progress ||
+        old.spinPhase != spinPhase ||
+        old.hovered != hovered ||
+        old.darkMode != darkMode;
+  }
 }
 
 class _PowerGlyphPainter extends CustomPainter {
@@ -359,25 +459,29 @@ class _PowerGlyphPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final cx = size.width / 2;
-    final cy = size.height / 2;
-    final r = size.width * 0.40;
-    final p = Paint()
+    final center = Offset(size.width / 2, size.height / 2 + size.height * 0.04);
+    final radius = size.width * 0.37;
+    final stroke = (size.width * 0.092).clamp(2.4, 4.2);
+
+    final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * 0.095
-      ..strokeCap = StrokeCap.round
-      ..isAntiAlias = true;
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
 
-    // Open circle arc (gap at top)
-    final rect = Rect.fromCircle(center: Offset(cx, cy + size.height * 0.04), radius: r);
-    canvas.drawArc(rect, -math.pi * 0.28, math.pi * 1.56, false, p);
+    const gap = 0.64;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2 + gap,
+      math.pi * 2 - gap * 2,
+      false,
+      paint,
+    );
 
-    // Top vertical power stem
     canvas.drawLine(
-      Offset(cx, cy - r * 1.08),
-      Offset(cx, cy - r * 0.14),
-      p,
+      Offset(center.dx, center.dy - radius * 1.06),
+      Offset(center.dx, center.dy - radius * 0.14),
+      paint,
     );
   }
 

@@ -55,7 +55,6 @@ class OryvexApp extends StatefulWidget {
   final CoreController controller;
   final UpdateService updates;
   final MaintenanceController? maintenance;
-  final Future<void> Function()? onBeforeExit;
 
   @override
   State<OryvexApp> createState() => _OryvexAppState();
@@ -608,6 +607,7 @@ class Shell extends StatefulWidget {
   final CoreController controller;
   final UpdateService updates;
   final MaintenanceController? maintenance;
+  final Future<void> Function()? onBeforeExit;
 
   @override
   State<Shell> createState() => _ShellState();
