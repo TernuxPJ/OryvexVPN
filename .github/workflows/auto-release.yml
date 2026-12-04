@@ -17,6 +17,11 @@ on:
   push:
     branches: [main]
     paths-ignore:
+      - "oryvex-site-worker/**"
+      - "fox-relay/**"
+      - "towix-relay/**"
+      - ".github/**"
+      - "tools/**"
       - "notice/**"
       - "maintenance/**"
       - "changelogs/**"
