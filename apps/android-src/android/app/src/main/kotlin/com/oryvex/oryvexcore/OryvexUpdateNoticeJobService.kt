@@ -48,10 +48,10 @@ class OryvexUpdateNoticeJobService : JobService() {
     override fun onStopJob(params: JobParameters?): Boolean = true
 
     private fun checkForUpdates() {
-        val body = httpGet("https://api.github.com/repos/TernuxPJ/OryvexVirtualVP/releases/latest") ?: return
+        val body = httpGet("https://oryvex.top/api/release") ?: httpGet("https://api.github.com/repos/TernuxPJ/OryvexVPN/releases/latest") ?: return
         val json = JSONObject(body)
-        val tag = json.optString("tag_name", "").trim()
-        val htmlUrl = json.optString("html_url", "https://oryvex.top").trim()
+        val tag = json.optString("tag_name", json.optString("tag", "")).trim()
+        val htmlUrl = json.optString("html_url", "https://oryvex.top/downloads").trim()
         if (tag.isEmpty()) return
 
         val latest = tag.removePrefix("v").removePrefix("V")

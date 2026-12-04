@@ -1,3 +1,4 @@
+import { handleMyIpRequest } from './myip';
 import type {
   BypassService,
   ChangelogEntry,
@@ -686,6 +687,10 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     const path = url.pathname;
     const host = url.hostname.toLowerCase();
     const isAdminHost = host === (env.ADMIN_DOMAIN || 'admin.oryvex.top').toLowerCase() || host.startsWith('admin.');
+
+    if (host === 'myip.oryvex.top' || host.startsWith('myip.')) {
+      return await handleMyIpRequest(request, env);
+    }
 
     if (host === 'www.oryvex.top') {
       url.hostname = 'oryvex.top';

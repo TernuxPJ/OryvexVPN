@@ -6,7 +6,8 @@ workers_dev = true
 routes = [
   { pattern = "oryvex.top/*", zone_name = "oryvex.top" },
   { pattern = "www.oryvex.top/*", zone_name = "oryvex.top" },
-  { pattern = "admin.oryvex.top/*", zone_name = "oryvex.top" }
+  { pattern = "admin.oryvex.top/*", zone_name = "oryvex.top" },
+  { pattern = "myip.oryvex.top/*", zone_name = "oryvex.top" }
 ]
 
 [assets]

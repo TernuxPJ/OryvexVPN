@@ -82,7 +82,8 @@ class _ConnectOrbState extends State<ConnectOrb> with TickerProviderStateMixin, 
       _spin.reset();
       _pulse.stop();
       _pulse.reset();
-      if (!_breath.isAnimating) _breath.repeat(reverse: true);
+      _breath.stop();
+      _breath.value = 0.0;
     }
   }
 
@@ -116,13 +117,14 @@ class _ConnectOrbState extends State<ConnectOrb> with TickerProviderStateMixin, 
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTapDown: widget.onTap != null ? (_) => setState(() => _pressed = true) : null,
           onTapUp: widget.onTap != null ? (_) => setState(() => _pressed = false) : null,
           onTapCancel: () => setState(() => _pressed = false),
           onTap: widget.onTap,
           child: AnimatedScale(
-            scale: _pressed ? 0.92 : (_hovered ? 1.04 : 1.0),
-            duration: _pressed ? const Duration(milliseconds: 110) : const Duration(milliseconds: 260),
+            scale: _pressed ? 0.94 : (_hovered ? 1.03 : 1.0),
+            duration: _pressed ? const Duration(milliseconds: 85) : const Duration(milliseconds: 180),
             curve: _pressed ? Curves.easeOutCubic : Curves.easeOutBack,
             child: SizedBox(
               width: s,
@@ -228,17 +230,25 @@ class _ConnectOrbState extends State<ConnectOrb> with TickerProviderStateMixin, 
                                         ? const Color(0xFFFBBF24)
                                         : (busy ? const Color(0xFF7DD3FC) : const Color(0xFFE0F2FE))),
                               ),
-                              if (busy && !stopping && widget.progress > 0.02) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${(widget.progress * 100).round().clamp(1, 99)}%',
-                                  style: Ox.code(
-                                    11,
-                                    weight: FontWeight.w700,
-                                    color: const Color(0xFF7DD3FC),
-                                  ),
+                              const SizedBox(height: 4),
+                              Text(
+                                connected
+                                    ? 'ON'
+                                    : (stopping
+                                        ? 'STOP'
+                                        : (busy && widget.progress > 0.02
+                                            ? '${(widget.progress * 100).round().clamp(1, 99)}%'
+                                            : (busy ? 'WAIT' : 'CONNECT'))),
+                                style: Ox.code(
+                                  10.5,
+                                  weight: FontWeight.w700,
+                                  color: connected
+                                      ? const Color(0xFF4ADE80)
+                                      : (stopping
+                                          ? const Color(0xFFFBBF24)
+                                          : (busy ? const Color(0xFF7DD3FC) : const Color(0xFF93C5FD))),
                                 ),
-                              ],
+                              ),
                             ],
                           ),
                         ),

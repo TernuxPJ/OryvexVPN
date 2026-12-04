@@ -42,6 +42,24 @@ bool RelaunchAsAdministrator(const wchar_t* command_line) {
   return reinterpret_cast<INT_PTR>(res) > 32;
 }
 
+void EnableWindowsDarkMenus() {
+  // Enable dark mode for native Win32 system tray context menus on Windows 10 1903+ / Windows 11.
+  HMODULE uxtheme = ::LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+  if (uxtheme == nullptr) return;
+  using SetPreferredAppModeFn = int(WINAPI*)(int);
+  using FlushMenuThemesFn = void(WINAPI*)();
+  auto set_mode = reinterpret_cast<SetPreferredAppModeFn>(
+      ::GetProcAddress(uxtheme, MAKEINTRESOURCEA(135)));
+  auto flush_menus = reinterpret_cast<FlushMenuThemesFn>(
+      ::GetProcAddress(uxtheme, MAKEINTRESOURCEA(136)));
+  if (set_mode != nullptr) {
+    set_mode(2);  // ForceDark
+  }
+  if (flush_menus != nullptr) {
+    flush_menus();
+  }
+}
+
 void JoinKillOnCloseJob() {
   HANDLE job = ::CreateJobObjectW(nullptr, nullptr);
   if (job == nullptr) {
@@ -89,6 +107,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   JoinKillOnCloseJob();
+  EnableWindowsDarkMenus();
 
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.

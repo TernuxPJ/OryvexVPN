@@ -160,9 +160,49 @@ jobs:
   # ------------------------------------------------------------------
   # Flutter Android app: per-ABI APKs and one universal APK.
   # ------------------------------------------------------------------
+  # ------------------------------------------------------------------
+  # Towix Pre-Bootstrap Consensus Cache (ubuntu-latest, ~15-30s).
+  # arti.sqlite3 is platform-independent SQLite3 and is bundled into
+  # both Windows (core/towix-cache) and Android (assets/towix-cache).
+  # ------------------------------------------------------------------
+  towix-seed:
+    name: Towix pre-bootstrap cache
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: oryvexcore
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: oryvexcore -> target
+          key: towix-prebootstrap-linux
+
+      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+
+      - name: Build oryvexcore (Linux)
+        run: bash scripts/build-core.sh cargo build --release
+
+      - name: Pre-bootstrap Towix Tor consensus cache
+        run: |
+          mkdir -p ../stage/towix-cache
+          timeout 180 ./target/release/oryvexcore --towix-seed-cache ../stage/towix-cache || echo "::notice::Towix pre-bootstrap skipped; app will bootstrap on device."
+          ls -lh ../stage/towix-cache || true
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: towix-seed-cache
+          path: stage/towix-cache
+          if-no-files-found: ignore
+
   android-apk:
     name: Android APKs
-    needs: [android-core, android-tun, windows-core]
+    needs: [android-core, android-tun, towix-seed]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -467,10 +507,7 @@ jobs:
           curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-windows-64.zip" -o /tmp/xray-win64.zip
           unzip -o -j /tmp/xray-win64.zip xray.exe geoip.dat geosite.dat -d ../stage/core/
           cp -R pt LICENSES ../stage/core/
-          # Pre-bootstrap public Tor directory consensus for Towix fast-resume (bounded 90s, non-fatal).
-          mkdir -p ../stage/core/towix-cache
-          timeout 180 ./target/x86_64-pc-windows-msvc/release/oryvexcore.exe --towix-seed-cache ../stage/core/towix-cache || echo "::notice::Towix pre-bootstrap skipped (directory unreachable); app will bootstrap on device."
-          ls -la ../stage/core/towix-cache || true
+
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -478,11 +515,7 @@ jobs:
           path: stage/core
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: towix-seed-cache
-          path: stage/core/towix-cache
-          if-no-files-found: ignore
+
 
 
   # ------------------------------------------------------------------
@@ -527,7 +560,7 @@ jobs:
   # ------------------------------------------------------------------
   windows-app:
     name: Windows app (x64)
-    needs: [windows-core, fox-windows-core]
+    needs: [windows-core, fox-windows-core, towix-seed]
     # windows-latest now ships only Visual Studio 2026, which Flutter older than 3.38.2 cannot
     # drive (CMake falls back to "Visual Studio 16 2019" and finds nothing). windows-2022 has
     # VS 2022. If GitHub retires that image, bump FLUTTER_VERSION to 3.38.2+ and use windows-latest.
@@ -557,6 +590,13 @@ jobs:
         with:
           name: native-windows-fox-core
           path: apps/desktop-src/core-bundle
+
+      - name: Fetch Towix pre-bootstrap cache
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: towix-seed-cache
+          path: apps/desktop-src/core-bundle/towix-cache
 
       - name: Set up NuGet for WebView2
         uses: NuGet/setup-nuget@d105a947828025cd7a980103c35ba2bfae586d0f # v2

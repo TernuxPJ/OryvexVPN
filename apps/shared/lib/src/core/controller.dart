@@ -93,17 +93,21 @@ class CoreController extends ChangeNotifier {
   /// Maps Cloudflare edge IATA datacenter codes (`colo`) to real exit country, city & coordinates.
   static const Map<String, (String, String, double, double)> _cfColoGeo =
       <String, (String, String, double, double)>{
+    // Europe
     'FRA': ('de', 'Frankfurt', 50.1109, 8.6821),
     'DUS': ('de', 'Düsseldorf', 51.2277, 6.7735),
     'MUC': ('de', 'Munich', 48.1351, 11.5820),
     'HAM': ('de', 'Hamburg', 53.5511, 9.9937),
     'TXL': ('de', 'Berlin', 52.5200, 13.4050),
     'BER': ('de', 'Berlin', 52.5200, 13.4050),
+    'STR': ('de', 'Stuttgart', 48.7758, 9.1829),
     'AMS': ('nl', 'Amsterdam', 52.3676, 4.9041),
     'LHR': ('gb', 'London', 51.5074, -0.1278),
     'MAN': ('gb', 'Manchester', 53.4808, -2.2426),
+    'EDI': ('gb', 'Edinburgh', 55.9533, -3.1883),
     'CDG': ('fr', 'Paris', 48.8566, 2.3522),
     'MRS': ('fr', 'Marseille', 43.2965, 5.3698),
+    'LYS': ('fr', 'Lyon', 45.7640, 4.8357),
     'ARN': ('se', 'Stockholm', 59.3293, 18.0686),
     'GOT': ('se', 'Gothenburg', 57.7089, 11.9746),
     'HEL': ('fi', 'Helsinki', 60.1699, 24.9384),
@@ -113,6 +117,8 @@ class CoreController extends ChangeNotifier {
     'ZRH': ('ch', 'Zurich', 47.3769, 8.5417),
     'GVA': ('ch', 'Geneva', 46.2044, 6.1432),
     'BRU': ('be', 'Brussels', 50.8503, 4.3517),
+    'LUX': ('lu', 'Luxembourg', 49.6116, 6.1319),
+    'KEF': ('is', 'Reykjavik', 64.1466, -21.9426),
     'WAW': ('pl', 'Warsaw', 52.2297, 21.0122),
     'PRG': ('cz', 'Prague', 50.0755, 14.4378),
     'BUD': ('hu', 'Budapest', 47.4979, 19.0402),
@@ -125,32 +131,76 @@ class CoreController extends ChangeNotifier {
     'BCN': ('es', 'Barcelona', 41.3874, 2.1686),
     'LIS': ('pt', 'Lisbon', 38.7223, -9.1393),
     'DUB': ('ie', 'Dublin', 53.3498, -6.2603),
+    'RIX': ('lv', 'Riga', 56.9496, 24.1052),
+    'TLL': ('ee', 'Tallinn', 59.4370, 24.7536),
+    'VNO': ('lt', 'Vilnius', 54.6872, 25.2797),
+    'ZAG': ('hr', 'Zagreb', 45.8150, 15.9819),
+    'BEG': ('rs', 'Belgrade', 44.7866, 20.4489),
+    'KBP': ('ua', 'Kyiv', 50.4501, 30.5234),
+    // Middle East & Caucasus
     'IST': ('tr', 'Istanbul', 41.0082, 28.9784),
     'DXB': ('ae', 'Dubai', 25.2048, 55.2708),
     'BAH': ('bh', 'Manama', 26.2285, 50.5860),
     'DOH': ('qa', 'Doha', 25.2854, 51.5310),
     'MCT': ('om', 'Muscat', 23.5880, 58.3829),
-    'SIN': ('sg', 'Singapore', 1.3521, 103.8198),
-    'HKG': ('hk', 'Hong Kong', 22.3193, 114.1694),
-    'NRT': ('jp', 'Tokyo', 35.6762, 139.6503),
-    'KIX': ('jp', 'Osaka', 34.6937, 135.5023),
-    'ICN': ('kr', 'Seoul', 37.5665, 126.9780),
-    'SYD': ('au', 'Sydney', -33.8688, 151.2093),
-    'MEL': ('au', 'Melbourne', -37.8136, 144.9631),
+    'KWI': ('kw', 'Kuwait City', 29.3759, 47.9774),
+    'RUH': ('sa', 'Riyadh', 24.7136, 46.6753),
+    'JED': ('sa', 'Jeddah', 21.4858, 39.1925),
+    'AMM': ('jo', 'Amman', 31.9454, 35.9284),
+    'EVN': ('am', 'Yerevan', 40.1792, 44.4991),
+    'TBS': ('ge', 'Tbilisi', 41.7151, 44.8271),
+    'GYD': ('az', 'Baku', 40.4093, 49.8671),
+    'ALA': ('kz', 'Almaty', 43.2220, 76.8512),
+    'CAI': ('eg', 'Cairo', 30.0444, 31.2357),
+    'TLV': ('il', 'Tel Aviv', 32.0853, 34.7818),
+    // North America
     'IAD': ('us', 'Ashburn', 39.0438, -77.4874),
     'EWR': ('us', 'Newark', 40.7357, -74.1724),
+    'JFK': ('us', 'New York', 40.7128, -74.0060),
+    'BOS': ('us', 'Boston', 42.3601, -71.0589),
     'ORD': ('us', 'Chicago', 41.8781, -87.6298),
     'ATL': ('us', 'Atlanta', 33.7490, -84.3880),
+    'MIA': ('us', 'Miami', 25.7617, -80.1918),
     'DFW': ('us', 'Dallas', 32.7767, -96.7970),
+    'IAH': ('us', 'Houston', 29.7604, -95.3698),
+    'DEN': ('us', 'Denver', 39.7392, -104.9903),
+    'PHX': ('us', 'Phoenix', 33.4484, -112.0740),
     'LAX': ('us', 'Los Angeles', 34.0522, -118.2437),
     'SJC': ('us', 'San Jose', 37.3382, -121.8863),
     'SEA': ('us', 'Seattle', 47.6062, -122.3321),
-    'MIA': ('us', 'Miami', 25.7617, -80.1918),
+    'CLT': ('us', 'Charlotte', 35.2271, -80.8431),
+    'DTW': ('us', 'Detroit', 42.3314, -83.0458),
+    'MSP': ('us', 'Minneapolis', 44.9778, -93.2650),
     'YYZ': ('ca', 'Toronto', 43.6532, -79.3832),
     'YUL': ('ca', 'Montreal', 45.5017, -73.5673),
-    'GRU': ('br', 'São Paulo', -23.5505, -46.6333),
+    'YVR': ('ca', 'Vancouver', 49.2827, -123.1207),
+    'MEX': ('mx', 'Mexico City', 19.4326, -99.1332),
+    // Asia-Pacific & South America & Africa
+    'SIN': ('sg', 'Singapore', 1.3521, 103.8198),
+    'HKG': ('hk', 'Hong Kong', 22.3193, 114.1694),
+    'TPE': ('tw', 'Taipei', 25.0330, 121.5654),
+    'NRT': ('jp', 'Tokyo', 35.6762, 139.6503),
+    'KIX': ('jp', 'Osaka', 34.6937, 135.5023),
+    'ICN': ('kr', 'Seoul', 37.5665, 126.9780),
     'BOM': ('in', 'Mumbai', 19.0760, 72.8777),
     'DEL': ('in', 'New Delhi', 28.6139, 77.2090),
+    'MAA': ('in', 'Chennai', 13.0827, 80.2707),
+    'BLR': ('in', 'Bengaluru', 12.9716, 77.5946),
+    'KUL': ('my', 'Kuala Lumpur', 3.1390, 101.6869),
+    'BKK': ('th', 'Bangkok', 13.7563, 100.5018),
+    'CGK': ('id', 'Jakarta', -6.2088, 106.8456),
+    'MNL': ('ph', 'Manila', 14.5995, 120.9842),
+    'SGN': ('vn', 'Ho Chi Minh City', 10.8231, 106.6297),
+    'SYD': ('au', 'Sydney', -33.8688, 151.2093),
+    'MEL': ('au', 'Melbourne', -37.8136, 144.9631),
+    'BNE': ('au', 'Brisbane', -27.4698, 153.0251),
+    'AKL': ('nz', 'Auckland', -36.8485, 174.7633),
+    'GRU': ('br', 'São Paulo', -23.5505, -46.6333),
+    'EZE': ('ar', 'Buenos Aires', -34.6037, -58.3816),
+    'SCL': ('cl', 'Santiago', -33.4489, -70.6693),
+    'BOG': ('co', 'Bogotá', 4.7110, -74.0721),
+    'JNB': ('za', 'Johannesburg', -26.2041, 28.0473),
+    'CPT': ('za', 'Cape Town', -33.9249, 18.4241),
   };
 
   /// Live round-trip ping in milliseconds through the active connection (all protocols).
@@ -1313,7 +1363,7 @@ class CoreController extends ChangeNotifier {
 
   void _scheduleNotify() {
     // Batch bursts of log lines: cheap phones stay smooth even with verbose logs.
-    _notifyTimer ??= Timer(const Duration(milliseconds: 180), () {
+    _notifyTimer ??= Timer(const Duration(milliseconds: 450), () {
       _notifyTimer = null;
       _notify();
     });
@@ -1844,9 +1894,12 @@ class CoreController extends ChangeNotifier {
     // 3a-rich. Rich GeoIP JSON (ipwho.is -> ip, country_code, country, city, latitude, longitude, connection.isp)
     if (_run == run && state == CoreState.connected && (connectedCity == null || connectedLat == null)) {
       for (final (host, path) in const <(String, String)>[
+        ('myip.oryvex.top', '/api'),
+        ('api.ip.sb', '/geoip'),
         ('ipwho.is', '/'),
         ('ipinfo.io', '/json'),
         ('ipapi.co', '/json/'),
+        ('speed.cloudflare.com', '/meta'),
         ('oryvex.top', '/api/geo'),
       ]) {
         if (_run != run || state != CoreState.connected) return false;
@@ -1865,12 +1918,12 @@ class CoreController extends ChangeNotifier {
           final cc = ((decoded['country_code'] ?? decoded['country']) as String?)?.trim().toLowerCase() ?? '';
           final cname = (decoded['country_name'] ?? decoded['country'])?.toString().trim() ?? '';
           final city = (decoded['city'] as String?)?.trim() ?? '';
-          final ip = (decoded['ip'] as String?)?.trim() ?? '';
+          final ip = ((decoded['ip'] ?? decoded['clientIp']) as String?)?.trim() ?? '';
           String isp = '';
           if (decoded['connection'] is Map) {
             isp = ((decoded['connection'] as Map)['isp'] ?? (decoded['connection'] as Map)['org'] ?? '').toString().trim();
           } else {
-            isp = (decoded['org'] ?? decoded['isp'] ?? '').toString().trim();
+            isp = (decoded['isp'] ?? decoded['organization'] ?? decoded['asOrganization'] ?? decoded['org'] ?? '').toString().trim();
           }
           double? parseCoord(Object? raw) {
             if (raw is num) return raw.toDouble();
@@ -1891,33 +1944,66 @@ class CoreController extends ChangeNotifier {
           var resolvedName = (cname.length > 2) ? cname : (isCountryCode(cc) ? countryName(cc) : '');
           var resolvedCity = city;
           var coloCode = (decoded['colo'] as String?)?.trim().toUpperCase() ?? '';
-          final isWarpIp = ip.startsWith('104.28.') ||
+          final isCloudflareIp = ip.startsWith('104.28.') ||
+              ip.startsWith('172.70.') ||
               ip.startsWith('172.71.') ||
+              ip.startsWith('162.158.') ||
               ip.toLowerCase().startsWith('2a09:bac') ||
+              ip.toLowerCase().startsWith('2a06:98c0:') ||
               isp.toLowerCase().contains('cloudflare');
-          if (!settings.bypassOnly && isWarpIp && coloCode.isEmpty) {
-            // Cloudflare WARP Anycast IPs (104.28.x.x / 172.71.x.x) are often geofeed-mapped
-            // by ipwho.is to the user's home country (e.g. Iran). Query /cdn-cgi/trace through
-            // the tunnel to resolve the real Cloudflare exit PoP (colo).
+          if (!settings.bypassOnly && isCloudflareIp && host != 'speed.cloudflare.com' && host != 'myip.oryvex.top') {
+            // Third-party GeoIP databases (ipinfo.io / ipwho.is) frequently mis-geolocate
+            // Cloudflare Anycast/WARP/Worker egress IPs to stale cities (e.g. Toronto or Iran).
+            // Query Cloudflare's live /meta endpoint through the tunnel for authoritative PoP geo.
             try {
-              final trace = await HttpsGet.fetch(
-                'www.cloudflare.com',
-                '/cdn-cgi/trace',
+              final meta = await HttpsGet.fetch(
+                'speed.cloudflare.com',
+                '/meta',
                 socksPort: socksPort,
                 timeout: const Duration(seconds: 5),
               );
-              if (trace.ok && trace.body.isNotEmpty) {
-                for (final tl in trace.body.split('\n')) {
-                  if (tl.startsWith('colo=')) {
-                    coloCode = tl.substring(5).trim().toUpperCase();
-                    break;
+              if (meta.ok && meta.body.isNotEmpty) {
+                final md = jsonDecode(meta.body);
+                if (md is Map) {
+                  final mc = (md['colo'] as String?)?.trim().toUpperCase() ?? '';
+                  final mcc = (md['country'] as String?)?.trim().toLowerCase() ?? '';
+                  final mcity = (md['city'] as String?)?.trim() ?? '';
+                  final mlat = parseCoord(md['latitude']);
+                  final mlon = parseCoord(md['longitude']);
+                  if (mc.isNotEmpty) coloCode = mc;
+                  if (isCountryCode(mcc) && mcc != 'xx' && mcc != 't1') {
+                    resolvedCc = mcc;
+                    resolvedName = countryName(mcc);
+                    if (mcity.isNotEmpty) resolvedCity = mcity;
+                    if (mlat != null && mlon != null) {
+                      lat = mlat;
+                      lon = mlon;
+                    }
                   }
                 }
               }
             } catch (_) {}
+            if (coloCode.isEmpty) {
+              try {
+                final trace = await HttpsGet.fetch(
+                  'www.cloudflare.com',
+                  '/cdn-cgi/trace',
+                  socksPort: socksPort,
+                  timeout: const Duration(seconds: 5),
+                );
+                if (trace.ok && trace.body.isNotEmpty) {
+                  for (final tl in trace.body.split('\n')) {
+                    if (tl.startsWith('colo=')) {
+                      coloCode = tl.substring(5).trim().toUpperCase();
+                      break;
+                    }
+                  }
+                }
+              } catch (_) {}
+            }
           }
           if (!settings.bypassOnly &&
-              isWarpIp &&
+              isCloudflareIp &&
               coloCode.isNotEmpty &&
               _cfColoGeo.containsKey(coloCode)) {
             final cg = _cfColoGeo[coloCode]!;

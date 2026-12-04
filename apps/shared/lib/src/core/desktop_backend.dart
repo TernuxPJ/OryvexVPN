@@ -48,7 +48,147 @@ class _Session {
 /// the core can never outlive the window, even after a crash.
 class DesktopBackend implements CoreBackend {
   @override
-  Future<void> showNotification({required int id, required String title, required String body, String? url}) async {}
+  Future<void> showNotification({required int id, required String title, required String body, String? url}) async {
+    if (!Platform.isWindows) return;
+    try {
+      String psEsc(String s) => s.replaceAll("'", "''").replaceAll('\r', ' ').replaceAll('\n', ' ');
+      final safeTitle = psEsc(title);
+      final safeBody = psEsc(body);
+      final script = '''
+\$ErrorActionPreference = 'SilentlyContinue'
+\$t = '$safeTitle'
+\$b = '$safeBody'
+try {
+  [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+  [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+  \$escT = [System.Security.SecurityElement]::Escape(\$t)
+  \$escB = [System.Security.SecurityElement]::Escape(\$b)
+  \$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+  \$xml.LoadXml("<toast><visual><binding template='ToastGeneric'><text>\$escT</text><text>\$escB</text></binding></visual></toast>")
+  \$toast = New-Object Windows.UI.Notifications.ToastNotification \$xml
+  [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('OryvexVPN').Show(\$toast)
+} catch {
+  Add-Type -AssemblyName System.Windows.Forms
+  \$n = New-Object System.Windows.Forms.NotifyIcon
+  \$n.Icon = [System.Drawing.SystemIcons]::Information
+  \$n.BalloonTipTitle = \$t
+  \$n.BalloonTipText = \$b
+  \$n.Visible = \$true
+  \$n.ShowBalloonTip(5000)
+  Start-Sleep -Milliseconds 5200
+  \$n.Dispose()
+}
+''';
+      await Process.start(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-Command', script],
+        runInShell: false,
+      );
+    } catch (_) {}
+  }
+
+  /// Installs/refreshes a silent per-user Windows Scheduled Task (`OryvexVPN_UpdateCheck`)
+  /// so Windows users still receive native Toast update notifications even when OryvexVPN is closed.
+  static Future<void> ensureBackgroundUpdateTask(String currentVersion) async {
+    if (!Platform.isWindows) return;
+    try {
+      final appData = Platform.environment['APPDATA'];
+      if (appData == null || appData.isEmpty) return;
+      final dir = Directory('$appData\\OryvexCore');
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+
+      final verFile = File('${dir.path}\\installed_version.txt');
+      verFile.writeAsStringSync(currentVersion.trim(), flush: true);
+
+      final psFile = File('${dir.path}\\update_watcher.ps1');
+      final vbsFile = File('${dir.path}\\update_watcher.vbs');
+
+      const watcherPs = r'''
+$ErrorActionPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$baseDir = Join-Path $env:APPDATA 'OryvexCore'
+$verFile = Join-Path $baseDir 'installed_version.txt'
+$seenFile = Join-Path $baseDir 'last_notified_version.txt'
+if (-not (Test-Path $verFile)) { exit 0 }
+$cur = (Get-Content $verFile -Raw).Trim().TrimStart('v')
+if ([string]::IsNullOrWhiteSpace($cur)) { exit 0 }
+
+$latest = $null
+try {
+  $r = Invoke-RestMethod -Uri 'https://oryvex.top/api/release' -TimeoutSec 12 -Headers @{ 'User-Agent' = 'OryvexVPN-Updater' }
+  if ($r -and $r.version) { $latest = "$($r.version)".Trim().TrimStart('v') }
+} catch {}
+if ([string]::IsNullOrWhiteSpace($latest)) {
+  try {
+    $g = Invoke-RestMethod -Uri 'https://api.github.com/repos/TernuxPJ/OryvexVPN/releases/latest' -TimeoutSec 12 -Headers @{ 'User-Agent' = 'OryvexVPN-Updater' }
+    if ($g -and $g.tag_name) { $latest = "$($g.tag_name)".Trim().TrimStart('v') }
+  } catch {}
+}
+if ([string]::IsNullOrWhiteSpace($latest)) { exit 0 }
+
+function Parse-Ver([string]$v) {
+  $clean = ($v -split '[-+]')[0]
+  $parts = $clean -split '\.'
+  $a = if ($parts.Length -ge 1) { [int]($parts[0] -replace '[^\d]','') } else { 0 }
+  $b = if ($parts.Length -ge 2) { [int]($parts[1] -replace '[^\d]','') } else { 0 }
+  $c = if ($parts.Length -ge 3) { [int]($parts[2] -replace '[^\d]','') } else { 0 }
+  return New-Object System.Version($a, $b, $c)
+}
+
+if ((Parse-Ver $latest) -le (Parse-Ver $cur)) { exit 0 }
+$seen = if (Test-Path $seenFile) { (Get-Content $seenFile -Raw).Trim().TrimStart('v') } else { '' }
+if ($seen -eq $latest) { exit 0 }
+
+Set-Content -Path $seenFile -Value $latest -NoNewline
+
+$title = "OryvexVPN v$latest Available"
+$body = "A new update is ready to download at oryvex.top/downloads."
+try {
+  [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+  [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+  $escT = [System.Security.SecurityElement]::Escape($title)
+  $escB = [System.Security.SecurityElement]::Escape($body)
+  $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+  $xml.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$escT</text><text>$escB</text></binding></visual></toast>")
+  $toast = New-Object Windows.UI.Notifications.ToastNotification $xml
+  [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('OryvexVPN').Show($toast)
+} catch {
+  Add-Type -AssemblyName System.Windows.Forms
+  $n = New-Object System.Windows.Forms.NotifyIcon
+  $n.Icon = [System.Drawing.SystemIcons]::Information
+  $n.BalloonTipTitle = $title
+  $n.BalloonTipText = $body
+  $n.Visible = $true
+  $n.ShowBalloonTip(5000)
+  Start-Sleep -Milliseconds 5200
+  $n.Dispose()
+}
+''';
+      psFile.writeAsStringSync(watcherPs, flush: true);
+
+      const dq = '"';
+      final vbsContent =
+          'CreateObject(${dq}WScript.Shell${dq}).Run ${dq}powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File $dq$dq${psFile.path}$dq$dq${dq}, 0, False\r\n';
+      vbsFile.writeAsStringSync(vbsContent, flush: true);
+
+      await Process.run(
+        'schtasks.exe',
+        [
+          '/Create',
+          '/F',
+          '/SC',
+          'MINUTE',
+          '/MO',
+          '5',
+          '/TN',
+          'OryvexVPN_UpdateCheck',
+          '/TR',
+          'wscript.exe //B //NoLogo "${vbsFile.path}"',
+        ],
+        runInShell: false,
+      ).timeout(const Duration(seconds: 6));
+    } catch (_) {}
+  }
 
   DesktopBackend()
       : _foxExecutableForTesting = null,

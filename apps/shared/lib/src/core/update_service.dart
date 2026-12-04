@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'controller.dart';
+import 'desktop_backend.dart';
 import 'https_client.dart';
 import 'platform_links.dart';
 import 'version.dart';
@@ -183,7 +184,7 @@ class UpdateService extends ChangeNotifier {
 
   final CoreController controller;
 
-  static const interval = Duration(seconds: 25);
+  static const interval = Duration(seconds: 30);
   static const _cacheKey = 'oryvexcore.updates.v1';
 
   UpdateStatus status = UpdateStatus.idle;
@@ -219,6 +220,9 @@ class UpdateService extends ChangeNotifier {
   }
 
   Future<void> init() async {
+    if (Platform.isWindows) {
+      unawaited(DesktopBackend.ensureBackgroundUpdateTask(kAppVersion));
+    }
     await _loadCache();
     _abis = await androidAbis();
     _lastState = controller.state;
@@ -233,7 +237,7 @@ class UpdateService extends ChangeNotifier {
 
   void _armTimer() {
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 25), (_) {
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!controller.settings.checkUpdates) return;
       final at = checkedAt;
       if (at == null || DateTime.now().difference(at) >= interval) unawaited(check());

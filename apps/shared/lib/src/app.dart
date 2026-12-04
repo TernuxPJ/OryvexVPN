@@ -8,6 +8,8 @@ import 'package:window_manager/window_manager.dart';
 
 import 'core/backend.dart';
 import 'core/controller.dart';
+import 'core/settings.dart';
+import 'core/xray_engine.dart';
 import 'core/internet_check.dart';
 import 'core/maintenance_service.dart';
 import 'core/update_service.dart';
@@ -72,6 +74,8 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
   bool _trayReady = false;
   bool _closeDialogOpen = false;
   bool _offlineDialogOpen = false;
+  Timer? _trayRebuildDebounce;
+  String _lastTraySig = '';
 
   @override
   void initState() {
@@ -109,6 +113,24 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
     if (_lastDark != dark && mounted) {
       setState(() {});
     }
+    if (Platform.isWindows && _trayReady) {
+      _scheduleTrayMenuRefresh();
+    }
+  }
+
+  void _scheduleTrayMenuRefresh() {
+    final c = widget.controller;
+    final u = widget.updates;
+    final sig = '${c.state.name}|${c.settings.protocol}|${c.activeProtocol}|${c.settings.systemProxy}|'
+        '${c.settings.xraySelectedId}|${c.settings.xrayProfiles.length}|'
+        '${c.connectedCity}|${c.connectedCountryLabel}|${u.shouldNotify ? u.latest?.version : ''}';
+    if (sig == _lastTraySig) return;
+    _trayRebuildDebounce?.cancel();
+    _trayRebuildDebounce = Timer(const Duration(milliseconds: 280), () {
+      if (!mounted || !_trayReady) return;
+      _lastTraySig = sig;
+      unawaited(_rebuildTrayMenu());
+    });
   }
 
   Future<void> _checkInternetAndShowDialog() async {
@@ -144,22 +166,125 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
       final exe = File(Platform.resolvedExecutable).parent.path;
       final icon = '$exe\\data\\flutter_assets\\packages\\oryvex_shared\\assets\\app_icon.ico';
       await _systemTray.initSystemTray(iconPath: icon, toolTip: 'OryvexVPN');
-      final menu = Menu();
-      await menu.buildFrom([
-        MenuItemLabel(label: 'Show OryvexVPN', onClicked: (_) => unawaited(_showWindow())),
-        MenuSeparator(),
-        MenuItemLabel(label: 'Quit OryvexVPN', onClicked: (_) => unawaited(_quitFromTray())),
-      ]);
-      await _systemTray.setContextMenu(menu);
+      widget.updates.addListener(_scheduleTrayMenuRefresh);
+      _trayReady = true;
+      await _rebuildTrayMenu();
       _systemTray.registerSystemTrayEventHandler((eventName) {
         if (eventName == kSystemTrayEventClick) unawaited(_showWindow());
-        if (eventName == kSystemTrayEventRightClick) unawaited(_systemTray.popUpContextMenu());
+        if (eventName == kSystemTrayEventRightClick) {
+          unawaited(_rebuildTrayMenu().then((_) => _systemTray.popUpContextMenu()));
+        }
       });
-      _trayReady = true;
     } catch (_) {
       _trayReady = false;
       if (!await windowManager.isVisible()) unawaited(_showWindow());
     }
+  }
+
+  Future<void> _rebuildTrayMenu() async {
+    if (!_trayReady) return;
+    try {
+      final c = widget.controller;
+      final s = c.settings;
+      final u = widget.updates;
+      final connected = c.state == CoreState.connected;
+      final busy = c.state == CoreState.starting || c.state == CoreState.stopping;
+      final routeName = Choices.protocols[c.activeProtocol ?? s.protocol] ?? 'Auto';
+      final locParts = <String>[
+        if ((c.connectedCity ?? '').trim().isNotEmpty) c.connectedCity!.trim(),
+        if ((c.connectedCountryLabel ?? '').trim().isNotEmpty) c.connectedCountryLabel!.trim(),
+      ];
+      final locStr = locParts.isNotEmpty ? ' · ${locParts.join(', ')}' : '';
+      final statusLabel = connected
+          ? '● Connected · $routeName$locStr'
+          : (busy ? '◌ Connecting · $routeName…' : '○ Disconnected · $routeName');
+
+      await _systemTray.setToolTip(
+        connected
+            ? 'OryvexVPN — Connected ($routeName$locStr) · 127.0.0.1:${s.httpPort}'
+            : 'OryvexVPN — Disconnected',
+      );
+
+      final routeItems = <MenuItemBase>[
+        for (final entry in Choices.protocols.entries)
+          MenuItemLabel(
+            label: '${s.protocol == entry.key ? '✓ ' : '   '}${entry.value}',
+            onClicked: (_) {
+              unawaited(c.updateSettings((st) => st.protocol = entry.key));
+            },
+          ),
+      ];
+
+      final xrayItems = <MenuItemBase>[
+        MenuItemLabel(
+          label: '${s.xraySelectedId == XrayEngine.autoProfileId ? '✓ ' : '   '}⚡ Auto (Fastest)',
+          onClicked: (_) {
+            unawaited(c.updateSettings((st) {
+              st.protocol = 'xray';
+              st.xraySelectedId = XrayEngine.autoProfileId;
+            }));
+          },
+        ),
+        if (s.xrayProfiles.isNotEmpty) MenuSeparator(),
+        for (final p in s.xrayProfiles.take(15))
+          MenuItemLabel(
+            label:
+                '${s.xraySelectedId == p.id ? '✓ ' : '   '}${p.name.length > 34 ? '${p.name.substring(0, 34)}…' : p.name}',
+            onClicked: (_) {
+              unawaited(c.updateSettings((st) {
+                st.protocol = 'xray';
+                st.xraySelectedId = p.id;
+              }));
+            },
+          ),
+      ];
+
+      final updateAvailable = u.shouldNotify && u.latest != null;
+      final proxyAddr = 'http://127.0.0.1:${s.httpPort}';
+
+      final menu = Menu();
+      await menu.buildFrom(<MenuItemBase>[
+        MenuItemLabel(label: statusLabel, enabled: false),
+        MenuItemLabel(
+          label: connected || busy ? '⏹  Disconnect' : '⚡  Connect',
+          onClicked: (_) => unawaited(c.toggle()),
+        ),
+        MenuSeparator(),
+        MenuItemLabel(
+          label: s.systemProxy ? '✓  System Proxy: ON' : '○  System Proxy: OFF',
+          onClicked: (_) => unawaited(c.updateSettings((st) => st.systemProxy = !st.systemProxy)),
+        ),
+        SubMenu(label: '🛰  Route Mode ($routeName)', children: routeItems),
+        if (s.xrayProfiles.isNotEmpty)
+          SubMenu(label: '📡  Xray Configs (${s.xrayProfiles.length})', children: xrayItems),
+        MenuSeparator(),
+        MenuItemLabel(
+          label: '📋  Copy Proxy (127.0.0.1:${s.httpPort})',
+          onClicked: (_) {
+            unawaited(Clipboard.setData(ClipboardData(text: proxyAddr)));
+            unawaited(c.backend.showNotification(
+              id: 4102,
+              title: 'Proxy Address Copied',
+              body: proxyAddr,
+            ));
+          },
+        ),
+        MenuItemLabel(
+          label: updateAvailable ? '⬇  Update Available (v${u.latest!.version})' : '🔄  Check for Updates',
+          onClicked: (_) {
+            if (updateAvailable) {
+              unawaited(u.openDownload());
+            } else {
+              unawaited(u.checkNow());
+            }
+          },
+        ),
+        MenuSeparator(),
+        MenuItemLabel(label: '🖥  Show OryvexVPN', onClicked: (_) => unawaited(_showWindow())),
+        MenuItemLabel(label: '✕  Quit OryvexVPN', onClicked: (_) => unawaited(_quitFromTray())),
+      ]);
+      await _systemTray.setContextMenu(menu);
+    } catch (_) {}
   }
 
   Future<void> _quitFromTray() async {
@@ -223,9 +348,13 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
 
   @override
   void dispose() {
+    _trayRebuildDebounce?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_onControllerNotification);
-    if (Platform.isWindows) windowManager.removeListener(this);
+    if (Platform.isWindows) {
+      widget.updates.removeListener(_scheduleTrayMenuRefresh);
+      windowManager.removeListener(this);
+    }
     widget.updates.dispose();
     widget.controller.dispose();
     super.dispose();
@@ -477,6 +606,8 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   int _tab = 0;
   String? _dismissedUpdateVersion;
+  String? _shownUpdateModalVersion;
+  bool _updateModalOpen = false;
   int _seenExitFailModal = 0;
   bool _exitFailModalOpen = false;
 
@@ -485,6 +616,8 @@ class _ShellState extends State<Shell> {
     super.initState();
     _seenExitFailModal = widget.controller.exitNodeFailModalVersion;
     widget.controller.addListener(_onControllerChanged);
+    widget.updates.addListener(_onUpdatesChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onUpdatesChanged());
   }
 
   @override
@@ -495,12 +628,38 @@ class _ShellState extends State<Shell> {
       _seenExitFailModal = widget.controller.exitNodeFailModalVersion;
       widget.controller.addListener(_onControllerChanged);
     }
+    if (old.updates != widget.updates) {
+      old.updates.removeListener(_onUpdatesChanged);
+      widget.updates.addListener(_onUpdatesChanged);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onUpdatesChanged());
+    }
   }
 
   @override
   void dispose() {
     widget.controller.removeListener(_onControllerChanged);
+    widget.updates.removeListener(_onUpdatesChanged);
     super.dispose();
+  }
+
+  void _onUpdatesChanged() {
+    if (!mounted) return;
+    if (widget.maintenance?.enabled == true) return;
+    final updates = widget.updates;
+    final latest = updates.latest;
+    if (!updates.shouldNotify || latest == null) return;
+    if (_shownUpdateModalVersion == latest.version || _updateModalOpen) return;
+    _shownUpdateModalVersion = latest.version;
+    _updateModalOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.maintenance?.enabled == true) {
+        _updateModalOpen = false;
+        return;
+      }
+      unawaited(_showUpdateAvailableModal(context, updates, latest).whenComplete(() {
+        _updateModalOpen = false;
+      }));
+    });
   }
 
   void _onControllerChanged() {
@@ -1029,6 +1188,209 @@ class _SideStatus extends StatelessWidget {
 }
 
 /// Custom animated modal displayed when connecting to an Exit Node fails 5 times.
+Future<void> _showUpdateAvailableModal(
+  BuildContext context,
+  UpdateService updates,
+  ReleaseInfo release,
+) {
+  final rawNotes = release.notes
+      .split('\n')
+      .map((l) => l.trim().replaceFirst(RegExp(r'^[-*#]+\s*'), ''))
+      .where((l) => l.isNotEmpty)
+      .take(4)
+      .toList(growable: false);
+
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'New update available',
+    barrierColor: Colors.black.withValues(alpha: 0.72),
+    transitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (dialogCtx, _, __) {
+      return Center(
+        child: Material(
+          color: Colors.transparent,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 430),
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: Ox.darkMode ? const Color(0xFF070C16) : Ox.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Ox.blue.withValues(alpha: 0.55), width: 1.25),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: Ox.blueWash,
+                          borderRadius: BorderRadius.circular(13),
+                          border: Border.all(color: Ox.blue.withValues(alpha: 0.45)),
+                        ),
+                        child: Icon(Icons.system_update_rounded, size: 22, color: Ox.blue),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'New Update Available',
+                              style: Ox.body(17, weight: FontWeight.w700, color: Ox.text),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'OryvexVPN v${release.version} is ready to install',
+                              style: Ox.body(13, color: Ox.secondary),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Ox.blueWash,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: Ox.blue.withValues(alpha: 0.4)),
+                        ),
+                        child: Text(
+                          'v${release.version}',
+                          style: Ox.mono(12, weight: FontWeight.w600, color: Ox.link),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  if (rawNotes.isNotEmpty) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Ox.darkMode ? const Color(0xFF0C1424) : Ox.canvas,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Ox.hairline),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (var i = 0; i < rawNotes.length; i++) ...[
+                            if (i > 0) const SizedBox(height: 6),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Container(
+                                    width: 5,
+                                    height: 5,
+                                    decoration: BoxDecoration(
+                                      color: Ox.blue,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    rawNotes[i],
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Ox.body(12.5, color: Ox.secondary, height: 1.35),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                  ] else ...[
+                    Text(
+                      'A newer version of OryvexVPN is available with fixes and performance improvements.',
+                      style: Ox.body(13.5, color: Ox.secondary, height: 1.45),
+                    ),
+                    const SizedBox(height: 18),
+                  ],
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Pressable(
+                          onTap: () => Navigator.of(dialogCtx).pop(),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            height: 44,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Ox.hairline, width: 1.1),
+                            ),
+                            child: Text(
+                              'Dismiss',
+                              style: Ox.body(14, weight: FontWeight.w600, color: Ox.secondary),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Pressable(
+                          onTap: () {
+                            Navigator.of(dialogCtx).pop();
+                            unawaited(updates.openDownload());
+                          },
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            height: 44,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Ox.blue,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.download_rounded, size: 17, color: Colors.white),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Update Now',
+                                  style: Ox.body(14, weight: FontWeight.w700, color: Colors.white),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+    transitionBuilder: (_, anim, __, child) {
+      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
 Future<void> _showExitNodeFailureModal(BuildContext context, CoreController c) {
   final target = c.exitNodeFailTarget ?? 'Exit Node';
   return showGeneralDialog<void>(
