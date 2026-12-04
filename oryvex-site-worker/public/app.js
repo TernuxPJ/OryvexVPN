@@ -843,13 +843,13 @@
     }
 
     if (allSlot) {
-      const olderList = Array.isArray(state.olderReleases) ? state.olderReleases.slice(0, 3) : [];
+      const olderList = Array.isArray(state.olderReleases) ? state.olderReleases.slice(0, 5) : [];
       const olderHtml = olderList.length ? `
         <div class="max-w-4xl mx-auto mt-8 rounded-2xl border border-line bg-surface overflow-hidden anim-slide-in">
           <div class="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-line bg-surface-2">
             <div>
               <h3 class="text-sm font-bold text-main">Older Versions</h3>
-              <p class="text-xs text-muted mt-0.5">Only the 3 most recent previous versions are shown here — we do not list all historical versions.</p>
+              <p class="text-xs text-muted mt-0.5">Only the 5 most recent previous versions are shown here — we do not list all historical versions.</p>
             </div>
             <span class="px-2.5 py-1 rounded-full border border-line bg-surface font-mono text-xs text-muted">Last ${olderList.length} previous</span>
           </div>
@@ -1870,14 +1870,14 @@
         clearTimeout(safety);
         if (d) {
           if (d.release) { state.release = d.release; state.releaseLoaded = true; }
-          if (Array.isArray(d.olderReleases)) { state.olderReleases = d.olderReleases.slice(0, 3); }
+          if (Array.isArray(d.olderReleases)) { state.olderReleases = d.olderReleases.slice(0, 5); }
           if (Array.isArray(d.notices)) { state.notices = d.notices; renderNotices(); }
           if (Array.isArray(d.changelogs)) { state.changelogs = d.changelogs; state.changelogsLoaded = true; }
         }
         if (!state.releaseLoaded) {
           return fetch('/api/release', { cache: 'no-store' })
             .then((r) => (r.ok ? r.json() : null))
-            .then((rel) => { if (rel) { state.release = rel; if (Array.isArray(rel.olderReleases)) state.olderReleases = rel.olderReleases.slice(0, 3); } finish(); })
+            .then((rel) => { if (rel) { state.release = rel; if (Array.isArray(rel.olderReleases)) state.olderReleases = rel.olderReleases.slice(0, 5); } finish(); })
             .catch(finish);
         }
         finish();

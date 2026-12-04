@@ -1,0 +1,148 @@
+name: Test Towix Pre-Bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      timeout_seconds:
+        description: "Max seconds to wait for Tor consensus pre-bootstrap"
+        required: false
+        default: "180"
+      test_windows:
+        description: "Also test on windows-2022 runner (in addition to ubuntu-latest)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test-linux:
+    name: Towix Pre-Bootstrap (ubuntu-latest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: oryvexcore
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: oryvexcore -> target
+          key: towix-prebootstrap-linux
+
+      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+
+      - name: Build oryvexcore (with tor feature)
+        run: bash scripts/build-core.sh cargo build --release
+
+      - name: Run Towix pre-bootstrap & verify SQLite consensus cache
+        env:
+          TIMEOUT_SECS: ${{ github.event.inputs.timeout_seconds || '180' }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="/tmp/towix-seed-test"
+          rm -rf "$OUT_DIR"
+          mkdir -p "$OUT_DIR"
+
+          echo "=== Running --towix-seed-cache (timeout=${TIMEOUT_SECS}s) ==="
+          START_TS=$(date +%s)
+          timeout "${TIMEOUT_SECS}" ./target/release/oryvexcore --towix-seed-cache "$OUT_DIR"
+          END_TS=$(date +%s)
+          echo "=== Pre-bootstrap completed in $((END_TS - START_TS))s ==="
+
+          ls -lh "$OUT_DIR"
+
+          # Verify zero lock files remain
+          if find "$OUT_DIR" -name "*.lock" -o -name "lock" | grep -q .; then
+            echo "::error::Found leftover lock files in seed cache!"
+            exit 1
+          fi
+
+          # Verify cache contains at least one data file > 16 KB (arti.sqlite3)
+          BIG_FILES=$(find "$OUT_DIR" -type f -size +16k | wc -l)
+          if [ "$BIG_FILES" -lt 1 ]; then
+            echo "::error::No cache file larger than 16 KB found in $OUT_DIR!"
+            exit 1
+          fi
+
+          # Run SQLite integrity & row-count check if sqlite3 is available
+          if command -v sqlite3 >/dev/null 2>&1; then
+            for db in "$OUT_DIR"/*.sqlite3; do
+              [ -f "$db" ] || continue
+              echo "=== Inspecting $db ==="
+              sqlite3 "$db" "PRAGMA integrity_check;"
+              sqlite3 "$db" "SELECT name FROM sqlite_master WHERE type='table';"
+            done
+          fi
+          echo "PASS: Towix pre-bootstrap cache is valid and ready for fast-resume!"
+
+      - name: Upload pre-bootstrap cache artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: towix-prebootstrap-test-linux
+          path: /tmp/towix-seed-test
+          if-no-files-found: ignore
+
+  test-windows:
+    name: Towix Pre-Bootstrap (windows-2022)
+    if: ${{ github.event.inputs.test_windows == 'true' }}
+    runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: oryvexcore
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: oryvexcore -> target
+          key: windows-x64
+
+      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+
+      - uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1
+
+      - name: Build oryvexcore (Windows x64)
+        shell: bash
+        run: bash scripts/build-core.sh cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Run Towix pre-bootstrap & verify cache (Windows)
+        shell: bash
+        env:
+          TIMEOUT_SECS: ${{ github.event.inputs.timeout_seconds || '180' }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="../stage/towix-seed-test"
+          rm -rf "$OUT_DIR"
+          mkdir -p "$OUT_DIR"
+          START_TS=$(date +%s)
+          timeout "${TIMEOUT_SECS}" ./target/x86_64-pc-windows-msvc/release/oryvexcore.exe --towix-seed-cache "$OUT_DIR"
+          END_TS=$(date +%s)
+          echo "=== Windows pre-bootstrap completed in $((END_TS - START_TS))s ==="
+          ls -lh "$OUT_DIR"
+          BIG_FILES=$(find "$OUT_DIR" -type f -size +16k | wc -l)
+          test "$BIG_FILES" -ge 1 || { echo "::error::No cache file > 16 KB produced on Windows"; exit 1; }
+          echo "PASS: Windows Towix pre-bootstrap cache is valid!"
+
+      - name: Upload Windows pre-bootstrap cache artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: towix-prebootstrap-test-windows
+          path: stage/towix-seed-test
+          if-no-files-found: ignore

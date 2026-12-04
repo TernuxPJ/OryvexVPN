@@ -1350,11 +1350,14 @@ class CoreController extends ChangeNotifier {
         }
 
         final port = settings.bypassOnly ? null : settings.socksPort;
+        // Put non-Cloudflare endpoints first so Cloudflare Worker VLESS/Trojan/SS tunnels
+        // (which block outbound connect() to Cloudflare-proxied domains) verify immediately.
         const probes = <(String, String)>[
-          ('cp.cloudflare.com', '/generate_204'),
           ('connectivitycheck.gstatic.com', '/generate_204'),
+          ('www.gstatic.com', '/generate_204'),
           ('www.google.com', '/generate_204'),
-          ('oryvex.top', '/cdn-cgi/trace'),
+          ('clients3.google.com', '/generate_204'),
+          ('cp.cloudflare.com', '/generate_204'),
         ];
 
         for (var round = 0; round < 2 && verifiedMs == null; round++) {
@@ -1362,34 +1365,38 @@ class CoreController extends ChangeNotifier {
             return false;
           }
           if (round > 0) {
-            await Future<void>.delayed(const Duration(milliseconds: 800));
+            await Future<void>.delayed(const Duration(milliseconds: 600));
             if (_run != run || state == CoreState.stopped || state == CoreState.stopping) {
               return false;
             }
           }
-          final results = await Future.wait(probes.map((target) async {
-            final sw = Stopwatch()..start();
-            try {
-              final reply = await HttpsGet.fetch(
-                target.$1,
-                target.$2,
-                socksPort: port,
-                timeout: const Duration(seconds: 6),
-              );
-              sw.stop();
-              if (reply.statusCode >= 200 && reply.statusCode < 400) {
-                return sw.elapsedMilliseconds.clamp(1, 9999);
+          // Race to FIRST successful probe instead of waiting for slow/blocked probes to time out.
+          final winner = Completer<int?>();
+          var remaining = probes.length;
+          for (final target in probes) {
+            unawaited(() async {
+              final sw = Stopwatch()..start();
+              try {
+                final reply = await HttpsGet.fetch(
+                  target.$1,
+                  target.$2,
+                  socksPort: port,
+                  timeout: const Duration(seconds: 9),
+                );
+                sw.stop();
+                if (reply.statusCode >= 200 && reply.statusCode < 400) {
+                  if (!winner.isCompleted) winner.complete(sw.elapsedMilliseconds.clamp(1, 9999));
+                  return;
+                }
+              } catch (_) {
+                sw.stop();
+              } finally {
+                remaining--;
+                if (remaining == 0 && !winner.isCompleted) winner.complete(null);
               }
-            } catch (_) {
-              sw.stop();
-            }
-            return null;
-          }));
-          for (final ms in results) {
-            if (ms != null && (verifiedMs == null || ms < verifiedMs)) {
-              verifiedMs = ms;
-            }
+            }());
           }
+          verifiedMs = await winner.future;
         }
 
         if (_run != run || state == CoreState.stopped || state == CoreState.stopping) {
@@ -1699,10 +1706,10 @@ class CoreController extends ChangeNotifier {
         if (settings.bypassOnly || settings.dnsOnly) null else settings.socksPort,
       ];
       const probes = <(String, String)>[
-        ('cp.cloudflare.com', '/generate_204'),
         ('connectivitycheck.gstatic.com', '/generate_204'),
-        ('oryvex.top', '/cdn-cgi/trace'),
-        ('www.cloudflare.com', '/cdn-cgi/trace'),
+        ('www.gstatic.com', '/generate_204'),
+        ('www.google.com', '/generate_204'),
+        ('cp.cloudflare.com', '/generate_204'),
       ];
       int? measured;
       for (final port in portsToTry) {

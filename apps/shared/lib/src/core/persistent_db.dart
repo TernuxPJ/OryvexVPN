@@ -118,7 +118,9 @@ class OryvexDb {
     final results = <String>[];
     final sep = _sep();
     for (final dir in _candidateDirs()) {
+      var gotPrimary = false;
       for (final suffix in const <String>['.json', '.json.bak']) {
+        if (suffix == '.json.bak' && gotPrimary) break;
         try {
           final file = File('${dir.path}$sep$name$suffix');
           if (!await file.exists()) continue;
@@ -126,6 +128,7 @@ class OryvexDb {
           if (raw.trim().isNotEmpty) {
             jsonDecode(raw);
             results.add(raw);
+            if (suffix == '.json') gotPrimary = true;
           }
         } catch (_) {}
       }

@@ -116,6 +116,9 @@ class CoreSettings {
   /// Saved Xray subscription URLs.
   List<XraySubscription> xraySubscriptions = <XraySubscription>[];
 
+  /// Epoch timestamp (ms) of the last user save so deletions never revert to older mirrors.
+  int savedAtMs = 0;
+
   /// Xray: keep domestic Iranian (.ir) and LAN traffic direct.
   bool xrayIranDirect = true;
 
@@ -397,6 +400,7 @@ class CoreSettings {
         'xraySelectedId': xraySelectedId,
         'xrayProfiles': xrayProfiles.map((e) => e.toJson()).toList(),
         'xraySubscriptions': xraySubscriptions.map((e) => e.toJson()).toList(),
+        'savedAtMs': savedAtMs,
         'xrayIranDirect': xrayIranDirect,
         'xrayBlockAds': xrayBlockAds,
         'xrayBlockQuic': xrayBlockQuic,
@@ -605,6 +609,8 @@ class CoreSettings {
     s.checkUpdates = flag('checkUpdates', s.checkUpdates);
     s.skippedVersion = str('skippedVersion', s.skippedVersion);
     s.keepHistory = flag('keepHistory', s.keepHistory);
+    final saved = j['savedAtMs'];
+    if (saved is int && saved > 0) s.savedAtMs = saved;
     return s;
   }
 
@@ -676,25 +682,29 @@ class CoreSettings {
     if (candidates.isEmpty) {
       chosen = CoreSettings();
     } else {
-      // Prefer the richest valid copy so an empty reset after update never wipes saved Xray/DNS configs.
+      // Prefer the newest timestamped save so user deletions & edits always persist.
+      // Fall back to richness score only when migrating legacy files with savedAtMs == 0.
       chosen = candidates.first;
-      var bestScore = _richnessScore(chosen);
       for (var i = 1; i < candidates.length; i++) {
-        final sc = _richnessScore(candidates[i]);
-        if (sc > bestScore) {
-          chosen = candidates[i];
-          bestScore = sc;
+        final cand = candidates[i];
+        if (cand.savedAtMs != chosen.savedAtMs) {
+          if (cand.savedAtMs > chosen.savedAtMs) chosen = cand;
+        } else if (_richnessScore(cand) > _richnessScore(chosen)) {
+          chosen = cand;
         }
       }
     }
 
-    // Secondary safeguard: recover Xray profiles & subscriptions from dedicated xray_configs.json if missing.
+    // Secondary safeguard: only recover Xray profiles/subscriptions from xray_configs.json
+    // when settings had no timestamp yet (fresh/legacy migration) OR xray_configs is strictly newer.
     if (chosen.xrayProfiles.isEmpty && chosen.xraySubscriptions.isEmpty) {
       final xrayRaws = await OryvexDb.readAllCandidates('xray_configs');
       for (final raw in xrayRaws) {
         try {
           final decoded = jsonDecode(raw);
           if (decoded is Map<String, dynamic>) {
+            final xraySavedAt = decoded['savedAtMs'] is int ? decoded['savedAtMs'] as int : 0;
+            if (chosen.savedAtMs > 0 && xraySavedAt <= chosen.savedAtMs) continue;
             final profs = decoded['xrayProfiles'];
             final subs = decoded['xraySubscriptions'];
             final parsedProfs = profs is List
@@ -730,6 +740,8 @@ class CoreSettings {
       final existingDisk = await OryvexDb.readAllCandidates('settings');
       if (existingDisk.isNotEmpty) return;
     }
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    savedAtMs = nowMs > savedAtMs ? nowMs : savedAtMs + 1;
     final fullPayload = jsonEncode(toJson());
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -737,6 +749,7 @@ class CoreSettings {
     } catch (_) {}
     await OryvexDb.writeRaw('settings', fullPayload);
     final xrayPayload = jsonEncode(<String, dynamic>{
+      'savedAtMs': savedAtMs,
       'xraySelectedId': xraySelectedId,
       'xrayProfiles': xrayProfiles.map((e) => e.toJson()).toList(),
       'xraySubscriptions': xraySubscriptions.map((e) => e.toJson()).toList(),

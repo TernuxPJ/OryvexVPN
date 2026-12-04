@@ -1061,4 +1061,61 @@ class OryvexVpnService : VpnService() {
             null
         }
     }
+
+    private fun startXrayStatsThread(run: Int, proc: Process, bin: File, apiPort: Int) {
+        thread(name = "oryvex-xray-stats-$run", isDaemon = true) {
+            val startedMs = System.currentTimeMillis()
+            var lastUp = 0L
+            var lastDown = 0L
+            var lastTick = startedMs
+            val entryRe = Regex("\"name\"\s*:\s*\"(outbound>>>[^\"]+)\"[\s\S]*?\"value\"\s*:\s*\"?(\d+)\"?")
+            while (process === proc && !stopping) {
+                try {
+                    Thread.sleep(2000L)
+                } catch (_: InterruptedException) {
+                    break
+                }
+                if (process !== proc || stopping) break
+                try {
+                    val q = ProcessBuilder(bin.absolutePath, "api", "statsquery", "-s", "127.0.0.1:$apiPort")
+                        .redirectErrorStream(true)
+                        .start()
+                    val out = q.inputStream.bufferedReader().readText()
+                    q.waitFor()
+                    if (out.isBlank()) continue
+                    var up = 0L
+                    var down = 0L
+                    for (m in entryRe.findAll(out)) {
+                        val name = m.groupValues[1]
+                        val v = m.groupValues[2].toLongOrNull() ?: 0L
+                        if (name.endsWith(">>>uplink")) up += v
+                        if (name.endsWith(">>>downlink")) down += v
+                    }
+                    val now = System.currentTimeMillis()
+                    val dtMs = (now - lastTick).coerceAtLeast(1L)
+                    val upRate = if (up >= lastUp) ((up - lastUp) * 1000L / dtMs) else 0L
+                    val downRate = if (down >= lastDown) ((down - lastDown) * 1000L / dtMs) else 0L
+                    lastUp = up
+                    lastDown = down
+                    lastTick = now
+                    val secTotal = ((now - startedMs) / 1000L).coerceAtLeast(0L)
+                    val h = (secTotal / 3600L).toString().padStart(2, '0')
+                    val m = ((secTotal % 3600L) / 60L).toString().padStart(2, '0')
+                    val s = (secTotal % 60L).toString().padStart(2, '0')
+                    CoreBus.line(run, "[=] up ${formatBytesKt(up)} down ${formatBytesKt(down)} uptime $h:$m:$s bytes $up $down rate $upRate $downRate")
+                } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    private fun formatBytesKt(bytes: Long): String {
+        val units = arrayOf("B", "KiB", "MiB", "GiB", "TiB")
+        var v = bytes.coerceAtLeast(0L).toDouble()
+        var u = 0
+        while (v >= 1024.0 && u < units.lastIndex) {
+            v /= 1024.0
+            u++
+        }
+        return if (u == 0) "${v.toLong()} B" else String.format(java.util.Locale.US, "%.1f %s", v, units[u])
+    }
 }

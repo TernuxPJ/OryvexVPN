@@ -333,7 +333,7 @@ async function fetchOlderReleases(
     ? { cacheTtl: 0, cacheEverything: false }
     : { cacheTtlByStatus: { '200-299': sys.cacheTtl, '400-599': 0 }, cacheEverything: true };
   const headers = ghHeadersWithToken(sys.token);
-  const listUrl = `https://api.github.com/repos/${sys.repo}/releases?per_page=10`;
+  const listUrl = `https://api.github.com/repos/${sys.repo}/releases?per_page=15`;
   const listRes = await fetch(listUrl, { headers, cf: cfOpts as any });
   if (!listRes.ok) return [];
   const list = (await listRes.json()) as any[];
@@ -342,7 +342,7 @@ async function fetchOlderReleases(
   const prev = list
     .filter((r) => r && !r.draft && String(r.tag_name || '').trim() !== latestNorm)
     .filter((r) => Array.isArray(r.assets) && r.assets.some((a: any) => isPublicDownloadAsset(a.name, sys)))
-    .slice(0, 3);
+    .slice(0, 5);
   return prev.map((r) => buildReleasePayload(env, r, sys)).filter((r) => r.ok && r.assets.length > 0);
 }
 

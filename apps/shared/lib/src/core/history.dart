@@ -73,6 +73,7 @@ class SessionHistory {
   double totalUp = 0;
   double totalDown = 0;
   int totalSeconds = 0;
+  int savedAtMs = 0;
 
   /// Adds a finished session, newest first, and folds it into the totals.
   void add(SessionRecord r) {
@@ -97,6 +98,7 @@ class SessionHistory {
         'up': totalUp,
         'down': totalDown,
         'seconds': totalSeconds,
+        'savedAtMs': savedAtMs,
         'records': [for (final r in records) r.toJson()],
       });
 
@@ -117,6 +119,7 @@ class SessionHistory {
       h.totalUp = number(j['up']);
       h.totalDown = number(j['down']);
       h.totalSeconds = number(j['seconds']).toInt();
+      h.savedAtMs = number(j['savedAtMs']).toInt();
       if (h.sessions < h.records.length) h.sessions = h.records.length;
     } catch (_) {
       // A broken store starts a fresh history.
@@ -144,7 +147,9 @@ class SessionHistory {
     var best = candidates.first;
     for (var i = 1; i < candidates.length; i++) {
       final c = candidates[i];
-      if (c.sessions > best.sessions ||
+      if (c.savedAtMs != best.savedAtMs) {
+        if (c.savedAtMs > best.savedAtMs) best = c;
+      } else if (c.sessions > best.sessions ||
           (c.sessions == best.sessions && c.records.length > best.records.length)) {
         best = c;
       }
@@ -156,6 +161,8 @@ class SessionHistory {
   }
 
   Future<void> save() async {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    savedAtMs = nowMs > savedAtMs ? nowMs : savedAtMs + 1;
     final payload = encode();
     try {
       final prefs = await SharedPreferences.getInstance();
