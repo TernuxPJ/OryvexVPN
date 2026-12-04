@@ -1,6 +1,6 @@
 // ============================================================================
 // ORYVEX MYIP — Minimal IP, Country & City Edge Service (myip.oryvex.top)
-// Uses exact OryvexVPN main-page header, footer, /style.css & Tailwind tokens
+// Resolves real country even on Tor/Towix exits (CF country=T1) — zero ISP clutter
 // ============================================================================
 
 import type { Env } from './types';
@@ -12,6 +12,113 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Max-Age': '86400',
 };
 
+const TZ_TO_COUNTRY: Record<string, string> = {
+  'America/New_York': 'US',
+  'America/Chicago': 'US',
+  'America/Denver': 'US',
+  'America/Los_Angeles': 'US',
+  'America/Phoenix': 'US',
+  'America/Anchorage': 'US',
+  'Pacific/Honolulu': 'US',
+  'America/Detroit': 'US',
+  'America/Indiana/Indianapolis': 'US',
+  'America/Toronto': 'CA',
+  'America/Vancouver': 'CA',
+  'America/Montreal': 'CA',
+  'America/Edmonton': 'CA',
+  'America/Winnipeg': 'CA',
+  'America/Halifax': 'CA',
+  'America/Mexico_City': 'MX',
+  'America/Sao_Paulo': 'BR',
+  'America/Argentina/Buenos_Aires': 'AR',
+  'America/Santiago': 'CL',
+  'America/Bogota': 'CO',
+  'America/Lima': 'PE',
+  'Europe/London': 'GB',
+  'Europe/Dublin': 'IE',
+  'Europe/Berlin': 'DE',
+  'Europe/Busingen': 'DE',
+  'Europe/Amsterdam': 'NL',
+  'Europe/Paris': 'FR',
+  'Europe/Brussels': 'BE',
+  'Europe/Luxembourg': 'LU',
+  'Europe/Zurich': 'CH',
+  'Europe/Vienna': 'AT',
+  'Europe/Stockholm': 'SE',
+  'Europe/Oslo': 'NO',
+  'Europe/Copenhagen': 'DK',
+  'Europe/Helsinki': 'FI',
+  'Atlantic/Reykjavik': 'IS',
+  'Europe/Warsaw': 'PL',
+  'Europe/Prague': 'CZ',
+  'Europe/Bratislava': 'SK',
+  'Europe/Budapest': 'HU',
+  'Europe/Bucharest': 'RO',
+  'Europe/Sofia': 'BG',
+  'Europe/Athens': 'GR',
+  'Europe/Rome': 'IT',
+  'Europe/Madrid': 'ES',
+  'Europe/Lisbon': 'PT',
+  'Europe/Tallinn': 'EE',
+  'Europe/Riga': 'LV',
+  'Europe/Vilnius': 'LT',
+  'Europe/Kiev': 'UA',
+  'Europe/Kyiv': 'UA',
+  'Europe/Chisinau': 'MD',
+  'Europe/Belgrade': 'RS',
+  'Europe/Zagreb': 'HR',
+  'Europe/Ljubljana': 'SI',
+  'Europe/Istanbul': 'TR',
+  'Europe/Moscow': 'RU',
+  'Asia/Tehran': 'IR',
+  'Asia/Dubai': 'AE',
+  'Asia/Riyadh': 'SA',
+  'Asia/Qatar': 'QA',
+  'Asia/Jerusalem': 'IL',
+  'Asia/Kolkata': 'IN',
+  'Asia/Karachi': 'PK',
+  'Asia/Singapore': 'SG',
+  'Asia/Kuala_Lumpur': 'MY',
+  'Asia/Bangkok': 'TH',
+  'Asia/Ho_Chi_Minh': 'VN',
+  'Asia/Jakarta': 'ID',
+  'Asia/Manila': 'PH',
+  'Asia/Hong_Kong': 'HK',
+  'Asia/Taipei': 'TW',
+  'Asia/Tokyo': 'JP',
+  'Asia/Seoul': 'KR',
+  'Asia/Shanghai': 'CN',
+  'Asia/Almaty': 'KZ',
+  'Australia/Sydney': 'AU',
+  'Australia/Melbourne': 'AU',
+  'Australia/Brisbane': 'AU',
+  'Australia/Perth': 'AU',
+  'Pacific/Auckland': 'NZ',
+  'Africa/Johannesburg': 'ZA',
+  'Africa/Cairo': 'EG',
+  'Africa/Lagos': 'NG',
+  'Africa/Nairobi': 'KE',
+};
+
+const COLO_TO_COUNTRY: Record<string, string> = {
+  DFW: 'US', LAX: 'US', SJC: 'US', SEA: 'US', IAD: 'US', EWR: 'US', JFK: 'US',
+  ORD: 'US', ATL: 'US', MIA: 'US', DEN: 'US', PHX: 'US', BOS: 'US', IAH: 'US',
+  MCI: 'US', MSP: 'US', SLC: 'US', PDX: 'US', LAS: 'US', SAN: 'US', TPA: 'US',
+  CLT: 'US', PHL: 'US', DTW: 'US', HNL: 'US',
+  YYZ: 'CA', YVR: 'CA', YUL: 'CA', YYC: 'CA',
+  FRA: 'DE', MUC: 'DE', HAM: 'DE', DUS: 'DE', TXL: 'DE', STR: 'DE',
+  AMS: 'NL', LHR: 'GB', MAN: 'GB', EDI: 'GB', DUB: 'IE',
+  CDG: 'FR', MRS: 'FR', LYS: 'FR', BRU: 'BE', LUX: 'LU',
+  ZRH: 'CH', GVA: 'CH', VIE: 'AT', ARN: 'SE', GOT: 'SE', OSL: 'NO',
+  CPH: 'DK', HEL: 'FI', KEF: 'IS', WAW: 'PL', PRG: 'CZ', BUD: 'HU',
+  OTP: 'RO', SOF: 'BG', ATH: 'GR', MXP: 'IT', FCO: 'IT', MAD: 'ES',
+  BCN: 'ES', LIS: 'PT', TLL: 'EE', RIX: 'LV', VNO: 'LT', IST: 'TR',
+  SIN: 'SG', NRT: 'JP', KIX: 'JP', ICN: 'KR', HKG: 'HK', TPE: 'TW',
+  SYD: 'AU', MEL: 'AU', BNE: 'AU', PER: 'AU', AKL: 'NZ',
+  DXB: 'AE', BOM: 'IN', DEL: 'IN', MAA: 'IN', GRU: 'BR', GIG: 'BR',
+  EZE: 'AR', SCL: 'CL', BOG: 'CO', MEX: 'MX', JNB: 'ZA', CPT: 'ZA',
+};
+
 function myipJson(obj: unknown, status = 200): Response {
   return new Response(JSON.stringify(obj, null, 2), {
     status,
@@ -19,14 +126,17 @@ function myipJson(obj: unknown, status = 200): Response {
       ...CORS_HEADERS,
       'Content-Type': 'application/json; charset=UTF-8',
       'Cache-Control': 'no-store, no-cache, must-revalidate',
-      'X-Powered-By': 'oryvex-myip/2.1',
+      'X-Powered-By': 'oryvex-myip/2.2',
     },
   });
 }
 
+function isRealIsoCountry(code: string): boolean {
+  return /^[A-Z]{2}$/.test(code) && code !== 'XX' && code !== 'T1';
+}
+
 function getCountryName(code: string): string {
-  if (!code || code === 'XX') return 'Unknown';
-  if (code === 'T1') return 'Tor Network';
+  if (!isRealIsoCountry(code)) return 'Unknown';
   try {
     return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) || code;
   } catch {
@@ -34,7 +144,49 @@ function getCountryName(code: string): string {
   }
 }
 
-function handleSelfAPI(request: Request): Response {
+interface GeoFallback {
+  country_code?: string;
+  city?: string;
+  region?: string;
+  latitude?: number;
+  longitude?: number;
+  timezone?: string;
+}
+
+async function lookupRealGeo(ip: string): Promise<GeoFallback | null> {
+  if (!ip || ip === '0.0.0.0' || ip === '127.0.0.1' || ip === '::1') return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 1500);
+  try {
+    const res = await fetch(
+      `https://ipwho.is/${encodeURIComponent(ip)}?fields=success,country_code,city,region,latitude,longitude,timezone`,
+      {
+        signal: ctrl.signal,
+        headers: { Accept: 'application/json', 'User-Agent': 'OryvexMyIP/2.2' },
+      },
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as Record<string, any>;
+    if (!data || data.success === false) return null;
+    const cc = String(data.country_code || '').trim().toUpperCase();
+    return {
+      country_code: isRealIsoCountry(cc) ? cc : undefined,
+      city: typeof data.city === 'string' ? data.city.trim() : undefined,
+      region: typeof data.region === 'string' ? data.region.trim() : undefined,
+      latitude: typeof data.latitude === 'number' && Number.isFinite(data.latitude) ? data.latitude : undefined,
+      longitude: typeof data.longitude === 'number' && Number.isFinite(data.longitude) ? data.longitude : undefined,
+      timezone: typeof data.timezone?.id === 'string'
+        ? data.timezone.id.trim()
+        : (typeof data.timezone === 'string' ? data.timezone.trim() : undefined),
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function handleSelfAPI(request: Request): Promise<Response> {
   const cf: Record<string, any> = (request as any).cf || {};
   const cfConnecting = request.headers.get('CF-Connecting-IP');
   const trueClient = request.headers.get('True-Client-IP');
@@ -48,17 +200,34 @@ function handleSelfAPI(request: Request): Response {
     (forwardedFor ? forwardedFor.split(',')[0].trim() : '0.0.0.0');
 
   const version = ip.includes(':') ? 'IPv6' : ip.includes('.') ? 'IPv4' : 'Unknown';
-  const countryCode = String(cf.country || request.headers.get('CF-IPCountry') || '').trim().toUpperCase();
-  const countryName = getCountryName(countryCode);
-  const city = String(cf.city || '').trim();
-  const region = String(cf.region || '').trim();
-  const latitude = cf.latitude != null ? parseFloat(String(cf.latitude)) : null;
-  const longitude = cf.longitude != null ? parseFloat(String(cf.longitude)) : null;
-  const timezone = String(cf.timezone || '').trim();
-  const asnNum = cf.asn ? Number(cf.asn) : null;
-  const asn = asnNum ? `AS${asnNum}` : '';
-  const org = String(cf.asOrganization || '').trim();
+  const rawCountry = String(cf.country || request.headers.get('CF-IPCountry') || '').trim().toUpperCase();
+  let city = String(cf.city || '').trim();
+  let region = String(cf.region || '').trim();
+  let latitude = cf.latitude != null ? parseFloat(String(cf.latitude)) : null;
+  let longitude = cf.longitude != null ? parseFloat(String(cf.longitude)) : null;
+  let timezone = String(cf.timezone || '').trim();
   const colo = String(cf.colo || '').trim().toUpperCase();
+
+  let countryCode = isRealIsoCountry(rawCountry) ? rawCountry : '';
+
+  // When Cloudflare tags a Tor/Towix exit as T1 (or XX), resolve the real ISO country code
+  if (!countryCode) {
+    const geo = await lookupRealGeo(ip);
+    if (geo?.country_code) countryCode = geo.country_code;
+    if (!city && geo?.city) city = geo.city;
+    if (!region && geo?.region) region = geo.region;
+    if ((latitude == null || !Number.isFinite(latitude)) && geo?.latitude != null) latitude = geo.latitude;
+    if ((longitude == null || !Number.isFinite(longitude)) && geo?.longitude != null) longitude = geo.longitude;
+    if (!timezone && geo?.timezone) timezone = geo.timezone;
+  }
+  if (!countryCode && timezone && TZ_TO_COUNTRY[timezone]) {
+    countryCode = TZ_TO_COUNTRY[timezone];
+  }
+  if (!countryCode && colo && COLO_TO_COUNTRY[colo]) {
+    countryCode = COLO_TO_COUNTRY[colo];
+  }
+
+  const countryName = getCountryName(countryCode);
 
   return myipJson({
     status: 'success',
@@ -70,12 +239,9 @@ function handleSelfAPI(request: Request): Response {
     country_name: countryName,
     city,
     region,
-    latitude: Number.isFinite(latitude) ? latitude : null,
-    longitude: Number.isFinite(longitude) ? longitude : null,
+    latitude: latitude != null && Number.isFinite(latitude) ? latitude : null,
+    longitude: longitude != null && Number.isFinite(longitude) ? longitude : null,
     timezone,
-    isp: org,
-    org,
-    asn,
     colo,
   });
 }
@@ -94,7 +260,7 @@ export async function handleMyIpRequest(request: Request, env: Env): Promise<Res
   }
 
   if (path === '/api' || path === '/api/ip' || path === '/json') {
-    return handleSelfAPI(request);
+    return await handleSelfAPI(request);
   }
 
   if (path === '/' || path === '/dashboard') {
@@ -129,8 +295,8 @@ function getOryvexMyIpHTML(): string {
 <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Inter-Regular.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Inter-SemiBold.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/JetBrainsMono-Regular.woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=20261204v130">
-<link rel="stylesheet" href="/assets/css/tailwind.css?v=20261204v130">
+<link rel="stylesheet" href="/style.css?v=20261204v150">
+<link rel="stylesheet" href="/assets/css/tailwind.css?v=20261204v150">
 <script>
 (function(){
   try {
@@ -175,6 +341,16 @@ function getOryvexMyIpHTML(): string {
     flex-shrink: 0;
   }
   .myip-flag-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .myip-meta-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 1.15rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+  }
   .myip-drawer {
     position: fixed; inset: 0; z-index: 80;
     background: rgba(4, 7, 15, 0.72);
@@ -373,23 +549,19 @@ function getOryvexMyIpHTML(): string {
     </div>
   </section>
 
-  <!-- Minimal Network Details Strip -->
-  <section class="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-4 p-5 rounded-2xl border border-line bg-surface">
-    <div>
-      <div class="text-xs text-muted">ISP / Network</div>
-      <div id="isp-val" class="text-sm font-semibold text-main mt-1 break-words">—</div>
+  <!-- Clean Location Details Cards (Timezone, Coordinates, Edge Node — No ISP) -->
+  <section class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
+    <div class="myip-meta-card">
+      <div class="text-xs font-bold uppercase tracking-wider text-muted">Timezone</div>
+      <div id="tz-val" class="font-mono text-sm font-semibold text-main mt-1.5 truncate">—</div>
     </div>
-    <div>
-      <div class="text-xs text-muted">ASN</div>
-      <div id="asn-val" class="font-mono text-sm font-semibold text-main mt-1">—</div>
+    <div class="myip-meta-card">
+      <div class="text-xs font-bold uppercase tracking-wider text-muted">Coordinates</div>
+      <div id="coords-val" class="font-mono text-sm font-semibold text-main mt-1.5 truncate">—</div>
     </div>
-    <div>
-      <div class="text-xs text-muted">Coordinates</div>
-      <div id="coords-val" class="font-mono text-sm font-semibold text-main mt-1">—</div>
-    </div>
-    <div>
-      <div class="text-xs text-muted">Edge Node</div>
-      <div id="colo-val" class="font-mono text-sm font-semibold text-main mt-1">—</div>
+    <div class="myip-meta-card">
+      <div class="text-xs font-bold uppercase tracking-wider text-muted">Edge Node</div>
+      <div id="colo-val" class="font-mono text-sm font-semibold text-main mt-1.5 truncate">—</div>
     </div>
   </section>
 
@@ -505,11 +677,11 @@ function loadIP() {
       document.getElementById('ip-ver').textContent = d.version || 'IPv4';
 
       var cc = (d.country_code || d.country || '').toLowerCase();
-      document.getElementById('country-val').textContent = d.country_name || d.country_code || 'Unknown';
+      document.getElementById('country-val').textContent = d.country_name || (cc ? cc.toUpperCase() : 'Unknown');
       document.getElementById('country-code').textContent = cc ? cc.toUpperCase() : '—';
 
       var flagBox = document.getElementById('flag-box');
-      if (cc && /^[a-z]{2}$/.test(cc)) {
+      if (cc && /^[a-z]{2}$/.test(cc) && cc !== 't1' && cc !== 'xx') {
         var img = new Image();
         img.src = '/assets/flags/' + cc + '.png';
         img.alt = (d.country_name || cc.toUpperCase()) + ' flag';
@@ -518,8 +690,7 @@ function loadIP() {
 
       document.getElementById('city-val').textContent = d.city || 'Unknown';
       document.getElementById('region-val').textContent = d.region || (d.timezone || '—');
-      document.getElementById('isp-val').textContent = d.isp || d.org || '—';
-      document.getElementById('asn-val').textContent = d.asn || '—';
+      document.getElementById('tz-val').textContent = d.timezone || '—';
       document.getElementById('coords-val').textContent =
         (d.latitude != null && d.longitude != null) ? (d.latitude + ', ' + d.longitude) : '—';
       document.getElementById('colo-val').textContent = d.colo || '—';
@@ -567,7 +738,6 @@ function drawMap() {
   var ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  // Carbon-black ocean/grid background fallback
   ctx.fillStyle = '#060a12';
   ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = 'rgba(37, 99, 235, 0.08)';
@@ -616,7 +786,6 @@ function drawMap() {
     }
   }
 
-  // Subtle vignette + Electric Blue Location Pin at center
   var px = w / 2;
   var py = h / 2;
   var glow = ctx.createRadialGradient(px, py, 2, px, py, 34);
@@ -655,7 +824,7 @@ function updateMapLocation(lat, lon, city, country, cc) {
   var lbl = [mapState.city, mapState.country].filter(Boolean).join(', ') || 'Location';
   var badge = document.getElementById('map-badge');
   if (badge) {
-    var flagHtml = (cc && /^[a-z]{2}$/.test(cc)) ? '<img src="/assets/flags/' + cc + '.png" alt="">' : '<span class="ox-dot-live"></span>';
+    var flagHtml = (cc && /^[a-z]{2}$/.test(cc) && cc !== 't1' && cc !== 'xx') ? '<img src="/assets/flags/' + cc + '.png" alt="">' : '<span class="ox-dot-live"></span>';
     badge.innerHTML = flagHtml + '<span>' + lbl + '</span><span class="font-mono text-muted">(' + mapState.lat.toFixed(2) + ', ' + mapState.lon.toFixed(2) + ')</span>';
   }
   var zl = document.getElementById('map-zoom-lbl');
