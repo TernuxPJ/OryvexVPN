@@ -106,6 +106,12 @@ export async function handleMyIpRequest(request: Request, env: Env): Promise<Res
     });
   }
 
+  if (!path.startsWith('/api') && env.ASSETS) {
+    const res404 = await env.ASSETS.fetch(new Request(new URL('/404.html', request.url)));
+    if (res404.ok) {
+      return new Response(res404.body, { status: 404, headers: { 'Content-Type': 'text/html; charset=UTF-8' } });
+    }
+  }
   return myipJson({ status: 'error', message: 'Endpoint not found' }, 404);
 }
 
@@ -120,8 +126,11 @@ function getOryvexMyIpHTML(): string {
 <meta name="theme-color" content="#04070F">
 <link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/icon-180.png">
-<link rel="stylesheet" href="/style.css?v=20261204v120">
-<link rel="stylesheet" href="/assets/css/tailwind.css?v=20261204v120">
+<link rel="preload" as="font" type="font/ttf" href="/assets/fonts/Inter-Regular.ttf" crossorigin>
+<link rel="preload" as="font" type="font/ttf" href="/assets/fonts/Inter-SemiBold.ttf" crossorigin>
+<link rel="preload" as="font" type="font/ttf" href="/assets/fonts/JetBrainsMono-Regular.ttf" crossorigin>
+<link rel="stylesheet" href="/style.css?v=20261204v130">
+<link rel="stylesheet" href="/assets/css/tailwind.css?v=20261204v130">
 <script>
 (function(){
   try {
