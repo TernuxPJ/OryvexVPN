@@ -126,9 +126,6 @@ function getOryvexMyIpHTML(): string {
   try {
     var t = localStorage.getItem('oryvex-site-theme') || 'dark';
     if (t === 'light') document.documentElement.setAttribute('data-theme', 'light');
-    var l = localStorage.getItem('oryvex-myip-lang') || 'en';
-    document.documentElement.lang = l;
-    document.documentElement.dir = l === 'fa' ? 'rtl' : 'ltr';
   } catch (e) {}
 })();
 </script>
@@ -139,9 +136,6 @@ function getOryvexMyIpHTML(): string {
 @font-face{font-family:"Geist";src:url("/assets/fonts/Geist-Bold.ttf") format("truetype");font-weight:700;font-display:swap;}
 @font-face{font-family:"Geist Mono";src:url("/assets/fonts/GeistMono-Regular.ttf") format("truetype");font-weight:400;font-display:swap;}
 @font-face{font-family:"Geist Mono";src:url("/assets/fonts/GeistMono-SemiBold.ttf") format("truetype");font-weight:600;font-display:swap;}
-@font-face{font-family:"Vazirmatn";src:url("/assets/fonts/Vazirmatn-Regular.ttf") format("truetype");font-weight:400;font-display:swap;}
-@font-face{font-family:"Vazirmatn";src:url("/assets/fonts/Vazirmatn-SemiBold.ttf") format("truetype");font-weight:600;font-display:swap;}
-@font-face{font-family:"Vazirmatn";src:url("/assets/fonts/Vazirmatn-Bold.ttf") format("truetype");font-weight:700;font-display:swap;}
 
 :root{
   color-scheme:dark;
@@ -160,11 +154,11 @@ function getOryvexMyIpHTML(): string {
 }
 *{box-sizing:border-box;margin:0;padding:0;}
 body{
-  font-family:"Geist","Vazirmatn",ui-sans-serif,system-ui,sans-serif;
+  font-family:"Geist",ui-sans-serif,system-ui,sans-serif;
   background:var(--bg);color:var(--text);line-height:1.55;font-size:14px;
   min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;
 }
-.mono{font-family:"Geist Mono","Vazirmatn",ui-monospace,monospace;}
+.mono{font-family:"Geist Mono",ui-monospace,monospace;}
 a{color:inherit;text-decoration:none;}
 
 /* Exact Oryvex Header */
@@ -288,7 +282,6 @@ footer{border-top:1px solid var(--line);background:var(--surface);}
       <a class="nav-link active" href="https://myip.oryvex.top" aria-current="page">MyIP</a>
     </nav>
     <div class="nav-actions">
-      <button class="pill-btn mono" id="langBtn" type="button">FA / EN</button>
       <button class="pill-btn" id="themeBtn" type="button" aria-label="Toggle theme">
         <svg id="themeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
       </button>
@@ -383,53 +376,7 @@ footer{border-top:1px solid var(--line);background:var(--surface);}
 </footer>
 
 <script>
-var DICT = {
-  en: {
-    eyebrow: 'OryvexVPN Live IP & Location',
-    ip_label: 'Your Public IP Address',
-    copy: 'Copy IP',
-    copied: 'Copied!',
-    refresh: 'Refresh',
-    country: 'Country',
-    city: 'City',
-    isp: 'ISP / Network',
-    asn: 'ASN',
-    coords: 'Coordinates',
-    edge: 'Edge Node'
-  },
-  fa: {
-    eyebrow: 'آی‌پی و موقعیت زنده OryvexVPN',
-    ip_label: 'آدرس آی‌پی عمومی شما',
-    copy: 'کپی آی‌پی',
-    copied: 'کپی شد!',
-    refresh: 'بروزرسانی',
-    country: 'کشور',
-    city: 'شهر',
-    isp: 'ارائه‌دهنده شبکه',
-    asn: 'شماره ASN',
-    coords: 'مختصات',
-    edge: 'نود لبه'
-  }
-};
-
-var currentLang = document.documentElement.lang || 'en';
 var currentIP = '';
-
-function applyTranslations() {
-  var t = DICT[currentLang] || DICT.en;
-  document.querySelectorAll('[data-i18n]').forEach(function(el) {
-    var k = el.getAttribute('data-i18n');
-    if (t[k]) el.textContent = t[k];
-  });
-}
-
-document.getElementById('langBtn').addEventListener('click', function() {
-  currentLang = currentLang === 'en' ? 'fa' : 'en';
-  document.documentElement.lang = currentLang;
-  document.documentElement.dir = currentLang === 'fa' ? 'rtl' : 'ltr';
-  try { localStorage.setItem('oryvex-myip-lang', currentLang); } catch (e) {}
-  applyTranslations();
-});
 
 document.getElementById('themeBtn').addEventListener('click', function() {
   var isLight = document.documentElement.getAttribute('data-theme') === 'light';
@@ -480,10 +427,9 @@ document.getElementById('copyBtn').addEventListener('click', function() {
   if (!currentIP || currentIP === 'Unavailable') return;
   navigator.clipboard.writeText(currentIP).then(function() {
     var span = document.querySelector('#copyBtn span');
-    var t = DICT[currentLang] || DICT.en;
     if (span) {
-      span.textContent = t.copied;
-      setTimeout(function() { span.textContent = t.copy; }, 1600);
+      span.textContent = 'Copied!';
+      setTimeout(function() { span.textContent = 'Copy IP'; }, 1600);
     }
   });
 });
@@ -492,7 +438,6 @@ document.getElementById('refreshBtn').addEventListener('click', function() {
   loadIP();
 });
 
-applyTranslations();
 loadIP();
 </script>
 </body>

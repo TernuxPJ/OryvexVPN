@@ -758,7 +758,7 @@
           <div class="sec-card-head"><div><h3>Publish Live Notice</h3><p>Auto-detects Persian RTL and English LTR badges</p></div></div>
           <div id="notice-live-preview" class="preview-box" style="display:none"></div>
           <div class="grid-2">
-            <div class="field"><label>Severity</label><select id="np-type" name="type"><option value="info">Info (اطلاعیه)</option><option value="success">Success (موفقیت)</option><option value="warn">Warning (هشدار)</option><option value="error">Alert (خطا)</option></select></div>
+            <div class="field"><label>Severity</label><select id="np-type" name="type"><option value="info">Info</option><option value="success">Success</option><option value="warn">Warning</option><option value="error">Alert</option></select></div>
             <div class="field"><label>Notice Title</label><input id="np-title" name="title" required placeholder="e.g. New v1.1.53 Release Available"></div>
           </div>
           <div class="field"><label>Notice Body</label><textarea id="np-body" name="body" placeholder="Write announcement details in English or Persian…"></textarea></div>
@@ -979,7 +979,7 @@
         if (!t && !b) { npBox.style.display = 'none'; return; }
         const rtl = isRtl(t + ' ' + b);
         const type = npType.value;
-        const lbl = (rtl ? { info: 'اطلاعیه', success: 'موفقیت', warn: 'هشدار', error: 'خطا' } : { info: 'Notice', success: 'Update', warn: 'Warning', error: 'Alert' })[type];
+        const lbl = ({ info: 'Notice', success: 'Update', warn: 'Warning', error: 'Alert' })[type];
         npBox.style.display = 'block';
         npBox.innerHTML = `<div class="${rtl ? 'rtl-text' : ''}" dir="${rtl ? 'rtl' : 'ltr'}"><div style="display:flex;align-items:center;gap:8px"><span class="badge badge-${esc(type)}">${esc(lbl)}</span><strong style="font-size:13.5px">${esc(t)}</strong></div>${b ? `<p style="margin:4px 0 0;font-size:12.5px;color:var(--muted)">${esc(b)}</p>` : ''}</div>`;
       };

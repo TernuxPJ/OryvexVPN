@@ -523,9 +523,9 @@
     const slot = document.getElementById('changelog-slot');
     if (!slot) return;
     const chgTag = (prefix, rtl) => {
-      if (prefix === '+') return `<span class="chg-tag chg-tag-add">${SVG.add}<span>${rtl ? 'افزوده شد' : 'Added'}</span></span>`;
-      if (prefix === '-') return `<span class="chg-tag chg-tag-fix">${SVG.fix}<span>${rtl ? 'رفع شد' : 'Fixed'}</span></span>`;
-      return `<span class="chg-tag chg-tag-imp">${SVG.imp}<span>${rtl ? 'بهبود یافت' : 'Improved'}</span></span>`;
+      if (prefix === '+') return `<span class="chg-tag chg-tag-add">${SVG.add}<span>Added</span></span>`;
+      if (prefix === '-') return `<span class="chg-tag chg-tag-fix">${SVG.fix}<span>Fixed</span></span>`;
+      return `<span class="chg-tag chg-tag-imp">${SVG.imp}<span>Improved</span></span>`;
     };
     slot.innerHTML = state.changelogs.length ? state.changelogs.map((entry) => {
       const open = state.openVersion === entry.version;
