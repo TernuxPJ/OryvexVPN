@@ -1,12 +1,29 @@
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
+# Modern Zero-Worker Caching Strategy (stale-while-revalidate + ETag)
+# All paths below are served directly by Cloudflare Static Assets (0 Worker requests).
 
+# Icons, CSS, JS, service & protocol assets:
+# Instant load for 5m; afterwards serves instantaneously from cache while silently
+# revalidating against Cloudflare's ETag in the background so updates appear automatically.
+/assets/*
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+/style.css
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+/app.js
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+/ox-alert-react.js
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+# Country flags & planet textures: rarely change -> 7d fresh + 30d background SWR
+/assets/flags/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+
+/assets/planets/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+
+# Fonts: immutable 1-year cache + CORS header for cross-subdomain use (myip/admin)
 /assets/fonts/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=31536000, immutable
-
-/style.css
-  Cache-Control: public, max-age=3600
-
-/app.js
-  Cache-Control: public, max-age=3600
