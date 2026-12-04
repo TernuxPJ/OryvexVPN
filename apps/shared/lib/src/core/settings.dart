@@ -190,6 +190,10 @@ class CoreSettings {
   /// circuit, instead of the first one Tor builds there.
   bool torExitBest = true;
 
+  /// Optional Cloudflare Relay for Towix WebTunnel bridges (off by default).
+  bool towixRelayEnabled = false;
+  String towixRelayUrl = '';
+
   /// h2 | h3. Only the MASQUE carriers (masque, gool, mim) read it. HTTP/2 is the default: it
   /// rides TCP and looks like ordinary HTTPS, so it gets through where QUIC/UDP is filtered.
   String transport = 'h2';
@@ -425,6 +429,8 @@ class CoreSettings {
         'torExit': torExit,
         'torExitStrict': torExitStrict,
         'torExitBest': torExitBest,
+        'towixRelayEnabled': towixRelayEnabled,
+        'towixRelayUrl': towixRelayUrl,
         'transport': transport,
         'carrierVersion': _carrierVersion,
         'scan': scan,
@@ -562,6 +568,8 @@ class CoreSettings {
     if (exit is String && Choices.isTorExit(exit)) s.torExit = exit;
     s.torExitStrict = flag('torExitStrict', s.torExitStrict);
     s.torExitBest = flag('torExitBest', s.torExitBest);
+    s.towixRelayEnabled = flag('towixRelayEnabled', s.towixRelayEnabled);
+    s.towixRelayUrl = str('towixRelayUrl', s.towixRelayUrl);
     s.transport = str('transport', s.transport, Choices.transports);
     final carrier = j['carrierVersion'];
     if (carrier is! int || carrier < 1) s.transport = 'h2';

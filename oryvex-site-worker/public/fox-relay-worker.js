@@ -5,6 +5,7 @@ const ALLOWED_HOSTS = [
   "github.com",
   "githubusercontent.com",
   "jsdelivr.net",
+  "torproject.org",
 ];
 
 const DROP_HEADERS = new Set([
@@ -294,6 +295,8 @@ h1{
           <span class="host">github.com</span>
           <span class="host">githubusercontent.com</span>
           <span class="host">jsdelivr.net</span>
+          <span class="host">torproject.org</span>
+          <span class="host">WebTunnel (/wt)</span>
         </div>
       </div>
       <p class="note">This endpoint only forwards scoped, secret-authenticated Fox account and release requests and cannot be used as an open proxy.</p>
@@ -412,9 +415,58 @@ function limitResponse(stream, controller, timer, onFinish) {
   });
 }
 
+function isSafePublicHost(hostname) {
+  const h = (hostname || "").toLowerCase().trim();
+  if (!h || h.length > 253 || !h.includes(".")) return false;
+  if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal")) return false;
+  // Reject raw IPv4 or IPv6 literals to prevent SSRF to internal networks.
+  if (/^[0-9.]+$/.test(h) || h.includes(":")) return false;
+  return /^[a-z0-9.-]+$/.test(h);
+}
+
 export default {
   async fetch(request, env = {}) {
     const here = new URL(request.url);
+
+    // Authenticated WebTunnel HTTP/WebSocket relay: /wt/<secret>/<bridge-host>/<bridge-path>
+    if (here.pathname.startsWith("/wt/")) {
+      const secret = env.SECRET;
+      if (typeof secret !== "string" || secret.length < 32) {
+        return fail(503, "no secret is set in the relay");
+      }
+      const rest = here.pathname.slice(4);
+      const firstSlash = rest.indexOf("/");
+      if (firstSlash <= 0) return fail(400, "invalid webtunnel path");
+      const providedSecret = rest.slice(0, firstSlash);
+      if (!safeEqual(providedSecret, secret)) return fail(403, "wrong secret");
+      const targetPart = rest.slice(firstSlash + 1);
+      const hostSlash = targetPart.indexOf("/");
+      const rawHost = hostSlash === -1 ? targetPart : targetPart.slice(0, hostSlash);
+      const rawPath = hostSlash === -1 ? "/" : targetPart.slice(hostSlash);
+      const hostOnly = rawHost.split(":")[0].toLowerCase();
+      if (!isSafePublicHost(hostOnly)) return fail(403, "invalid bridge host");
+      const targetUrl = `https://${rawHost}${rawPath}`;
+      const fwdHeaders = new Headers();
+      for (const [k, v] of request.headers) {
+        const lk = k.toLowerCase();
+        if (lk === "host" || lk.startsWith("cf-") || lk === "x-forwarded-for" || lk === "x-real-ip" || lk === "true-client-ip") {
+          continue;
+        }
+        fwdHeaders.set(k, v);
+      }
+      fwdHeaders.set("Host", rawHost);
+      try {
+        return await fetch(targetUrl, {
+          method: request.method,
+          headers: fwdHeaders,
+          body: request.method === "GET" || request.method === "HEAD" ? undefined : request.body,
+          redirect: "manual",
+        });
+      } catch (_) {
+        return fail(502, "webtunnel upstream failed");
+      }
+    }
+
     const probe = here.searchParams.get("health") === "1";
     const hasTarget = here.searchParams.has("url");
 
@@ -434,7 +486,8 @@ export default {
 
     const secret = env.SECRET;
     if (typeof secret !== "string" || secret.length < 32) return fail(503, "no secret is set in the relay");
-    if (!safeEqual(here.searchParams.get("secret"), secret)) return fail(403, "wrong secret");
+    const suppliedSecret = here.searchParams.get("secret") || here.searchParams.get("key") || "";
+    if (!safeEqual(suppliedSecret, secret)) return fail(403, "wrong secret");
 
     if (probe) {
       if (request.method !== "GET") return fail(405, "health requires GET");

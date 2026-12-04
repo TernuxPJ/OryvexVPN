@@ -35,6 +35,10 @@ List<String> buildCoreArgs(
   } else if (s.towixOnly) {
     // Towix Core: full-auto obfuscated engine with warm-cache fast resume.
     args.add('--towix');
+    final relay = s.towixRelayUrl.trim();
+    if (s.towixRelayEnabled && relay.isNotEmpty) {
+      args.addAll(['--towix-relay', relay]);
+    }
   } else if (s.torOnly) {
     // No tunnel: protocol, scan and carrier mean nothing, and Tor needs no WARP identity.
     args.add('--tor-only');

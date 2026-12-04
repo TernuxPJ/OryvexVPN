@@ -78,11 +78,23 @@ Function ${UN}OxCloseRunningApp
     MessageBox MB_OKCANCEL|MB_ICONINFORMATION "OryvexVPN is running. Setup will disconnect and close it to continue." /SD IDOK IDOK oxclose_go
     Abort
     oxclose_go:
+    ; Ask Flutter to close gracefully first so Windows never shows a Direct3D/Win32 crash dialog.
+    SendMessage $0 ${WM_CLOSE} 0 0
+    Sleep 1200
   ${EndIf}
-  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM ${OX_EXE}'
-  Pop $0
   nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM ${OX_CORE_EXE}'
   Pop $0
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM xray.exe'
+  Pop $0
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM lyrebird.exe'
+  Pop $0
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM foxcore.exe'
+  Pop $0
+  FindWindow $0 "FLUTTER_RUNNER_WIN32_WINDOW" "${OX_APP}"
+  ${If} $0 <> 0
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM ${OX_EXE}'
+    Pop $0
+  ${EndIf}
   Sleep 500
   Call ${UN}OxRestoreProxy
 FunctionEnd
@@ -135,6 +147,7 @@ FunctionEnd
 
 ; Opens the app without admin rights (Setup itself runs elevated).
 Function OxLaunchApp
+  SetOutPath "$INSTDIR"
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\${OX_EXE}"'
 FunctionEnd
 

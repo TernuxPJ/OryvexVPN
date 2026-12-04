@@ -201,9 +201,14 @@ class _MyLocationCardState extends State<MyLocationCard> with SingleTickerProvid
                               CountryFlag(code: cc, size: 15),
                               const SizedBox(width: 6),
                             ],
-                            Text(
-                              countryText,
-                              style: Ox.body(11.5, weight: FontWeight.w700, color: const Color(0xFFF4F6FA)),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 165),
+                              child: Text(
+                                countryText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Ox.body(11.5, weight: FontWeight.w700, color: const Color(0xFFF4F6FA)),
+                              ),
                             ),
                           ],
                         ),

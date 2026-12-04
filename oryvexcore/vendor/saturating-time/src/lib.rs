@@ -41,15 +41,17 @@ pub trait SaturatingTime: internal::SaturatingTime + Copy + Ord + Sized {
 
 /// Binary-searches toward the representable extreme of `T` without ever looping
 /// indefinitely on coarse-granularity clocks such as Windows `FILETIME` (100 ns).
-fn find_limit<T>(start: T, op: impl Fn(T, Duration) -> Option<T>) -> T
+fn find_limit<T>(start: T, op: impl Fn(&T, Duration) -> Option<T>) -> T
 where
     T: Copy + Eq,
 {
     let mut current = start;
     let mut step = Duration::MAX;
 
-    loop {
-        match op(current, step) {
+    // 512 iterations is far beyond the ~96 halvings of Duration::MAX and guarantees
+    // finite termination on every Windows/POSIX/embedded clock representation.
+    for _ in 0..512 {
+        match op(&current, step) {
             Some(next) if next != current => {
                 current = next;
             }
@@ -61,6 +63,7 @@ where
             }
         }
     }
+    current
 }
 
 impl SaturatingTime for SystemTime {
@@ -146,7 +149,7 @@ mod tests {
     fn find_limit_terminates_with_windows_100ns_filetime_granularity() {
         // Simulate Windows FILETIME: u64 of 100 ns ticks where sub-100ns steps truncate to 0.
         let max_ticks: u64 = 10_000_000_000;
-        let lim = find_limit(0u64, |cur, dur| {
+        let lim = find_limit(0u64, |cur: &u64, dur: Duration| {
             let ticks = (dur.as_nanos() / 100) as u64;
             cur.checked_add(ticks).filter(|&v| v <= max_ticks)
         });

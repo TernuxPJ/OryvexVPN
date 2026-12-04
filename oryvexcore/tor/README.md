@@ -1,15 +1,8 @@
-# Towix Core Data (`oryvexcore/tor`)
+# OryvexCore Tor / Towix Engine
 
-Bundled exit-node and bridge configuration files that ship with **Towix Core** inside `oryvexcore`.
+`oryvexcore` embeds [Arti](https://gitlab.torproject.org/tpo/core/arti) (`arti-client 0.46`) together with bundled pluggable transports (`lyrebird` for WebTunnel, obfs4, and Snowflake) and a pre-bootstrapped warm consensus cache (`towix-cache`).
 
-| File | Description |
-| :--- | :--- |
-| `exit-nodes.txt` | Snapshot of verified Towix Core exit addresses (one IP per line). |
-
-## Architecture
-
-Towix Core is compiled directly into `oryvexcore` as a native Rust multi-hop client alongside bundled HTTPS-disguised transport binaries on Windows and Android:
-
-- `../src/tor.rs` — Towix Core multi-hop client, exit-node ping probing, and adaptive failover
-- `../src/tor_exits.rs` — Exit-country selection (`auto` / `fastest` / 76+ countries) and local caching
-- `../src/bridges.rs` — Parallel bridge reachability probing, fast-resume cache, and transport batch rotation
+## Key Features
+- **Towix Mode (`--towix`):** Probes built-in & cached WebTunnel bridges with strict TLS + HTTP 101 verification, rotates 3-bridge batches automatically, and supports 30 top exit countries (`--tor-exit`).
+- **Optional Cloudflare Relay (`--towix-relay https://<worker>.workers.dev/?secret=<secret>`):** Rewrites WebTunnel bridge URLs to `https://<worker>.workers.dev/wt/<secret>/<bridge-host>/<bridge-path>` so all WebTunnel traffic travels over Cloudflare Edge on HTTPS port 443. Off by default.
+- **Windows 100 ns `FILETIME` Fix (`oryvexcore/vendor/saturating-time`):** Patched `saturating-time 0.4.0` applied via `[patch.crates-io]` in `oryvexcore/Cargo.toml` so `find_limit` terminates cleanly on Windows (`SystemTime` 100 ns ticks) instead of looping infinitely at 15% consensus parsing.

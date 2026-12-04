@@ -17,6 +17,63 @@ const PREFERENCE_TOWIX: &[&str] = &["webtunnel", "obfs4", "snowflake", "meek_lit
 const KEEP_WEBTUNNEL_TOWIX: usize = 24;
 const TOWIX_BATCH_SIZE: usize = 3;
 
+
+/// Parses an optional Cloudflare Relay URL (`https://worker.workers.dev/?secret=...`)
+/// configured via `--towix-relay` / `ORYVEXCORE_TOWIX_RELAY`.
+pub fn towix_relay_parts() -> Option<(String, String)> {
+    let raw = std::env::var("ORYVEXCORE_TOWIX_RELAY").ok()?;
+    parse_towix_relay_url(&raw)
+}
+
+fn parse_towix_relay_url(raw: &str) -> Option<(String, String)> {
+    let trimmed = raw.trim();
+    let without_scheme = trimmed.strip_prefix("https://")?;
+    let (authority_and_path, query) = without_scheme.split_once('?')?;
+    let authority = authority_and_path.split('/').next()?.trim();
+    if authority.is_empty() {
+        return None;
+    }
+    let mut secret: Option<&str> = None;
+    for pair in query.split('&') {
+        if let Some(v) = pair.strip_prefix("secret=").or_else(|| pair.strip_prefix("key=")) {
+            let v = v.trim();
+            if !v.is_empty() {
+                secret = Some(v);
+                break;
+            }
+        }
+    }
+    Some((authority.to_string(), secret?.to_string()))
+}
+
+/// Rewrites a WebTunnel bridge line's `url=https://<host>/<path>` to route through the
+/// user's optional Cloudflare Relay Worker (`/wt/<secret>/<host>/<path>`).
+fn rewrite_webtunnel_line_for_relay(line: &str, relay_host: &str, relay_secret: &str) -> String {
+    if !line.trim_start().starts_with("webtunnel ") {
+        return line.to_string();
+    }
+    let mut changed = false;
+    let mut parts: Vec<String> = Vec::new();
+    for token in line.split_whitespace() {
+        if let Some(raw_url) = token.strip_prefix("url=").or_else(|| token.strip_prefix("URL=")) {
+            if let Some(rest) = raw_url.strip_prefix("https://") {
+                if !rest.starts_with(relay_host) {
+                    let clean_rest = rest.trim_start_matches('/');
+                    parts.push(format!("url=https://{relay_host}/wt/{relay_secret}/{clean_rest}"));
+                    changed = true;
+                    continue;
+                }
+            }
+        }
+        parts.push(token.to_string());
+    }
+    if changed {
+        parts.join(" ")
+    } else {
+        line.to_string()
+    }
+}
+
 pub fn is_towix() -> bool {
     matches!(
         std::env::var("ORYVEXCORE_TOWIX")
@@ -1423,6 +1480,21 @@ pub fn plan_with(
             .retain(|protocol| used.contains(protocol));
     }
 
+    let kept = if is_towix() {
+        if let Some((relay_host, relay_secret)) = towix_relay_parts() {
+            log::info!(
+                "[+] towix: optional Cloudflare Relay active ({relay_host}) — routing WebTunnel bridges via Cloudflare Edge"
+            );
+            kept.into_iter()
+                .map(|l| rewrite_webtunnel_line_for_relay(&l, &relay_host, &relay_secret))
+                .collect()
+        } else {
+            kept
+        }
+    } else {
+        kept
+    };
+
     Plan {
         lines: kept,
         transports,
@@ -1434,6 +1506,21 @@ pub fn plan_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn towix_relay_rewrites_webtunnel_url_cleanly() {
+        let (host, secret) = parse_towix_relay_url(
+            "https://oryvex-towix-abc123.example.workers.dev/?secret=supersecretvalue1234567890abcdef"
+        ).expect("parse relay url");
+        assert_eq!(host, "oryvex-towix-abc123.example.workers.dev");
+        assert_eq!(secret, "supersecretvalue1234567890abcdef");
+        let orig = "webtunnel [2001:db8:1::1]:443 AAAA url=https://foglab.net/abc123 ver=0.0.4";
+        let out = rewrite_webtunnel_line_for_relay(orig, &host, &secret);
+        assert_eq!(
+            out,
+            "webtunnel [2001:db8:1::1]:443 AAAA url=https://oryvex-towix-abc123.example.workers.dev/wt/supersecretvalue1234567890abcdef/foglab.net/abc123 ver=0.0.4"
+        );
+    }
 
     #[test]
     fn a_bridge_line_names_the_transport_it_needs() {

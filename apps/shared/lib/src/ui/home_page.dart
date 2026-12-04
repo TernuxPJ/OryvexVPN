@@ -24,17 +24,21 @@ import 'widgets/steps_view.dart';
 import 'widgets/tor_exit_picker.dart' show CountryFlag, TorExitPicker;
 import 'widgets/xray_controls.dart';
 import 'widgets/fox_controls.dart';
+import 'widgets/towix_relay_card.dart';
 
 /// The Connect page: a connection panel (where you stand, the orb, one action) beside a live
 /// dashboard (progress, numbers, route). Side by side on wide windows, stacked on narrow ones.
 class HomePage extends StatelessWidget {
-  const HomePage({super.key, required this.controller, this.onOpenActivity, this.showHeader = true});
+  const HomePage({super.key, required this.controller, this.onOpenActivity, this.showHeader = true, this.showPingCard = true});
 
   final CoreController controller;
   final VoidCallback? onOpenActivity;
 
   /// The brand row at the top. Off when a navigation bar already shows it.
   final bool showHeader;
+
+  /// Whether to render the Latency/Ping card on HomePage (false on desktop where it lives in the sidebar).
+  final bool showPingCard;
 
   /// Widest the page content grows; past this it stays centred.
   static const maxContent = 1240.0;
@@ -88,7 +92,7 @@ class HomePage extends StatelessWidget {
                         flex: 10,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [panel, const SizedBox(height: 14), pingCard],
+                          children: [panel, if (showPingCard) ...[const SizedBox(height: 14), pingCard]],
                         ),
                       ),
                       const SizedBox(width: 22),
@@ -108,8 +112,10 @@ class HomePage extends StatelessWidget {
                       const SizedBox(height: 14),
                       steps,
                       myLocation,
-                      const SizedBox(height: 14),
-                      pingCard,
+                      if (showPingCard) ...[
+                        const SizedBox(height: 14),
+                        pingCard,
+                      ],
                       const SizedBox(height: 14),
                       stats,
                       const SizedBox(height: 14),
@@ -764,9 +770,10 @@ class _Bento extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, box) {
-        const gap = 12.0;
+        final gap = box.maxWidth < 380 ? 10.0 : 12.0;
         final cols = box.maxWidth >= 640 ? 4 : (box.maxWidth >= 300 ? 2 : 1);
         final w = ((box.maxWidth - gap * (cols - 1)) / cols).floorToDouble();
+        final tileH = cols == 2 && box.maxWidth < 420 ? 148.0 : 158.0;
         final tiles = <Widget>[
           _MetricTile(
             icon: Icons.south_rounded,
@@ -811,7 +818,7 @@ class _Bento extends StatelessWidget {
         return Wrap(
           spacing: gap,
           runSpacing: gap,
-          children: [for (final t in tiles) SizedBox(width: w, height: 158, child: t)],
+          children: [for (final t in tiles) SizedBox(width: w, height: tileH, child: t)],
         );
       },
     );
@@ -953,6 +960,10 @@ class _RouteAndMode extends StatelessWidget {
           if (s.towixOnly || s.torOnly) ...[
             const SizedBox(height: 18),
             TorExitPicker(controller: c),
+          ],
+          if (s.towixOnly) ...[
+            const SizedBox(height: 14),
+            TowixRelayCard(controller: c),
           ],
           if (usesMasqueCarrier(s.protocol) || s.protocol == 'auto') ...[
             const SizedBox(height: 18),

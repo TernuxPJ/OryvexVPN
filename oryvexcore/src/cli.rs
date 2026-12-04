@@ -572,6 +572,9 @@ pub fn parse_args(args: Vec<String>) -> crate::error::Result<Parsed> {
                 set("ORYVEXCORE_TOR_BRIDGES", "auto");
                 set("ORYVEXCORE_TOWIX", "1");
             }
+            "--towix-relay" => {
+                set("ORYVEXCORE_TOWIX_RELAY", next_value!());
+            }
             "--towix-seed-cache" => {
                 set("ORYVEXCORE_TOWIX_SEED_CACHE_OUT", next_value!());
             }

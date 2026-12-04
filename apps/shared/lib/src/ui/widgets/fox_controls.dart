@@ -991,7 +991,7 @@ class _FoxRelaySectionState extends State<_FoxRelaySection> {
                 style: Ox.code(12.5),
                 decoration: InputDecoration(
                   isDense: true,
-                  hintText: 'https://your-relay.workers.dev/?key=...',
+                  hintText: 'https://your-relay.workers.dev/?secret=...',
                   hintStyle: Ox.code(12, color: Ox.tertiary),
                   filled: true,
                   fillColor: Ox.field,

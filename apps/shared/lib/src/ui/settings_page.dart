@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -796,57 +797,101 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 }
 
-class _CategoryRail extends StatelessWidget {
+class _CategoryRail extends StatefulWidget {
   const _CategoryRail({required this.selected, required this.onSelect});
   final _SettingsCategory selected;
   final ValueChanged<_SettingsCategory> onSelect;
 
   @override
+  State<_CategoryRail> createState() => _CategoryRailState();
+}
+
+class _CategoryRailState extends State<_CategoryRail> {
+  final ScrollController _sc = ScrollController();
+
+  @override
+  void dispose() {
+    _sc.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final cat in _SettingsCategory.values) ...[
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(980),
-                onTap: () => onSelect(cat),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: selected == cat ? Ox.blue : Ox.tile,
-                    borderRadius: BorderRadius.circular(980),
-                    border: Border.all(
-                      color: selected == cat ? Ox.blue : Ox.hairline,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        cat.icon,
-                        size: 15,
-                        color: selected == cat ? Colors.white : Ox.secondary,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        cat.label,
-                        style: Ox.body(
-                          13,
-                          weight: FontWeight.w600,
-                          color: selected == cat ? Colors.white : Ox.text,
+    return Listener(
+      onPointerSignal: (event) {
+        if (event is PointerScrollEvent && _sc.hasClients) {
+          final delta = event.scrollDelta.dy != 0 ? event.scrollDelta.dy : event.scrollDelta.dx;
+          if (delta != 0) {
+            final next = (_sc.offset + delta).clamp(0.0, _sc.position.maxScrollExtent);
+            _sc.jumpTo(next);
+          }
+        }
+      },
+      child: Container(
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(
+          color: Ox.darkMode ? const Color(0xFF070C16) : Ox.field,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Ox.hairlineSoft),
+        ),
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            dragDevices: const <PointerDeviceKind>{
+              PointerDeviceKind.touch,
+              PointerDeviceKind.mouse,
+              PointerDeviceKind.trackpad,
+            },
+            scrollbars: false,
+          ),
+          child: SingleChildScrollView(
+            controller: _sc,
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final cat in _SettingsCategory.values) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(11),
+                      onTap: () => widget.onSelect(cat),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOutCubic,
+                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: widget.selected == cat ? Ox.blue : Colors.transparent,
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: widget.selected == cat ? Ox.blue : Colors.transparent,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              cat.icon,
+                              size: 15,
+                              color: widget.selected == cat ? Colors.white : Ox.secondary,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              cat.label,
+                              style: Ox.body(
+                                13,
+                                weight: FontWeight.w600,
+                                color: widget.selected == cat ? Colors.white : Ox.text,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
+                ],
+              ],
             ),
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }
@@ -858,18 +903,24 @@ class _CategoryBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8, top: 4),
+    return Container(
+      margin: const EdgeInsets.only(top: 10, bottom: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Ox.darkMode ? const Color(0xFF0A1120) : Ox.tile,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: Ox.hairlineSoft),
+      ),
       child: Row(
         children: [
-          Icon(category.icon, size: 16, color: Ox.link),
+          Icon(category.icon, size: 15, color: Ox.blue),
           const SizedBox(width: 8),
-          Text(category.label, style: Ox.body(14, weight: FontWeight.w700, color: Ox.text)),
+          Text(category.label, style: Ox.body(13.5, weight: FontWeight.w700, color: Ox.text)),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               category.subtitle,
-              style: Ox.body(12, color: Ox.tertiary),
+              style: Ox.body(12, color: Ox.secondary),
               overflow: TextOverflow.ellipsis,
             ),
           ),

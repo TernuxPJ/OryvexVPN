@@ -13,7 +13,7 @@ import 'version.dart';
 
 enum UpdateStatus { idle, checking, upToDate, available, failed }
 
-enum UpdateDownloadPhase { idle, downloading, downloaded, failed, installing }
+enum UpdateDownloadPhase { idle, downloading, paused, downloaded, failed, installing }
 
 class ReleaseAsset {
   const ReleaseAsset({required this.name, required this.url, required this.size});
@@ -202,6 +202,7 @@ class UpdateService extends ChangeNotifier {
   int totalBytes = 0;
   double downloadSpeedBps = 0;
   String? downloadedFilePath;
+  String? targetFilePath;
   String? downloadFileName;
   String? downloadedVersion;
   String? downloadError;
@@ -210,6 +211,10 @@ class UpdateService extends ChangeNotifier {
 
   HttpClient? _activeDownloadClient;
   int _downloadRunId = 0;
+  bool _pauseRequested = false;
+  String? _activePartPath;
+  String? _activeFinalPath;
+  String? _activeDownloadUrl;
 
   double? get downloadProgress =>
       totalBytes > 0 ? (downloadedBytes / totalBytes).clamp(0.0, 1.0) : null;
@@ -416,12 +421,35 @@ class UpdateService extends ChangeNotifier {
     return Platform.isAndroid ? 'OryvexVPN-$ver.apk' : 'OryvexVPN-$ver-setup.exe';
   }
 
-  /// Downloads the platform installer in-app with real-time progress % and speed.
-  Future<void> startDownload({bool forceRestart = false}) async {
+  Future<String> _resolveUpdateDirPath() async {
+    if (Platform.isAndroid) {
+      return (await androidUpdateDir()) ??
+          '${Directory.systemTemp.path}${Platform.pathSeparator}oryvex_updates';
+    }
+    if (Platform.isWindows) {
+      final home = Platform.environment['USERPROFILE'];
+      if (home != null && home.trim().isNotEmpty) {
+        final dlDir = Directory('$home${Platform.pathSeparator}Downloads');
+        if (dlDir.existsSync()) {
+          return '${dlDir.path}${Platform.pathSeparator}OryvexVPN_Updates';
+        }
+      }
+    }
+    return '${Directory.systemTemp.path}${Platform.pathSeparator}OryvexVPN_Updates';
+  }
+
+  /// Downloads (or resumes) the platform installer in-app with real-time progress % and speed.
+  Future<void> startDownload({bool forceRestart = false, bool resume = false}) async {
     if (_disposed) return;
     final targetVer = latest?.version ?? 'latest';
-    if (!forceRestart) {
+    if (!forceRestart && !resume) {
       if (downloadPhase == UpdateDownloadPhase.downloading) return;
+      if (downloadPhase == UpdateDownloadPhase.paused &&
+          downloadedVersion == targetVer &&
+          _activePartPath != null &&
+          File(_activePartPath!).existsSync()) {
+        return;
+      }
       if (downloadPhase == UpdateDownloadPhase.downloaded &&
           downloadedVersion == targetVer &&
           downloadedFilePath != null &&
@@ -430,16 +458,55 @@ class UpdateService extends ChangeNotifier {
       }
     }
 
-    cancelDownload(silent: true);
+    _pauseRequested = false;
+    final bool isResuming = resume &&
+        _activePartPath != null &&
+        _activeFinalPath != null &&
+        _activeDownloadUrl != null &&
+        File(_activePartPath!).existsSync();
+
+    if (!isResuming) {
+      cancelDownload(silent: true);
+    } else {
+      try {
+        _activeDownloadClient?.close(force: true);
+      } catch (_) {}
+      _activeDownloadClient = null;
+    }
+
     final runId = ++_downloadRunId;
-    final url = _resolvedDownloadUrl();
+    final url = isResuming ? _activeDownloadUrl! : _resolvedDownloadUrl();
     final fileName = _resolvedFileName(url);
 
+    final baseDirPath = await _resolveUpdateDirPath();
+    if (_disposed || runId != _downloadRunId) return;
+    final dir = Directory(baseDirPath);
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+
+    final finalFile = File(isResuming ? _activeFinalPath! : '$baseDirPath${Platform.pathSeparator}$fileName');
+    final partFile = File(isResuming ? _activePartPath! : '${finalFile.path}.part');
+
+    int existingBytes = 0;
+    if (isResuming && partFile.existsSync()) {
+      existingBytes = partFile.lengthSync();
+    } else if (partFile.existsSync()) {
+      try {
+        partFile.deleteSync();
+      } catch (_) {}
+    }
+
+    _activeDownloadUrl = url;
+    _activeFinalPath = finalFile.path;
+    _activePartPath = partFile.path;
+
     downloadPhase = UpdateDownloadPhase.downloading;
-    downloadedBytes = 0;
-    totalBytes = bestAsset?.size ?? 0;
+    downloadedBytes = existingBytes;
+    if (!isResuming) {
+      totalBytes = bestAsset?.size ?? 0;
+    }
     downloadSpeedBps = 0;
     downloadedFilePath = null;
+    targetFilePath = finalFile.path;
     downloadFileName = fileName;
     downloadedVersion = targetVer;
     downloadError = null;
@@ -447,22 +514,7 @@ class UpdateService extends ChangeNotifier {
     _notify();
 
     IOSink? sink;
-    File? partFile;
     try {
-      final baseDirPath = Platform.isAndroid
-          ? ((await androidUpdateDir()) ?? '${Directory.systemTemp.path}${Platform.pathSeparator}oryvex_updates')
-          : '${Directory.systemTemp.path}${Platform.pathSeparator}OryvexVPN_Updates';
-      final dir = Directory(baseDirPath);
-      if (!dir.existsSync()) dir.createSync(recursive: true);
-
-      final finalFile = File('$baseDirPath${Platform.pathSeparator}$fileName');
-      partFile = File('${finalFile.path}.part');
-      if (partFile.existsSync()) {
-        try {
-          partFile.deleteSync();
-        } catch (_) {}
-      }
-
       HttpClientResponse? response;
       final useLocalProxyFirst = !Platform.isAndroid && controller.state == CoreState.connected;
       final attempts = useLocalProxyFirst ? <bool>[true, false] : <bool>[false];
@@ -481,10 +533,20 @@ class UpdateService extends ChangeNotifier {
           req.followRedirects = true;
           req.maxRedirects = 8;
           req.headers.set(HttpHeaders.userAgentHeader, 'OryvexVPN/$kAppVersion');
+          if (existingBytes > 0) {
+            req.headers.set(HttpHeaders.rangeHeader, 'bytes=$existingBytes-');
+          }
           final resp = await req.close();
-          if (resp.statusCode >= 200 && resp.statusCode < 300) {
+          if (resp.statusCode == 206 || (resp.statusCode >= 200 && resp.statusCode < 300)) {
             response = resp;
             break;
+          }
+          if (resp.statusCode == 416 && existingBytes > 0) {
+            // Range not satisfiable (already complete or size changed): restart cleanly.
+            existingBytes = 0;
+            downloadedBytes = 0;
+            client.close(force: true);
+            continue;
           }
           lastErr = 'Server returned HTTP ${resp.statusCode}';
           client.close(force: true);
@@ -498,21 +560,31 @@ class UpdateService extends ChangeNotifier {
         throw Exception(lastErr?.toString() ?? 'Could not connect to download server.');
       }
 
-      if (response.contentLength > 0) {
-        totalBytes = response.contentLength;
+      final bool appendMode = existingBytes > 0 && response.statusCode == 206;
+      if (!appendMode) {
+        existingBytes = 0;
+        downloadedBytes = 0;
       }
 
-      sink = partFile.openWrite();
+      if (response.contentLength > 0) {
+        totalBytes = appendMode ? (existingBytes + response.contentLength) : response.contentLength;
+      }
+
+      sink = partFile.openWrite(mode: appendMode ? FileMode.append : FileMode.write);
       final sw = Stopwatch()..start();
       var lastSampleMs = 0;
-      var lastSampleBytes = 0;
+      var lastSampleBytes = downloadedBytes;
 
       await for (final chunk in response) {
         if (_disposed || runId != _downloadRunId) {
+          await sink.flush();
           await sink.close();
-          try {
-            if (partFile.existsSync()) partFile.deleteSync();
-          } catch (_) {}
+          sink = null;
+          if (!_pauseRequested) {
+            try {
+              if (partFile.existsSync()) partFile.deleteSync();
+            } catch (_) {}
+          }
           return;
         }
         sink.add(chunk);
@@ -520,7 +592,7 @@ class UpdateService extends ChangeNotifier {
 
         final nowMs = sw.elapsedMilliseconds;
         final dtMs = nowMs - lastSampleMs;
-        if (dtMs >= 200) {
+        if (dtMs >= 180) {
           final deltaBytes = downloadedBytes - lastSampleBytes;
           final instantBps = deltaBytes * 1000.0 / dtMs;
           downloadSpeedBps = downloadSpeedBps <= 0
@@ -549,22 +621,27 @@ class UpdateService extends ChangeNotifier {
         } catch (_) {}
       }
       partFile.renameSync(finalFile.path);
-      partFile = null;
+      _activePartPath = null;
 
       if (totalBytes < downloadedBytes) totalBytes = downloadedBytes;
       downloadedFilePath = finalFile.path;
+      targetFilePath = finalFile.path;
       downloadSpeedBps = 0;
       downloadPhase = UpdateDownloadPhase.downloaded;
       _notify();
     } on Object catch (e) {
       try {
+        await sink?.flush();
         await sink?.close();
-      } catch (_) {}
-      try {
-        if (partFile != null && partFile.existsSync()) partFile.deleteSync();
       } catch (_) {}
       _activeDownloadClient?.close(force: true);
       _activeDownloadClient = null;
+      if (_pauseRequested && downloadPhase == UpdateDownloadPhase.paused) {
+        return;
+      }
+      try {
+        if (partFile.existsSync()) partFile.deleteSync();
+      } catch (_) {}
       if (_disposed || runId != _downloadRunId) return;
       downloadPhase = UpdateDownloadPhase.failed;
       downloadSpeedBps = 0;
@@ -573,12 +650,41 @@ class UpdateService extends ChangeNotifier {
     }
   }
 
-  void cancelDownload({bool silent = false}) {
+  /// Pauses the active download without deleting the partial file so it can be resumed.
+  void pauseDownload() {
+    if (downloadPhase != UpdateDownloadPhase.downloading) return;
+    _pauseRequested = true;
     _downloadRunId++;
     try {
       _activeDownloadClient?.close(force: true);
     } catch (_) {}
     _activeDownloadClient = null;
+    downloadSpeedBps = 0;
+    downloadPhase = UpdateDownloadPhase.paused;
+    _notify();
+  }
+
+  /// Resumes a paused download from the last written byte via HTTP Range.
+  Future<void> resumeDownload() async {
+    if (downloadPhase != UpdateDownloadPhase.paused) return;
+    await startDownload(resume: true);
+  }
+
+  void cancelDownload({bool silent = false}) {
+    _pauseRequested = false;
+    _downloadRunId++;
+    try {
+      _activeDownloadClient?.close(force: true);
+    } catch (_) {}
+    _activeDownloadClient = null;
+    final p = _activePartPath;
+    _activePartPath = null;
+    if (p != null) {
+      try {
+        final f = File(p);
+        if (f.existsSync()) f.deleteSync();
+      } catch (_) {}
+    }
     if (!silent) {
       downloadPhase = UpdateDownloadPhase.idle;
       downloadedBytes = 0;
@@ -590,9 +696,29 @@ class UpdateService extends ChangeNotifier {
     }
   }
 
+  /// Opens the folder containing the downloaded installer (highlighting the file on Windows/macOS).
+  Future<void> openDownloadedFolder() async {
+    final path = downloadedFilePath ?? targetFilePath;
+    if (path == null || path.isEmpty) return;
+    try {
+      if (Platform.isWindows) {
+        if (File(path).existsSync()) {
+          await Process.start('explorer.exe', <String>['/select,$path'], mode: ProcessStartMode.detached);
+        } else {
+          await Process.start('explorer.exe', <String>[File(path).parent.path], mode: ProcessStartMode.detached);
+        }
+      } else if (Platform.isMacOS) {
+        await Process.start('open', <String>['-R', path], mode: ProcessStartMode.detached);
+      } else if (Platform.isLinux) {
+        await Process.start('xdg-open', <String>[File(path).parent.path], mode: ProcessStartMode.detached);
+      }
+    } catch (_) {}
+  }
+
   /// Opens the downloaded installer:
-  /// - Windows: cleanly stops VPN/proxy, launches the setup executable via ShellExecute (UAC-safe), and closes OryvexVPN.
-  /// - Android: opens the standard Android Package Installer via FileProvider (requesting Install Unknown Apps if needed).
+  /// - Windows: cleanly stops VPN/proxy, launches the setup via explorer.exe (space-safe & UAC-safe),
+  ///   and closes the Flutter window gracefully without raw exit(0) Win32/Direct3D crash dialogs.
+  /// - Android: opens the standard Android Package Installer via FileProvider.
   Future<void> openDownloadedInstaller({Future<void> Function()? beforeExit}) async {
     final path = downloadedFilePath;
     if (path == null || !File(path).existsSync()) {
@@ -630,21 +756,21 @@ class UpdateService extends ChangeNotifier {
     try {
       await controller.shutdown().timeout(const Duration(seconds: 3));
     } catch (_) {}
-    try {
-      if (beforeExit != null) {
-        await beforeExit().timeout(const Duration(seconds: 2));
-      }
-    } catch (_) {}
 
     try {
       if (Platform.isWindows) {
-        await Process.start('cmd', <String>['/c', 'start', '', path], mode: ProcessStartMode.detached);
+        // explorer.exe uses ShellExecute cleanly with spaces in paths and triggers UAC safely.
+        await Process.start('explorer.exe', <String>[path], mode: ProcessStartMode.detached);
       } else if (Platform.isLinux) {
         await Process.start('xdg-open', <String>[path], mode: ProcessStartMode.detached);
       } else if (Platform.isMacOS) {
         await Process.start('open', <String>[path], mode: ProcessStartMode.detached);
       }
-      await Future<void>.delayed(const Duration(milliseconds: 350));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (beforeExit != null) {
+        await beforeExit().timeout(const Duration(seconds: 3));
+        return;
+      }
       exit(0);
     } on Object catch (e) {
       if (_disposed) return;

@@ -16,9 +16,10 @@ class CloudflareAccount {
 }
 
 class CloudflareRelayDeployment {
-  const CloudflareRelayDeployment({required this.scriptName, required this.publicUrl});
+  const CloudflareRelayDeployment({required this.scriptName, required this.publicUrl, this.relayUrl});
   final String scriptName;
   final String publicUrl;
+  final String? relayUrl;
 }
 
 /// A relay created on this device. Only the public Worker address and name are
@@ -273,7 +274,67 @@ class CloudflareRelayClient {
     } catch (_) {
       throw CloudflareRelayUnlinkedException(relayUri.toString(), publicUri.toString());
     }
-    return CloudflareRelayDeployment(scriptName: workerName, publicUrl: publicUri.toString());
+    // Give Cloudflare workers.dev edge 2s to propagate before immediate health tests.
+    await Future<void>.delayed(const Duration(seconds: 2));
+    return CloudflareRelayDeployment(
+      scriptName: workerName,
+      publicUrl: publicUri.toString(),
+      relayUrl: relayUri.toString(),
+    );
+  }
+
+  /// Deploys a personal Cloudflare Relay Worker for optional Towix WebTunnel routing.
+  Future<CloudflareRelayDeployment> deployTowixRelay({
+    required String token,
+    required CloudflareAccount account,
+  }) async {
+    final suffix = _randomHex(6);
+    final workerName = 'oryvex-towix-$suffix';
+    final secret = _randomSecret();
+    final accountSubdomain = await _ensureAccountSubdomain(token, account.id);
+    final workerSource = await _fetchWorkerSource();
+
+    await _uploadWorker(token, account.id, workerName, workerSource);
+    await _request(token, 'PUT', '/accounts/${_path(account.id)}/workers/scripts/${_path(workerName)}/secrets',
+        jsonBody: {'name': 'SECRET', 'text': secret, 'type': 'secret_text'});
+    await _request(token, 'POST', '/accounts/${_path(account.id)}/workers/scripts/${_path(workerName)}/subdomain',
+        jsonBody: {'enabled': true, 'previews_enabled': false});
+
+    final host = '$workerName.$accountSubdomain.workers.dev';
+    final publicUri = Uri.https(host, '/');
+    final relayUri = Uri.https(host, '/', {'secret': secret});
+    await Future<void>.delayed(const Duration(seconds: 2));
+    return CloudflareRelayDeployment(
+      scriptName: workerName,
+      publicUrl: publicUri.toString(),
+      relayUrl: relayUri.toString(),
+    );
+  }
+
+  /// Directly verifies a deployed Cloudflare Relay URL (`?health=1`) and returns latency in ms (or null on failure).
+  static Future<int?> testRelayUrl(String relayUrl) async {
+    final uri = Uri.tryParse(relayUrl.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
+    final params = Map<String, String>.from(uri.queryParameters);
+    params['health'] = '1';
+    final probeUri = uri.replace(queryParameters: params);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    final sw = Stopwatch()..start();
+    try {
+      final req = await client.getUrl(probeUri).timeout(const Duration(seconds: 10));
+      req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      final resp = await req.close().timeout(const Duration(seconds: 10));
+      final body = await resp.transform(utf8.decoder).join().timeout(const Duration(seconds: 10));
+      sw.stop();
+      if (resp.statusCode == 200 && body.contains('"ready":true')) {
+        return sw.elapsedMilliseconds;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
   }
 
   static const List<String> _workerSourceUrls = <String>[
@@ -308,11 +369,49 @@ class CloudflareRelayClient {
         );
       }
     }
-    throw lastError ??
-        const CloudflareRelayException(
-          'Could not download Fox Relay template from oryvex.top. Check your connection and try again.',
-        );
+    // Embedded fallback template so deployment succeeds even if oryvex.top is blocked.
+    if (lastError != null) {
+      return _embeddedWorkerFallback;
+    }
+    return _embeddedWorkerFallback;
   }
+
+  static const String _embeddedWorkerFallback = r'''const ALLOWED_HOSTS=["mozilla.org","mozilla.com","firefox.com","github.com","githubusercontent.com","jsdelivr.net","torproject.org"];
+const DROP_HEADERS=new Set(["host","connection","content-length","keep-alive","proxy-authenticate","proxy-authorization","te","trailer","transfer-encoding","upgrade","forwarded","x-forwarded-for","x-forwarded-proto","x-forwarded-host","x-real-ip","true-client-ip"]);
+const METHODS=new Set(["GET","HEAD","POST","PUT","PATCH","DELETE"]);
+function fail(s,r){return new Response(r,{status:s,headers:{"X-Relay-Error":r,"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"}});}
+function safeEqual(a,b){if(typeof a!=="string"||a.length!==b.length)return false;let m=0;for(let i=0;i<b.length;i++)m|=a.charCodeAt(i)^b.charCodeAt(i);return m===0;}
+function allowedHost(h){return ALLOWED_HOSTS.some((d)=>h===d||h.endsWith(`.${d}`));}
+function isSafePublicHost(h){const s=(h||"").toLowerCase().trim();if(!s||s.length>253||!s.includes("."))return false;if(s==="localhost"||s.endsWith(".local")||s.endsWith(".internal"))return false;if(/^[0-9.]+$/.test(s)||s.includes(":"))return false;return /^[a-z0-9.-]+$/.test(s);}
+function cleanHeaders(inp){const o=new Headers();for(const[k,v]of inp){const l=k.toLowerCase();if(DROP_HEADERS.has(l)||l.startsWith("cf-"))continue;o.set(k,v);}return o;}
+export default{
+  async fetch(request,env={}){
+    const here=new URL(request.url);
+    if(here.pathname.startsWith("/wt/")){
+      const secret=env.SECRET;
+      if(typeof secret!=="string"||secret.length<32)return fail(503,"no secret is set in the relay");
+      const rest=here.pathname.slice(4);const i=rest.indexOf("/");if(i<=0)return fail(400,"invalid webtunnel path");
+      if(!safeEqual(rest.slice(0,i),secret))return fail(403,"wrong secret");
+      const targetPart=rest.slice(i+1);const s=targetPart.indexOf("/");
+      const rawHost=s===-1?targetPart:targetPart.slice(0,s);const rawPath=s===-1?"/":targetPart.slice(s);
+      if(!isSafePublicHost(rawHost.split(":")[0]))return fail(403,"invalid bridge host");
+      const fwd=new Headers();for(const[k,v]of request.headers){const l=k.toLowerCase();if(l==="host"||l.startsWith("cf-")||l==="x-forwarded-for"||l==="x-real-ip"||l==="true-client-ip")continue;fwd.set(k,v);}
+      fwd.set("Host",rawHost);
+      try{return await fetch(`https://${rawHost}${rawPath}`,{method:request.method,headers:fwd,body:request.method==="GET"||request.method==="HEAD"?undefined:request.body,redirect:"manual"});}catch(_){return fail(502,"webtunnel upstream failed");}
+    }
+    const probe=here.searchParams.get("health")==="1";const hasTarget=here.searchParams.has("url");
+    if(!hasTarget&&!probe&&request.method==="GET")return new Response("OryvexVPN Relay Active",{status:200,headers:{"Content-Type":"text/plain; charset=utf-8"}});
+    const secret=env.SECRET;if(typeof secret!=="string"||secret.length<32)return fail(503,"no secret is set in the relay");
+    const supplied=here.searchParams.get("secret")||here.searchParams.get("key")||"";
+    if(!safeEqual(supplied,secret))return fail(403,"wrong secret");
+    if(probe)return new Response(JSON.stringify({relay:"oryvex-vpn",version:2,ready:true}),{status:200,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+    if(!METHODS.has(request.method))return fail(405,"method not allowed");
+    let target;try{target=new URL(here.searchParams.get("url")||"");}catch(_){return fail(400,"url must be an https URL");}
+    if(target.protocol!=="https:")return fail(400,"url must be an https URL");
+    if(!allowedHost(target.hostname.toLowerCase()))return fail(403,`host not allowed: ${target.hostname}`);
+    try{const up=await fetch(target,{method:request.method,headers:cleanHeaders(request.headers),body:request.method==="GET"||request.method==="HEAD"?undefined:request.body,redirect:"manual"});const rh=cleanHeaders(up.headers);rh.set("X-Oryvex-Relay","1");return new Response(up.body,{status:up.status,statusText:up.statusText,headers:rh});}catch(_){return fail(502,"upstream request failed");}
+  }
+};''';
 
   Future<String> _ensureAccountSubdomain(String token, String accountId) async {
     final path = '/accounts/${_path(accountId)}/workers/subdomain';

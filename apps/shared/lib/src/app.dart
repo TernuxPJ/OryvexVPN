@@ -23,6 +23,7 @@ import 'ui/widgets/brand.dart';
 import 'ui/widgets/tor_exit_picker.dart' show CountryFlag;
 import 'ui/widgets/fox_controls.dart';
 import 'ui/widgets/motion.dart';
+import 'ui/widgets/ping_card.dart';
 
 /// Boots OryvexVPN on [backend]. Each app (desktop-src, android-src) calls this from main(),
 /// after `WidgetsFlutterBinding.ensureInitialized()`.
@@ -288,13 +289,6 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
     } catch (_) {}
   }
 
-  Future<void> _destroyTrayQuietly() async {
-    if (!Platform.isWindows) return;
-    try {
-      await _systemTray.destroy().timeout(const Duration(seconds: 1));
-    } catch (_) {}
-  }
-
   Future<void> _quitFromTray() async {
     try {
       await widget.controller.shutdown().timeout(const Duration(seconds: 3));
@@ -403,7 +397,7 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
                 controller: widget.controller,
                 updates: widget.updates,
                 maintenance: widget.maintenance,
-                onBeforeExit: _destroyTrayQuietly,
+                onBeforeExit: _quitFromTray,
               ),
             )
           : Shell(
@@ -775,7 +769,7 @@ class _ShellState extends State<Shell> {
         final hasTopBar = style == _NavStyle.top || (style == _NavStyle.rail && Platform.isWindows);
 
         final pages = <Widget>[
-          HomePage(controller: c, onOpenActivity: () => _go(1), showHeader: style == _NavStyle.bottom),
+          HomePage(controller: c, onOpenActivity: () => _go(1), showHeader: style == _NavStyle.bottom, showPingCard: style != _NavStyle.rail),
           LogsPage(controller: c),
           SettingsPage(controller: c),
           ChangelogPage(controller: c),
@@ -960,14 +954,30 @@ class _SideNav extends StatelessWidget {
               style: Ox.code(10, weight: FontWeight.w700, color: Ox.tertiary).copyWith(letterSpacing: 1.1),
             ),
           ),
-          for (var i = 0; i < _destinations.length; i++)
-            _SideNavItem(
-              dest: _destinations[i],
-              selected: i == index,
-              shortcut: desktop ? 'Ctrl ${i + 1}' : null,
-              onTap: () => onSelect(i),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < _destinations.length; i++)
+                    _SideNavItem(
+                      dest: _destinations[i],
+                      selected: i == index,
+                      shortcut: desktop ? 'Ctrl ${i + 1}' : null,
+                      onTap: () => onSelect(i),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
+                    child: ListenableBuilder(
+                      listenable: controller,
+                      builder: (context, _) => PingCard(controller: controller, compact: true),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          const Spacer(),
+          ),
           ListenableBuilder(
             listenable: controller,
             builder: (context, _) => _SideStatus(controller: controller),
@@ -1235,48 +1245,66 @@ Future<void> _showUpdateDownloadModal(
     barrierDismissible: false,
     barrierLabel: 'Downloading update',
     barrierColor: Colors.black.withValues(alpha: 0.76),
-    transitionDuration: const Duration(milliseconds: 220),
+    transitionDuration: const Duration(milliseconds: 240),
+    transitionBuilder: (_, anim, __, child) {
+      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
+          child: child,
+        ),
+      );
+    },
     pageBuilder: (dialogCtx, _, __) {
       return Center(
         child: Material(
           color: Colors.transparent,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: 460),
             child: ListenableBuilder(
               listenable: updates,
               builder: (_, __) {
                 final phase = updates.downloadPhase;
                 final isDownloading = phase == UpdateDownloadPhase.downloading;
+                final isPaused = phase == UpdateDownloadPhase.paused;
                 final isDownloaded = phase == UpdateDownloadPhase.downloaded;
                 final isInstalling = phase == UpdateDownloadPhase.installing;
                 final isFailed = phase == UpdateDownloadPhase.failed;
                 final progress = isDownloaded || isInstalling ? 1.0 : updates.downloadProgress;
                 final pct = isDownloaded || isInstalling ? 100 : updates.downloadPercent;
                 final ver = updates.latest?.version ?? updates.downloadedVersion ?? '';
-                final accentColor = isDownloaded
+                final accentColor = isDownloaded || isInstalling
                     ? Ox.success
-                    : (isFailed ? Ox.danger : Ox.blue);
+                    : (isPaused ? Ox.warn : (isFailed ? Ox.danger : Ox.blue));
                 final titleText = isDownloaded
                     ? 'Downloaded'
                     : (isInstalling
                         ? (Platform.isAndroid ? 'Opening Installer...' : 'Launching Installer...')
-                        : (isFailed ? 'Download Failed' : 'Downloading Update'));
+                        : (isPaused
+                            ? 'Download Paused'
+                            : (isFailed ? 'Download Failed' : 'Downloading Update')));
                 final subtitleText = isDownloaded
                     ? (updates.installNotice ??
                         (Platform.isAndroid
                             ? 'OryvexVPN${ver.isNotEmpty ? ' v$ver' : ''} APK is ready to install.'
                             : 'OryvexVPN${ver.isNotEmpty ? ' v$ver' : ''} installer is ready. Click Open to launch and close OryvexVPN.'))
-                    : (isFailed
-                        ? (updates.downloadError ?? 'Could not download the update package.')
-                        : (updates.downloadFileName ?? 'OryvexVPN${ver.isNotEmpty ? ' v$ver' : ''}'));
+                    : (isPaused
+                        ? 'Paused at ${updates.formattedDownloadSize}. Tap Resume to continue.'
+                        : (isFailed
+                            ? (updates.downloadError ?? 'Could not download the update package.')
+                            : (updates.downloadFileName ?? 'OryvexVPN${ver.isNotEmpty ? ' v$ver' : ''}')));
+                final fileLocation = updates.downloadedFilePath ?? updates.targetFilePath;
 
-                return Container(
+                return AnimatedContainer(
+                  duration: const Duration(milliseconds: 360),
+                  curve: Curves.easeOutCubic,
                   margin: const EdgeInsets.symmetric(horizontal: 20),
                   padding: const EdgeInsets.all(22),
                   decoration: BoxDecoration(
                     color: Ox.darkMode ? const Color(0xFF070C16) : Ox.surface,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: accentColor.withValues(alpha: 0.55), width: 1.25),
+                    border: Border.all(color: accentColor.withValues(alpha: 0.58), width: 1.3),
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -1284,7 +1312,9 @@ Future<void> _showUpdateDownloadModal(
                     children: [
                       Row(
                         children: [
-                          Container(
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 360),
+                            curve: Curves.easeOutCubic,
                             width: 44,
                             height: 44,
                             decoration: BoxDecoration(
@@ -1292,37 +1322,76 @@ Future<void> _showUpdateDownloadModal(
                               borderRadius: BorderRadius.circular(13),
                               border: Border.all(color: accentColor.withValues(alpha: 0.45)),
                             ),
-                            child: Icon(
-                              isDownloaded
-                                  ? Icons.check_circle_rounded
-                                  : (isFailed
-                                      ? Icons.error_outline_rounded
-                                      : Icons.downloading_rounded),
-                              size: 22,
-                              color: accentColor,
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 300),
+                              switchInCurve: Curves.easeOutBack,
+                              switchOutCurve: Curves.easeInCubic,
+                              transitionBuilder: (child, anim) => FadeTransition(
+                                opacity: anim,
+                                child: ScaleTransition(
+                                  scale: Tween<double>(begin: 0.65, end: 1.0).animate(anim),
+                                  child: child,
+                                ),
+                              ),
+                              child: Icon(
+                                isDownloaded || isInstalling
+                                    ? Icons.check_circle_rounded
+                                    : (isPaused
+                                        ? Icons.pause_circle_rounded
+                                        : (isFailed
+                                            ? Icons.error_outline_rounded
+                                            : Icons.downloading_rounded)),
+                                key: ValueKey<UpdateDownloadPhase>(phase),
+                                size: 22,
+                                color: accentColor,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  titleText,
-                                  style: Ox.body(17, weight: FontWeight.w700, color: Ox.text),
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 280),
+                              switchInCurve: Curves.easeOutCubic,
+                              switchOutCurve: Curves.easeInCubic,
+                              layoutBuilder: (currentChild, previousChildren) => Stack(
+                                alignment: Alignment.centerLeft,
+                                children: <Widget>[
+                                  ...previousChildren,
+                                  if (currentChild != null) currentChild,
+                                ],
+                              ),
+                              transitionBuilder: (child, anim) => FadeTransition(
+                                opacity: anim,
+                                child: SlideTransition(
+                                  position: Tween<Offset>(
+                                    begin: const Offset(0, 0.16),
+                                    end: Offset.zero,
+                                  ).animate(anim),
+                                  child: child,
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  subtitleText,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Ox.body(12.5, color: Ox.secondary, height: 1.35),
-                                ),
-                              ],
+                              ),
+                              child: Column(
+                                key: ValueKey<String>('$phase-$titleText'),
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    titleText,
+                                    style: Ox.body(17, weight: FontWeight.w700, color: Ox.text),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    subtitleText,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Ox.body(12.5, color: Ox.secondary, height: 1.35),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                           if (ver.isNotEmpty)
-                            Container(
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 360),
                               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                               decoration: BoxDecoration(
                                 color: accentColor.withValues(alpha: 0.14),
@@ -1337,7 +1406,7 @@ Future<void> _showUpdateDownloadModal(
                             ),
                         ],
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 16),
                       if (!isFailed) ...[
                         Container(
                           width: double.infinity,
@@ -1365,7 +1434,8 @@ Future<void> _showUpdateDownloadModal(
                                           .copyWith(fontFamily: Ox.mono),
                                     ),
                                   ),
-                                  Container(
+                                  AnimatedContainer(
+                                    duration: const Duration(milliseconds: 320),
                                     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                                     decoration: BoxDecoration(
                                       color: accentColor.withValues(alpha: 0.12),
@@ -1376,15 +1446,21 @@ Future<void> _showUpdateDownloadModal(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Icon(
-                                          isDownloaded ? Icons.verified_rounded : Icons.speed_rounded,
+                                          isDownloaded || isInstalling
+                                              ? Icons.verified_rounded
+                                              : (isPaused
+                                                  ? Icons.pause_rounded
+                                                  : Icons.speed_rounded),
                                           size: 13,
                                           color: accentColor,
                                         ),
                                         const SizedBox(width: 5),
                                         Text(
-                                          isDownloaded
+                                          isDownloaded || isInstalling
                                               ? 'Complete'
-                                              : updates.formattedDownloadSpeed,
+                                              : (isPaused
+                                                  ? 'Paused'
+                                                  : updates.formattedDownloadSpeed),
                                           style: Ox.body(12, weight: FontWeight.w600, color: accentColor)
                                               .copyWith(fontFamily: Ox.mono),
                                         ),
@@ -1396,393 +1472,317 @@ Future<void> _showUpdateDownloadModal(
                               const SizedBox(height: 12),
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(999),
-                                child: LinearProgressIndicator(
-                                  value: progress,
-                                  minHeight: 8,
-                                  backgroundColor: Ox.darkMode
-                                      ? const Color(0xFF172236)
-                                      : Ox.hairline,
-                                  valueColor: AlwaysStoppedAnimation<Color>(accentColor),
-                                ),
+                                child: progress == null
+                                    ? LinearProgressIndicator(
+                                        minHeight: 8,
+                                        backgroundColor: Ox.darkMode
+                                            ? const Color(0xFF172236)
+                                            : Ox.hairline,
+                                        valueColor: AlwaysStoppedAnimation<Color>(accentColor),
+                                      )
+                                    : TweenAnimationBuilder<double>(
+                                        tween: Tween<double>(end: progress),
+                                        duration: const Duration(milliseconds: 240),
+                                        curve: Curves.easeOutCubic,
+                                        builder: (_, val, __) => LinearProgressIndicator(
+                                          value: val,
+                                          minHeight: 8,
+                                          backgroundColor: Ox.darkMode
+                                              ? const Color(0xFF172236)
+                                              : Ox.hairline,
+                                          valueColor: AlwaysStoppedAnimation<Color>(accentColor),
+                                        ),
+                                      ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 18),
-                      ],
-                      if (isDownloading)
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Pressable(
-                                onTap: () {
-                                  updates.cancelDownload();
-                                  Navigator.of(dialogCtx).pop();
-                                },
-                                borderRadius: BorderRadius.circular(12),
-                                child: Container(
-                                  height: 44,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: Ox.hairline, width: 1.1),
-                                  ),
-                                  child: Text(
-                                    'Cancel',
-                                    style: Ox.body(14, weight: FontWeight.w600, color: Ox.secondary),
-                                  ),
-                                ),
-                              ),
+                        if (fileLocation != null && fileLocation.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: Ox.darkMode ? const Color(0xFF0A1120) : Ox.canvas,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Ox.hairline),
                             ),
-                          ],
-                        )
-                      else if (isDownloaded || isInstalling)
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Pressable(
-                                onTap: isInstalling ? null : () => Navigator.of(dialogCtx).pop(),
-                                borderRadius: BorderRadius.circular(12),
-                                child: Container(
-                                  height: 44,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: Ox.hairline, width: 1.1),
-                                  ),
-                                  child: Text(
-                                    'Close',
-                                    style: Ox.body(14, weight: FontWeight.w600, color: Ox.secondary),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Pressable(
-                                onTap: isInstalling
-                                    ? null
-                                    : () => unawaited(
-                                          updates.openDownloadedInstaller(beforeExit: onBeforeExit),
-                                        ),
-                                borderRadius: BorderRadius.circular(12),
-                                child: Container(
-                                  height: 44,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: Ox.success,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
+                            child: Row(
+                              children: [
+                                Icon(Icons.folder_outlined, size: 16, color: accentColor),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Icon(
-                                        Platform.isAndroid
-                                            ? Icons.install_mobile_rounded
-                                            : Icons.open_in_new_rounded,
-                                        size: 17,
-                                        color: Colors.white,
-                                      ),
-                                      const SizedBox(width: 6),
                                       Text(
-                                        Platform.isAndroid ? 'Install' : 'Open',
-                                        style: Ox.body(14, weight: FontWeight.w700, color: Colors.white),
+                                        isDownloaded ? 'Saved Location' : 'Save Location',
+                                        style: Ox.body(10.5, weight: FontWeight.w600, color: Ox.muted),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        fileLocation,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Ox.code(11, color: Ox.secondary, height: 1.3),
                                       ),
                                     ],
                                   ),
                                 ),
-                              ),
-                            ),
-                          ],
-                        )
-                      else
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Pressable(
-                                onTap: () => Navigator.of(dialogCtx).pop(),
-                                borderRadius: BorderRadius.circular(12),
-                                child: Container(
-                                  height: 44,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: Ox.hairline, width: 1.1),
-                                  ),
-                                  child: Text(
-                                    'Close',
-                                    style: Ox.body(14, weight: FontWeight.w600, color: Ox.secondary),
+                                const SizedBox(width: 6),
+                                Tooltip(
+                                  message: 'Copy path',
+                                  child: Pressable(
+                                    onTap: () => unawaited(Clipboard.setData(ClipboardData(text: fileLocation))),
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(7),
+                                      decoration: BoxDecoration(
+                                        color: Ox.darkMode ? const Color(0xFF121C30) : Ox.surface,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: Ox.hairline),
+                                      ),
+                                      child: Icon(Icons.copy_rounded, size: 14, color: Ox.secondary),
+                                    ),
                                   ),
                                 ),
-                              ),
+                                if (!Platform.isAndroid) ...[
+                                  const SizedBox(width: 6),
+                                  Tooltip(
+                                    message: 'Open folder',
+                                    child: Pressable(
+                                      onTap: () => unawaited(updates.openDownloadedFolder()),
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(7),
+                                        decoration: BoxDecoration(
+                                          color: Ox.darkMode ? const Color(0xFF121C30) : Ox.surface,
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(color: Ox.hairline),
+                                        ),
+                                        child: Icon(Icons.folder_open_rounded, size: 14, color: accentColor),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Pressable(
-                                onTap: () {
-                                  Navigator.of(dialogCtx).pop();
-                                  unawaited(updates.openDownload());
-                                },
-                                borderRadius: BorderRadius.circular(12),
-                                child: Container(
-                                  height: 44,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: Ox.hairline, width: 1.1),
-                                  ),
-                                  child: Text(
-                                    'Browser',
-                                    style: Ox.body(14, weight: FontWeight.w600, color: Ox.text),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Pressable(
-                                onTap: () => unawaited(updates.startDownload(forceRestart: true)),
-                                borderRadius: BorderRadius.circular(12),
-                                child: Container(
-                                  height: 44,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: Ox.blue,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    'Retry',
-                                    style: Ox.body(14, weight: FontWeight.w700, color: Colors.white),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                      ],
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 280),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: ScaleTransition(
+                            scale: Tween<double>(begin: 0.96, end: 1.0).animate(anim),
+                            child: child,
+                          ),
                         ),
+                        child: isDownloading || isPaused
+                            ? Row(
+                                key: ValueKey<String>('actions-${isPaused ? 'paused' : 'dl'}'),
+                                children: [
+                                  Expanded(
+                                    child: Pressable(
+                                      onTap: () {
+                                        updates.cancelDownload();
+                                        Navigator.of(dialogCtx).pop();
+                                      },
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Container(
+                                        height: 44,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
+                                          borderRadius: BorderRadius.circular(12),
+                                          border: Border.all(color: Ox.hairline, width: 1.1),
+                                        ),
+                                        child: Text(
+                                          'Cancel',
+                                          style: Ox.body(14, weight: FontWeight.w600, color: Ox.secondary),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Pressable(
+                                      onTap: isPaused
+                                          ? () => unawaited(updates.resumeDownload())
+                                          : updates.pauseDownload,
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Container(
+                                        height: 44,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          color: isPaused ? Ox.blue : Ox.warn.withValues(alpha: 0.16),
+                                          borderRadius: BorderRadius.circular(12),
+                                          border: isPaused
+                                              ? null
+                                              : Border.all(color: Ox.warn.withValues(alpha: 0.55), width: 1.1),
+                                        ),
+                                        child: Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Icon(
+                                              isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                                              size: 18,
+                                              color: isPaused ? Colors.white : Ox.warn,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              isPaused ? 'Resume' : 'Pause',
+                                              style: Ox.body(
+                                                14,
+                                                weight: FontWeight.w700,
+                                                color: isPaused ? Colors.white : Ox.warn,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : (isDownloaded || isInstalling)
+                                ? Row(
+                                    key: const ValueKey<String>('actions-done'),
+                                    children: [
+                                      Expanded(
+                                        child: Pressable(
+                                          onTap: isInstalling ? null : () => Navigator.of(dialogCtx).pop(),
+                                          borderRadius: BorderRadius.circular(12),
+                                          child: Container(
+                                            height: 44,
+                                            alignment: Alignment.center,
+                                            decoration: BoxDecoration(
+                                              color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
+                                              borderRadius: BorderRadius.circular(12),
+                                              border: Border.all(color: Ox.hairline, width: 1.1),
+                                            ),
+                                            child: Text(
+                                              'Close',
+                                              style: Ox.body(14, weight: FontWeight.w600, color: Ox.secondary),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Pressable(
+                                          onTap: isInstalling
+                                              ? null
+                                              : () => unawaited(
+                                                    updates.openDownloadedInstaller(beforeExit: onBeforeExit),
+                                                  ),
+                                          borderRadius: BorderRadius.circular(12),
+                                          child: Container(
+                                            height: 44,
+                                            alignment: Alignment.center,
+                                            decoration: BoxDecoration(
+                                              color: Ox.success,
+                                              borderRadius: BorderRadius.circular(12),
+                                            ),
+                                            child: Row(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                Icon(
+                                                  Platform.isAndroid
+                                                      ? Icons.install_mobile_rounded
+                                                      : Icons.open_in_new_rounded,
+                                                  size: 17,
+                                                  color: Colors.white,
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  Platform.isAndroid ? 'Install' : 'Open',
+                                                  style: Ox.body(14, weight: FontWeight.w700, color: Colors.white),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : Row(
+                                    key: const ValueKey<String>('actions-failed'),
+                                    children: [
+                                      Expanded(
+                                        child: Pressable(
+                                          onTap: () => Navigator.of(dialogCtx).pop(),
+                                          borderRadius: BorderRadius.circular(12),
+                                          child: Container(
+                                            height: 44,
+                                            alignment: Alignment.center,
+                                            decoration: BoxDecoration(
+                                              color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
+                                              borderRadius: BorderRadius.circular(12),
+                                              border: Border.all(color: Ox.hairline, width: 1.1),
+                                            ),
+                                            child: Text(
+                                              'Close',
+                                              style: Ox.body(14, weight: FontWeight.w600, color: Ox.secondary),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Pressable(
+                                          onTap: () {
+                                            Navigator.of(dialogCtx).pop();
+                                            unawaited(updates.openDownload());
+                                          },
+                                          borderRadius: BorderRadius.circular(12),
+                                          child: Container(
+                                            height: 44,
+                                            alignment: Alignment.center,
+                                            decoration: BoxDecoration(
+                                              color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
+                                              borderRadius: BorderRadius.circular(12),
+                                              border: Border.all(color: Ox.hairline, width: 1.1),
+                                            ),
+                                            child: Text(
+                                              'Browser',
+                                              style: Ox.body(14, weight: FontWeight.w600, color: Ox.text),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Pressable(
+                                          onTap: () => unawaited(updates.startDownload(forceRestart: true)),
+                                          borderRadius: BorderRadius.circular(12),
+                                          child: Container(
+                                            height: 44,
+                                            alignment: Alignment.center,
+                                            decoration: BoxDecoration(
+                                              color: Ox.blue,
+                                              borderRadius: BorderRadius.circular(12),
+                                            ),
+                                            child: Text(
+                                              'Retry',
+                                              style: Ox.body(14, weight: FontWeight.w700, color: Colors.white),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                      ),
                     ],
                   ),
                 );
               },
             ),
           ),
-        ),
-      );
-    },
-    transitionBuilder: (_, anim, __, child) {
-      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
-          child: child,
-        ),
-      );
-    },
-  );
-}
-
-/// Custom animated modal displayed when connecting to an Exit Node fails 5 times.
-Future<void> _showUpdateAvailableModal(
-  BuildContext context,
-  ReleaseInfo release, {
-  required VoidCallback onStartUpdate,
-}) {
-  final rawNotes = release.notes
-      .split('\n')
-      .map((l) => l.trim().replaceFirst(RegExp(r'^[-*#]+\s*'), ''))
-      .where((l) => l.isNotEmpty)
-      .take(4)
-      .toList(growable: false);
-
-  return showGeneralDialog<void>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'New update available',
-    barrierColor: Colors.black.withValues(alpha: 0.72),
-    transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (dialogCtx, _, __) {
-      return Center(
-        child: Material(
-          color: Colors.transparent,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 430),
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 20),
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: Ox.darkMode ? const Color(0xFF070C16) : Ox.surface,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Ox.blue.withValues(alpha: 0.55), width: 1.25),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: Ox.blueWash,
-                          borderRadius: BorderRadius.circular(13),
-                          border: Border.all(color: Ox.blue.withValues(alpha: 0.45)),
-                        ),
-                        child: const Icon(Icons.system_update_rounded, size: 22, color: Ox.blue),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'New Update Available',
-                              style: Ox.body(17, weight: FontWeight.w700, color: Ox.text),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'OryvexVPN v${release.version} is ready to install',
-                              style: Ox.body(13, color: Ox.secondary),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Ox.blueWash,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: Ox.blue.withValues(alpha: 0.4)),
-                        ),
-                        child: Text(
-                          'v${release.version}',
-                          style: Ox.body(12, weight: FontWeight.w600, color: Ox.link).copyWith(fontFamily: Ox.mono),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  if (rawNotes.isNotEmpty) ...[
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Ox.darkMode ? const Color(0xFF0C1424) : Ox.canvas,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Ox.hairline),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (var i = 0; i < rawNotes.length; i++) ...[
-                            if (i > 0) const SizedBox(height: 6),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 6),
-                                  child: Container(
-                                    width: 5,
-                                    height: 5,
-                                    decoration: const BoxDecoration(
-                                      color: Ox.blue,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    rawNotes[i],
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Ox.body(12.5, color: Ox.secondary, height: 1.35),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                  ] else ...[
-                    Text(
-                      'A newer version of OryvexVPN is available with fixes and performance improvements.',
-                      style: Ox.body(13.5, color: Ox.secondary, height: 1.45),
-                    ),
-                    const SizedBox(height: 18),
-                  ],
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Pressable(
-                          onTap: () => Navigator.of(dialogCtx).pop(),
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            height: 44,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: Ox.hairline, width: 1.1),
-                            ),
-                            child: Text(
-                              'Dismiss',
-                              style: Ox.body(14, weight: FontWeight.w600, color: Ox.secondary),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Pressable(
-                          onTap: () {
-                            Navigator.of(dialogCtx).pop();
-                            onStartUpdate();
-                          },
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            height: 44,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: Ox.blue,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(Icons.download_rounded, size: 17, color: Colors.white),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'Update Now',
-                                  style: Ox.body(14, weight: FontWeight.w700, color: Colors.white),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    },
-    transitionBuilder: (_, anim, __, child) {
-      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
-          child: child,
         ),
       );
     },
