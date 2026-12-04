@@ -393,14 +393,12 @@ class _ExactSlippyTileMap extends StatelessWidget {
       0.0, 0.0, -0.64, 0.0, 248.0,
       0.0, 0.0, 0.0, 1.0, 0.0,
     ]);
-    final fallbackStyle = dark ? 'dark_all' : 'rastertiles/voyager';
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final cx = constraints.maxWidth / 2.0;
         final cy = constraints.maxHeight / 2.0;
         final tiles = <Widget>[];
-        const cartoSubs = <String>['a', 'b', 'c', 'd'];
 
         for (var dy = -1; dy <= 1; dy++) {
           final ty = tileY + dy;
@@ -413,7 +411,7 @@ class _ExactSlippyTileMap extends StatelessWidget {
             if (top + 256.0 < 0 || top > constraints.maxHeight) continue;
             final mt = (tx + ty) % 4;
             final googleUrl = 'https://mt$mt.google.com/vt/lyrs=m&x=$tx&y=$ty&z=$zoom&hl=en';
-            final cartoUrl = 'https://${cartoSubs[mt]}.basemaps.cartocdn.com/$fallbackStyle/$zoom/$tx/$ty@2x.png';
+            final osmUrl = 'https://tile.openstreetmap.org/$zoom/$tx/$ty.png';
 
             final googleTile = Image.network(
               googleUrl,
@@ -423,7 +421,7 @@ class _ExactSlippyTileMap extends StatelessWidget {
               gaplessPlayback: true,
               filterQuality: FilterQuality.medium,
               errorBuilder: (_, __, ___) => Image.network(
-                cartoUrl,
+                osmUrl,
                 width: 256.0,
                 height: 256.0,
                 fit: BoxFit.fill,

@@ -294,8 +294,8 @@ void main() {
     final dark = buildOxTheme(dark: true);
     expect(dark.brightness, Brightness.dark);
     expect(Ox.darkMode, isTrue);
-    expect(Ox.canvas, const Color(0xFF070F22));
-    expect(Ox.text, const Color(0xFFF4F6FA));
+    expect(Ox.canvas, const Color(0xFF05070B));
+    expect(Ox.text, const Color(0xFFF8FAFC));
   });
 
   test('update versions compare numerically', () {

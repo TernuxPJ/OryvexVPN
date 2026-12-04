@@ -94,7 +94,7 @@ class Ox {
     overlay = dark ? const Color(0x0FFFFFFF) : const Color(0x0D000000);
     link = dark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
     blueWash = dark ? const Color(0x260A6CFF) : const Color(0x1A0A6CFF);
-    text = dark ? const Color(0xFFF4F6FA) : const Color(0xFF111318);
+    text = dark ? const Color(0xFFF8FAFC) : const Color(0xFF111318);
     secondary = dark ? const Color(0xFFA0AEC0) : const Color(0xFF555B69);
     tertiary = dark ? const Color(0xFF718096) : const Color(0xFF626B7A);
     warn = dark ? const Color(0xFFF59E0B) : const Color(0xFFB45309);
