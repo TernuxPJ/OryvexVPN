@@ -72,7 +72,7 @@ def load_existing_geo(path: Path) -> tuple[dict, dict]:
                 ip = (r.get("ip") or "").strip()
                 city = (r.get("city") or "").strip()
                 region = (r.get("region") or "").strip()
-                if ip and (city or region):
+                if ip and (city or region) and not (str(c.get("code", "")).lower() == "us" and city.lower() == "dallas"):
                     entry = {
                         "city": city,
                         "region": region,
@@ -299,6 +299,13 @@ def build_directory(existing_path: Path = None) -> dict:
         "countries": countries_out,
     }
 
+
+def _assert_no_excluded_cities(payload):
+    for c in payload.get('countries', []):
+        cc = str(c.get('code', '')).lower()
+        for r in c.get('top', []):
+            if (cc, str(r.get('city', '')).strip().lower()) in EXCLUDED_CITIES:
+                raise RuntimeError(f'Excluded city found in {cc}: {r.get("city")}')
 
 def verify_directory(data: dict):
     countries = data.get("countries") or []

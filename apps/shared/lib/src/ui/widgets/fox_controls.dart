@@ -119,7 +119,7 @@ Future<void> showFoxAccountRequiredModal(
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
                     onPressed: () => Navigator.of(dialogContext).pop('web'),
-                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 19),
+                    icon: Icon(Icons.person_add_alt_1_rounded, size: 19),
                     label: Text(
                       'Create / Sign in with Mozilla',
                       style: Ox.body(15, weight: FontWeight.w600, color: Colors.white),
@@ -137,7 +137,7 @@ Future<void> showFoxAccountRequiredModal(
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
                     onPressed: () => Navigator.of(dialogContext).pop('direct'),
-                    icon: const Icon(Icons.key_rounded, size: 18),
+                    icon: Icon(Icons.key_rounded, size: 18),
                     label: Text(
                       'Other sign-in (Email & Password)',
                       style: Ox.body(14, weight: FontWeight.w600, color: Ox.text),
@@ -690,12 +690,12 @@ class _FoxControlsState extends State<FoxControls> {
         }),
       ],
       Wrap(spacing: 8, children: [
-        OutlinedButton.icon(onPressed: loading ? null : addAccount, icon: const Icon(Icons.person_add_alt_1), label: const Text('Sign in with Mozilla')),
+        OutlinedButton.icon(onPressed: loading ? null : addAccount, icon: Icon(Icons.person_add_alt_1), label: const Text('Sign in with Mozilla')),
         TextButton(onPressed: loading ? null : () async {
           await showOxDialog<void>(context: context, builder: (_) => _FoxSignIn(backend: widget.backend));
           if (mounted) await refresh();
         }, child: const Text('Other sign-in')),
-        TextButton.icon(onPressed: loading ? null : refresh, icon: const Icon(Icons.refresh), label: const Text('Refresh')),
+        TextButton.icon(onPressed: loading ? null : refresh, icon: Icon(Icons.refresh), label: const Text('Refresh')),
       ]),
       const SizedBox(height: 16),
       Text('Country', style: Ox.body(15, weight: FontWeight.w500)),
@@ -787,7 +787,7 @@ class _FoxControlsState extends State<FoxControls> {
       }),
       if (locations.isNotEmpty) Align(
         alignment: Alignment.centerLeft,
-        child: TextButton.icon(onPressed: loading ? null : pingLocations, icon: const Icon(Icons.speed), label: const Text('Test country latency')),
+        child: TextButton.icon(onPressed: loading ? null : pingLocations, icon: Icon(Icons.speed), label: const Text('Test country latency')),
       ),
       if (!selectedExists) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Selected country $selected is not in the current list.', style: Ox.body(13, color: Ox.secondary))),
       if (systemProxySupported)
@@ -934,7 +934,7 @@ class _FoxRelaySectionState extends State<_FoxRelaySection> {
               IconButton(
                 tooltip: 'Refresh relays',
                 onPressed: _refresh,
-                icon: const Icon(Icons.refresh_rounded, size: 19),
+                icon: Icon(Icons.refresh_rounded, size: 19),
                 visualDensity: VisualDensity.compact,
               ),
           ],
@@ -1013,7 +1013,7 @@ class _FoxRelaySectionState extends State<_FoxRelaySection> {
               onPressed: (_loading || _savingCustom) ? null : _applyCustomUrl,
               icon: _savingCustom
                   ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Icon(Icons.check_rounded, size: 17),
+                  : Icon(Icons.check_rounded, size: 17),
               label: const Text('Use URL'),
             ),
           ],
@@ -1025,12 +1025,12 @@ class _FoxRelaySectionState extends State<_FoxRelaySection> {
           children: [
             OutlinedButton.icon(
               onPressed: _loading ? null : _addRelay,
-              icon: const Icon(Icons.add_link_rounded),
+              icon: Icon(Icons.add_link_rounded),
               label: const Text('Deploy CF relay'),
             ),
             TextButton.icon(
               onPressed: _manageRelays,
-              icon: const Icon(Icons.tune_rounded),
+              icon: Icon(Icons.tune_rounded),
               label: const Text('Manage relays'),
             ),
           ],
@@ -1162,13 +1162,13 @@ class _FoxRelayManagerState extends State<_FoxRelayManager> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(children: [
-                const Icon(Icons.cloud_sync_outlined, color: Ox.blue),
+                Icon(Icons.cloud_sync_outlined, color: Ox.blue),
                 const SizedBox(width: 10),
                 Expanded(child: Text('Manage Fox relays', style: Ox.headline(22))),
                 IconButton(
                   tooltip: 'Close',
                   onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded),
+                  icon: Icon(Icons.close_rounded),
                 ),
               ]),
               Text(
@@ -1195,12 +1195,12 @@ class _FoxRelayManagerState extends State<_FoxRelayManager> {
                   children: [
                     OutlinedButton.icon(
                       onPressed: _busy ? null : _testRelay,
-                      icon: const Icon(Icons.health_and_safety_outlined),
+                      icon: Icon(Icons.health_and_safety_outlined),
                       label: const Text('Test relay'),
                     ),
                     TextButton.icon(
                       onPressed: _busy ? null : _unlinkRelay,
-                      icon: const Icon(Icons.link_off_rounded),
+                      icon: Icon(Icons.link_off_rounded),
                       label: const Text('Remove from Fox'),
                     ),
                   ],
@@ -1232,7 +1232,7 @@ class _FoxRelayManagerState extends State<_FoxRelayManager> {
                   trailing: IconButton(
                     tooltip: 'Forget from this device',
                     onPressed: _busy ? null : () => _forget(relay),
-                    icon: const Icon(Icons.delete_outline_rounded),
+                    icon: Icon(Icons.delete_outline_rounded),
                   ),
                 ),
               if (_records.isNotEmpty)
@@ -1245,7 +1245,7 @@ class _FoxRelayManagerState extends State<_FoxRelayManager> {
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
                   onPressed: _busy ? null : () => openExternal('https://dash.cloudflare.com'),
-                  icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                  icon: Icon(Icons.open_in_new_rounded, size: 17),
                   label: const Text('Open Cloudflare dashboard'),
                 ),
               ),

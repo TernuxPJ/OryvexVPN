@@ -187,7 +187,7 @@ class _CountryPickerDialogState extends State<_CountryPickerDialog> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Ox.blue, width: 1.4),
+                      borderSide: BorderSide(color: Ox.blue, width: 1.4),
                     ),
                   ),
                 ),
@@ -271,7 +271,7 @@ class _CountryPickerDialogState extends State<_CountryPickerDialog> {
                                   ],
                                   if (active) ...[
                                     const SizedBox(width: 8),
-                                    const Icon(Icons.check_circle_rounded, size: 19, color: Ox.blue),
+                                    Icon(Icons.check_circle_rounded, size: 19, color: Ox.blue),
                                   ],
                                 ],
                               ),

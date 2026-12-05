@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -34,10 +35,10 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
   @override
   void initState() {
     super.initState();
-    _t1 = Timer(const Duration(milliseconds: 1150), () {
+    _t1 = Timer(const Duration(milliseconds: 220), () {
       if (mounted) setState(() => _introPhase = 1);
     });
-    _t2 = Timer(const Duration(milliseconds: 2150), () {
+    _t2 = Timer(const Duration(milliseconds: 480), () {
       if (mounted) setState(() => _introPhase = 2);
     });
   }
@@ -190,7 +191,7 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'v3.0.0 · 13 Anti-Censorship Engines · Private, Fast & Zero-Compromise',
+                      'v3.0.0 · 12 Anti-Censorship Engines · Private, Fast & Zero-Compromise',
                       textAlign: TextAlign.center,
                       style: Ox.body(compact ? 13.5 : 14.5, color: Ox.secondary, height: 1.45),
                     ),
@@ -215,9 +216,9 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('Get Started', style: Ox.body(15, weight: FontWeight.w600, color: Colors.white)),
+                    Text('Get Started', style: Ox.body(15, weight: FontWeight.w600, color: Ox.onAccent)),
                     const SizedBox(width: 8),
-                    const Icon(Icons.arrow_forward_rounded, size: 18, color: Colors.white),
+                    Icon(Icons.arrow_forward_rounded, size: 18, color: Ox.onAccent),
                   ],
                 ),
               ),
@@ -280,10 +281,10 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             gradient: LinearGradient(colors: [p.hi, p.primary]),
-                            border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+                            border: Border.all(color: Ox.onAccent.withValues(alpha: 0.35)),
                           ),
                           child: preset.id == p.id
-                              ? const Icon(Icons.check_rounded, size: 12, color: Colors.white)
+                              ? Icon(Icons.check_rounded, size: 12, color: Ox.onAccent)
                               : null,
                         ),
                         const SizedBox(width: 7),
@@ -318,7 +319,7 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                     color: preset.primary,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Text('Next', style: Ox.body(14, weight: FontWeight.w600, color: Colors.white)),
+                  child: Text('Next', style: Ox.body(14, weight: FontWeight.w600, color: Ox.onAccent)),
                 ),
               ),
             ],
@@ -353,7 +354,7 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
           Text('Pick your Starting Engine', style: Ox.headline(compact ? 20 : 24, weight: FontWeight.w700)),
           const SizedBox(height: 6),
           Text(
-            'Switch between all 13 connections anytime from the Connect screen.',
+            'Switch between all 12 connections anytime from the Connect screen.',
             style: Ox.body(13, color: Ox.secondary),
           ),
           const SizedBox(height: 14),
@@ -407,7 +408,7 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                     color: preset.primary,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Text('Start OryvexVPN', style: Ox.body(14, weight: FontWeight.w600, color: Colors.white)),
+                  child: Text('Start OryvexVPN', style: Ox.body(14, weight: FontWeight.w600, color: Ox.onAccent)),
                 ),
               ),
             ],

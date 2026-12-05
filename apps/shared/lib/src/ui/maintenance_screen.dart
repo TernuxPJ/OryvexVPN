@@ -78,7 +78,7 @@ class MaintenanceScreen extends StatelessWidget {
                             height: 16,
                             child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                           )
-                        : const Icon(Icons.refresh_rounded, size: 18),
+                        : Icon(Icons.refresh_rounded, size: 18),
                     label: Text(
                       checking
                           ? (rtl ? 'در حال بررسی…' : 'Checking…')

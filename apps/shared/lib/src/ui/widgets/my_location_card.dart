@@ -106,7 +106,7 @@ class _MyLocationCardState extends State<MyLocationCard> with SingleTickerProvid
                         ? const SizedBox(
                             width: 15,
                             height: 15,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF3B82F6)),
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Ox.accent),
                           )
                         : Icon(Icons.refresh_rounded, size: 17, color: Ox.secondary),
                   ),
@@ -231,7 +231,7 @@ class _MyLocationCardState extends State<MyLocationCard> with SingleTickerProvid
                             Container(
                               width: 6,
                               height: 6,
-                              decoration: const BoxDecoration(
+                              decoration: BoxDecoration(
                                 color: Ox.ok,
                                 shape: BoxShape.circle,
                               ),
@@ -266,7 +266,7 @@ class _MyLocationCardState extends State<MyLocationCard> with SingleTickerProvid
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.public_rounded, size: 16, color: Color(0xFF3B82F6)),
+                            Icon(Icons.public_rounded, size: 16, color: Ox.accent),
                             const SizedBox(width: 9),
                             Expanded(
                               child: Text(
@@ -283,7 +283,7 @@ class _MyLocationCardState extends State<MyLocationCard> with SingleTickerProvid
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF2563EB),
+                                    color: Ox.accent,
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Text(
@@ -498,8 +498,8 @@ class _CenterPinBeaconPainter extends CustomPainter {
       ..shader = RadialGradient(
         colors: <Color>[
           const Color(0xFF22C55E).withValues(alpha: 0.34),
-          const Color(0xFF0A6CFF).withValues(alpha: 0.22),
-          const Color(0xFF0A6CFF).withValues(alpha: 0.0),
+          Ox.accent.withValues(alpha: 0.22),
+          Ox.accent.withValues(alpha: 0.0),
         ],
         stops: const <double>[0.0, 0.52, 1.0],
       ).createShader(spotlightRect);
@@ -510,7 +510,7 @@ class _CenterPinBeaconPainter extends CustomPainter {
       c,
       34,
       Paint()
-        ..color = const Color(0xFF3B82F6).withValues(alpha: 0.45)
+        ..color = Ox.accent.withValues(alpha: 0.45)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.3,
     );

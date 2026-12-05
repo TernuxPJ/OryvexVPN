@@ -387,7 +387,7 @@ class _VpnGateNodesModalState extends State<_VpnGateNodesModal> {
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
                                 Text('${n.speedMbps} Mbps', style: Ox.code(11.5, color: Ox.link)),
-                                if (isSel) const Icon(Icons.check_circle_rounded, size: 16, color: Ox.blue),
+                                if (isSel) Icon(Icons.check_circle_rounded, size: 16, color: Ox.blue),
                               ],
                             ),
                           ],

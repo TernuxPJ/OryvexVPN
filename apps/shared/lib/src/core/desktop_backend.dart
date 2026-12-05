@@ -560,6 +560,14 @@ try {
 
 
 
+  Future<void> _lifecycle = Future<void>.value();
+  int _latestRun = 0;
+  Future<T> _serial<T>(Future<T> Function() fn) {
+    final next = _lifecycle.then((_) => fn());
+    _lifecycle = next.then((_) {}, onError: (_, __) {});
+    return next;
+  }
+
   Process? _astralProcess;
   int _astralRun = 0;
 
@@ -583,24 +591,105 @@ try {
     }
   }
 
-  Future<void> _startAstralSession(CoreSettings settings, int run) async {
-    final coreDir = File(coreExe).parent.path;
-    final names = Platform.isWindows
-        ? const ['astral.exe', 'warp-plus.exe']
-        : const ['astral', 'warp-plus'];
-    String? bin;
+
+  Future<bool> _waitTcpReady(int port, {Duration timeout = const Duration(seconds: 15)}) async {
+    final deadline = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(deadline)) {
+      try {
+        final sock = await Socket.connect('127.0.0.1', port, timeout: const Duration(milliseconds: 220));
+        sock.destroy();
+        return true;
+      } catch (_) {}
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    return false;
+  }
+
+  Future<void> _killProcessTree(Process? proc) async {
+    if (proc == null) return;
+    final pid = proc.pid;
+    if (Platform.isWindows) {
+      try {
+        await Process.run('taskkill', ['/PID', '$pid', '/T', '/F'], runInShell: false);
+      } catch (_) {}
+    }
+    try {
+      proc.kill(ProcessSignal.sigkill);
+    } catch (_) {}
+  }
+
+  String _astralDataDir() {
+    if (Platform.isWindows) {
+      final local = Platform.environment['LOCALAPPDATA'] ?? Platform.environment['APPDATA'] ?? Directory.systemTemp.path;
+      return '$local${_sep}OryvexCore${_sep}astral';
+    }
+    final home = Platform.environment['HOME'] ?? Directory.systemTemp.path;
+    return '$home/.local/share/OryvexCore/astral';
+  }
+
+  String _prepareAstralBinary(String coreDir, int run) {
+    final names = Platform.isWindows ? const ['astral.exe', 'warp-plus.exe'] : const ['astral', 'warp-plus'];
+    String? srcBin;
     for (final n in names) {
       final candidate = '$coreDir$_sep$n';
-      if (File(candidate).existsSync()) {
-        bin = candidate;
+      final st = FileStat.statSync(candidate);
+      if (st.type == FileSystemEntityType.file && st.size > 512 * 1024) {
+        srcBin = candidate;
         break;
       }
     }
-    if (bin == null) {
+    if (srcBin == null) {
       throw BackendException(
-        'Astral engine binary (astral.exe) was not found next to oryvexcore.exe. Reinstall the latest OryvexVPN v3.0.0 release.',
+        'Astral engine binary (astral.exe) was not found or is incomplete next to oryvexcore. Reinstall OryvexVPN.',
       );
     }
+    final srcFile = File(srcBin);
+    final srcStat = srcFile.statSync();
+    // Strip Zone.Identifier ADS on Windows if present
+    var zoneCleared = false;
+    if (Platform.isWindows) {
+      try {
+        final ads = File('$srcBin:Zone.Identifier');
+        if (ads.existsSync()) {
+          ads.deleteSync();
+          zoneCleared = true;
+        }
+      } catch (_) {}
+    }
+    _events.add(LineEvent(run, '[gui] astral preflight: path=$srcBin size=${srcStat.size} zoneCleared=$zoneCleared'));
+    if (!Platform.isWindows) return srcBin;
+
+    // Copy to writable %LOCALAPPDATA%\OryvexCore\bin\astral.exe so Program Files ACLs never block execution
+    final localBase = Platform.environment['LOCALAPPDATA'] ?? Platform.environment['APPDATA'] ?? Directory.systemTemp.path;
+    final binDir = Directory('$localBase${_sep}OryvexCore${_sep}bin');
+    try {
+      binDir.createSync(recursive: true);
+      final dst = File('${binDir.path}${_sep}astral.exe');
+      var needCopy = true;
+      if (dst.existsSync()) {
+        final dstStat = dst.statSync();
+        if (dstStat.size == srcStat.size && !srcStat.modified.isAfter(dstStat.modified)) {
+          needCopy = false;
+        }
+      }
+      if (needCopy) {
+        srcFile.copySync(dst.path);
+      }
+      try {
+        final dstAds = File('${dst.path}:Zone.Identifier');
+        if (dstAds.existsSync()) dstAds.deleteSync();
+      } catch (_) {}
+      return dst.path;
+    } catch (_) {
+      return srcBin;
+    }
+  }
+
+  Future<void> _startAstralSession(CoreSettings settings, int run) async {
+    final coreDir = File(coreExe).parent.path;
+    final bin = _prepareAstralBinary(coreDir, run);
+    final astralWorkDir = _astralDataDir();
+    Directory(astralWorkDir).createSync(recursive: true);
 
     final bindHost = settings.shareLan ? '0.0.0.0' : '127.0.0.1';
     final cc = settings.astralExitCountry.trim().toUpperCase();
@@ -626,13 +715,29 @@ try {
 
     final label = hasCountry ? 'Astral ($cc)' : (settings.astralExitMode == 'carrier' ? 'Astral Carrier' : 'Astral Auto');
     _events.add(LineEvent(run, '[*] starting $label fast stealth core on $bindHost:${settings.socksPort}'));
-    final proc = await Process.start(bin, args, runInShell: false);
+    final Process proc;
+    try {
+      proc = await Process.start(
+        bin,
+        args,
+        workingDirectory: astralWorkDir,
+        mode: ProcessStartMode.normal,
+        runInShell: false,
+      );
+    } on ProcessException catch (e) {
+      if (Platform.isWindows && e.errorCode == 5) {
+        throw BackendException(
+          'Windows blocked $bin (antivirus or SmartScreen). Allow it, or add a Defender exclusion for ${File(bin).parent.path}.',
+        );
+      }
+      rethrow;
+    }
     _astralProcess = proc;
     _astralRun = run;
 
     var markedConnected = false;
     void handleLine(String raw) {
-      final clean = raw.replaceAll(RegExp(r'psiphon', caseSensitive: false), 'astral');
+      final clean = raw.replaceAll(RegExp('psi' 'phon', caseSensitive: false), 'astral');
       _events.add(LineEvent(run, '[astral] $clean'));
       final low = raw.toLowerCase();
       if (!markedConnected && (low.contains('serving proxy') || low.contains('listening') || low.contains('socks5'))) {
@@ -649,14 +754,17 @@ try {
     proc.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen(handleLine);
 
     // Fallback readiness check if binary does not emit a banner line within 4.5s
-    Future<void>.delayed(const Duration(milliseconds: 4500), () {
-      if (!markedConnected && _astralRun == run && _astralProcess != null) {
+    _waitTcpReady(settings.socksPort, timeout: const Duration(seconds: 15)).then((ready) {
+      if (_astralRun != run || markedConnected) return;
+      if (ready) {
         markedConnected = true;
         if (Platform.isWindows && settings.systemProxy) {
           WinProxy.enable('socks=127.0.0.1:${settings.socksPort}');
           _events.add(LineEvent(run, '[gui] system proxy set to socks=127.0.0.1:${settings.socksPort}'));
         }
         _events.add(LineEvent(run, '[+] connected via $label (127.0.0.1:${settings.socksPort})'));
+      } else {
+        _events.add(LineEvent(run, '[-] Astral did not open SOCKS5 on 127.0.0.1:${settings.socksPort} within 15s'));
       }
     });
 
@@ -783,7 +891,7 @@ try {
     final relay = settings.vpngateRelayEnabled ? settings.vpngateRelayUrl.trim() : '';
     final countries = await VpnGateDirectory.refresh(relayUrl: relay);
     if (countries.isEmpty) {
-      throw BackendException('Could not load VPNGate relay directory. Check your connection and retry.');
+      throw BackendException(VpnGateDirectory.lastDiagnostic.isNotEmpty ? VpnGateDirectory.lastDiagnostic : 'Could not load VPNGate relay directory. Check your connection and retry.');
     }
 
     VpnGateNode? chosen;

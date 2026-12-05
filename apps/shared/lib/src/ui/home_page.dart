@@ -547,16 +547,16 @@ class _CtaState extends State<_Cta> {
     };
 
     final bg = stopped
-        ? (_hovered ? const Color(0xFF3B82F6) : const Color(0xFF2563EB))
+        ? (_hovered ? Ox.accent : Ox.accent)
         : connected
             ? (_hovered ? const Color(0xFF1F1216) : const Color(0xFF140D10))
             : (_hovered ? const Color(0xFF111827) : const Color(0xFF0A0F1A));
 
     final borderColor = stopped
-        ? const Color(0xFF3B82F6)
+        ? Ox.accent
         : connected
             ? Ox.danger.withValues(alpha: 0.55)
-            : const Color(0xFF2563EB).withValues(alpha: 0.72);
+            : Ox.accent.withValues(alpha: 0.72);
 
     final fg = stopped
         ? Colors.white
@@ -593,7 +593,7 @@ class _CtaState extends State<_Cta> {
                     height: 15,
                     child: CircularProgressIndicator(
                       strokeWidth: 2.1,
-                      color: stopping ? Ox.warn : const Color(0xFF60A5FA),
+                      color: stopping ? Ox.warn : Ox.accentHi,
                     ),
                   )
                 else
@@ -950,7 +950,7 @@ class _RouteAndMode extends StatelessWidget {
             children: [
               TextButton.icon(
                 onPressed: () => showRouteAbout(context, s.protocol),
-                icon: const Icon(Icons.info_outline_rounded, size: 18),
+                icon: Icon(Icons.info_outline_rounded, size: 18),
                 label: const Text('About this connection'),
               ),
               OutlinedButton.icon(
@@ -959,7 +959,7 @@ class _RouteAndMode extends StatelessWidget {
                   protocol: s.protocol,
                   socksPort: c.state == CoreState.connected ? s.socksPort : null,
                 ),
-                icon: const Icon(Icons.checklist_rounded, size: 18),
+                icon: Icon(Icons.checklist_rounded, size: 18),
                 label: const Text('Bypass List'),
               ),
             ],
@@ -1115,7 +1115,7 @@ class _AddressRow extends StatelessWidget {
           Expanded(child: SelectableText(address, maxLines: 1, style: Ox.code(15, weight: FontWeight.w500))),
           IconButton(
             tooltip: 'Copy $label address',
-            icon: const Icon(Icons.copy_rounded, size: 18, color: Ox.blue),
+            icon: Icon(Icons.copy_rounded, size: 18, color: Ox.blue),
             onPressed: () {
               Clipboard.setData(ClipboardData(text: address));
               OxToast.show(context, '$label address copied');
@@ -1207,7 +1207,7 @@ class _DashboardRightExtras extends StatelessWidget {
                             ),
                           ),
                           child: preset.id == p.id
-                              ? const Icon(Icons.check_rounded, size: 13, color: Colors.white)
+                              ? Icon(Icons.check_rounded, size: 13, color: Colors.white)
                               : null,
                         ),
                       ),

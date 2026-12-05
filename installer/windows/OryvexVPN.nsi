@@ -59,8 +59,14 @@ Section "OryvexVPN (required)" SecMain
   ; Allow OryvexCore and Towix pluggable transport (lyrebird.exe) through Windows Firewall.
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="OryvexVPN Core"'
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="OryvexVPN Towix Transport"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="OryvexVPN Astral"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="OryvexVPN CBypass"'
   nsExec::ExecToLog 'netsh advfirewall firewall add rule name="OryvexVPN Core" dir=out action=allow program="$INSTDIR\core\oryvexcore.exe" enable=yes profile=any'
   nsExec::ExecToLog 'netsh advfirewall firewall add rule name="OryvexVPN Towix Transport" dir=out action=allow program="$INSTDIR\core\pt\lyrebird.exe" enable=yes profile=any'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="OryvexVPN Astral"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="OryvexVPN CBypass"'
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="OryvexVPN Astral" dir=out action=allow program="$INSTDIR\core\astral.exe" enable=yes profile=any'
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="OryvexVPN CBypass" dir=out action=allow program="$INSTDIR\core\cbypass.exe" enable=yes profile=any'
 SectionEnd
 
 Section "Desktop shortcut" SecDesktop

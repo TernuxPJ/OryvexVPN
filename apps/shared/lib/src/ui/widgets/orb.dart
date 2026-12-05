@@ -7,7 +7,7 @@ import '../../core/controller.dart';
 import '../theme.dart';
 import 'motion.dart';
 
-const Color _kOnBlue = Color(0xFF1F6CFF);
+Color get _kOnBlue => Ox.accent;
 
 enum _ConnAnimState { off, connecting, on }
 
@@ -404,12 +404,12 @@ class _ConnectOrbState extends State<ConnectOrb>
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: Ox.display,
               fontFamilyFallback: Ox.fallback,
               fontSize: 16,
               fontWeight: FontWeight.w600,
-              color: Color(0xFFD2DBE8),
+              color: Color(0xFFE4E4E7),
               letterSpacing: 0.1,
             ),
           ),
@@ -426,7 +426,7 @@ class _ConnectOrbState extends State<ConnectOrb>
               style: Ox.code(
                 13,
                 weight: FontWeight.w700,
-                color: const Color(0xFF7CB4FF),
+                color: Ox.accentHi,
               ).copyWith(
                 fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
               ),
@@ -439,7 +439,7 @@ class _ConnectOrbState extends State<ConnectOrb>
     final (String label, Color color) = switch (widget.state) {
       CoreState.connected => ('Connected', _kOnBlue),
       CoreState.stopping => ('Disconnecting…', Ox.secondary),
-      _ => ('Disconnected', const Color(0xFF96A0B2)),
+      _ => ('Disconnected', const Color(0xFFA1A1AA)),
     };
 
     return BlurSwitcher(
@@ -597,9 +597,9 @@ class _VpnPillSwitchPainter extends CustomPainter {
     }
 
     // 3) Modern machined gradient track (Obsidian Slate -> Electric Royal Blue)
-    final Color leftC = Color.lerp(const Color(0xFF0C1426), Ox.accentDeep, frame.onT)!;
-    final Color midC = Color.lerp(const Color(0xFF13203A), Ox.accent, frame.onT)!;
-    final Color rightC = Color.lerp(const Color(0xFF1A2B4C), Ox.accentHi, frame.onT)!;
+    final Color leftC = Color.lerp(const Color(0xFF111115), Ox.accentDeep, frame.onT)!;
+    final Color midC = Color.lerp(const Color(0xFF18181D), Ox.accent, frame.onT)!;
+    final Color rightC = Color.lerp(const Color(0xFF222228), Ox.accentHi, frame.onT)!;
     canvas.drawRRect(
       trackRR,
       Paint()
@@ -653,7 +653,7 @@ class _VpnPillSwitchPainter extends CustomPainter {
 
     // 3d) Architectural 1.5px precision bezel rim
     final Color rimColor = Color.lerp(
-      const Color(0xFF2B3F66),
+      const Color(0xFF303038),
       Ox.accentHi.withValues(alpha: 0.72),
       frame.onT,
     )!;
@@ -677,8 +677,8 @@ class _VpnPillSwitchPainter extends CustomPainter {
     final Rect knob = Rect.fromCenter(center: Offset(kx, c.dy), width: kw, height: kh);
     final RRect knobRR = RRect.fromRectAndRadius(knob, Radius.circular(kh / 2.0));
 
-    final Color knobTop = Color.lerp(const Color(0xFF334A75), const Color(0xFFFFFFFF), frame.onT)!;
-    final Color knobBot = Color.lerp(const Color(0xFF1E2D4A), const Color(0xFFE0ECFF), frame.onT)!;
+    final Color knobTop = Color.lerp(const Color(0xFF36363F), const Color(0xFFFFFFFF), frame.onT)!;
+    final Color knobBot = Color.lerp(const Color(0xFF1D1D23), const Color(0xFFE0ECFF), frame.onT)!;
     canvas.drawRRect(
       knobRR,
       Paint()

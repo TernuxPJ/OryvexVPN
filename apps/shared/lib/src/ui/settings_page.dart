@@ -147,7 +147,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                         border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
                                       ),
                                       child: activeThemePreset.id == p.id
-                                          ? const Icon(Icons.check_rounded, size: 12, color: Colors.white)
+                                          ? Icon(Icons.check_rounded, size: 12, color: Colors.white)
                                           : null,
                                     ),
                                     const SizedBox(width: 7),
@@ -537,12 +537,12 @@ class _SettingsPageState extends State<SettingsPage> {
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
                             color: s.xrayPingUrl == preset.$2
-                                ? const Color(0xFF0A6CFF).withValues(alpha: 0.20)
+                                ? Ox.accent.withValues(alpha: 0.20)
                                 : Ox.field,
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
                               color: s.xrayPingUrl == preset.$2
-                                  ? const Color(0xFF3B82F6)
+                                  ? Ox.accent
                                   : Ox.hairline,
                             ),
                           ),

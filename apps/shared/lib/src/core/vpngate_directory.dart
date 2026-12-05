@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -101,6 +102,7 @@ class VpnGateCountry {
 }
 
 class VpnGateDirectory {
+  static String lastDiagnostic = '';
   static const _cacheKey = 'oryvexcore.vpngate.nodes.v1';
 
   // Primary Oryvex Cloudflare Worker relay (handles Main Repo -> Mirror Raw -> jsDelivr failover server-side).
@@ -108,7 +110,7 @@ class VpnGateDirectory {
     'https://oryvex.top/api/vpngate/nodes',
   ];
 
-  static Future<String?> _getUrl(String url, {Duration timeout = const Duration(seconds: 9)}) async {
+  static Future<String?> _getUrl(String url, {Duration timeout = const Duration(seconds: 15)}) async {
     final client = HttpClient()..connectionTimeout = timeout;
     try {
       final req = await client.getUrl(Uri.parse(url)).timeout(timeout);

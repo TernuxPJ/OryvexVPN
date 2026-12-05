@@ -226,7 +226,7 @@ class _TowixRelayCardState extends State<TowixRelayCard> {
             children: [
               FilledButton.tonalIcon(
                 onPressed: _openDeployDialog,
-                icon: const Icon(Icons.cloud_upload_outlined, size: 17),
+                icon: Icon(Icons.cloud_upload_outlined, size: 17),
                 label: const Text('Deploy CF relay'),
               ),
               OutlinedButton.icon(
@@ -237,7 +237,7 @@ class _TowixRelayCardState extends State<TowixRelayCard> {
                         height: 14,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.network_check_rounded, size: 17),
+                    : Icon(Icons.network_check_rounded, size: 17),
                 label: Text(_testing ? 'Testing...' : 'Test relay'),
               ),
             ],
@@ -353,13 +353,13 @@ class _TowixCloudflareDeployDialogState extends State<_TowixCloudflareDeployDial
             children: [
               Row(
                 children: [
-                  const Icon(Icons.cloud_upload_outlined, color: Ox.blue, size: 24),
+                  Icon(Icons.cloud_upload_outlined, color: Ox.blue, size: 24),
                   const SizedBox(width: 10),
                   Expanded(child: Text('Deploy Towix Cloudflare Relay', style: Ox.headline(22))),
                   IconButton(
                     tooltip: 'Close',
                     onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
+                    icon: Icon(Icons.close_rounded),
                   ),
                 ],
               ),
@@ -394,7 +394,7 @@ class _TowixCloudflareDeployDialogState extends State<_TowixCloudflareDeployDial
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
                   onPressed: _busy ? null : _openTemplate,
-                  icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                  icon: Icon(Icons.open_in_new_rounded, size: 17),
                   label: const Text('Open Token Template'),
                 ),
               ),
@@ -402,7 +402,7 @@ class _TowixCloudflareDeployDialogState extends State<_TowixCloudflareDeployDial
               if (!_loaded)
                 FilledButton.tonalIcon(
                   onPressed: _busy ? null : _loadAccounts,
-                  icon: const Icon(Icons.manage_search_rounded),
+                  icon: Icon(Icons.manage_search_rounded),
                   label: const Text('Validate token and load accounts'),
                 )
               else ...[
@@ -419,7 +419,7 @@ class _TowixCloudflareDeployDialogState extends State<_TowixCloudflareDeployDial
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: _busy || _account == null ? null : _deploy,
-                  icon: const Icon(Icons.rocket_launch_rounded),
+                  icon: Icon(Icons.rocket_launch_rounded),
                   label: const Text('Deploy and enable for Towix'),
                 ),
               ],

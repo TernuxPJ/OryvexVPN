@@ -145,7 +145,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                     decoration: BoxDecoration(
                       color: const Color(0xFF06090F),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFF3B82F6).withValues(alpha: 0.45)),
+                      border: Border.all(color: Ox.accent.withValues(alpha: 0.45)),
                     ),
                     child: SingleChildScrollView(
                       child: Column(
@@ -158,11 +158,11 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                                 width: 38,
                                 height: 38,
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF0A6CFF).withValues(alpha: 0.16),
+                                  color: Ox.accent.withValues(alpha: 0.16),
                                   borderRadius: BorderRadius.circular(11),
-                                  border: Border.all(color: const Color(0xFF3B82F6).withValues(alpha: 0.45)),
+                                  border: Border.all(color: Ox.accent.withValues(alpha: 0.45)),
                                 ),
-                                child: const Icon(Icons.add_link_rounded, size: 20, color: Color(0xFF60A5FA)),
+                                child: Icon(Icons.add_link_rounded, size: 20, color: Ox.accentHi),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
@@ -179,7 +179,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                               ),
                               IconButton(
                                 onPressed: () => Navigator.of(dialogCtx).pop(),
-                                icon: const Icon(Icons.close_rounded, size: 19),
+                                icon: Icon(Icons.close_rounded, size: 19),
                                 color: Ox.secondary,
                               ),
                             ],
@@ -509,7 +509,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
           // Header + Action Toolbar
           Row(
             children: [
-              const Icon(Icons.hub_rounded, size: 18, color: Color(0xFF38BDF8)),
+              Icon(Icons.hub_rounded, size: 18, color: Color(0xFF38BDF8)),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -540,7 +540,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.content_paste_rounded, size: 14, color: Color(0xFF60A5FA)),
+                      Icon(Icons.content_paste_rounded, size: 14, color: Ox.accentHi),
                       const SizedBox(width: 5),
                       Text('Paste', style: Ox.body(12, weight: FontWeight.w600, color: Ox.text)),
                     ],
@@ -561,7 +561,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.add_rounded, size: 15, color: Colors.white),
+                      Icon(Icons.add_rounded, size: 15, color: Colors.white),
                       const SizedBox(width: 4),
                       Text('Add', style: Ox.body(12.5, weight: FontWeight.w600, color: Colors.white)),
                     ],
@@ -650,7 +650,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                 decoration: BoxDecoration(
                   color: Ox.surface,
                   borderRadius: BorderRadius.circular(11),
-                  border: Border.all(color: const Color(0xFF3B82F6).withValues(alpha: 0.35)),
+                  border: Border.all(color: Ox.accent.withValues(alpha: 0.35)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -660,12 +660,12 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF0A6CFF).withValues(alpha: 0.2),
+                            color: Ox.accent.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
                             'SUB ${activeSubIndex + 1}',
-                            style: Ox.code(10, color: const Color(0xFF60A5FA)),
+                            style: Ox.code(10, color: Ox.accentHi),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -694,7 +694,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                                     OxToast.show(context, 'Updated "${activeSub.name}" ($n servers).');
                                   }
                                 },
-                          icon: Icon(Icons.refresh_rounded, size: 16, color: c.xraySubBusy ? Ox.muted : const Color(0xFF60A5FA)),
+                          icon: Icon(Icons.refresh_rounded, size: 16, color: c.xraySubBusy ? Ox.muted : Ox.accentHi),
                         ),
                         IconButton(
                           tooltip: 'Delete subscription',
@@ -715,7 +715,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                           minHeight: 4,
                           value: (activeSub.usedBytes / activeSub.totalBytes).clamp(0.0, 1.0),
                           backgroundColor: Ox.field,
-                          valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF38BDF8)),
+                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF38BDF8)),
                         ),
                       ),
                     ],
@@ -819,14 +819,14 @@ class _ModalActionChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
         decoration: BoxDecoration(
-          color: active ? const Color(0xFF0A6CFF).withValues(alpha: 0.22) : Ox.field,
+          color: active ? Ox.accent.withValues(alpha: 0.22) : Ox.field,
           borderRadius: BorderRadius.circular(11),
-          border: Border.all(color: active ? const Color(0xFF3B82F6) : Ox.hairline),
+          border: Border.all(color: active ? Ox.accent : Ox.hairline),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 15, color: active ? const Color(0xFF60A5FA) : Ox.secondary),
+            Icon(icon, size: 15, color: active ? Ox.accentHi : Ox.secondary),
             const SizedBox(width: 6),
             Text(label, style: Ox.body(12.5, weight: FontWeight.w600, color: active ? Ox.text : Ox.secondary)),
           ],
@@ -858,7 +858,7 @@ class _SmallActionPill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 13.5, color: onTap != null ? const Color(0xFF60A5FA) : Ox.muted),
+            Icon(icon, size: 13.5, color: onTap != null ? Ox.accentHi : Ox.muted),
             const SizedBox(width: 5),
             Text(label, style: Ox.body(12, weight: FontWeight.w500, color: onTap != null ? Ox.text : Ox.muted)),
           ],
@@ -899,22 +899,22 @@ class _ServerRow extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF0A6CFF).withValues(alpha: 0.16) : Ox.surface,
+          color: selected ? Ox.accent.withValues(alpha: 0.16) : Ox.surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: selected ? const Color(0xFF3B82F6) : Ox.hairline),
+          border: Border.all(color: selected ? Ox.accent : Ox.hairline),
         ),
         child: Row(
           children: [
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
               decoration: BoxDecoration(
-                color: selected ? const Color(0xFF0A6CFF) : Ox.field,
+                color: selected ? Ox.accent : Ox.field,
                 borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: selected ? const Color(0xFF3B82F6) : Ox.hairline),
+                border: Border.all(color: selected ? Ox.accent : Ox.hairline),
               ),
               child: Text(
                 badge,
-                style: Ox.code(10, weight: FontWeight.w700, color: selected ? Colors.white : const Color(0xFF60A5FA)),
+                style: Ox.code(10, weight: FontWeight.w700, color: selected ? Colors.white : Ox.accentHi),
               ),
             ),
             const SizedBox(width: 10),
@@ -986,10 +986,10 @@ class _SubGroupPill extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF0A6CFF).withValues(alpha: 0.22) : Ox.surface,
+          color: selected ? Ox.accent.withValues(alpha: 0.22) : Ox.surface,
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: selected ? const Color(0xFF3B82F6) : Ox.hairline,
+            color: selected ? Ox.accent : Ox.hairline,
           ),
         ),
         child: Row(
@@ -1000,7 +1000,7 @@ class _SubGroupPill extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                 decoration: BoxDecoration(
                   color: selected
-                      ? const Color(0xFF3B82F6).withValues(alpha: 0.3)
+                      ? Ox.accent.withValues(alpha: 0.3)
                       : Ox.field,
                   borderRadius: BorderRadius.circular(999),
                 ),
@@ -1008,7 +1008,7 @@ class _SubGroupPill extends StatelessWidget {
                   badge!,
                   style: Ox.code(
                     9.5,
-                    color: selected ? Colors.white : const Color(0xFF60A5FA),
+                    color: selected ? Colors.white : Ox.accentHi,
                   ),
                 ),
               ),

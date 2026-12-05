@@ -1,3 +1,23 @@
+/// Canonical city key so "New York", "New York City", and "NYC" match identically.
+String canonCityKey(String raw) {
+  final s = raw.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  if (s.isEmpty) return '';
+  const aliases = <String, String>{
+    'new york city': 'new york',
+    'nyc': 'new york',
+    'manhattan': 'new york',
+    'brooklyn': 'new york',
+    'frankfurt am main': 'frankfurt',
+    'washington, d.c.': 'washington',
+    'washington dc': 'washington',
+  };
+  return aliases[s] ?? s;
+}
+
+bool isExcludedTowixCity(String countryCode, String city) {
+  return countryCode.trim().toLowerCase() == 'us' && canonCityKey(city) == 'dallas';
+}
+
 import 'dart:convert';
 import 'dart:io';
 

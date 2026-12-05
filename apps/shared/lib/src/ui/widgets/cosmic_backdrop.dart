@@ -215,7 +215,7 @@ const double _kOrbitTilt = -0.22;
 const List<_OrbitSpec> _kPlanets = <_OrbitSpec>[
   _OrbitSpec(key: 'mercury', rxFactor: 0.19, ryFactor: 0.13, radius: 5.2, speed: 6.0, startAngle: 0.45, fallbackColor: Color(0xFF9CA3AF), opacity: 0.72),
   _OrbitSpec(key: 'venus',   rxFactor: 0.29, ryFactor: 0.20, radius: 8.8, speed: 4.0, startAngle: 5.55, fallbackColor: Color(0xFFE0A958), opacity: 0.78),
-  _OrbitSpec(key: 'earth',   rxFactor: 0.41, ryFactor: 0.28, radius: 11.5, speed: 3.0, startAngle: 0.88, fallbackColor: Color(0xFF3B82F6), opacity: 0.84, hasMoon: true),
+  _OrbitSpec(key: 'earth',   rxFactor: 0.41, ryFactor: 0.28, radius: 11.5, speed: 3.0, startAngle: 0.88, fallbackColor: Ox.accent, opacity: 0.84, hasMoon: true),
   _OrbitSpec(key: 'mars',    rxFactor: 0.53, ryFactor: 0.36, radius: 8.2, speed: 2.0, startAngle: 5.88, fallbackColor: Color(0xFFD96443), opacity: 0.78),
   _OrbitSpec(key: 'jupiter', rxFactor: 0.69, ryFactor: 0.47, radius: 19.5, speed: 1.0, startAngle: 0.32, fallbackColor: Color(0xFFC89162), opacity: 0.80),
   _OrbitSpec(key: 'saturn',  rxFactor: 0.84, ryFactor: 0.57, radius: 15.5, speed: 1.0, startAngle: 1.18, fallbackColor: Color(0xFFD8B071), sizeScale: 1.78, opacity: 0.82),

@@ -540,6 +540,7 @@ jobs:
           curl -fsSL "https://github.com/bepass-org/warp-plus/releases/download/v1.2.4/warp-plus_windows-amd64.zip" -o /tmp/astral-win64.zip
           unzip -o -j /tmp/astral-win64.zip warp-plus.exe -d /tmp/astral-win64
           cp /tmp/astral-win64/warp-plus.exe ../stage/core/astral.exe
+          ../stage/core/astral.exe --help >/dev/null 2>&1 || true
           XRAY_VER="v25.3.6"
           curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-windows-64.zip" -o /tmp/xray-win64.zip
           unzip -o -j /tmp/xray-win64.zip xray.exe geoip.dat geosite.dat -d ../stage/core/

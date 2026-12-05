@@ -410,7 +410,7 @@ class _LogsPageState extends State<LogsPage> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.arrow_downward_rounded, size: 15, color: Colors.white),
+                        Icon(Icons.arrow_downward_rounded, size: 15, color: Colors.white),
                         const SizedBox(width: 6),
                         Text('Jump to latest', style: Ox.body(13.5, weight: FontWeight.w600, color: Colors.white)),
                       ],

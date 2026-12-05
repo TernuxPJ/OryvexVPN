@@ -32,36 +32,36 @@ class OxAccentPreset {
 class Ox {
   Ox._();
 
-  static const black = Color(0xFF05070B);
+  static const black = Color(0xFF08080A);
   static bool darkMode = true;
 
   /// Bumped on every appearance change, for painters that cache what they drew.
   static int palette = 0;
 
   // Cosmic Galaxy Surfaces
-  static const cosmicViolet = Color(0xFF1D4ED8);
-  static const auroraCyan = Color(0xFF3B82F6);
+  static Color get cosmicViolet => accentDeep;
+  static Color get auroraCyan => accentHi;
   static const cosmicRim = Color(0xFF243B6B);
 
-  static Color canvas = const Color(0xFF030508);
+  static Color canvas = const Color(0xFF08080A);
   static Color nav = const Color(0xF505080E);
-  static Color tile = const Color(0xFF0A0F1A);
-  static Color tileHi = const Color(0xFF111A2B);
-  static Color tileTop = const Color(0xFF162238);
-  static Color field = const Color(0xFF070B13);
-  static Color hairline = const Color(0xFF263550);
-  static Color hairlineSoft = const Color(0xFF1B2740);
+  static Color tile = const Color(0xFF0D0D10);
+  static Color tileHi = const Color(0xFF141418);
+  static Color tileTop = const Color(0xFF1A1A1F);
+  static Color field = const Color(0xFF0B0B0E);
+  static Color hairline = const Color(0xFF2A2A30);
+  static Color hairlineSoft = const Color(0xFF1C1C21);
 
   /// A wash for hover, pressed and "selected" fills that works on any surface.
   static Color overlay = const Color(0x0FFFFFFF);
 
   // Blue: the one accent. Unchanged across appearances.
-  static const blue = Color(0xFF2563EB);
-  static const blueCta = Color(0xFF2563EB);
-  static const blueCtaHi = Color(0xFF3B82F6); // its hover
-  static const blueSoft = Color(0xFF4C9BFF);
-  static const blueDeep = Color(0xFF0046D5);
-  static const blueIce = Color(0xFF8CC2FF);
+  static Color get blue => accent;
+  static Color get blueCta => accent;
+  static Color get blueCtaHi => accentHi; // its hover
+  static Color get blueSoft => accentHi;
+  static Color get blueDeep => accentDeep;
+  static Color get blueIce => Color.lerp(accentHi, Colors.white, 0.4) ?? accentHi;
 
   /// Blue for text and small glyphs: lifted on ink, the full blue on paper.
   static Color link = const Color(0xFF60A5FA);
@@ -87,7 +87,7 @@ class Ox {
     OxAccentPreset(id: 'cobalt', name: 'Cobalt & Black', primary: Color(0xFF3B82F6), hi: Color(0xFF93C5FD), deep: Color(0xFF1E40AF)),
     OxAccentPreset(id: 'gold', name: 'Solar Gold & Black', primary: Color(0xFFEAB308), hi: Color(0xFFFACC15), deep: Color(0xFFA16207)),
     OxAccentPreset(id: 'jade', name: 'Forest Jade & Black', primary: Color(0xFF22C55E), hi: Color(0xFF4ADE80), deep: Color(0xFF15803D)),
-    OxAccentPreset(id: 'steel', name: 'Titanium & Black', primary: Color(0xFF64748B), hi: Color(0xFF94A3B8), deep: Color(0xFF334155)),
+    OxAccentPreset(id: 'steel', name: 'Titanium & Black', primary: Color(0xFF8B8B94), hi: Color(0xFFA1A1AA), deep: Color(0xFF334155)),
     OxAccentPreset(id: 'violet', name: 'Violet & Black', primary: Color(0xFF8B5CF6), hi: Color(0xFFA78BFA), deep: Color(0xFF6D28D9)),
     OxAccentPreset(id: 'lava', name: 'Lava & Black', primary: Color(0xFFEA580C), hi: Color(0xFFF97316), deep: Color(0xFF9A3412)),
   ];
@@ -95,6 +95,7 @@ class Ox {
   static String activeAccentId = 'royal_blue';
   static Color accent = const Color(0xFF2563EB);
   static Color accentHi = const Color(0xFF60A5FA);
+  static Color get onAccent => accent.computeLuminance() > 0.35 ? const Color(0xFF08080A) : Colors.white;
   static Color accentDeep = const Color(0xFF1D4ED8);
 
   static OxAccentPreset presetById(String id) {
@@ -117,8 +118,8 @@ class Ox {
 
   // Type
   static Color text = const Color(0xFFF8FAFC);
-  static Color secondary = const Color(0xFF9BB0CE);
-  static Color tertiary = const Color(0xFF6D82A1);
+  static Color secondary = const Color(0xFFA1A1AA);
+  static Color tertiary = const Color(0xFF8B8B94);
 
   // States
   static const danger = Color(0xFFEF4444);
@@ -147,20 +148,20 @@ class Ox {
   static void setDarkMode(bool dark) {
     if (dark != darkMode) palette++;
     darkMode = dark;
-    canvas = dark ? const Color(0xFF030508) : const Color(0xFFF4F5F9);
+    canvas = dark ? const Color(0xFF08080A) : const Color(0xFFF4F5F9);
     nav = dark ? const Color(0xF505080E) : const Color(0xEEFFFFFF);
-    tile = dark ? const Color(0xFF0A0F1A) : const Color(0xFFFFFFFF);
-    tileHi = dark ? const Color(0xFF111A2B) : const Color(0xFFE9ECF5);
-    tileTop = dark ? const Color(0xFF162238) : const Color(0xFFFFFFFF);
-    field = dark ? const Color(0xFF070B13) : const Color(0xFFF0F2F8);
-    hairline = dark ? const Color(0xFF263550) : const Color(0xFFD5D9E4);
-    hairlineSoft = dark ? const Color(0xFF1B2740) : const Color(0xFFE5E8F0);
+    tile = dark ? const Color(0xFF0D0D10) : const Color(0xFFFFFFFF);
+    tileHi = dark ? const Color(0xFF141418) : const Color(0xFFE9ECF5);
+    tileTop = dark ? const Color(0xFF1A1A1F) : const Color(0xFFFFFFFF);
+    field = dark ? const Color(0xFF0B0B0E) : const Color(0xFFF0F2F8);
+    hairline = dark ? const Color(0xFF2A2A30) : const Color(0xFFD5D9E4);
+    hairlineSoft = dark ? const Color(0xFF1C1C21) : const Color(0xFFE5E8F0);
     overlay = dark ? const Color(0x0FFFFFFF) : const Color(0x0D000000);
-    link = dark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
+    link = dark ? accentHi : accent;
     blueWash = dark ? const Color(0x260A6CFF) : const Color(0x1A0A6CFF);
     text = dark ? const Color(0xFFF8FAFC) : const Color(0xFF111318);
-    secondary = dark ? const Color(0xFF9BB0CE) : const Color(0xFF555B69);
-    tertiary = dark ? const Color(0xFF6D82A1) : const Color(0xFF626B7A);
+    secondary = dark ? const Color(0xFFA1A1AA) : const Color(0xFF555B69);
+    tertiary = dark ? const Color(0xFF8B8B94) : const Color(0xFF626B7A);
     warn = dark ? const Color(0xFFF59E0B) : const Color(0xFFB45309);
     tileShadow = const <BoxShadow>[];
   }

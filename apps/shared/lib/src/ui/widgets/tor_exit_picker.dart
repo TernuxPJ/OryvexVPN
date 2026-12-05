@@ -486,7 +486,7 @@ class _TorCountryPickerDialogState extends State<_TorCountryPickerDialog> {
                 autofocus: true,
                 onChanged: (text) => setState(() => _query = text),
                 decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search_rounded),
+                  prefixIcon: Icon(Icons.search_rounded),
                   hintText: 'Search country or code',
                   filled: true,
                   fillColor: Ox.field,
@@ -805,7 +805,7 @@ class _CountryNodesModalState extends State<_CountryNodesModal> {
     final cities = bwByCity.keys.toList()..sort((a, b) => (bwByCity[b] ?? 0).compareTo(bwByCity[a] ?? 0));
     final relays = _cityFilter.isEmpty
         ? country.top
-        : country.top.where((r) => _cityOf(r) == _cityFilter).toList();
+        : country.top.where((r) => canonCityKey(_cityOf(r)) == canonCityKey(_cityFilter)).toList();
 
     return Dialog(
       backgroundColor: Ox.card,

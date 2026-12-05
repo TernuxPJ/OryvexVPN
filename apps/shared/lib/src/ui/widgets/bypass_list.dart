@@ -181,7 +181,7 @@ class _BypassListDialogState extends State<_BypassListDialog> {
                               const SizedBox(height: 16),
                               FilledButton.icon(
                                 onPressed: _reload,
-                                icon: const Icon(Icons.refresh_rounded, size: 18),
+                                icon: Icon(Icons.refresh_rounded, size: 18),
                                 label: const Text('Try again'),
                               ),
                             ],

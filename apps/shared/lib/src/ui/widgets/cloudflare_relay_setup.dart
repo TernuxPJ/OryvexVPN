@@ -158,13 +158,13 @@ class _CloudflareRelayDialogState extends State<_CloudflareRelayDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(children: [
-                const Icon(Icons.cloud_upload_outlined, color: Ox.blue, size: 24),
+                Icon(Icons.cloud_upload_outlined, color: Ox.blue, size: 24),
                 const SizedBox(width: 10),
                 Expanded(child: Text('Deploy a Fox relay', style: Ox.headline(24))),
                 IconButton(
                   tooltip: 'Close',
                   onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded),
+                  icon: Icon(Icons.close_rounded),
                   constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 ),
               ]),
@@ -204,7 +204,7 @@ class _CloudflareRelayDialogState extends State<_CloudflareRelayDialog> {
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
                   onPressed: _busy ? null : _openTokenTemplate,
-                  icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                  icon: Icon(Icons.open_in_new_rounded, size: 17),
                   label: const Text('Open Token Template'),
                 ),
               ),
@@ -213,7 +213,7 @@ class _CloudflareRelayDialogState extends State<_CloudflareRelayDialog> {
               if (!_loaded)
                 FilledButton.tonalIcon(
                   onPressed: _busy ? null : _loadAccounts,
-                  icon: const Icon(Icons.manage_search_rounded),
+                  icon: Icon(Icons.manage_search_rounded),
                   label: const Text('Validate token and load accounts'),
                 )
               else ...[
@@ -227,7 +227,7 @@ class _CloudflareRelayDialogState extends State<_CloudflareRelayDialog> {
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: _busy || _account == null || _unlinked != null ? null : _deploy,
-                  icon: const Icon(Icons.rocket_launch_rounded),
+                  icon: Icon(Icons.rocket_launch_rounded),
                   label: const Text('Deploy and configure Fox'),
                 ),
               ],
@@ -245,7 +245,7 @@ class _CloudflareRelayDialogState extends State<_CloudflareRelayDialog> {
                 const SizedBox(height: 12),
                 FilledButton.tonalIcon(
                   onPressed: _busy ? null : _retryLink,
-                  icon: const Icon(Icons.link_rounded),
+                  icon: Icon(Icons.link_rounded),
                   label: const Text('Retry linking this Worker'),
                 ),
                 Text('Keep this dialog open to retry. The private relay address is kept only in memory until Fox saves it.', style: Ox.body(12, color: Ox.secondary)),
@@ -255,14 +255,14 @@ class _CloudflareRelayDialogState extends State<_CloudflareRelayDialog> {
                 OxTile(
                   padding: const EdgeInsets.all(16),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [const Icon(Icons.check_circle_rounded, color: Ox.success), const SizedBox(width: 8), Expanded(child: Text('Relay deployed and linked to Fox', style: Ox.body(15, weight: FontWeight.w600)))]),
+                    Row(children: [Icon(Icons.check_circle_rounded, color: Ox.success), const SizedBox(width: 8), Expanded(child: Text('Relay deployed and linked to Fox', style: Ox.body(15, weight: FontWeight.w600)))]),
                     const SizedBox(height: 8),
                     SelectableText(_deployment!.publicUrl, style: Ox.code(12)),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
                         onPressed: () => Clipboard.setData(ClipboardData(text: _deployment!.publicUrl)),
-                        icon: const Icon(Icons.copy_rounded, size: 17),
+                        icon: Icon(Icons.copy_rounded, size: 17),
                         label: const Text('Copy public status URL'),
                       ),
                     ),
@@ -273,7 +273,7 @@ class _CloudflareRelayDialogState extends State<_CloudflareRelayDialog> {
                   child: Semantics(liveRegion: true, child: Text(_health!, style: Ox.body(13, color: Ox.secondary))),
                 ),
                 const SizedBox(height: 12),
-                OutlinedButton.icon(onPressed: _busy ? null : _testRelay, icon: const Icon(Icons.health_and_safety_outlined), label: const Text('Test relay health')),
+                OutlinedButton.icon(onPressed: _busy ? null : _testRelay, icon: Icon(Icons.health_and_safety_outlined), label: const Text('Test relay health')),
                 FilledButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: const Text('Done')),
               ],
               if (_deployment == null && !_busy) ...[

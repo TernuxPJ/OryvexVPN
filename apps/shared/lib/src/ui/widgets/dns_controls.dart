@@ -55,7 +55,7 @@ class _DnsControlsState extends State<DnsControls> {
                     decoration: BoxDecoration(
                       color: const Color(0xFF06090F),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFF3B82F6).withValues(alpha: 0.45)),
+                      border: Border.all(color: Ox.accent.withValues(alpha: 0.45)),
                     ),
                     child: SingleChildScrollView(
                       child: Column(
@@ -68,11 +68,11 @@ class _DnsControlsState extends State<DnsControls> {
                                 width: 38,
                                 height: 38,
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF0A6CFF).withValues(alpha: 0.16),
+                                  color: Ox.accent.withValues(alpha: 0.16),
                                   borderRadius: BorderRadius.circular(11),
-                                  border: Border.all(color: const Color(0xFF3B82F6).withValues(alpha: 0.45)),
+                                  border: Border.all(color: Ox.accent.withValues(alpha: 0.45)),
                                 ),
-                                child: const Icon(Icons.dns_rounded, size: 20, color: Color(0xFF60A5FA)),
+                                child: Icon(Icons.dns_rounded, size: 20, color: Ox.accentHi),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
@@ -89,7 +89,7 @@ class _DnsControlsState extends State<DnsControls> {
                               ),
                               IconButton(
                                 onPressed: () => Navigator.of(dialogCtx).pop(),
-                                icon: const Icon(Icons.close_rounded, size: 19),
+                                icon: Icon(Icons.close_rounded, size: 19),
                                 color: Ox.secondary,
                               ),
                             ],
@@ -170,7 +170,7 @@ class _DnsControlsState extends State<DnsControls> {
                                   Icon(
                                     setActive ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
                                     size: 19,
-                                    color: setActive ? const Color(0xFF3B82F6) : Ox.muted,
+                                    color: setActive ? Ox.accent : Ox.muted,
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
@@ -301,7 +301,7 @@ class _DnsControlsState extends State<DnsControls> {
         children: [
           Row(
             children: [
-              const Icon(Icons.dns_rounded, size: 18, color: Color(0xFF3B82F6)),
+              Icon(Icons.dns_rounded, size: 18, color: Ox.accent),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -333,7 +333,7 @@ class _DnsControlsState extends State<DnsControls> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.add_rounded, size: 15, color: Color(0xFF60A5FA)),
+                      Icon(Icons.add_rounded, size: 15, color: Ox.accentHi),
                       const SizedBox(width: 4),
                       Text('Add', style: Ox.body(12, weight: FontWeight.w600, color: Ox.text)),
                     ],
@@ -359,10 +359,10 @@ class _DnsControlsState extends State<DnsControls> {
                         const SizedBox(
                           width: 13,
                           height: 13,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF60A5FA)),
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Ox.accentHi),
                         )
                       else
-                        const Icon(Icons.speed_rounded, size: 14, color: Colors.white),
+                        Icon(Icons.speed_rounded, size: 14, color: Colors.white),
                       const SizedBox(width: 6),
                       Text(
                         c.dnsRacing ? 'Racing…' : 'Race DNS',
@@ -446,10 +446,10 @@ class _FilterChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF0A6CFF).withValues(alpha: 0.22) : Ox.surface,
+          color: selected ? Ox.accent.withValues(alpha: 0.22) : Ox.surface,
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: selected ? const Color(0xFF3B82F6) : Ox.hairline,
+            color: selected ? Ox.accent : Ox.hairline,
           ),
         ),
         child: Text(
@@ -494,13 +494,13 @@ class _ResolverTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
         decoration: BoxDecoration(
           color: isPrimary
-              ? const Color(0xFF0A6CFF).withValues(alpha: 0.18)
+              ? Ox.accent.withValues(alpha: 0.18)
               : (isSecondary ? Ox.surface : Ox.surface.withValues(alpha: 0.72)),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isPrimary
-                ? const Color(0xFF3B82F6)
-                : (isSecondary ? const Color(0xFF3B82F6).withValues(alpha: 0.45) : Ox.hairline),
+                ? Ox.accent
+                : (isSecondary ? Ox.accent.withValues(alpha: 0.45) : Ox.hairline),
           ),
         ),
         child: Row(
@@ -526,7 +526,7 @@ class _ResolverTile extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF0A6CFF),
+                          color: Ox.accent,
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text('1st', style: Ox.code(9.5, weight: FontWeight.w700, color: Colors.white)),

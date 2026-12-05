@@ -449,7 +449,7 @@ const __OX_API__ = (typeof window !== 'undefined' && window.location.hostname.en
     { id: 'blocked', label: 'Strict Censorship', pick: 'Towix, MASQUE² or Fox', detail: 'Towix Core auto-probes HTTPS bridges and rotates batches on failure, alongside double-hop MASQUE² and Fox.' },
     { id: 'privacy', label: 'Max Anonymity & Countries', pick: 'Towix Core', detail: 'Choose Auto, Fastest, or any of 52 countries and 200+ cities with real city/node IP matching over encrypted Towix Core bridges with zero sign-up.' },
     { id: 'mozilla', label: 'Mozilla VPN Account', pick: 'Fox', detail: 'Use your existing Mozilla VPN subscription directly inside OryvexVPN with country selection and optional relay.' },
-    { id: 'gaming', label: 'Low-Ping Gaming / Anti-Sanction', pick: 'DNS', detail: 'Race Radar Game, Electro, Shecan, 403.online, Begzar, Cloudflare, and custom resolvers with zero added tunnel latency.' },
+    { id: 'gaming', label: 'Low-Ping Gaming / Anti-Sanction', pick: 'CBypass', detail: 'Race Radar Game, Electro, Shecan, 403.online, Begzar, Cloudflare, and custom resolvers with zero added tunnel latency.' },
   ];
 
   const FAQS = [
@@ -1436,7 +1436,7 @@ const __OX_API__ = (typeof window !== 'undefined' && window.location.hostname.en
     // HOME PAGE — Complete Remake v7 (Generous Vertical Rhythm + 10-Protocol Showcase)
     const cmpRows = [
       ['Zero account required', true, false, false],
-      ['10 resilient connections (Auto, WG, MASQUE, MASQUE², Gool, Bypass, Fox, Towix, Xray)', true, false, false],
+      ['12 resilient connections (Auto, WG, MASQUE, MASQUE², Gool, Bypass, Fox, Towix, Xray)', true, false, false],
       ['Zero ads, trackers, or telemetry SDKs', true, false, true],
       ['Direct Cloudflare Edge binary downloads', true, false, false],
       ['Personal Cloudflare Worker relay for censorship bypass', true, false, false],

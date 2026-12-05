@@ -29,6 +29,7 @@ flutter:
     - assets/app_icon.ico
     - assets/flags/
     - assets/protocols/
+    - assets/mirror/
     - assets/planets/
   fonts:
     - family: Geist
