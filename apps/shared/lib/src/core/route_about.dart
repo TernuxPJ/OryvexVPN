@@ -140,6 +140,16 @@ const routeAbout = <String, RouteAbout>{
     limits: ['Does not beat filters that rebuild the whole stream or block by address'],
     platforms: 'Android 7.0+ (ARM64 and ARMv7) and Windows 10/11 (x64).',
   ),
+  'cbypass': RouteAbout(
+    summary: 'Userspace C DPI desync SOCKS5 proxy that breaks SNI inspection locally with zero remote server.',
+    goodFor: 'Unblocking SNI-filtered sites at full native ISP speed without needing a VPS or admin driver.',
+    note: 'Keeps your native IP address; use Towix, Astral, or VPNGate when you need a foreign IP.',
+  ),
+  'vpngate': RouteAbout(
+    summary: 'Volunteer OpenVPN relay network synced every 6 hours with real countries, regions, and cities.',
+    goodFor: 'Free international exit IPs (Japan, US, Korea, Europe) fetched reliably via the Oryvex Worker relay.',
+    note: 'Speeds depend on the volunteer host; switch nodes anytime from the live VPNGate picker.',
+  ),
   'xray': RouteAbout(
     title: 'Xray',
     summary: 'Full Xray-core proxy client supporting VLESS (Reality/TLS/XHTTP/WS/gRPC), VMess, Trojan, Shadowsocks, raw JSON configs, and subscription links.',

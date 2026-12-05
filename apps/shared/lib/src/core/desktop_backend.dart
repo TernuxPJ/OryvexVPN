@@ -8,6 +8,8 @@ import 'args.dart';
 import 'backend.dart';
 import 'controller.dart';
 import 'dns_engine.dart';
+import 'args.dart';
+import 'vpngate_directory.dart';
 import 'xray_engine.dart';
 import 'settings.dart';
 import 'tor_exits.dart';
@@ -328,6 +330,28 @@ try {
 
   @override
   Future<void> start(CoreSettings settings, int run) async {
+    if (settings.cbypassOnly) {
+      final old = _current;
+      if (old != null && old.alive) await _stopSession(old);
+      if (_foxRun != 0) await _stopFoxConnection();
+      if (_dnsRun != 0) await _stopDnsSession(emitExit: false);
+      await _stopVpngateSession(emitExit: false);
+      await _stopCbypassSession(emitExit: false);
+      await _startCbypassSession(settings, run);
+      return;
+    }
+    if (settings.vpngateOnly) {
+      final old = _current;
+      if (old != null && old.alive) await _stopSession(old);
+      if (_foxRun != 0) await _stopFoxConnection();
+      if (_dnsRun != 0) await _stopDnsSession(emitExit: false);
+      await _stopCbypassSession(emitExit: false);
+      await _stopVpngateSession(emitExit: false);
+      await _startVpngateSession(settings, run);
+      return;
+    }
+    await _stopCbypassSession(emitExit: false);
+    await _stopVpngateSession(emitExit: false);
     if (settings.xrayOnly) {
       final old = _current;
       if (old != null && old.alive) await _stopSession(old);
@@ -486,6 +510,8 @@ try {
 
   @override
   Future<void> stop() async {
+    await _stopCbypassSession();
+    await _stopVpngateSession();
     try {
       if (_dnsRun != 0) {
         await _stopDnsSession(emitExit: true);
@@ -518,6 +544,209 @@ try {
     _dnsRecent.add(line);
     if (_dnsRecent.length > 400) _dnsRecent.removeRange(0, _dnsRecent.length - 400);
     _events.add(LineEvent(run, line));
+  }
+
+
+  Process? _cbypassProcess;
+  int _cbypassRun = 0;
+  Process? _vpngateProcess;
+  int _vpngateRun = 0;
+
+  Future<void> _stopCbypassSession({bool emitExit = true}) async {
+    final p = _cbypassProcess;
+    final run = _cbypassRun;
+    _cbypassProcess = null;
+    _cbypassRun = 0;
+    if (p != null) {
+      try {
+        p.kill();
+      } catch (_) {}
+      if (Platform.isWindows) {
+        try {
+          WinProxy.disable();
+        } catch (_) {}
+      }
+      if (emitExit && run != 0) {
+        _events.add(ExitEvent(run, 0));
+      }
+    }
+  }
+
+  Future<void> _stopVpngateSession({bool emitExit = true}) async {
+    final p = _vpngateProcess;
+    final run = _vpngateRun;
+    _vpngateProcess = null;
+    _vpngateRun = 0;
+    if (p != null) {
+      try {
+        p.kill();
+      } catch (_) {}
+      if (emitExit && run != 0) {
+        _events.add(ExitEvent(run, 0));
+      }
+    }
+  }
+
+  Future<void> _startCbypassSession(CoreSettings settings, int run) async {
+    final coreDir = File(coreExe).parent.path;
+    final names = Platform.isWindows
+        ? const ['cbypass.exe', 'ciadpi.exe']
+        : const ['cbypass', 'ciadpi'];
+    String? bin;
+    for (final n in names) {
+      final candidate = '$coreDir$_sep$n';
+      if (File(candidate).existsSync()) {
+        bin = candidate;
+        break;
+      }
+    }
+    if (bin == null) {
+      throw BackendException(
+        'CBypass binary (cbypass.exe) was not found next to oryvexcore.exe. Reinstall the latest OryvexVPN release.',
+      );
+    }
+
+    final bindHost = settings.shareLan ? '0.0.0.0' : '127.0.0.1';
+    final args = <String>['--ip', bindHost, '--port', '${settings.socksPort}'];
+    switch (settings.cbypassStrategy) {
+      case 'aggressive':
+        args.addAll(['--split', '1+s', '--disorder', '3+s', '--tlsrec', '1+s', '--auto=torst']);
+      case 'deep':
+        args.addAll(['--fake', '-1', '--ttl', '8', '--disorder', '1', '--auto=torst']);
+      default:
+        args.addAll(['--disorder', '1', '--auto=torst', '--tlsrec', '1+s']);
+    }
+    final extra = splitArgs(settings.cbypassExtraArgs);
+    if (extra.isNotEmpty) args.addAll(extra);
+
+    _events.add(LineEvent(run, '[*] starting CBypass userspace DPI desync on $bindHost:${settings.socksPort}'));
+    final proc = await Process.start(bin, args, runInShell: false);
+    _cbypassProcess = proc;
+    _cbypassRun = run;
+
+    proc.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
+      _events.add(LineEvent(run, '[cbypass] $line'));
+    });
+    proc.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
+      _events.add(LineEvent(run, '[cbypass] $line'));
+    });
+
+    if (Platform.isWindows && settings.systemProxy) {
+      WinProxy.enable('socks=127.0.0.1:${settings.socksPort}');
+      _events.add(LineEvent(run, '[gui] system proxy set to socks=127.0.0.1:${settings.socksPort}'));
+    }
+    _events.add(LineEvent(run, '[+] connected via CBypass (127.0.0.1:${settings.socksPort})'));
+
+    proc.exitCode.then((code) {
+      if (_cbypassRun == run) {
+        _cbypassProcess = null;
+        _cbypassRun = 0;
+        if (Platform.isWindows) {
+          try {
+            WinProxy.disable();
+          } catch (_) {}
+        }
+        _events.add(ExitEvent(run, code));
+      }
+    });
+  }
+
+  Future<void> _startVpngateSession(CoreSettings settings, int run) async {
+    _events.add(LineEvent(run, '[*] fetching VPNGate relay directory via Oryvex Worker relay...'));
+    final countries = await VpnGateDirectory.refresh();
+    if (countries.isEmpty) {
+      throw BackendException('Could not load VPNGate relay directory. Check your connection and retry.');
+    }
+
+    VpnGateNode? chosen;
+    final wantIp = settings.vpngateNodeIp.trim();
+    final wantCc = settings.vpngateCountry.trim().toLowerCase();
+    final wantCity = settings.vpngateCity.trim().toLowerCase();
+
+    if (wantIp.isNotEmpty) {
+      for (final c in countries) {
+        for (final n in c.nodes) {
+          if (n.ip == wantIp) {
+            chosen = n;
+            break;
+          }
+        }
+        if (chosen != null) break;
+      }
+    }
+    if (chosen == null && wantCc.length == 2) {
+      for (final c in countries) {
+        if (c.code == wantCc && c.nodes.isNotEmpty) {
+          if (wantCity.isNotEmpty) {
+            for (final n in c.nodes) {
+              if ((n.city.isNotEmpty ? n.city : n.region).toLowerCase() == wantCity) {
+                chosen = n;
+                break;
+              }
+            }
+          }
+          chosen ??= c.nodes.first;
+          break;
+        }
+      }
+    }
+    chosen ??= countries.first.nodes.first;
+
+    _events.add(LineEvent(run, '[*] downloading OpenVPN profile for ${chosen.ip} (${chosen.locationLabel})...'));
+    final ovpn = await VpnGateDirectory.fetchOvpnConfig(chosen.ip);
+    if (ovpn == null || ovpn.isEmpty) {
+      throw BackendException('Could not download OpenVPN config for VPNGate relay ${chosen.ip}.');
+    }
+
+    final dir = Directory(dataDir);
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final cfgFile = File('${dir.path}${_sep}vpngate_active.ovpn');
+    cfgFile.writeAsStringSync(ovpn);
+
+    final coreDir = File(coreExe).parent.path;
+    final ovpnCandidates = Platform.isWindows
+        ? <String>[
+            '$coreDir${_sep}openvpn.exe',
+            r'C:\Program Files\OpenVPN\bin\openvpn.exe',
+            r'C:\Program Files (x86)\OpenVPN\bin\openvpn.exe',
+            'openvpn.exe',
+          ]
+        : const <String>['openvpn'];
+
+    String? ovpnBin;
+    for (final c in ovpnCandidates) {
+      if (c == 'openvpn.exe' || c == 'openvpn' || File(c).existsSync()) {
+        ovpnBin = c;
+        break;
+      }
+    }
+    if (ovpnBin == null) {
+      throw BackendException(
+        'OpenVPN binary was not found. Saved profile to ${cfgFile.path} — install OpenVPN Community to connect directly.',
+      );
+    }
+
+    final proc = await Process.start(ovpnBin, ['--config', cfgFile.path], runInShell: false);
+    _vpngateProcess = proc;
+    _vpngateRun = run;
+
+    proc.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
+      _events.add(LineEvent(run, '[vpngate] $line'));
+      if (line.contains('Initialization Sequence Completed')) {
+        _events.add(LineEvent(run, '[+] connected via VPNGate (${chosen!.ip})'));
+      }
+    });
+    proc.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
+      _events.add(LineEvent(run, '[vpngate] $line'));
+    });
+
+    proc.exitCode.then((code) {
+      if (_vpngateRun == run) {
+        _vpngateProcess = null;
+        _vpngateRun = 0;
+        _events.add(ExitEvent(run, code));
+      }
+    });
   }
 
   Future<void> _startXraySession(CoreSettings settings, int run) async {

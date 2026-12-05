@@ -315,6 +315,13 @@ jobs:
           unzip -o -j /tmp/xray-android/arm32.zip xray -d /tmp/xray-android/arm32
           cp /tmp/xray-android/arm32/xray android/app/src/main/jniLibs/armeabi-v7a/libxray.so
           chmod +x android/app/src/main/jniLibs/armeabi-v7a/libxray.so
+          mkdir -p /tmp/byedpi-arm64 /tmp/byedpi-arm32
+          curl -fsSL "https://github.com/hufrea/byedpi/releases/download/v0.17.3/byedpi-17.3-aarch64.tar.gz" | tar -xz -C /tmp/byedpi-arm64
+          cp /tmp/byedpi-arm64/ciadpi-aarch64 android/app/src/main/jniLibs/arm64-v8a/libcbypass.so || cp /tmp/byedpi-arm64/ciadpi android/app/src/main/jniLibs/arm64-v8a/libcbypass.so
+          chmod +x android/app/src/main/jniLibs/arm64-v8a/libcbypass.so
+          curl -fsSL "https://github.com/hufrea/byedpi/releases/download/v0.17.3/byedpi-17.3-armv7l.tar.gz" | tar -xz -C /tmp/byedpi-arm32
+          cp /tmp/byedpi-arm32/ciadpi-armv7l android/app/src/main/jniLibs/armeabi-v7a/libcbypass.so || cp /tmp/byedpi-arm32/ciadpi android/app/src/main/jniLibs/armeabi-v7a/libcbypass.so
+          chmod +x android/app/src/main/jniLibs/armeabi-v7a/libcbypass.so
 
       - name: Check native libraries
         run: |
@@ -507,6 +514,9 @@ jobs:
           mkdir -p ../stage/core
           cp target/x86_64-pc-windows-msvc/release/oryvexcore.exe ../stage/core/
           cp bypass-out/oryvex-bypass.exe ../stage/core/
+          curl -fsSL "https://github.com/hufrea/byedpi/releases/download/v0.17.3/byedpi-17.3-x86_64-w64.zip" -o /tmp/byedpi-win64.zip
+          unzip -o -j /tmp/byedpi-win64.zip ciadpi.exe -d /tmp/byedpi-win64
+          cp /tmp/byedpi-win64/ciadpi.exe ../stage/core/cbypass.exe
           XRAY_VER="v25.3.6"
           curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-windows-64.zip" -o /tmp/xray-win64.zip
           unzip -o -j /tmp/xray-win64.zip xray.exe geoip.dat geosite.dat -d ../stage/core/

@@ -12,7 +12,7 @@ List<String> buildCoreArgs(
 }) {
   // Fox is a separate Mozilla VPN service with its own account store and API.
   // Its platform backend starts that service; it is not an OryvexCore protocol.
-  if (s.foxOnly || s.dnsOnly || s.xrayOnly) return const <String>[];
+  if (s.foxOnly || s.dnsOnly || s.xrayOnly || s.cbypassOnly || s.vpngateOnly) return const <String>[];
   final host = s.shareLan ? '0.0.0.0' : '127.0.0.1';
   final args = <String>[
     '--config', configPath,

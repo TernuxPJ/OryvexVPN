@@ -24,6 +24,7 @@ import 'widgets/steps_view.dart';
 import 'widgets/tor_exit_picker.dart' show CountryFlag, TorExitPicker;
 import 'widgets/xray_controls.dart';
 import 'widgets/astral_controls.dart';
+import 'widgets/cbypass_vpngate_controls.dart';
 import 'widgets/fox_controls.dart';
 import 'widgets/towix_relay_card.dart';
 
@@ -968,6 +969,8 @@ class _RouteAndMode extends StatelessWidget {
           if (s.astralOnly) ...[
             const SizedBox(height: 12),
             AstralExitPicker(controller: c),
+        if (c.settings.cbypassOnly) CbypassControls(controller: c),
+        if (c.settings.vpngateOnly) VpnGatePicker(controller: c),
           ],
           if (s.foxOnly) ...[
             const SizedBox(height: 18),

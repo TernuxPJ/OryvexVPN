@@ -319,7 +319,14 @@ class CoreSettings {
   bool astralGhostHandover = true;
   bool astralStartupSpeedTest = false;
 
+  String cbypassStrategy = 'balanced';
+  String cbypassExtraArgs = '';
+  String vpngateCountry = '';
+  String vpngateCity = '';
+  String vpngateNodeIp = '';
   bool get xrayOnly => protocol == 'xray';
+  bool get cbypassOnly => protocol == 'cbypass';
+  bool get vpngateOnly => protocol == 'vpngate';
   bool get astralOnly => protocol == 'astral';
 
   /// Goes out directly, with an engine of its own on the SOCKS5 port (Bypass).
@@ -408,6 +415,11 @@ class CoreSettings {
         'astralGhostHandover': astralGhostHandover,
         'astralStartupSpeedTest': astralStartupSpeedTest,
         'torExitIps': torExitIps,
+        'cbypassStrategy': cbypassStrategy,
+        'cbypassExtraArgs': cbypassExtraArgs,
+        'vpngateCountry': vpngateCountry,
+        'vpngateCity': vpngateCity,
+        'vpngateNodeIp': vpngateNodeIp,
         'dnsPrimary': dnsPrimary,
         'dnsSecondary': dnsSecondary,
         'dnsAutoSelect': dnsAutoSelect,
@@ -538,6 +550,11 @@ class CoreSettings {
     s.astralGhostHandover = flag('astralGhostHandover', s.astralGhostHandover);
     s.astralStartupSpeedTest = flag('astralStartupSpeedTest', s.astralStartupSpeedTest);
     s.torExitIps = str('torExitIps', s.torExitIps);
+    s.cbypassStrategy = str('cbypassStrategy', s.cbypassStrategy);
+    s.cbypassExtraArgs = str('cbypassExtraArgs', s.cbypassExtraArgs);
+    s.vpngateCountry = str('vpngateCountry', s.vpngateCountry);
+    s.vpngateCity = str('vpngateCity', s.vpngateCity);
+    s.vpngateNodeIp = str('vpngateNodeIp', s.vpngateNodeIp);
     s.dnsPrimary = str('dnsPrimary', s.dnsPrimary);
     s.dnsSecondary = str('dnsSecondary', s.dnsSecondary);
     s.dnsAutoSelect = flag('dnsAutoSelect', s.dnsAutoSelect);
@@ -839,6 +856,8 @@ class Choices {
     'fox': 'Fox',
     'towix': 'Towix',
     'xray': 'Xray',
+    'cbypass': 'CBypass',
+    'vpngate': 'VPNGate',
     'astral': 'Astral',
   };
 
@@ -887,6 +906,8 @@ class Choices {
     'bypass': 'Go out directly and reshape the first packets of each connection so filters cannot read the site name. Your address does not change. Beats packet-by-packet filters and DNS blocking, not filters that block by address.',
     'fox': 'Connect through Mozilla’s unofficial Firefox VPN service with a Firefox Account. Manage sign-in and locations in the Route card.',
     'towix': 'Towix Core full-auto route: disguises traffic as standard HTTPS with warm-cache fast resume, TLS-verified nodes, and 30 top exit countries with exit-node ping testing.',
+    'cbypass': 'Userspace C DPI desync proxy (split, disorder, TLS record & fake TTL) with zero VPS or admin driver needed.',
+    'vpngate': 'Free volunteer OpenVPN relay network with live countries, regions, cities & Oryvex Worker relay.',
     'xray': 'Connect with VLESS, VMess, Trojan, Shadowsocks, custom JSON, or subscription links imported via Clipboard, QR Code, File, or URL.',
   };
 
@@ -957,6 +978,8 @@ class Choices {
         'bypass' => 'Bypass',
         'fox' => 'Fox (Firefox Account)',
         'towix' => 'Towix Core',
+        'cbypass' => 'CBypass (DPI Desync)',
+        'vpngate' => 'VPNGate Relay',
         'xray' => 'Xray',
         _ => p,
       };

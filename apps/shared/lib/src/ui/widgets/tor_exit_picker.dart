@@ -184,6 +184,7 @@ class _Countries extends StatelessWidget {
         x.torExitNode = result.node;
         x.torExitIps = _buildTorExitIpsTarget(country, result.city, result.node);
         if (x.torExitIps.isNotEmpty) x.torExitBest = true;
+        if (x.torExitIps.isNotEmpty) x.torExitBest = true;
       });
     }
 

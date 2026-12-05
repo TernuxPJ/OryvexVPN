@@ -1229,6 +1229,15 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     ) {
       return serveTowixExitsDirectory(env, url);
     }
+    if (path === '/api/vpngate/nodes' && request.method === 'GET') {
+      return serveVpnGateNodes(env, url);
+    }
+    if (path === '/api/vpngate/ovpn' && request.method === 'GET') {
+      return serveVpnGateOvpn(env, url);
+    }
+    if (path === '/api/vpngate/live' && request.method === 'GET') {
+      return serveVpnGateLive();
+    }
 
     // 3. Single-Request Edge-Cached Bootstrap API for Website Pages (100% D1 + private release)
     if ((path === '/api/bootstrap' || path === '/api/boot') && request.method === 'GET') {
@@ -1582,3 +1591,144 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 
     return new Response('Not Found', { status: 404 });
 }
+
+// ── VPNGate Relay (Main Repo -> Mirror GitHub Raw -> Mirror jsDelivr + Live Feed) ──
+async function fetchJsonWithFailover(urls: string[], ghToken?: string): Promise<string | null> {
+  for (const u of urls) {
+    try {
+      const headers: Record<string, string> = {
+        'User-Agent': 'OryvexVPN-Worker/2.0',
+        Accept: 'application/json',
+      };
+      if (ghToken && u.includes('api.github.com')) {
+        headers['Authorization'] = `Bearer ${ghToken}`;
+        headers['Accept'] = 'application/vnd.github.raw+json';
+      }
+      const res = await fetch(u, { headers, cf: { cacheTtl: 300, cacheEverything: true } } as RequestInit);
+      if (res.ok) {
+        const txt = await res.text();
+        if (txt.trim().startsWith('{')) return txt;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+async function serveVpnGateNodes(env: Env, url: URL): Promise<Response> {
+  const ghToken = (env as unknown as Record<string, string | undefined>).GITHUB_TOKEN;
+  const raw = await fetchJsonWithFailover([
+    'https://api.github.com/repos/TernuxPJ/OryvexVPN/contents/mirror/vpngate-nodes.json?ref=main',
+    'https://raw.githubusercontent.com/TernuxPJ/OryvexVPN/main/mirror/vpngate-nodes.json',
+    'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror/vpngate-nodes.json',
+    'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/vpngate-nodes.json',
+  ], ghToken);
+  if (!raw) {
+    return new Response(JSON.stringify({ error: 'vpngate_directory_unavailable' }), {
+      status: 502,
+      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+    });
+  }
+  const cc = (url.searchParams.get('cc') || '').trim().toLowerCase();
+  if (cc.length === 2) {
+    try {
+      const parsed = JSON.parse(raw);
+      const filtered = (parsed.countries || []).filter((c: { code?: string }) => (c.code || '').toLowerCase() === cc);
+      return new Response(JSON.stringify({ ...parsed, countries: filtered }), {
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'public, max-age=300',
+          'Access-Control-Allow-Origin': '*',
+        },
+      });
+    } catch {}
+  }
+  return new Response(raw, {
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'public, max-age=300',
+      'Access-Control-Allow-Origin': '*',
+    },
+  });
+}
+
+async function serveVpnGateOvpn(env: Env, url: URL): Promise<Response> {
+  const ip = (url.searchParams.get('ip') || '').trim();
+  if (!ip) {
+    return new Response(JSON.stringify({ error: 'missing_ip_parameter' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+    });
+  }
+  const ghToken = (env as unknown as Record<string, string | undefined>).GITHUB_TOKEN;
+  const raw = await fetchJsonWithFailover([
+    'https://api.github.com/repos/TernuxPJ/OryvexVPN/contents/mirror/vpngate-ovpn.json?ref=main',
+    'https://raw.githubusercontent.com/TernuxPJ/OryvexVPN/main/mirror/vpngate-ovpn.json',
+    'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror/vpngate-ovpn.json',
+    'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/vpngate-ovpn.json',
+  ], ghToken);
+  if (!raw) {
+    return new Response(JSON.stringify({ error: 'vpngate_ovpn_unavailable' }), {
+      status: 502,
+      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+    });
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    const entry = parsed.nodes?.[ip];
+    if (!entry || !entry.ovpn_b64) {
+      return new Response(JSON.stringify({ error: 'node_not_found', ip }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+      });
+    }
+    const decoded = atob(entry.ovpn_b64);
+    if (url.searchParams.get('format') === 'json') {
+      return new Response(JSON.stringify({ ip, ...entry, ovpn: decoded }), {
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'public, max-age=300',
+          'Access-Control-Allow-Origin': '*',
+        },
+      });
+    }
+    return new Response(decoded, {
+      headers: {
+        'Content-Type': 'application/x-openvpn-profile; charset=utf-8',
+        'Content-Disposition': `attachment; filename="oryvex-vpngate-${ip}.ovpn"`,
+        'Cache-Control': 'public, max-age=300',
+        'Access-Control-Allow-Origin': '*',
+      },
+    });
+  } catch {
+    return new Response(JSON.stringify({ error: 'vpngate_decode_failed' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+    });
+  }
+}
+
+async function serveVpnGateLive(): Promise<Response> {
+  try {
+    const res = await fetch('https://www.vpngate.net/api/iphone/', {
+      headers: { 'User-Agent': 'OryvexVPN-Worker/2.0' },
+      cf: { cacheTtl: 300, cacheEverything: true },
+    } as RequestInit);
+    const body = await res.text();
+    return new Response(body, {
+      status: res.status,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'public, max-age=300',
+        'Access-Control-Allow-Origin': '*',
+      },
+    });
+  } catch {
+    return new Response('vpngate_live_unavailable', {
+      status: 502,
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    });
+  }
+}
+
