@@ -38,13 +38,23 @@ jobs:
           git config user.name "oryvexofficial"
           git config user.email "oryvex_official@proton.me"
           git add mirror/tor-exits-cities.json
-          if ! git diff --cached --quiet; then
-            git commit -m "chore(towix): sync verified exit regions & cities directory"
-            git pull --rebase -X ours origin main || true
-            git push origin HEAD:main
-          else
+          if git diff --cached --quiet; then
             echo "No changes in main repo."
+            exit 0
           fi
+          git commit -m "chore(towix): sync verified exit regions & cities directory"
+          for attempt in 1 2 3 4; do
+            git fetch origin main
+            git rebase -X ours origin/main || { git rebase --abort || true; }
+            if git push origin HEAD:main; then
+              echo "Main repo push succeeded on attempt ${attempt}."
+              exit 0
+            fi
+            echo "Push race on attempt ${attempt}, retrying in 3s..."
+            sleep 3
+          done
+          echo "Failed to push to main repo after 4 attempts."
+          exit 1
 
       - name: Sync to Public Mirror Repo (OryvexVirtualVP)
         env:
@@ -61,10 +71,20 @@ jobs:
           git config user.name "oryvexofficial"
           git config user.email "oryvex_official@proton.me"
           git add mirror/tor-exits-cities.json
-          if ! git diff --cached --quiet; then
-            git commit -m "chore(mirror): sync verified towix exit regions & cities directory"
-            git pull --rebase -X ours origin main || true
-            git push origin HEAD:main
-          else
+          if git diff --cached --quiet; then
             echo "No changes in mirror repo."
+            exit 0
           fi
+          git commit -m "chore(mirror): sync verified towix exit regions & cities directory"
+          for attempt in 1 2 3 4; do
+            git fetch origin main
+            git rebase -X ours origin/main || { git rebase --abort || true; }
+            if git push origin HEAD:main; then
+              echo "Mirror repo push succeeded on attempt ${attempt}."
+              exit 0
+            fi
+            echo "Mirror push race on attempt ${attempt}, retrying in 3s..."
+            sleep 3
+          done
+          echo "Failed to push to mirror repo after 4 attempts."
+          exit 1
