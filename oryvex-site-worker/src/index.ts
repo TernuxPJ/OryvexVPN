@@ -447,6 +447,191 @@ async function fetchOlderReleases(
   return prev.map((r) => buildReleasePayload(env, r, sys)).filter((r) => r.ok && r.assets.length > 0);
 }
 
+
+// --- Oryvex Anti-Abuse & Download Security Shield (v1) ---
+const _rlBuckets = new Map<string, number[]>();
+const _dlSignedUrlCache = new Map<string, { url: string; contentType: string; contentLength: string; ts: number }>();
+const DL_SIGNED_URL_TTL_MS = 50_000;
+const DL_TOKEN_TTL_SEC = 45 * 60;
+
+const _BOT_UA_RE = /(?:bot|crawl|spider|slurp|scrapy|curl\/|wget\/|python-requests|python-urllib|httpx|aiohttp|go-http-client|okhttp|axios|node-fetch|undici|postman|insomnia|headlesschrome|phantomjs|selenium|playwright|puppeteer|telegrambot|whatsapp|discordbot|facebookexternalhit|twitterbot|slackbot|linkedinbot|bytespider|ahrefs|semrush|mj12bot|dotbot|petalbot|gptbot|claudebot|ccbot|bingpreview|applebot|yandex|baiduspider|duckduckbot|sogou|exabot|ia_archiver|archive\.org|linkchecker|uptimerobot|pingdom|statuscake|betterstack|check_http|libwww-perl|lwp-trivial)/i;
+
+function getClientIp(request: Request): string {
+  return (
+    request.headers.get('CF-Connecting-IP') ||
+    (request.headers.get('X-Forwarded-For') || '').split(',')[0].trim() ||
+    'unknown'
+  );
+}
+
+function checkRateLimit(bucketKey: string, maxHits: number, windowMs: number): { ok: boolean; retryAfter: number } {
+  const now = Date.now();
+  if (_rlBuckets.size > 4000) {
+    // Prune stale buckets to bound isolate memory
+    for (const [k, arr] of _rlBuckets) {
+      if (!arr.length || now - arr[arr.length - 1] > 900_000) _rlBuckets.delete(k);
+    }
+  }
+  const cutoff = now - windowMs;
+  const prev = _rlBuckets.get(bucketKey) || [];
+  const recent = prev.filter((t) => t > cutoff);
+  if (recent.length >= maxHits) {
+    const oldest = recent[0] || now;
+    const retryAfter = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
+    _rlBuckets.set(bucketKey, recent);
+    return { ok: false, retryAfter };
+  }
+  recent.push(now);
+  _rlBuckets.set(bucketKey, recent);
+  return { ok: true, retryAfter: 0 };
+}
+
+function isBlockedDownloadBot(request: Request): boolean {
+  const ua = (request.headers.get('User-Agent') || '').trim();
+  if (!ua || ua.length < 8) return true;
+  if (ua.startsWith('OryvexVPN')) return false;
+  return _BOT_UA_RE.test(ua);
+}
+
+async function computeDownloadHmac(secret: string, payload: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(payload));
+  return Array.from(new Uint8Array(sig))
+    .slice(0, 10)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function getDownloadSigningSecret(env: Env): string {
+  return (env.ADMIN_PASSWORD || env.GITHUB_TOKEN || 'oryvex-dl-guard-v1').trim();
+}
+
+async function signDownloadToken(env: Env, assetKey: string): Promise<string> {
+  const exp = Math.floor(Date.now() / 1000) + DL_TOKEN_TTL_SEC;
+  const sig = await computeDownloadHmac(getDownloadSigningSecret(env), `${assetKey}:${exp}`);
+  return `${exp}.${sig}`;
+}
+
+async function verifyDownloadToken(env: Env, assetKey: string, token: string | null): Promise<boolean> {
+  if (!token) return false;
+  const dot = token.indexOf('.');
+  if (dot <= 0) return false;
+  const exp = Number(token.slice(0, dot));
+  const sig = token.slice(dot + 1);
+  if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) return false;
+  const expected = await computeDownloadHmac(getDownloadSigningSecret(env), `${assetKey}:${exp}`);
+  return sig.length === expected.length && sig === expected;
+}
+
+function isSameOriginDownloadRequest(request: Request, env: Env): boolean {
+  const originHost = new URL(siteOrigin(env)).hostname.toLowerCase();
+  const ref = request.headers.get('Referer') || '';
+  if (ref) {
+    try {
+      const refHost = new URL(ref).hostname.toLowerCase();
+      if (refHost === originHost || refHost === `www.${originHost}` || refHost.endsWith(`.${originHost}`)) {
+        return true;
+      }
+      return false; // External hotlink Referer -> reject!
+    } catch (_) {
+      return false;
+    }
+  }
+  const fetchSite = (request.headers.get('Sec-Fetch-Site') || '').toLowerCase();
+  return fetchSite === 'same-origin' || fetchSite === 'same-site';
+}
+
+async function signReleaseAssets(env: Env, payload: any): Promise<any> {
+  if (!payload || !Array.isArray(payload.assets)) return payload;
+  const origin = siteOrigin(env);
+  const signedAssets = await Promise.all(
+    payload.assets.map(async (a: any) => {
+      const dt = await signDownloadToken(env, String(a.id));
+      const basePath = `/download/${a.id}/${encodeURIComponent(a.name)}`;
+      const signedPath = `${basePath}?dt=${encodeURIComponent(dt)}`;
+      return {
+        ...a,
+        downloadUrl: signedPath,
+        browser_download_url: `${origin}${signedPath}`,
+      };
+    })
+  );
+  return { ...payload, assets: signedAssets };
+}
+
+async function guardDownloadRequest(request: Request, env: Env, assetKey: string): Promise<Response | null> {
+  const url = new URL(request.url);
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return jsonResponse({ error: 'Method not allowed.' }, 405, 0);
+  }
+  if (isBlockedDownloadBot(request)) {
+    return new Response(JSON.stringify({ error: 'Automated download clients and crawlers are blocked.' }), {
+      status: 403,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow, noarchive',
+      },
+    });
+  }
+
+  // Verify signed token OR genuine same-origin browser navigation
+  const dt = url.searchParams.get('dt');
+  const tokenValid = await verifyDownloadToken(env, assetKey, dt);
+  const sameOrigin = isSameOriginDownloadRequest(request, env);
+  const ua = request.headers.get('User-Agent') || '';
+  const isOfficialApp = ua.startsWith('OryvexVPN');
+
+  if (!tokenValid && !sameOrigin && !isOfficialApp) {
+    const accept = request.headers.get('Accept') || '';
+    const mode = (request.headers.get('Sec-Fetch-Mode') || '').toLowerCase();
+    if (mode === 'navigate' || accept.includes('text/html')) {
+      return Response.redirect(`${siteOrigin(env)}/downloads`, 302);
+    }
+    return new Response(JSON.stringify({ error: 'Direct hotlinking is disabled. Download from https://oryvex.top/downloads' }), {
+      status: 403,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow, noarchive',
+      },
+    });
+  }
+
+  // Per-IP sliding-window rate limiting (separate buckets for fresh downloads vs Range chunks)
+  const ip = getClientIp(request);
+  const hasRange = Boolean(request.headers.get('Range'));
+  const rl = hasRange
+    ? checkRateLimit(`dl_range:${ip}`, 40, 5 * 60_000)
+    : checkRateLimit(`dl_fresh:${ip}`, 3, 10 * 60_000);
+  if (!rl.ok) {
+    return new Response(
+      JSON.stringify({
+        error: 'Download rate limit exceeded. Please wait a few minutes before downloading again.',
+        retryAfterSeconds: rl.retryAfter,
+      }),
+      {
+        status: 429,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Retry-After': String(rl.retryAfter),
+          'Cache-Control': 'no-store',
+          'X-Robots-Tag': 'noindex, nofollow, noarchive',
+        },
+      }
+    );
+  }
+  return null;
+}
+
+
 function buildReleasePayload(env: Env, data: any | null, sys?: SystemConfig) {
   const origin = siteOrigin(env);
   if (!data) {
@@ -481,35 +666,76 @@ function buildReleasePayload(env: Env, data: any | null, sys?: SystemConfig) {
 async function streamPrivateAsset(env: Env, assetId: string, filename: string, request?: Request): Promise<Response> {
   const sys = await readSystemConfig(env);
   if (!isPublicDownloadAsset(filename, sys)) return jsonResponse({ error: 'Forbidden' }, 403, 0);
-  const apiUrl = `https://api.github.com/repos/${sys.repo}/releases/assets/${encodeURIComponent(assetId)}`;
-  const first = await fetch(apiUrl, { headers: ghHeadersWithToken(sys.token, 'application/octet-stream'), redirect: 'manual' });
-  let upstream = first;
-  if ([301, 302, 303, 307, 308].includes(first.status)) {
-    const signedUrl = first.headers.get('Location');
-    if (!signedUrl) return jsonResponse({ error: 'Missing signed asset URL.' }, 502, 0);
-    const reqHeaders: Record<string, string> = { 'User-Agent': USER_AGENT };
-    const rangeHdr = request?.headers.get('Range');
-    if (rangeHdr) reqHeaders['Range'] = rangeHdr;
-    upstream = await fetch(signedUrl, { headers: reqHeaders });
+
+  const safeName = (filename || `oryvex-asset-${assetId}`).replace(/[^a-zA-Z0-9._-]/g, '_');
+  const rangeHeader = request?.headers.get('Range') || '';
+  const isHead = request?.method === 'HEAD';
+
+  // Anti-IDM / Anti-Range-Amplification: cache GitHub's signed redirect URL for 50s
+  // so multi-threaded downloaders only increment GitHub's download counter ONCE.
+  const cacheKey = `${sys.repo}:${assetId}`;
+  const cached = _dlSignedUrlCache.get(cacheKey);
+  let signedUrl = cached && (Date.now() - cached.ts) < DL_SIGNED_URL_TTL_MS ? cached.url : '';
+  let upstream: Response | null = null;
+
+  if (!signedUrl) {
+    const apiUrl = `https://api.github.com/repos/${sys.repo}/releases/assets/${encodeURIComponent(assetId)}`;
+    const first = await fetch(apiUrl, { headers: ghHeadersWithToken(sys.token, 'application/octet-stream'), redirect: 'manual' });
+    if ([301, 302, 303, 307, 308].includes(first.status)) {
+      const loc = first.headers.get('Location');
+      if (!loc) return jsonResponse({ error: 'Missing signed asset URL.' }, 502, 0);
+      signedUrl = loc;
+      _dlSignedUrlCache.set(cacheKey, {
+        url: signedUrl,
+        contentType: first.headers.get('Content-Type') || '',
+        contentLength: first.headers.get('Content-Length') || '',
+        ts: Date.now(),
+      });
+    } else if (!first.ok) {
+      return jsonResponse({ error: `Failed to fetch asset (HTTP ${first.status}).` }, first.status, 0);
+    } else {
+      upstream = first;
+    }
   }
+
+  if (!upstream) {
+    const fetchHeaders: Record<string, string> = { 'User-Agent': USER_AGENT };
+    if (rangeHeader) fetchHeaders['Range'] = rangeHeader;
+    upstream = await fetch(signedUrl, { method: isHead ? 'HEAD' : 'GET', headers: fetchHeaders });
+    if (!upstream.ok && upstream.status !== 206) {
+      // Signed URL expired early — clear cache and retry once
+      _dlSignedUrlCache.delete(cacheKey);
+      const apiUrl = `https://api.github.com/repos/${sys.repo}/releases/assets/${encodeURIComponent(assetId)}`;
+      const retryFirst = await fetch(apiUrl, { headers: ghHeadersWithToken(sys.token, 'application/octet-stream'), redirect: 'manual' });
+      const loc = retryFirst.headers.get('Location');
+      if ([301, 302, 303, 307, 308].includes(retryFirst.status) && loc) {
+        _dlSignedUrlCache.set(cacheKey, { url: loc, contentType: '', contentLength: '', ts: Date.now() });
+        upstream = await fetch(loc, { method: isHead ? 'HEAD' : 'GET', headers: fetchHeaders });
+      } else {
+        upstream = retryFirst;
+      }
+    }
+  }
+
   if (!upstream.ok && upstream.status !== 206) {
     return jsonResponse({ error: `Failed to fetch asset (HTTP ${upstream.status}).` }, upstream.status, 0);
   }
 
-  const safeName = (filename || `oryvex-asset-${assetId}`).replace(/[^a-zA-Z0-9._-]/g, '_');
-  const isApk = safeName.toLowerCase().endsWith('.apk');
+  const lower = safeName.toLowerCase();
+  const contentType = lower.endsWith('.apk')
+    ? 'application/vnd.android.package-archive'
+    : (upstream.headers.get('Content-Type') || 'application/octet-stream');
+
   const outHeaders = new Headers();
-  outHeaders.set(
-    'Content-Type',
-    isApk ? 'application/vnd.android.package-archive' : (upstream.headers.get('Content-Type') || 'application/octet-stream')
-  );
+  outHeaders.set('Content-Type', contentType);
   if (upstream.headers.get('Content-Length')) outHeaders.set('Content-Length', upstream.headers.get('Content-Length')!);
   if (upstream.headers.get('Content-Range')) outHeaders.set('Content-Range', upstream.headers.get('Content-Range')!);
   outHeaders.set('Accept-Ranges', 'bytes');
   outHeaders.set('Content-Disposition', `attachment; filename="${safeName}"`);
-  outHeaders.set('Cache-Control', 'public, max-age=300');
+  outHeaders.set('Cache-Control', 'private, max-age=120');
   outHeaders.set('X-Content-Type-Options', 'nosniff');
-  return new Response(upstream.body, { status: upstream.status === 206 ? 206 : 200, headers: outHeaders });
+  outHeaders.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  return new Response(isHead ? null : upstream.body, { status: upstream.status === 206 ? 206 : 200, headers: outHeaders });
 }
 
 function matchShortcutAsset(assets: any[], target: string): any | null {
@@ -546,6 +772,8 @@ async function handleAdminApi(request: Request, env: Env, path: string): Promise
   }
 
   if (path === '/api/admin/login' && request.method === 'POST') {
+    const loginRl = checkRateLimit(`admin_login:${getClientIp(request)}`, 6, 15 * 60_000);
+    if (!loginRl.ok) return jsonResponse({ ok: false, error: 'Too many login attempts. Please wait 15 minutes.' }, 429, 0, { 'Retry-After': String(loginRl.retryAfter) });
     if (!env.ADMIN_PASSWORD) return jsonResponse({ ok: false, error: 'ADMIN_PASSWORD secret is not set on this Worker.' }, 503, 0);
     let body: Record<string, any> = {};
     try { body = (await request.json()) as Record<string, any>; } catch (_) {}
@@ -824,6 +1052,13 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       return await handleAdminApi(request, env, path);
     }
 
+    if (path.startsWith('/api/')) {
+      const apiRl = checkRateLimit(`api:${getClientIp(request)}`, 90, 60_000);
+      if (!apiRl.ok) {
+        return jsonResponse({ error: 'Rate limit exceeded. Slow down.' }, 429, 0, { 'Retry-After': String(apiRl.retryAfter), 'X-Robots-Tag': 'noindex, nofollow' });
+      }
+    }
+
     // 2. App-Compatible Plain-Text Endpoints (100% served from D1 on oryvex.top!)
     const noticeFileMatch = path.match(/^\/notice\/(info|success|warn|error)\.txt$/);
     if (noticeFileMatch) {
@@ -909,7 +1144,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       const page = url.searchParams.get('page') || 'home';
       const sys = await readSystemConfig(env);
       const [cfg, rel] = await Promise.all([readSiteConfig(env), fetchLatestRelease(env, sys)]);
-      const release = buildReleasePayload(env, rel, sys);
+      const release = await signReleaseAssets(env, buildReleasePayload(env, rel, sys));
       const maintenance = {
         active: cfg.settings.maintenance_enabled === '1',
         status: cfg.settings.maintenance_enabled === '1' ? 'on' : 'off',
@@ -1109,7 +1344,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     if (path === '/api/site-config') return jsonResponse(await readSiteConfig(env), 200, 0);
     if (path === '/api/release') {
       const sys = await readSystemConfig(env);
-      const rel = buildReleasePayload(env, await fetchLatestRelease(env, sys), sys);
+      const rel = await signReleaseAssets(env, buildReleasePayload(env, await fetchLatestRelease(env, sys), sys));
       const olderReleases = await fetchOlderReleases(env, rel.tag || '', sys);
       return jsonResponse({ ...rel, olderReleases }, 200, (rel.ok && rel.assets.length > 0) ? 60 : 0);
     }
@@ -1142,6 +1377,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     // 4. Private Release Binary Downloads
     const shortcutMatch = path.match(/^\/download\/latest\/([a-z0-9-]+)$/);
     if (shortcutMatch) {
+      const blocked = await guardDownloadRequest(request, env, `latest:${shortcutMatch[1]}`);
+      if (blocked) return blocked;
       const data = await fetchLatestRelease(env);
       if (!data) return jsonResponse({ error: 'Could not resolve latest release.' }, 502, 0);
       const asset = matchShortcutAsset(data.assets, shortcutMatch[1]);
@@ -1152,6 +1389,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     const assetMatch = path.match(/^\/download\/(\d+)(?:\/(.+))?$/);
     if (assetMatch) {
       const assetId = assetMatch[1];
+      const blocked = await guardDownloadRequest(request, env, assetId);
+      if (blocked) return blocked;
       const filename = assetMatch[2] ? decodeURIComponent(assetMatch[2]) : `oryvex-${assetId}`;
       return await streamPrivateAsset(env, assetId, filename, request);
     }
