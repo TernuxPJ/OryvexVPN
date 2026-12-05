@@ -9,7 +9,7 @@
     <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20Android-1D4ED8?style=for-the-badge&labelColor=0A101D" alt="Platforms" />
     <img src="https://img.shields.io/badge/Core-Rust%20%C2%B7%20Go%20%C2%B7%20C%20%C2%B7%20Flutter-2563EB?style=for-the-badge&labelColor=0A101D" alt="Core Stack" />
     <img src="https://img.shields.io/badge/Release-v3.0.0-22C55E?style=for-the-badge&labelColor=0A101D" alt="v3.0.0" />
-    <img src="https://img.shields.io/badge/Connections-13%20Engines-3B82F6?style=for-the-badge&labelColor=0A101D" alt="13 Connections" />
+    <img src="https://img.shields.io/badge/Connections-12%20Engines-3B82F6?style=for-the-badge&labelColor=0A101D" alt="12 Connections" />
     <img src="https://img.shields.io/badge/Exits-52%20Countries%20%C2%B7%20200%2B%20Cities-22C55E?style=for-the-badge&labelColor=0A101D" alt="Exit Directory" />
     <img src="https://img.shields.io/badge/CI-8%20Automated%20Jobs-22C55E?style=for-the-badge&labelColor=0A101D" alt="CI Suite" />
   </p>
@@ -34,7 +34,6 @@
     <img src="apps/shared/assets/protocols/gool.svg" width="32" height="32" alt="Gool" />&nbsp;&nbsp;
     <img src="apps/shared/assets/protocols/bypass.svg" width="32" height="32" alt="Bypass" />&nbsp;&nbsp;
     <img src="apps/shared/assets/protocols/cbypass.svg" width="32" height="32" alt="CBypass" />&nbsp;&nbsp;
-    <img src="apps/shared/assets/protocols/dns.svg" width="32" height="32" alt="Direct DNS" />&nbsp;&nbsp;
     <img src="apps/shared/assets/protocols/fox.svg" width="32" height="32" alt="Fox" />&nbsp;&nbsp;
     <img src="apps/shared/assets/protocols/towix.svg" width="32" height="32" alt="Towix" />&nbsp;&nbsp;
     <img src="apps/shared/assets/protocols/astral.svg" width="32" height="32" alt="Astral" />&nbsp;&nbsp;
@@ -47,7 +46,7 @@
 
 ## Overview
 
-**OryvexVPN** is a full-stack, censorship-resistant VPN client engineered for restricted networks where standard single-protocol VPNs fail. Rather than relying on one transport, OryvexVPN combines **13 specialized connection engines**—spanning Rust WireGuard/MASQUE/Connect-IP, native C DPI packet reshaping (**Bypass**), userspace C DPI desync (**CBypass**), encrypted **Direct DNS**, Go parallel HTTP/2 relays (**Fox**), pluggable-transport stealth routing with real city/node IP matching (**Towix**), a strict 25-country stealth core (**Astral**), free volunteer OpenVPN relays with 6-hour edge syncing (**VPNGate**), and **Xray-core**—behind one unified Obsidian &amp; Electric Royal Blue Flutter interface for **Windows** and **Android**.
+**OryvexVPN** is a full-stack, censorship-resistant VPN client engineered for restricted networks where standard single-protocol VPNs fail. Rather than relying on one transport, OryvexVPN combines **12 specialized connection engines**—spanning Rust WireGuard/MASQUE/Connect-IP, native C DPI packet reshaping (**Bypass**), userspace C DPI desync (**CBypass**), Go parallel HTTP/2 relays (**Fox**), pluggable-transport stealth routing with real city/node IP matching (**Towix**), a strict 25-country stealth core (**Astral**), free volunteer OpenVPN relays with 6-hour edge syncing (**VPNGate**), and **Xray-core**—behind one unified Obsidian &amp; Electric Royal Blue Flutter interface for **Windows** and **Android**.
 
 Everything from live V2rayN-grade 2-pass real-delay latency measurement and 8-source HTTPS GeoIP failover to 6-hour global exit-node &amp; VPNGate directory syncing is built to operate reliably even before a VPN tunnel is up.
 
@@ -116,8 +115,7 @@ Everything from live V2rayN-grade 2-pass real-delay latency measurement and 8-so
       <td>Pure userspace SOCKS5 DPI desync proxy (split, disorder, TLS record framing &amp; short-TTL fake packets) with Balanced, Aggressive, and Deep Fake presets—zero VPS and no kernel driver needed.</td>
     </tr>
     <tr>
-      <td align="center"><img src="apps/shared/assets/protocols/dns.svg" width="28" height="28" alt="Direct DNS" /></td>
-      <td><strong>Direct DNS</strong></td>
+      <td align="center">      <td><strong></strong></td>
       <td><code>DirectDnsEngine</code></td>
       <td>Direct (Local IP)</td>
       <td>Zero-overhead DNS changer and fastest-resolver benchmark across curated encrypted &amp; anti-sanction DNS servers for low-latency gaming and unblocking without tunneling traffic.</td>
@@ -171,10 +169,10 @@ flowchart TB
         CTRL["CoreController + 2-Pass Real Delay Ping + 8-Source GeoIP + Safe .bat Updater"]
     end
 
-    subgraph Native["Native Tunnel & Proxy Engines (13 Connections)"]
+    subgraph Native["Native Tunnel & Proxy Engines (12 Connections)"]
         RUST["oryvexcore (Rust)\nWG · MASQUE · MASQUE² · Gool · Towix (6x10 City/IP) · Astral"]
         GOFOX["fox/core (Go)\n4x Parallel H2 Pool · 4 MiB Window · 256 KiB Upload"]
-        CBYP["oryvex-bypass · cbypass · Direct DNS\nPacket Reshaping · Userspace DPI Desync · DNS Resolver"]
+        CBYP["oryvex-bypass · cbypass\nPacket Reshaping · Userspace DPI Desync"]
         OVPN["VPNGate + Xray-core\nVolunteer OpenVPN Relays · VLESS · VMess · Trojan · SS"]
     end
 
@@ -285,8 +283,8 @@ OryvexVPN/
 │   └── core/                     # Go 4x parallel HTTP/2 & HTTP/3 relay engine
 ├── apps/
 │   ├── shared/                   # Shared Flutter UI, Obsidian theme, 2-pass real ping & rich updater
-│   │   ├── assets/protocols/     # 13 unified glossy 48x48 SVG protocol icons + flags + bundled offline fonts
-│   │   └── lib/src/              # Core controllers, Astral/Towix/CBypass/VPNGate/DNS/Fox/Xray widgets & pages
+│   │   ├── assets/protocols/     # 12 unified glossy 48x48 SVG protocol icons + flags + bundled offline fonts
+│   │   └── lib/src/              # Core controllers, Astral/Towix/CBypass/VPNGate/Fox/Xray widgets & pages
 │   ├── desktop-src/              # Windows desktop shell, tray integration & NSIS installer scripts
 │   └── android-src/              # Android VpnService, Kotlin native bridge & consistent keystore signing
 ├── oryvex-site-worker/           # Cloudflare Worker + D1 backend, Admin Console, VPNGate/Towix relays & Shield
