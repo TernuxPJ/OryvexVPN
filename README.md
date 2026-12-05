@@ -281,6 +281,9 @@ OryvexVPN/
 │   │   └── lib/src/              # Core controllers, Astral/Towix/CBypass/VPNGate/Fox/Xray widgets & pages
 │   ├── desktop-src/              # Windows desktop shell, tray integration & NSIS installer scripts
 │   └── android-src/              # Android VpnService, Kotlin native bridge & consistent keystore signing
+├── fox-relay/                    # Personal Cloudflare Worker relay template for Fox
+├── towix-relay/                  # Personal Cloudflare Worker relay template for Towix
+├── vpngate-relay/                # Personal Cloudflare Worker relay template for VPNGate
 ├── oryvex-site-worker/           # Cloudflare Worker + D1 backend, Admin Console, VPNGate/Towix relays & Shield
 ├── mirror/                       # Live synced directories (tor-exits-cities.json, vpngate-nodes.json, vpngate-ovpn.json)
 ├── branding/                     # Official brand marks (oryvexcore-256.png)
