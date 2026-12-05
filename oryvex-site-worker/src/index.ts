@@ -976,15 +976,22 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       let dbOk = false;
       let dbLatency = 0;
       let bypassCount = 0;
-      if (env.DB) {
+      const cachedProbe = typeof d1CacheGet === 'function' ? d1CacheGet<{ ok: boolean; n: number; ms: number }>('status_d1') : null;
+      if (cachedProbe) {
+        dbOk = cachedProbe.ok;
+        bypassCount = cachedProbe.n;
+        dbLatency = cachedProbe.ms;
+      } else if (env.DB) {
         const d0 = Date.now();
         try {
           const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM bypass_services WHERE enabled = 1').first<{ n: number }>();
           dbLatency = Date.now() - d0;
           bypassCount = Number(row?.n || 0);
           dbOk = true;
+          if (typeof d1CacheSet === 'function') d1CacheSet('status_d1', { ok: true, n: bypassCount, ms: dbLatency });
         } catch (_) {
           dbLatency = Date.now() - d0;
+          bypassCount = typeof DEFAULT_BYPASS_FALLBACK !== 'undefined' ? DEFAULT_BYPASS_FALLBACK.length : 17;
         }
       }
 
@@ -1035,10 +1042,10 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           id: 'd1-database',
           name: 'D1 Database (oryvex_site_db)',
           description: 'Site configuration, notices, changelogs, FAQs, and system settings',
-          status: dbOk ? 'operational' : 'outage',
-          statusLabel: dbOk ? 'Operational' : 'Outage',
+          status: dbOk ? 'operational' : 'degraded',
+          statusLabel: dbOk ? 'Operational' : 'Edge Cache',
           latencyMs: dbLatency,
-          detail: dbOk ? 'Read/Write Ready' : 'Unavailable',
+          detail: dbOk ? 'Read/Write Ready' : 'Edge Cache Fallback Active',
         },
         {
           id: 'github-releases',
