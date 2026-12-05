@@ -422,7 +422,7 @@ function buildReleasePayload(env: Env, data: any | null, sys?: SystemConfig) {
   };
 }
 
-async function streamPrivateAsset(env: Env, assetId: string, filename: string): Promise<Response> {
+async function streamPrivateAsset(env: Env, assetId: string, filename: string, request?: Request): Promise<Response> {
   const sys = await readSystemConfig(env);
   if (!isPublicDownloadAsset(filename, sys)) return jsonResponse({ error: 'Forbidden' }, 403, 0);
   const apiUrl = `https://api.github.com/repos/${sys.repo}/releases/assets/${encodeURIComponent(assetId)}`;
@@ -431,18 +431,29 @@ async function streamPrivateAsset(env: Env, assetId: string, filename: string): 
   if ([301, 302, 303, 307, 308].includes(first.status)) {
     const signedUrl = first.headers.get('Location');
     if (!signedUrl) return jsonResponse({ error: 'Missing signed asset URL.' }, 502, 0);
-    upstream = await fetch(signedUrl, { headers: { 'User-Agent': USER_AGENT } });
+    const reqHeaders: Record<string, string> = { 'User-Agent': USER_AGENT };
+    const rangeHdr = request?.headers.get('Range');
+    if (rangeHdr) reqHeaders['Range'] = rangeHdr;
+    upstream = await fetch(signedUrl, { headers: reqHeaders });
   }
-  if (!upstream.ok) return jsonResponse({ error: `Failed to fetch asset (HTTP ${upstream.status}).` }, upstream.status, 0);
+  if (!upstream.ok && upstream.status !== 206) {
+    return jsonResponse({ error: `Failed to fetch asset (HTTP ${upstream.status}).` }, upstream.status, 0);
+  }
 
   const safeName = (filename || `oryvex-asset-${assetId}`).replace(/[^a-zA-Z0-9._-]/g, '_');
+  const isApk = safeName.toLowerCase().endsWith('.apk');
   const outHeaders = new Headers();
-  outHeaders.set('Content-Type', upstream.headers.get('Content-Type') || 'application/octet-stream');
+  outHeaders.set(
+    'Content-Type',
+    isApk ? 'application/vnd.android.package-archive' : (upstream.headers.get('Content-Type') || 'application/octet-stream')
+  );
   if (upstream.headers.get('Content-Length')) outHeaders.set('Content-Length', upstream.headers.get('Content-Length')!);
+  if (upstream.headers.get('Content-Range')) outHeaders.set('Content-Range', upstream.headers.get('Content-Range')!);
+  outHeaders.set('Accept-Ranges', 'bytes');
   outHeaders.set('Content-Disposition', `attachment; filename="${safeName}"`);
   outHeaders.set('Cache-Control', 'public, max-age=300');
   outHeaders.set('X-Content-Type-Options', 'nosniff');
-  return new Response(upstream.body, { status: 200, headers: outHeaders });
+  return new Response(upstream.body, { status: upstream.status === 206 ? 206 : 200, headers: outHeaders });
 }
 
 function matchShortcutAsset(assets: any[], target: string): any | null {
@@ -1072,14 +1083,14 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       if (!data) return jsonResponse({ error: 'Could not resolve latest release.' }, 502, 0);
       const asset = matchShortcutAsset(data.assets, shortcutMatch[1]);
       if (!asset) return jsonResponse({ error: `No build matched "${shortcutMatch[1]}".` }, 404, 0);
-      return await streamPrivateAsset(env, String(asset.id), asset.name);
+      return await streamPrivateAsset(env, String(asset.id), asset.name, request);
     }
 
     const assetMatch = path.match(/^\/download\/(\d+)(?:\/(.+))?$/);
     if (assetMatch) {
       const assetId = assetMatch[1];
       const filename = assetMatch[2] ? decodeURIComponent(assetMatch[2]) : `oryvex-${assetId}`;
-      return await streamPrivateAsset(env, assetId, filename);
+      return await streamPrivateAsset(env, assetId, filename, request);
     }
 
     // 5. Static Assets & Multi-Page HTML Routing (Public + 9 Admin Pages)
