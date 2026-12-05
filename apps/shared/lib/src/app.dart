@@ -51,7 +51,9 @@ Future<void> runOryvex(CoreBackend backend) async {
     await updates.init().timeout(const Duration(seconds: 6));
   } catch (_) {}
   final maintenance = MaintenanceController(controller);
-  unawaited(maintenance.init().catchError((_) {}));
+  try {
+    maintenance.init();
+  } catch (_) {}
   runApp(OryvexApp(controller: controller, updates: updates, maintenance: maintenance));
 }
 
