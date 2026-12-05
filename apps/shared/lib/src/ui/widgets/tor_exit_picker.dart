@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 
@@ -571,7 +572,7 @@ class _BestNode extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 3),
                 child: Row(
                   children: [
-                    SizedBox(width: 22, child: Text('${i + 1}', style: Ox.code(13, color: Ox.tertiary))),
+                    SizedBox(width: 42, child: Text('#${i + 1}', maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: Ox.code(13, color: Ox.tertiary))),
                     Expanded(
                       child: Text(top[i].nickname,
                           maxLines: 1, overflow: TextOverflow.ellipsis, style: Ox.body(14, weight: FontWeight.w500)),
@@ -998,3 +999,111 @@ class _CountryNodesModalState extends State<_CountryNodesModal> {
     );
   }
 }
+
+/// Desktop + Mobile horizontal scroller with mouse-wheel support and `<` `>` arrow buttons.
+class _HorizontalChipScroller extends StatefulWidget {
+  const _HorizontalChipScroller({required this.child, this.height = 38});
+
+  final Widget child;
+  final double height;
+
+  @override
+  State<_HorizontalChipScroller> createState() => _HorizontalChipScrollerState();
+}
+
+class _HorizontalChipScrollerState extends State<_HorizontalChipScroller> {
+  final ScrollController _ctrl = ScrollController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _nudge(double delta) {
+    if (!_ctrl.hasClients) return;
+    final target = (_ctrl.offset + delta).clamp(0.0, _ctrl.position.maxScrollExtent);
+    _ctrl.animateTo(
+      target,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: widget.height,
+      child: Row(
+        children: [
+          _ArrowBtn(icon: Icons.chevron_left_rounded, onTap: () => _nudge(-220)),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Listener(
+              onPointerSignal: (event) {
+                if (event is PointerScrollEvent && _ctrl.hasClients) {
+                  final delta = event.scrollDelta.dy != 0 ? event.scrollDelta.dy : event.scrollDelta.dx;
+                  final next = (_ctrl.offset + delta).clamp(0.0, _ctrl.position.maxScrollExtent);
+                  _ctrl.jumpTo(next);
+                }
+              },
+              child: SingleChildScrollView(
+                controller: _ctrl,
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: widget.child,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          _ArrowBtn(icon: Icons.chevron_right_rounded, onTap: () => _nudge(220)),
+        ],
+      ),
+    );
+  }
+}
+
+class _ArrowBtn extends StatelessWidget {
+  const _ArrowBtn({required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(9),
+      onTap: onTap,
+      child: Container(
+        width: 28,
+        height: 28,
+        decoration: BoxDecoration(
+          color: Ox.field,
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: Ox.hairline),
+        ),
+        alignment: Alignment.center,
+        child: Icon(icon, size: 17, color: Ox.secondary),
+      ),
+    );
+  }
+}
+
+/// Keeps at most 2 fastest relays per /24 subnet (up to [limit]) so the default list
+/// stays clean and diverse instead of showing 200+ duplicate datacenter nodes.
+List<TorExitRelay> _dedupeDiverse(List<TorExitRelay> input, {int limit = 40}) {
+  if (input.length <= limit) return input;
+  final out = <TorExitRelay>[];
+  final subCount = <String, int>{};
+  for (final r in input) {
+    final parts = r.ip.split('.');
+    final sub = parts.length == 4 ? '${parts[0]}.${parts[1]}.${parts[2]}' : r.nickname;
+    final used = subCount[sub] ?? 0;
+    if (used >= 2) continue;
+    subCount[sub] = used + 1;
+    out.add(r);
+    if (out.length >= limit) break;
+  }
+  return out.isNotEmpty ? out : input.take(limit).toList();
+}
+
