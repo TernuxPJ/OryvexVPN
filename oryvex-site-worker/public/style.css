@@ -1729,7 +1729,8 @@ body { background-image: none !important; }
   opacity: 0;
   transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1) 40ms, opacity 220ms ease 40ms;
 }
-.ox-swal-backdrop[data-phase="in"] .ox-swal-ring {
+.ox-swal-backdrop[data-phase="in"] .ox-swal-ring,
+.ox-swal-backdrop[data-phase="out"] .ox-swal-ring {
   transform: scale(1);
   opacity: 1;
 }

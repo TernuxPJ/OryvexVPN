@@ -1,10 +1,18 @@
-/* === OryvexVPN OxAlert v91 — Guaranteed Smooth IN & Web-Animations OUT === */
+/* === OryvexVPN OxAlert v92 — Silky-Smooth Zero-Conflict IN & WAAPI OUT Animations === */
 (function initOxAlertFallback(global) {
-  if (global.__OX_REACT_TSX_READY__ || global.__OX_ALERT_V91_READY__) return;
-  global.__OX_ALERT_V91_READY__ = true;
+  if (global.__OX_REACT_TSX_READY__ || global.__OX_ALERT_V92_READY__) return;
+  global.__OX_ALERT_V92_READY__ = true;
 
   var SVG_NS = "http://www.w3.org/2000/svg";
   var SVG_TAGS = { svg: 1, path: 1, circle: 1, line: 1, polyline: 1, rect: 1, g: 1 };
+
+  function prefersReducedMotion() {
+    try {
+      return !!(global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    } catch (_) {
+      return false;
+    }
+  }
 
   function h(type, props) {
     var children = [];
@@ -67,6 +75,7 @@
     return new Promise(function (resolve) {
       var t = norm(opts.type);
       var settled = false, closing = false, timerId = null, boxEl = null;
+
       function cleanup(res) {
         if (settled) return;
         settled = true;
@@ -74,37 +83,57 @@
         if (activeCtrl && activeCtrl.el === el) activeCtrl = null;
         resolve(Boolean(res));
       }
+
       function dismiss(res) {
         if (closing || settled) return;
         closing = true;
         if (timerId) { clearTimeout(timerId); timerId = null; }
         document.removeEventListener("keydown", onKey, true);
         el.style.pointerEvents = "none";
-        el.setAttribute("data-phase", "out");
-        if (boxEl) boxEl.setAttribute("data-phase", "out");
+
+        if (prefersReducedMotion()) {
+          cleanup(res);
+          return;
+        }
+
+        // Freeze CSS transitions so Web Animations API owns 100% of the OUT motion (zero fighting/flicker)
+        el.style.transition = "none";
+        if (boxEl) boxEl.style.transition = "none";
+
+        var anims = [];
         if (typeof el.animate === "function") {
           try {
-            el.animate([{ opacity: 1 }, { opacity: 0 }], {
-              duration: 380,
-              easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-              fill: "forwards"
-            });
+            anims.push(el.animate(
+              [{ opacity: 1 }, { opacity: 0 }],
+              { duration: 240, easing: "cubic-bezier(0.32, 0, 0.67, 0)", fill: "forwards" }
+            ));
           } catch (_) {}
         }
         if (boxEl && typeof boxEl.animate === "function") {
           try {
-            boxEl.animate([
-              { opacity: 1, transform: "scale(1)" },
-              { opacity: 0, transform: "scale(0.90)" }
-            ], {
-              duration: 360,
-              easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-              fill: "forwards"
-            });
+            anims.push(boxEl.animate(
+              [
+                { opacity: 1, transform: "translateY(0) scale(1)" },
+                { opacity: 0, transform: "translateY(12px) scale(0.93)" }
+              ],
+              { duration: 220, easing: "cubic-bezier(0.32, 0, 0.67, 0)", fill: "forwards" }
+            ));
           } catch (_) {}
         }
-        setTimeout(function () { cleanup(res); }, 400);
+
+        if (anims.length > 0) {
+          var fallback = setTimeout(function () { cleanup(res); }, 320);
+          Promise.all(anims.map(function (a) { return a.finished ? a.finished.catch(function () {}) : Promise.resolve(); }))
+            .then(function () { clearTimeout(fallback); cleanup(res); });
+        } else {
+          el.style.transition = "";
+          if (boxEl) boxEl.style.transition = "";
+          el.setAttribute("data-phase", "out");
+          if (boxEl) boxEl.setAttribute("data-phase", "out");
+          setTimeout(function () { cleanup(res); }, 230);
+        }
       }
+
       function forceClose(res) {
         if (settled) return;
         closing = true;
@@ -112,10 +141,12 @@
         document.removeEventListener("keydown", onKey, true);
         cleanup(res);
       }
+
       function onKey(e) {
         if (e.key === "Escape") { e.preventDefault(); dismiss(false); }
         else if (e.key === "Enter" && ((document.activeElement && document.activeElement.tagName) || "") !== "BUTTON") { e.preventDefault(); dismiss(true); }
       }
+
       var el = render(h("div", {
         className: "ox-swal-backdrop", "data-phase": "enter", "data-type": t, role: "dialog", "aria-modal": "true",
         onClick: function (e) { if (e.target === e.currentTarget && opts.allowOutsideClick !== false) dismiss(false); }
@@ -136,6 +167,7 @@
           )
         )
       ));
+
       activeCtrl = { el: el, dismiss: dismiss, forceClose: forceClose };
       document.body.appendChild(el);
       void el.offsetWidth;
@@ -193,38 +225,59 @@
       if (oldestDom) root.removeChild(oldestDom);
       else break;
     }
-    var remaining = duration, startedAt = Date.now(), timer = null, closed = false, progEl = null;
+
+    var remaining = duration, startedAt = Date.now(), timer = null, closed = false, progEl = null, itemEl = null;
+
+    function removeWrap() {
+      if (wrapEl.parentNode) wrapEl.parentNode.removeChild(wrapEl);
+    }
+
     function dismiss() {
       if (closed) return;
       closed = true;
       wrapEl.__oxClosed = true;
       if (timer) { clearTimeout(timer); timer = null; }
-      itemEl.style.pointerEvents = "none";
-      wrapEl.setAttribute("data-phase", "out");
-      itemEl.setAttribute("data-phase", "out");
+      if (itemEl) itemEl.style.pointerEvents = "none";
+
+      if (prefersReducedMotion()) {
+        removeWrap();
+        return;
+      }
+
+      var isRtl = (document.documentElement.getAttribute("dir") || "").toLowerCase() === "rtl";
+      var slideX = isRtl ? "-20px" : "20px";
+
       if (itemEl && typeof itemEl.animate === "function") {
+        itemEl.style.transition = "none";
+        var itemAnim = null;
         try {
-          itemEl.animate([
-            { opacity: 1, transform: "scale(1)" },
-            { opacity: 0, transform: "scale(0.90)" }
-          ], {
-            duration: 360,
-            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-            fill: "forwards"
-          });
+          itemAnim = itemEl.animate(
+            [
+              { opacity: 1, transform: "translateX(0) scale(1)" },
+              { opacity: 0, transform: "translateX(" + slideX + ") scale(0.94)" }
+            ],
+            { duration: 210, easing: "cubic-bezier(0.32, 0, 0.67, 0)", fill: "forwards" }
+          );
         } catch (_) {}
-      }
-      if (wrapEl && typeof wrapEl.animate === "function") {
-        try {
-          wrapEl.animate([{ opacity: 1 }, { opacity: 0 }], {
-            duration: 380,
-            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-            fill: "forwards"
+
+        // Collapse stack slot smoothly right after item starts fading out (no height clipping mid-fade)
+        setTimeout(function () {
+          wrapEl.setAttribute("data-phase", "out");
+        }, 110);
+
+        var doneTimer = setTimeout(removeWrap, 360);
+        if (itemAnim && itemAnim.finished) {
+          itemAnim.finished.catch(function () {}).then(function () {
+            setTimeout(function () { clearTimeout(doneTimer); removeWrap(); }, 120);
           });
-        } catch (_) {}
+        }
+      } else {
+        wrapEl.setAttribute("data-phase", "out");
+        if (itemEl) itemEl.setAttribute("data-phase", "out");
+        setTimeout(removeWrap, 260);
       }
-      setTimeout(function () { if (wrapEl.parentNode) wrapEl.parentNode.removeChild(wrapEl); }, 400);
     }
+
     function start() {
       if (closed) return;
       if (timer) { clearTimeout(timer); timer = null; }
@@ -249,7 +302,7 @@
       remaining = Math.max(250, remaining - (Date.now() - startedAt));
       if (progEl) { progEl.style.transition = "none"; progEl.style.transform = "scaleX(" + Math.max(0, Math.min(1, remaining / duration)) + ")"; }
     }
-    var itemEl = null;
+
     var wrapEl = render(h("div", { className: "ox-toast-wrap", "data-phase": "enter" },
       h("div", { className: "ox-toast-clip" },
         h("div", {
