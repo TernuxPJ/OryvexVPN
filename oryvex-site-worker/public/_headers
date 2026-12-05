@@ -5,10 +5,6 @@
   Access-Control-Allow-Origin: *
   X-Content-Type-Options: nosniff
 
-/assets/flags/*
-  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
-  X-Content-Type-Options: nosniff
-
 /assets/planets/*
   Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
   X-Content-Type-Options: nosniff

@@ -1040,10 +1040,9 @@ const __OX_API__ = (typeof window !== 'undefined' && window.location.hostname.en
     grid.innerHTML = list.map(([code, name]) => `
       <button type="button" data-flag-cc="${code}" class="ox-mini-card flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-line bg-surface-2 text-left">
         <span class="flex items-center gap-2.5 min-w-0">
-          <img loading="lazy" width="22" height="16" class="rounded-lg shrink-0" src="/assets/flags/${code}.png" alt="${esc(name)} flag">
           <span class="text-sm font-medium text-main truncate">${esc(name)}</span>
         </span>
-        <span class="font-mono text-xs text-muted shrink-0">${code.toUpperCase()}</span>
+        <span class="font-mono text-xs px-2 py-0.5 rounded-md border border-line bg-surface-1 text-muted shrink-0">${code.toUpperCase()}</span>
       </button>`).join('');
   }
 
