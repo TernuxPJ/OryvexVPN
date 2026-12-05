@@ -73,7 +73,12 @@ class _AstralExitPickerState extends State<AstralExitPicker> {
   }
 
   void _pickCountry(String code) {
-    widget.controller.updateSettings((x) => x.astralExitCountry = code);
+    widget.controller.updateSettings((x) {
+      x.astralExitCountry = code;
+      if (code.trim().length == 2 && x.astralExitMode == 'carrier') {
+        x.astralExitMode = 'chain';
+      }
+    });
   }
 
   Future<void> _openAllCountries(BuildContext context) async {

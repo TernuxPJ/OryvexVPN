@@ -329,7 +329,7 @@ class CoreSettings {
   bool get noTunnel => torOnly || towixOnly || bypassOnly || foxOnly || dnsOnly || xrayOnly;
 
   /// Tor's exit choice is in play for this configuration.
-  bool get usesTorExit => !foxOnly && !dnsOnly && !xrayOnly && (torOnly || towixOnly || chain == 'tor');
+  bool get usesTorExit => torOnly || towixOnly || chain == 'tor' || (astralOnly && (astralExitMode != 'carrier' || astralExitCountry.trim().length == 2));
 
   /// Whether the core starts its HTTP listener for the selected platform.
   bool hasHttpProxyListener({required bool android}) =>

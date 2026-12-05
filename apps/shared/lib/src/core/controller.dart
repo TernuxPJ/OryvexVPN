@@ -330,7 +330,7 @@ class CoreController extends ChangeNotifier {
   bool get isAuto => settings.protocol == 'auto';
 
   /// Tor is in play: as the whole route, or as the extra exit carried by the tunnel.
-  bool get usesTor => !settings.foxOnly && (settings.torOnly || settings.towixOnly || settings.chain == 'tor');
+  bool get usesTor => !settings.foxOnly && (settings.torOnly || settings.towixOnly || settings.chain == 'tor' || (settings.astralOnly && (settings.astralExitMode != 'carrier' || settings.astralExitCountry.trim().length == 2)));
 
   /// The protocol to show: the one in use, or the one that will be tried first.
   String get routeProtocol => activeProtocol ?? (isAuto ? Choices.autoOrder.first : settings.protocol);
@@ -342,7 +342,8 @@ class CoreController extends ChangeNotifier {
     if (usesTor) {
       final inUse = torExitInUse;
       if (inUse != null && isCountryCode(inUse)) return inUse.toLowerCase();
-      if (isCountryCode(settings.torExit)) return settings.torExit.toLowerCase();
+      final wanted = settings.astralOnly ? settings.astralExitCountry : settings.torExit;
+      if (isCountryCode(wanted)) return wanted.toLowerCase();
     }
     return null;
   }
@@ -1887,8 +1888,8 @@ class CoreController extends ChangeNotifier {
           connectedCountryCode = inUse.toLowerCase();
           connectedCountryLabel = countryName(connectedCountryCode!);
           _notify();
-        } else if (isCountryCode(settings.torExit)) {
-          connectedCountryCode = settings.torExit.toLowerCase();
+        } else if (isCountryCode(settings.astralOnly ? settings.astralExitCountry : settings.torExit)) {
+          connectedCountryCode = (settings.astralOnly ? settings.astralExitCountry : settings.torExit).toLowerCase();
           connectedCountryLabel = countryName(connectedCountryCode!);
           _notify();
         }
@@ -1927,27 +1928,36 @@ class CoreController extends ChangeNotifier {
     }
   }
 
-  /// Probes ONLY OryvexVPN's own Location APIs (`myip.oryvex.top/api` and `oryvex.top/api/geo`)
-  /// through the active tunnel. Never falls back to external third-party GeoIP services;
-  /// sets `locationUnavailable = true` if our location API is temporarily unreachable.
+  /// Probes OryvexVPN's own Location APIs first, then falls back cleanly across
+  /// 6 free external HTTPS GeoIP mirror APIs through the active tunnel so My Location
+  /// resolves reliably even if one provider is rate-limited or unreachable.
   Future<bool> _probeExitCountry(int run, {int? socksPort}) async {
     if (_run == run && state == CoreState.connected && (connectedCity == null || connectedLat == null)) {
       locationUnavailable = false;
-      for (final (host, path) in const <(String, String)>[
-        ('myip.oryvex.top', '/api'),
+      const geoEndpoints = <(String, String)>[
         ('oryvex.top', '/api/geo'),
+        ('myip.oryvex.top', '/api'),
         ('ipwho.is', '/'),
-        ('ipapi.co', '/json/'),
         ('freeipapi.com', '/api/json'),
+        ('get.geojs.io', '/v1/ip/geo.json'),
+        ('ipapi.co', '/json/'),
         ('ipinfo.io', '/json'),
-      ]) {
+        ('reallyfreegeoip.org', '/json/'),
+      ];
+      for (final (host, path) in geoEndpoints) {
         if (_run != run || state != CoreState.connected) return false;
         try {
           final reply = await HttpsGet.fetch(
             host,
             path,
             socksPort: socksPort,
-            timeout: usesTor ? const Duration(seconds: 10) : const Duration(seconds: 6),
+            headers: const <String, String>{
+              'User-Agent': 'OryvexVPN/2.0',
+              'Accept': 'application/json',
+            },
+            timeout: (usesTor || settings.astralOnly)
+                ? const Duration(seconds: 9)
+                : const Duration(seconds: 5),
           );
           if (!reply.ok || reply.body.isEmpty) continue;
           final low = reply.body.trimLeft().toLowerCase();
@@ -1956,24 +1966,41 @@ class CoreController extends ChangeNotifier {
           }
           final decoded = jsonDecode(reply.body);
           if (decoded is! Map) continue;
-          if (decoded['success'] == false) continue;
+          if (decoded['success'] == false || decoded['error'] == true) continue;
 
-          final cc = ((decoded['country_code'] ?? decoded['countryCode'] ?? decoded['country']) as String?)?.trim().toLowerCase() ?? '';
-          final cname = (decoded['country_name'] ?? decoded['countryName'] ?? decoded['country'])?.toString().trim() ?? '';
+          final cc = ((decoded['country_code'] ??
+                      decoded['countryCode'] ??
+                      decoded['country']) as String?)
+                  ?.trim()
+                  .toLowerCase() ??
+              '';
+          final cname = (decoded['country_name'] ??
+                  decoded['countryName'] ??
+                  decoded['country'])
+              ?.toString()
+              .trim() ??
+              '';
           final city = ((decoded['city'] ?? decoded['cityName']) as String?)?.trim() ?? '';
-          final ip = ((decoded['ip'] ?? decoded['clientIp'] ?? decoded['ipAddress']) as String?)?.trim() ?? '';
+          final ip = ((decoded['ip'] ??
+                      decoded['clientIp'] ??
+                      decoded['ipAddress'] ??
+                      decoded['query']) as String?)
+                  ?.trim() ??
+              '';
+
           double? parseCoord(Object? raw) {
             if (raw is num) return raw.toDouble();
             if (raw is String) return double.tryParse(raw.trim());
             return null;
           }
+
           double? lat = parseCoord(decoded['latitude'] ?? decoded['lat']);
           double? lon = parseCoord(decoded['longitude'] ?? decoded['lon']);
           if ((lat == null || lon == null) && decoded['loc'] is String) {
-            final locParts = (decoded['loc'] as String).split(',');
-            if (locParts.length == 2) {
-              lat ??= double.tryParse(locParts[0].trim());
-              lon ??= double.tryParse(locParts[1].trim());
+            final parts = (decoded['loc'] as String).split(',');
+            if (parts.length == 2) {
+              lat ??= double.tryParse(parts[0].trim());
+              lon ??= double.tryParse(parts[1].trim());
             }
           }
 

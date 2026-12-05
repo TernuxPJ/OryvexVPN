@@ -40,32 +40,52 @@ List<String> buildCoreArgs(
       args.addAll(['--towix-relay', relay]);
     }
   } else if (s.astralOnly) {
-    // Astral adaptive stealth route: configures outer carrier, fragmentation, IP family & handover.
-    final outer = s.astralOuterTransport;
-    final coreProto = outer == 'wg' ? 'wg' : 'masque';
-    args.addAll(['--protocol', coreProto, '--scan', s.scan]);
-    switch (s.astralIpVersion) {
-      case 'v6':
-        args.add('-6');
-      case 'both':
-        args.add('--dual');
-      default:
-        args.add('-4');
+    // Astral adaptive stealth route:
+    // - Whenever a 2-letter country is chosen (e.g. de, nl, us), ALWAYS route through
+    //   oryvexcore's country-enforced stealth exit engine (--towix --tor-exit <cc> --tor-exit-best
+    //   --tor-exit-strict) so traffic genuinely exits in that country and NEVER leaks to a local PoP.
+    // - When country is Automatic and mode != 'carrier', race fastest international exits (--tor-exit fastest).
+    // - Only when mode == 'carrier' with Automatic country does Astral run the raw outer MASQUE/WG carrier.
+    final cc = s.astralExitCountry.trim().toLowerCase();
+    final hasCountry = cc.length == 2 && cc != 'auto';
+    if (hasCountry || s.astralExitMode != 'carrier') {
+      args.add('--towix');
+      final relay = s.towixRelayUrl.trim();
+      if (s.towixRelayEnabled && relay.isNotEmpty) {
+        args.addAll(['--towix-relay', relay]);
+      }
+      if (hasCountry) {
+        args.addAll(['--tor-exit', cc, '--tor-exit-best', '--tor-exit-strict']);
+      } else {
+        args.addAll(['--tor-exit', 'fastest']);
+      }
+    } else {
+      final outer = s.astralOuterTransport;
+      final coreProto = outer == 'wg' ? 'wg' : 'masque';
+      args.addAll(['--protocol', coreProto, '--scan', s.scan]);
+      switch (s.astralIpVersion) {
+        case 'v6':
+          args.add('-6');
+        case 'both':
+          args.add('--dual');
+        default:
+          args.add('-4');
+      }
+      if (coreProto == 'masque') {
+        args.add(outer == 'masque-h3' ? '--h3' : '--h2');
+      }
+      if (s.astralH2Fragment == 'on' || (s.astralH2Fragment == 'auto' && coreProto == 'masque')) {
+        args.add('--fragment');
+      }
+      if (s.astralObfuscation != 'off') {
+        args.addAll(['--noize', s.astralObfuscation]);
+      }
+      args.add(s.astralGhostHandover ? '--quick-reconnect' : '--no-quick-reconnect');
+      final peer = s.peer.trim();
+      if (peer.isNotEmpty) args.addAll(['--peer', peer]);
+      final dns = s.dns.trim();
+      if (dns.isNotEmpty) args.addAll(['--dns', dns]);
     }
-    if (coreProto == 'masque') {
-      args.add(outer == 'masque-h3' ? '--h3' : '--h2');
-    }
-    if (s.astralH2Fragment == 'on' || (s.astralH2Fragment == 'auto' && coreProto == 'masque')) {
-      args.add('--fragment');
-    }
-    if (s.astralObfuscation != 'off') {
-      args.addAll(['--noize', s.astralObfuscation]);
-    }
-    args.add(s.astralGhostHandover ? '--quick-reconnect' : '--no-quick-reconnect');
-    final peer = s.peer.trim();
-    if (peer.isNotEmpty) args.addAll(['--peer', peer]);
-    final dns = s.dns.trim();
-    if (dns.isNotEmpty) args.addAll(['--dns', dns]);
   } else if (s.torOnly) {
     // No tunnel: protocol, scan and carrier mean nothing, and Tor needs no WARP identity.
     args.add('--tor-only');
@@ -99,13 +119,15 @@ List<String> buildCoreArgs(
     if (dns.isNotEmpty) args.addAll(['--dns', dns]);
   }
 
-  if (s.usesTorExit && s.torExit != 'auto') {
+  if (!s.astralOnly && s.usesTorExit && s.torExit != 'auto') {
     args.addAll(['--tor-exit', s.torExit]);
     if (s.torExitStrict) args.add('--tor-exit-strict');
-    // A single country: measure a few of its exits and keep the quickest circuit.
-    if (s.torExitBest && Choices.torExitMode(s.torExit) == 'country') args.add('--tor-exit-best');
     final targetIps = s.torExitIps.trim();
-    if (targetIps.isNotEmpty && Choices.torExitMode(s.torExit) == 'country') {
+    final isCountry = Choices.torExitMode(s.torExit) == 'country';
+    if (isCountry && (s.torExitBest || targetIps.isNotEmpty)) {
+      args.add('--tor-exit-best');
+    }
+    if (isCountry && targetIps.isNotEmpty) {
       args.addAll(['--tor-exit-ips', targetIps]);
     }
   }

@@ -64,6 +64,7 @@ class TorExitPicker extends StatelessWidget {
           x.torExit = v;
           x.torExitCity = '';
           x.torExitNode = '';
+          x.torExitIps = '';
         } else if (Choices.torExitMode(x.torExit) != 'country') {
           x.torExit = dir.countries.isEmpty ? 'de' : dir.countries.first.code;
         }
@@ -164,6 +165,7 @@ class _Countries extends StatelessWidget {
           x.torExit = code;
           x.torExitCity = '';
           x.torExitNode = '';
+          x.torExitIps = '';
         });
         return;
       }
@@ -180,6 +182,8 @@ class _Countries extends StatelessWidget {
         x.torExit = code;
         x.torExitCity = result.city;
         x.torExitNode = result.node;
+        x.torExitIps = _buildTorExitIpsTarget(country, result.city, result.node);
+        if (x.torExitIps.isNotEmpty) x.torExitBest = true;
       });
     }
 
@@ -1183,3 +1187,64 @@ class _CityScrollArrow extends StatelessWidget {
   }
 }
 
+/// Builds the prioritized `--tor-exit-ips` target CSV for [country] given [city] and [node].
+/// - `exact:<ip>` is checked first (Tier 1 exact selected exit node)
+/// - `sub:<a.b.c.>` matches the same /24 hosting cluster in that city (Tier 2)
+/// - Plain `<ip>` entries match any sibling exit relay in the selected [city] (Tier 2)
+String _buildTorExitIpsTarget(TorExitCountry country, String city, String node) {
+  final targets = <String>[];
+  final seen = <String>{};
+  final ipv4 = RegExp(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$');
+
+  void addTarget(String v) {
+    if (v.isEmpty || seen.contains(v) || targets.length >= 42) return;
+    seen.add(v);
+    targets.add(v);
+  }
+
+  String? prefix24(String ip) {
+    final parts = ip.split('.');
+    if (parts.length != 4) return null;
+    return '${parts[0]}.${parts[1]}.${parts[2]}.';
+  }
+
+  final cleanNode = node.trim();
+  final cleanCity = city.trim().toLowerCase();
+
+  // 1) Exact node IP + its /24 subnet prefix
+  if (cleanNode.isNotEmpty) {
+    if (ipv4.hasMatch(cleanNode)) {
+      addTarget('exact:$cleanNode');
+      final p24 = prefix24(cleanNode);
+      if (p24 != null) addTarget('sub:$p24');
+    } else {
+      for (final r in country.top) {
+        if (r.nickname.toLowerCase() == cleanNode.toLowerCase() && ipv4.hasMatch(r.ip)) {
+          addTarget('exact:${r.ip}');
+          final p24 = prefix24(r.ip);
+          if (p24 != null) addTarget('sub:$p24');
+          break;
+        }
+      }
+    }
+  }
+
+  // 2) All exit relay IPs (and /24 prefixes) in the chosen city/region
+  if (cleanCity.isNotEmpty) {
+    for (final r in country.top) {
+      final loc = (r.city.isNotEmpty ? r.city : r.region).trim().toLowerCase();
+      if (loc == cleanCity && ipv4.hasMatch(r.ip)) {
+        addTarget(r.ip);
+      }
+    }
+    for (final r in country.top) {
+      final loc = (r.city.isNotEmpty ? r.city : r.region).trim().toLowerCase();
+      if (loc == cleanCity && ipv4.hasMatch(r.ip)) {
+        final p24 = prefix24(r.ip);
+        if (p24 != null) addTarget('sub:$p24');
+      }
+    }
+  }
+
+  return targets.join(',');
+}

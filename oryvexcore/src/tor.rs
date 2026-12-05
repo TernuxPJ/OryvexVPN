@@ -1312,33 +1312,80 @@ mod with_tor {
         prefs.clone()
     }
 
-    fn exit_target_ips() -> Vec<String> {
-        std::env::var("ORYVEXCORE_TOR_EXIT_IPS")
-            .unwrap_or_default()
-            .split([',', ';', ' '])
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .collect()
+    #[derive(Debug, Clone)]
+    struct ExitTargets {
+        exact: Vec<String>,
+        city_ips: Vec<String>,
+        subnets: Vec<String>,
     }
 
-    fn ip_matches_targets(ip: &str, targets: &[String]) -> bool {
-        let ip = ip.trim();
-        if ip.is_empty() {
-            return false;
+    impl ExitTargets {
+        fn is_empty(&self) -> bool {
+            self.exact.is_empty() && self.city_ips.is_empty() && self.subnets.is_empty()
         }
-        targets.iter().any(|t| ip == t || (t.ends_with('.') && ip.starts_with(t.as_str())))
+
+        fn matches_exact(&self, ip: &str) -> bool {
+            let ip = ip.trim();
+            !ip.is_empty() && self.exact.iter().any(|t| t == ip)
+        }
+
+        fn matches_city(&self, ip: &str) -> bool {
+            let ip = ip.trim();
+            if ip.is_empty() {
+                return false;
+            }
+            self.city_ips.iter().any(|t| t == ip)
+                || self.subnets.iter().any(|p| ip.starts_with(p.as_str()))
+        }
+    }
+
+    fn exit_target_ips() -> ExitTargets {
+        let mut exact = Vec::new();
+        let mut city_ips = Vec::new();
+        let mut subnets = Vec::new();
+        for raw in std::env::var("ORYVEXCORE_TOR_EXIT_IPS")
+            .unwrap_or_default()
+            .split([',', ';', ' '])
+        {
+            let t = raw.trim();
+            if t.is_empty() {
+                continue;
+            }
+            if let Some(ip) = t.strip_prefix("exact:") {
+                let ip = ip.trim();
+                if !ip.is_empty() {
+                    exact.push(ip.to_string());
+                }
+            } else if let Some(sub) = t.strip_prefix("sub:") {
+                let sub = sub.trim();
+                if !sub.is_empty() {
+                    subnets.push(sub.to_string());
+                }
+            } else if t.ends_with('.') {
+                subnets.push(t.to_string());
+            } else {
+                city_ips.push(t.to_string());
+            }
+        }
+        ExitTargets {
+            exact,
+            city_ips,
+            subnets,
+        }
     }
 
     #[cfg(feature = "tor-exit-country")]
-    async fn probe_exit_ip(client: &Client, prefs: &Prefs) -> Option<String> {
+    async fn fetch_ip_over_host(client: &Client, prefs: &Prefs, host: &str) -> Option<String> {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut stream =
-            tokio::time::timeout(Duration::from_secs(6), dial(client, "api.ipify.org", 80, Some(prefs)))
+            tokio::time::timeout(Duration::from_secs(5), dial(client, host, 80, Some(prefs)))
                 .await
                 .ok()?
                 .ok()?;
-        let req = b"GET / HTTP/1.1\r\nHost: api.ipify.org\r\nUser-Agent: OryvexVPN/2.0\r\nConnection: close\r\n\r\n";
-        tokio::time::timeout(Duration::from_secs(4), stream.write_all(req))
+        let req = format!(
+            "GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: OryvexVPN/2.0\r\nConnection: close\r\n\r\n"
+        );
+        tokio::time::timeout(Duration::from_secs(4), stream.write_all(req.as_bytes()))
             .await
             .ok()?
             .ok()?;
@@ -1350,11 +1397,19 @@ mod with_tor {
         let text = std::str::from_utf8(&buf[..n]).ok()?;
         let body = text.split("\r\n\r\n").nth(1)?.trim();
         let ip = body.lines().next()?.trim();
-        if ip.split('.').count() == 4 {
+        if ip.split('.').count() == 4 && ip.chars().all(|c| c.is_ascii_digit() || c == '.') {
             Some(ip.to_string())
         } else {
             None
         }
+    }
+
+    #[cfg(feature = "tor-exit-country")]
+    async fn probe_exit_ip(client: &Client, prefs: &Prefs) -> Option<String> {
+        if let Some(ip) = fetch_ip_over_host(client, prefs, "api.ipify.org").await {
+            return Some(ip);
+        }
+        fetch_ip_over_host(client, prefs, "icanhazip.com").await
     }
 
     #[cfg(not(feature = "tor-exit-country"))]
@@ -1363,9 +1418,9 @@ mod with_tor {
     }
 
     /// `--tor-exit-best`: opens isolated test circuits through exits in `cc` side by side.
-    /// When `ORYVEXCORE_TOR_EXIT_IPS` specifies city/node IPs or `/24.` prefixes, probes up to
-    /// 2 waves of 6 circuits, checks each circuit's real exit IP, and locks onto a matching
-    /// city/node circuit before falling back to the fastest circuit in `cc`.
+    /// When `ORYVEXCORE_TOR_EXIT_IPS` specifies exact node / city IPs or `/24.` prefixes,
+    /// probes up to 6 waves of 10 parallel circuits (60 circuits total), checks each circuit's
+    /// real exit IP, and early-exits as soon as a Tier-1 exact node or Tier-2 city match is found.
     async fn best_in_country(
         client: &Client,
         cc: &str,
@@ -1375,23 +1430,24 @@ mod with_tor {
     ) -> Option<(Prefs, Duration, Duration, usize)> {
         let upper = cc.to_uppercase();
         let targets = exit_target_ips();
-        let waves: usize = if targets.is_empty() { 1 } else { 2 };
-        let per_wave: usize = if targets.is_empty() { BEST_PROBES } else { 6 };
+        let has_targets = !targets.is_empty();
+        let waves: usize = if has_targets { 6 } else { 1 };
+        let per_wave: usize = if has_targets { 10 } else { BEST_PROBES };
 
         let mut answered = 0usize;
         let mut slowest = Duration::ZERO;
         let mut best_any: Option<(Prefs, Duration)> = None;
-        let mut best_match: Option<(Prefs, Duration, String)> = None;
+        let mut best_exact: Option<(Prefs, Duration, String)> = None;
+        let mut best_city: Option<(Prefs, Duration, String)> = None;
 
         for wave in 0..waves {
             let probes = (0..per_wave).map(|_| {
                 let client = client.clone();
                 let host = host.to_string();
                 let prefs = isolated(base);
-                let check_ip = !targets.is_empty();
                 async move {
                     let started = std::time::Instant::now();
-                    if check_ip {
+                    if has_targets {
                         let ip = probe_exit_ip(&client, &prefs).await;
                         let took = started.elapsed();
                         let ok = ip.is_some();
@@ -1421,13 +1477,21 @@ mod with_tor {
                         "[*] tor exit: {upper} circuit {idx} answered in {} ms (exit IP {ip})",
                         took.as_millis()
                     );
-                    if ip_matches_targets(ip, &targets) {
-                        let better = match &best_match {
+                    if targets.matches_exact(ip) {
+                        let better = match &best_exact {
                             Some((_, held, _)) => took < *held,
                             None => true,
                         };
                         if better {
-                            best_match = Some((prefs.clone(), took, ip.clone()));
+                            best_exact = Some((prefs.clone(), took, ip.clone()));
+                        }
+                    } else if targets.matches_city(ip) {
+                        let better = match &best_city {
+                            Some((_, held, _)) => took < *held,
+                            None => true,
+                        };
+                        if better {
+                            best_city = Some((prefs.clone(), took, ip.clone()));
                         }
                     }
                 } else {
@@ -1445,13 +1509,39 @@ mod with_tor {
                 }
             }
 
-            if let Some((prefs, took, ip)) = best_match {
+            // Tier-1: Exact selected node IP found -> lock immediately!
+            if let Some((prefs, took, ip)) = best_exact {
                 log::info!(
-                    "[+] tor exit: matched requested city/node exit IP {ip} in {} ms",
-                    took.as_millis()
+                    "[+] tor exit: matched exact requested exit node IP {ip} in {} ms (wave {})",
+                    took.as_millis(),
+                    wave + 1
                 );
                 return Some((prefs, took, slowest, answered));
             }
+            // Tier-2: City / /24 match found -> return immediately if city-only, or after wave 2 if exact was also asked.
+            if best_city.is_some() && (targets.exact.is_empty() || wave >= 1) {
+                let (prefs, took, ip) = best_city.take().unwrap();
+                log::info!(
+                    "[+] tor exit: matched requested city exit IP {ip} in {} ms (wave {})",
+                    took.as_millis(),
+                    wave + 1
+                );
+                return Some((prefs, took, slowest, answered));
+            }
+        }
+
+        if let Some((prefs, took, ip)) = best_city {
+            log::info!(
+                "[+] tor exit: matched requested city exit IP {ip} in {} ms",
+                took.as_millis()
+            );
+            return Some((prefs, took, slowest, answered));
+        }
+        if has_targets {
+            log::warn!(
+                "[-] tor exit: requested city/node IPs did not appear in {} probes for {upper}; using fastest {upper} circuit",
+                waves * per_wave
+            );
         }
         best_any.map(|(prefs, took)| (prefs, took, slowest, answered))
     }
@@ -1523,7 +1613,7 @@ mod with_tor {
 
         let (host, port) = proof_target();
         let mut best: Option<(String, Duration, Prefs)> = None;
-        let best_node = !fastest && crate::tor_exits::best_node();
+        let best_node = !fastest && (crate::tor_exits::best_node() || !exit_target_ips().is_empty());
 
         for cc in &candidates {
             let Some(prefs) = prefs_for(cc) else {
