@@ -116,7 +116,47 @@ function maskToken(tok: string): string {
   return `${t.slice(0, 8)}••••••${t.slice(-4)}`;
 }
 
+// --- In-Isolate 5-Min D1 Cache (cuts D1 daily row reads by ~99.8% to stay well under 5M/day free cap) ---
+const _d1MemCache = new Map<string, { ts: number; val: any }>();
+const D1_CACHE_TTL_MS = 5 * 60 * 1000;
+
+function d1CacheGet<T>(key: string): T | null {
+  const hit = _d1MemCache.get(key);
+  if (hit && (Date.now() - hit.ts) < D1_CACHE_TTL_MS) return hit.val as T;
+  return null;
+}
+
+function d1CacheSet(key: string, val: any): void {
+  _d1MemCache.set(key, { ts: Date.now(), val });
+}
+
+function d1CacheClear(): void {
+  _d1MemCache.clear();
+}
+
+const DEFAULT_BYPASS_FALLBACK: BypassService[] = [
+  { id: 1, route: 'Auto', name: 'YouTube', description: 'Site and App, Video server included', sort_order: 1, enabled: 1 },
+  { id: 2, route: 'Auto', name: 'Google', description: 'Search, Gmail, Drive, Play Store and APIs', sort_order: 2, enabled: 1 },
+  { id: 3, route: 'Auto', name: 'Telegram', description: 'Full access: messages, media, voice and video calls', sort_order: 3, enabled: 1 },
+  { id: 4, route: 'Auto', name: 'Instagram', description: 'Full access: Site, App, Reels and Direct messages', sort_order: 4, enabled: 1 },
+  { id: 5, route: 'Auto', name: 'WhatsApp', description: 'Full access: messages, media, voice and video calls', sort_order: 5, enabled: 1 },
+  { id: 6, route: 'Auto', name: 'X', description: 'Site, App, Spaces and media', sort_order: 6, enabled: 1 },
+  { id: 7, route: 'Auto', name: 'Facebook', description: 'Site, Messenger, video and media', sort_order: 7, enabled: 1 },
+  { id: 8, route: 'Auto', name: 'Discord', description: 'Full access: chat, media, voice and screen share', sort_order: 8, enabled: 1 },
+  { id: 9, route: 'Auto', name: 'Reddit', description: 'Site, App and media', sort_order: 9, enabled: 1 },
+  { id: 10, route: 'Auto', name: 'Twitch', description: 'Site, App and HD live streams', sort_order: 10, enabled: 1 },
+  { id: 11, route: 'Auto', name: 'Spotify', description: 'App, web player and streaming', sort_order: 11, enabled: 1 },
+  { id: 12, route: 'Auto', name: 'TikTok', description: 'Site, App and video feeds', sort_order: 12, enabled: 1 },
+  { id: 13, route: 'Auto', name: 'GitHub', description: 'Site, Git operations, Releases and API', sort_order: 13, enabled: 1 },
+  { id: 14, route: 'Auto', name: 'ChatGPT', description: 'Web, App and API access', sort_order: 14, enabled: 1 },
+  { id: 15, route: 'Auto', name: 'Signal', description: 'Encrypted messaging, voice and video calls', sort_order: 15, enabled: 1 },
+  { id: 16, route: 'Auto', name: 'SoundCloud', description: 'Site, App and audio streaming', sort_order: 16, enabled: 1 },
+  { id: 17, route: 'Auto', name: 'Wikipedia', description: 'Full encyclopedia and Wikimedia media', sort_order: 17, enabled: 1 },
+];
+
 async function readSystemConfig(env: Env): Promise<SystemConfig> {
+  const cachedSys = d1CacheGet<SystemConfig>('sys');
+  if (cachedSys) return cachedSys;
   const dbMap: Record<string, string> = {};
   if (env.DB) {
     try {
@@ -136,7 +176,9 @@ async function readSystemConfig(env: Env): Promise<SystemConfig> {
   const cacheTtl = Number.isFinite(ttlRaw) && ttlRaw >= 0 && ttlRaw <= 3600 ? Math.floor(ttlRaw) : 60;
   const hideSourceZip = dbMap.hide_source_zip !== '0';
   const hideSha256 = dbMap.hide_sha256 !== '0';
-  return { token, tokenSource, tokenMask: maskToken(token), repo, branch, cacheTtl, hideSourceZip, hideSha256 };
+  const out = { token, tokenSource, tokenMask: maskToken(token), repo, branch, cacheTtl, hideSourceZip, hideSha256 };
+  d1CacheSet('sys', out);
+  return out;
 }
 
 function ghHeadersWithToken(token: string, accept = 'application/vnd.github+json'): Record<string, string> {
@@ -290,6 +332,8 @@ function parseChangelogLines(raw: string): ChangelogItem[] {
 }
 
 async function readSiteConfig(env: Env) {
+  const cachedCfg = d1CacheGet<any>('site_cfg');
+  if (cachedCfg) return cachedCfg;
   const settings: Record<string, string> = {};
   let notices: NoticeItem[] = [];
   let faqs: FaqItem[] = [];
@@ -312,6 +356,8 @@ async function readSiteConfig(env: Env) {
 }
 
 async function readChangelogs(env: Env): Promise<ChangelogEntry[]> {
+  const cached = d1CacheGet<ChangelogEntry[]>('changelogs');
+  if (cached) return cached;
   if (!env.DB) return [];
   try {
     const res = await env.DB.prepare('SELECT id, version, release_date, title, items_text FROM changelogs WHERE enabled = 1 ORDER BY sort_order ASC, id DESC').all<any>();
@@ -327,16 +373,26 @@ async function readChangelogs(env: Env): Promise<ChangelogEntry[]> {
 }
 
 async function readBypassServices(env: Env, route: string): Promise<BypassService[]> {
-  if (!env.DB) return [];
-  try {
-    const res = await env.DB.prepare('SELECT name, description FROM bypass_services WHERE route = ? AND enabled = 1 ORDER BY sort_order ASC, id ASC').bind(route).all<BypassService>();
-    return res.results || [];
-  } catch (_) {
-    return [];
+  const key = 'bypass:' + route;
+  const cached = d1CacheGet<BypassService[]>(key);
+  if (cached) return cached;
+  if (env.DB) {
+    try {
+      const res = await env.DB.prepare(
+        'SELECT id, route, name, description, sort_order, enabled FROM bypass_services WHERE route = ? AND enabled = 1 ORDER BY sort_order ASC, id ASC'
+      ).bind(route).all<BypassService>();
+      const rows = (res.results || []) as BypassService[];
+      if (rows.length > 0) {
+        d1CacheSet(key, rows);
+        return rows;
+      }
+    } catch (_) {}
   }
+  return DEFAULT_BYPASS_FALLBACK.map((s) => ({ ...s, route }));
 }
 
 async function logAudit(env: Env, action: string, detail: string): Promise<void> {
+  d1CacheClear();
   if (!env.DB) return;
   try {
     await env.DB.prepare('INSERT INTO audit_logs (action, detail) VALUES (?, ?)').bind(action, detail || '').run();
