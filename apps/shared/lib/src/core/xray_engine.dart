@@ -1051,30 +1051,49 @@ class XrayEngine {
   }
 
   /// Probes [targetUri] through an ephemeral local HTTP proxy on `127.0.0.1:[proxyPort]`,
-  /// matching v2rayN / v2rayNG real-delay testing. Returns latency in ms or null on failure.
+  /// implementing exact v2rayN `GetRealPingTime` 2-pass Keep-Alive Real Delay:
+  /// Pass 1 warms up the Xray outbound + remote TLS socket; Pass 2 reuses the warmed
+  /// keep-alive tunnel and measures true 1-RTT HTTP `/generate_204` response headers.
+  /// Returns the faster valid latency in ms, or null on failure/timeout.
   static Future<int?> _httpProxyDelayProbe({
     required int proxyPort,
     required Uri targetUri,
     required Duration timeout,
   }) async {
-    final client = HttpClient();
-    client.connectionTimeout = timeout;
-    client.badCertificateCallback = (_, __, ___) => true;
-    client.findProxy = (_) => 'PROXY 127.0.0.1:$proxyPort';
+    final client = HttpClient()
+      ..connectionTimeout = timeout
+      ..idleTimeout = const Duration(seconds: 6)
+      ..maxConnectionsPerHost = 1
+      ..autoUncompress = false
+      ..badCertificateCallback = (_, __, ___) => true
+      ..findProxy = (_) => 'PROXY 127.0.0.1:$proxyPort';
     try {
-      final sw = Stopwatch()..start();
-      final req = await client.getUrl(targetUri).timeout(timeout);
-      req.followRedirects = false;
-      req.headers.set(HttpHeaders.userAgentHeader, 'OryvexVPN');
-      req.headers.set(HttpHeaders.connectionHeader, 'close');
-      final res = await req.close().timeout(timeout);
-      sw.stop();
-      // Drain briefly so the socket closes cleanly without hanging.
-      unawaited(res.drain<void>().catchError((_) {}));
-      if (res.statusCode >= 100 && res.statusCode < 600) {
-        return sw.elapsedMilliseconds.clamp(1, 99999);
+      int? bestMs;
+      for (var pass = 0; pass < 2; pass++) {
+        final sw = Stopwatch()..start();
+        try {
+          final req = await client.getUrl(targetUri).timeout(timeout);
+          req.persistentConnection = true;
+          req.followRedirects = false;
+          req.headers.set(HttpHeaders.userAgentHeader, 'OryvexVPN/2.0');
+          req.headers.set(HttpHeaders.acceptHeader, '*/*');
+          final res = await req.close().timeout(timeout);
+          sw.stop();
+          final ok = res.statusCode >= 200 && res.statusCode < 400;
+          // Drain body completely so Dart's HttpClient pools the keep-alive TLS socket for Pass 2.
+          await res.drain<void>().timeout(const Duration(seconds: 2));
+          if (ok) {
+            final ms = sw.elapsedMilliseconds.clamp(1, 99999);
+            if (bestMs == null || ms < bestMs) bestMs = ms;
+          } else {
+            break;
+          }
+        } catch (_) {
+          sw.stop();
+          if (pass == 0) return null;
+        }
       }
-      return null;
+      return bestMs;
     } catch (_) {
       return null;
     } finally {
@@ -1169,6 +1188,9 @@ class XrayEngine {
         }
       }
 
+      if (ready && pairs.length > 1) {
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      }
       if (!ready) {
         for (final p in testable) {
           results[p.id] = null;
