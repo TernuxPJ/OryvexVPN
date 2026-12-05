@@ -109,6 +109,8 @@ class HomePage extends StatelessWidget {
                             if (showPingCard) ...[const SizedBox(height: 14), pingCard],
                             const SizedBox(height: 14),
                             stats,
+                      const SizedBox(height: 14),
+                      _DashboardRightExtras(controller: c, onOpenActivity: onOpenActivity),
                           ],
                         ),
                       ),
