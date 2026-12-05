@@ -115,12 +115,6 @@ Everything from live V2rayN-grade 2-pass real-delay latency measurement and 8-so
       <td>Pure userspace SOCKS5 DPI desync proxy (split, disorder, TLS record framing &amp; short-TTL fake packets) with Balanced, Aggressive, and Deep Fake presets—zero VPS and no kernel driver needed.</td>
     </tr>
     <tr>
-      <td align="center">      <td><strong></strong></td>
-      <td><code>DirectDnsEngine</code></td>
-      <td>Direct (Local IP)</td>
-      <td>Zero-overhead DNS changer and fastest-resolver benchmark across curated encrypted &amp; anti-sanction DNS servers for low-latency gaming and unblocking without tunneling traffic.</td>
-    </tr>
-    <tr>
       <td align="center"><img src="apps/shared/assets/protocols/fox.svg" width="28" height="28" alt="Fox" /></td>
       <td><strong>Fox</strong></td>
       <td><code>fox/core</code> (Go)</td>
