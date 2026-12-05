@@ -314,6 +314,8 @@ const protocolIcons = <String, String>{
   'towix': 'assets/protocols/towix.svg',
   'dns': 'assets/protocols/dns.svg',
   'xray': 'assets/protocols/xray.svg',
+  'cbypass': 'assets/protocols/cbypass.svg',
+  'vpngate': 'assets/protocols/vpngate.svg',
   'astral': 'assets/protocols/astral.svg',
 };
 

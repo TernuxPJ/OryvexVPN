@@ -435,7 +435,10 @@ const __OX_API__ = (typeof window !== 'undefined' && window.location.hostname.en
     { id: 'gool', folder: 'Gool', name: 'Gool', icon: '/assets/protocols/gool.svg', tag: 'Noise-Tuned', summary: 'Adds handshake noise and multi-hop routing to bypass stateless UDP throttling and restrictive network filters.', bestFor: ['dpi'], speed: 86, stealth: 90 },
     { id: 'bypass', folder: 'Bypass', name: 'Bypass', icon: '/assets/protocols/bypass.svg', tag: 'Zero-Hop DPI', summary: 'Reshapes initial TLS ClientHello packets locally for services on the live Bypass List with near-zero added latency.', bestFor: ['blocked', 'open'], speed: 99, stealth: 84 },
     { id: 'fox', folder: 'Fox', name: 'Fox', icon: '/assets/protocols/fox.svg', tag: 'Personal Relay', summary: 'Connects with your Mozilla VPN account and optional personal Cloudflare relay so sign-in and location lists stay reachable.', bestFor: ['blocked', 'mozilla'], speed: 94, stealth: 89 },
-    { id: 'towix', folder: 'Towix', name: 'Towix', icon: '/assets/protocols/towix.svg', tag: 'Towix Core', summary: 'Full-auto Towix Core route that disguises traffic as standard HTTPS, probes and rotates live bridges on failure, and offers 30 top exit countries with zero account.', bestFor: ['blocked', 'privacy'], speed: 76, stealth: 99 },
+    { id: 'towix', folder: 'Towix', name: 'Towix', icon: '/assets/protocols/towix.svg', tag: 'Towix Core', summary: 'Full-auto Towix Core route that disguises traffic as standard HTTPS, probes and rotates live bridges on failure, and offers 52 countries and 200+ cities with real city/node IP matching with zero account.', bestFor: ['blocked', 'privacy'], speed: 76, stealth: 99 },
+    { id: 'cbypass', folder: 'CBypass', name: 'CBypass', icon: '/assets/protocols/cbypass.svg', tag: 'Userspace DPI', summary: 'Pure userspace C SOCKS5 DPI desync proxy (split, disorder, TLS record & fake TTL) with zero VPS or admin driver needed.', bestFor: ['blocked', 'dpi', 'open'], speed: 99, stealth: 88 },
+    { id: 'vpngate', folder: 'VPNGate', name: 'VPNGate', icon: '/assets/protocols/vpngate.svg', tag: 'Volunteer Relays', summary: 'Free worldwide volunteer OpenVPN relays synced every 6 hours with live countries, regions, cities, and Oryvex Worker relay.', bestFor: ['blocked', 'privacy'], speed: 84, stealth: 90 },
+
     { id: 'xray', folder: 'Xray', name: 'Xray', icon: '/assets/protocols/xray.svg', tag: 'VLESS / VMess', summary: 'Full Xray & V2Ray client supporting VLESS Reality/XHTTP/WS/gRPC, VMess, Trojan, Shadowsocks, WireGuard, custom JSON, and subscriptions via Clipboard, QR, or File.', bestFor: ['dpi', 'blocked'], speed: 95, stealth: 96 },
   ];
 
@@ -443,7 +446,7 @@ const __OX_API__ = (typeof window !== 'undefined' && window.location.hostname.en
     { id: 'open', label: 'Everyday Speed', pick: 'Auto or WireGuard', detail: 'Let Auto test WireGuard first and fall back to MASQUE seamlessly when your ISP filters UDP.' },
     { id: 'dpi', label: 'ISP Throttling / DPI', pick: 'MASQUE, MASQUE² or Gool', detail: 'MASQUE wraps traffic inside standard HTTP/3 TLS so deep packet inspection sees regular web browsing.' },
     { id: 'blocked', label: 'Strict Censorship', pick: 'Towix, MASQUE² or Fox', detail: 'Towix Core auto-probes HTTPS bridges and rotates batches on failure, alongside double-hop MASQUE² and Fox.' },
-    { id: 'privacy', label: 'Max Anonymity & Countries', pick: 'Towix Core', detail: 'Choose Auto, Fastest, or any of 30 top exit countries over encrypted Towix Core bridges with zero sign-up.' },
+    { id: 'privacy', label: 'Max Anonymity & Countries', pick: 'Towix Core', detail: 'Choose Auto, Fastest, or any of 52 countries and 200+ cities with real city/node IP matching over encrypted Towix Core bridges with zero sign-up.' },
     { id: 'mozilla', label: 'Mozilla VPN Account', pick: 'Fox', detail: 'Use your existing Mozilla VPN subscription directly inside OryvexVPN with country selection and optional relay.' },
     { id: 'gaming', label: 'Low-Ping Gaming / Anti-Sanction', pick: 'DNS', detail: 'Race Radar Game, Electro, Shecan, 403.online, Begzar, Cloudflare, and custom resolvers with zero added tunnel latency.' },
   ];
@@ -1532,7 +1535,7 @@ const __OX_API__ = (typeof window !== 'undefined' && window.location.hostname.en
                   <span class="ox-icon-badge bg-accent-wash border border-accent text-accent">${SVG.layers}</span>
                 </div>
                 <h3 class="text-xl font-bold text-main mb-2">Eight censorship-resistant routes in one client</h3>
-                <p class="text-sm text-muted leading-relaxed">Switch effortlessly between kernel-speed WireGuard, HTTP/3 MASQUE, double-hop MASQUE², Gool, Fox, zero-hop DPI Bypass, and Towix Core with 30 top exit countries.</p>
+                <p class="text-sm text-muted leading-relaxed">Switch effortlessly between kernel-speed WireGuard, HTTP/3 MASQUE, double-hop MASQUE², Gool, Fox, zero-hop DPI Bypass, and Towix Core with 52 countries and 200+ cities with real city/node IP matching.</p>
               </div>
               <div class="ox-proto-strip">
                 ${ROUTES.map((r) => `<a href="/protocols" class="ox-proto-pill"><img width="15" height="15" src="${esc(r.icon)}" alt=""><span>${esc(r.name)}</span></a>`).join('')}
