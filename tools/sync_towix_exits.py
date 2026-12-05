@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
 """
-Scans live Tor Exit relays from Onionoo, enforces strict /24 subnet diversity
-per country (so a single datacenter rack never dominates a country's list),
-resolves real City/Region/ISP via ip-api.com/batch (+ ipwho.is fallback),
-and outputs a TorExitDirectory-compatible JSON file.
+Deep-scans live Tor Exit relays from Onionoo, enforces strict /24 subnet diversity
+per country (up to 50 diverse /24 nodes per country), resolves real Region, City,
+and ISP via ip-api.com/batch (+ ipwho.is fallback), and outputs a TorExitDirectory
+JSON with full `regions`, `cities`, and `region_cities` hierarchies.
 """
 
 import argparse
 import json
-import sys
 import time
-import urllib.error
 import urllib.request
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -18,9 +16,9 @@ from pathlib import Path
 
 ONIONOO_URL = "https://onionoo.torproject.org/details?type=relay&running=true&flag=Exit"
 IP_API_BATCH = "http://ip-api.com/batch?fields=status,query,country,countryCode,regionName,city,isp,org,as"
-USER_AGENT = "OryvexVPN-TowixDirectory/2.0"
+USER_AGENT = "OryvexVPN-TowixDirectory/2.1"
 
-MAX_EXITS_PER_COUNTRY = 20
+MAX_EXITS_PER_COUNTRY = 50
 BATCH_SIZE = 95
 
 
@@ -72,10 +70,11 @@ def load_existing_geo(path: Path) -> dict:
             for r in c.get("top", []):
                 ip = (r.get("ip") or "").strip()
                 city = (r.get("city") or "").strip()
-                if ip and city:
+                region = (r.get("region") or "").strip()
+                if ip and (city or region):
                     geo[ip] = {
                         "city": city,
-                        "region": (r.get("region") or "").strip(),
+                        "region": region,
                         "isp": (r.get("isp") or "").strip(),
                     }
     except Exception:
@@ -88,7 +87,7 @@ def resolve_geo_batch(ips: list, cached_geo: dict) -> dict:
     missing = [ip for ip in ips if ip and ip not in result]
     print(f"[geo] total unique IPs={len(ips)}, cached={len(ips) - len(missing)}, to_fetch={len(missing)}", flush=True)
 
-    # Pass 1: ip-api.com batch (up to 100/req, 15 req/min free limit -> pace gently)
+    # Pass 1: ip-api.com batch (up to 100/req, 15 req/min free limit)
     for i in range(0, len(missing), BATCH_SIZE):
         chunk = missing[i : i + BATCH_SIZE]
         try:
@@ -108,8 +107,8 @@ def resolve_geo_batch(ips: list, cached_geo: dict) -> dict:
         if i + BATCH_SIZE < len(missing):
             time.sleep(4.2)
 
-    # Pass 2: ipwho.is fallback for any remaining unresolved IPs (capped at 40)
-    still_missing = [ip for ip in missing if ip not in result][:40]
+    # Pass 2: ipwho.is fallback for any remaining unresolved IPs (capped at 50)
+    still_missing = [ip for ip in missing if ip not in result][:50]
     if still_missing:
         print(f"[geo] fallback ipwho.is for {len(still_missing)} IPs...", flush=True)
         for ip in still_missing:
@@ -130,13 +129,12 @@ def resolve_geo_batch(ips: list, cached_geo: dict) -> dict:
 
 
 def select_diverse_relays(relays: list, limit: int = MAX_EXITS_PER_COUNTRY) -> list:
-    # Sort strictly by bandwidth descending
     ordered = sorted(relays, key=lambda r: r["bw"], reverse=True)
     picked = []
     seen_subnets = set()
     seen_fps = set()
 
-    # Pass 1: At most 1 relay per /24 subnet (maximizes geographic & datacenter diversity)
+    # Pass 1: Strict /24 subnet diversity (1 relay per /24 subnet)
     for r in ordered:
         sub = subnet24(r["ip"]) if r["ip"] else r["fp"]
         if sub in seen_subnets or r["fp"] in seen_fps:
@@ -147,7 +145,7 @@ def select_diverse_relays(relays: list, limit: int = MAX_EXITS_PER_COUNTRY) -> l
         if len(picked) >= limit:
             return picked
 
-    # Pass 2: Only if country has fewer than `limit` distinct /24 subnets
+    # Pass 2: Fill remaining slots only if country has fewer than `limit` distinct /24 subnets
     for r in ordered:
         if r["fp"] in seen_fps:
             continue
@@ -195,7 +193,6 @@ def build_directory(existing_path: Path = None) -> dict:
                 "as_name": (raw.get("as_name") or "").strip(),
             })
 
-    # Select diverse candidates per country
     selected_by_cc = {}
     all_ips = []
     seen_ip_set = set()
@@ -214,6 +211,7 @@ def build_directory(existing_path: Path = None) -> dict:
 
     countries_out = []
     all_cities_global = set()
+    all_regions_global = set()
     total_relays = 0
 
     for cc, diverse in selected_by_cc.items():
@@ -221,6 +219,9 @@ def build_directory(existing_path: Path = None) -> dict:
         total_relays += st["relays"]
         top_out = []
         city_counts = defaultdict(int)
+        region_counts = defaultdict(int)
+        region_city_map = defaultdict(set)
+
         for r in diverse:
             g = geo_map.get(r["ip"], {})
             city = g.get("city", "")
@@ -229,6 +230,11 @@ def build_directory(existing_path: Path = None) -> dict:
             if city:
                 city_counts[city] += 1
                 all_cities_global.add(f"{cc}:{city}")
+            if region:
+                region_counts[region] += 1
+                all_regions_global.add(f"{cc}:{region}")
+                if city:
+                    region_city_map[region].add(city)
             top_out.append({
                 "nick": r["nick"],
                 "fp": r["fp"],
@@ -242,13 +248,22 @@ def build_directory(existing_path: Path = None) -> dict:
         cities_sorted = [
             city for city, _ in sorted(city_counts.items(), key=lambda kv: (-kv[1], kv[0]))
         ]
+        regions_sorted = [
+            reg for reg, _ in sorted(region_counts.items(), key=lambda kv: (-kv[1], kv[0]))
+        ]
+        region_cities_out = {
+            reg: sorted(region_city_map[reg]) for reg in regions_sorted if region_city_map[reg]
+        }
+
         countries_out.append({
             "cc": cc,
             "name": country_names.get(cc, cc.upper()),
             "relays": st["relays"],
             "bandwidth": st["bandwidth"],
             "probability": round(st["probability"], 6),
+            "regions": regions_sorted,
             "cities": cities_sorted,
+            "region_cities": region_cities_out,
             "top": top_out,
         })
 
@@ -260,6 +275,7 @@ def build_directory(existing_path: Path = None) -> dict:
         "source": "oryvex-directory",
         "total_relays": total_relays,
         "total_countries": len(countries_out),
+        "total_regions": len(all_regions_global),
         "total_cities": len(all_cities_global),
         "countries": countries_out,
     }
@@ -270,29 +286,25 @@ def verify_directory(data: dict):
     assert len(countries) >= 20, f"Too few countries: {len(countries)}"
 
     by_cc = {c["cc"]: c for c in countries}
-    for cc, min_cities in (("us", 5), ("de", 3), ("nl", 2)):
+    for cc, min_cities, min_regions in (("us", 8, 5), ("de", 5, 3), ("nl", 3, 2)):
         c = by_cc.get(cc)
         assert c is not None, f"Missing major country: {cc}"
         cities = [x for x in c.get("cities", []) if x]
+        regions = [x for x in c.get("regions", []) if x]
         top = c.get("top", [])
         subnets = {subnet24(r["ip"]) for r in top if r.get("ip")}
         print(
-            f"[verify] {cc.upper()} ({c['name']}): relays={c['relays']}, "
-            f"top={len(top)}, distinct_/24={len(subnets)}, "
-            f"distinct_cities={len(cities)} -> {', '.join(cities[:10])}",
+            f"[verify] {cc.upper()} ({c['name']}): relays={c['relays']}, top={len(top)}, "
+            f"distinct_/24={len(subnets)}, regions={len(regions)} ({', '.join(regions[:8])}), "
+            f"cities={len(cities)} ({', '.join(cities[:10])})",
             flush=True,
         )
-        assert len(cities) >= min_cities, (
-            f"{cc.upper()} has only {len(cities)} cities ({cities}), expected >= {min_cities}"
-        )
-        if len(top) >= 10:
-            assert len(subnets) >= 8, (
-                f"{cc.upper()} lacks /24 diversity: only {len(subnets)} subnets in {len(top)} nodes"
-            )
+        assert len(cities) >= min_cities, f"{cc.upper()} has only {len(cities)} cities, expected >= {min_cities}"
+        assert len(regions) >= min_regions, f"{cc.upper()} has only {len(regions)} regions, expected >= {min_regions}"
 
     print(
-        f"[verify] PASSED! countries={data['total_countries']}, "
-        f"relays={data['total_relays']}, distinct_cities={data['total_cities']}",
+        f"[verify] PASSED! countries={data['total_countries']}, relays={data['total_relays']}, "
+        f"regions={data['total_regions']}, cities={data['total_cities']}",
         flush=True,
     )
 

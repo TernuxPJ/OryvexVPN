@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Scan, Diversify & Verify Towix Exit Cities
+      - name: Scan, Diversify & Verify Towix Exit Regions & Cities
         run: |
           python3 tools/sync_towix_exits.py \
             --out mirror/tor-exits-cities.json \
@@ -39,8 +39,9 @@ jobs:
           git config user.email "oryvex_official@proton.me"
           git add mirror/tor-exits-cities.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore(towix): sync verified exit cities directory"
-            git push
+            git commit -m "chore(towix): sync verified exit regions & cities directory"
+            git pull --rebase -X ours origin main || true
+            git push origin HEAD:main
           else
             echo "No changes in main repo."
           fi
@@ -61,8 +62,9 @@ jobs:
           git config user.email "oryvex_official@proton.me"
           git add mirror/tor-exits-cities.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore(mirror): sync verified towix exit cities directory"
-            git push
+            git commit -m "chore(mirror): sync verified towix exit regions & cities directory"
+            git pull --rebase -X ours origin main || true
+            git push origin HEAD:main
           else
             echo "No changes in mirror repo."
           fi
