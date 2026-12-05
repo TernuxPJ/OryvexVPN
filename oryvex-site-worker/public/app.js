@@ -557,7 +557,10 @@
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     }).then((data) => {
-      try { sessionStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data })); } catch (_) {}
+      const isEmptyRelease = !!(data && ((data.release && (!data.release.ok || !Array.isArray(data.release.assets) || !data.release.assets.length)) || (cacheKey.includes('release') && (!data.ok || !Array.isArray(data.assets) || !data.assets.length))));
+      if (data && data.ok !== false && !isEmptyRelease) {
+        try { sessionStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data })); } catch (_) {}
+      }
       return data;
     });
   }
@@ -1889,7 +1892,7 @@
       if (PAGE === 'changelog') renderChangelogs();
     };
     const safety = setTimeout(finish, 6000);
-    oxCachedJson('ox_api_boot_' + PAGE, '/api/boot?page=' + encodeURIComponent(PAGE), 60000, false).then((d) => new Response(JSON.stringify(d), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    oxCachedJson('ox_api_bootstrap_v2_' + PAGE, '/api/bootstrap?page=' + encodeURIComponent(PAGE), 60000, false).then((d) => new Response(JSON.stringify(d), { status: 200, headers: { 'Content-Type': 'application/json' } }))
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         clearTimeout(safety);
@@ -1909,7 +1912,10 @@
       })
       .catch(() => {
         clearTimeout(safety);
-        finish();
+        fetch('/api/release')
+          .then((r) => (r.ok ? r.json() : null))
+          .then((rel) => { if (rel) { state.release = rel; if (Array.isArray(rel.olderReleases)) state.olderReleases = rel.olderReleases.slice(0, 5); } finish(); })
+          .catch(finish);
       });
   }
 

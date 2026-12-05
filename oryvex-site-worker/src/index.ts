@@ -352,14 +352,19 @@ async function fetchLatestRelease(env: Env, sysOpt?: SystemConfig, bypassCache =
   const headers = ghHeadersWithToken(sys.token);
   const latestUrl = `https://api.github.com/repos/${sys.repo}/releases/latest`;
   const res = await fetch(latestUrl, { headers, cf: cfOpts as any });
-  if (res.ok) return await res.json();
+  if (res.ok) {
+    const latestData = (await res.json()) as any;
+    if (latestData && Array.isArray(latestData.assets) && latestData.assets.some((a: any) => isPublicDownloadAsset(a.name, sys))) {
+      return latestData;
+    }
+  }
 
-  const listUrl = `https://api.github.com/repos/${sys.repo}/releases?per_page=5`;
+  const listUrl = `https://api.github.com/repos/${sys.repo}/releases?per_page=15`;
   const listRes = await fetch(listUrl, { headers, cf: cfOpts as any });
   if (!listRes.ok) return null;
   const list = (await listRes.json()) as any[];
   if (!Array.isArray(list) || !list.length) return null;
-  return list.find((r) => !r.draft && Array.isArray(r.assets) && r.assets.length > 0) || list.find((r) => !r.draft) || list[0];
+  return list.find((r) => !r.draft && Array.isArray(r.assets) && r.assets.some((a: any) => isPublicDownloadAsset(a.name, sys))) || list.find((r) => !r.draft && Array.isArray(r.assets) && r.assets.length > 0) || list.find((r) => !r.draft) || list[0];
 }
 
 async function fetchOlderReleases(
@@ -833,7 +838,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     }
 
     // 3. Single-Request Edge-Cached Bootstrap API for Website Pages (100% D1 + private release)
-    if (path === '/api/bootstrap' && request.method === 'GET') {
+    if ((path === '/api/bootstrap' || path === '/api/boot') && request.method === 'GET') {
       const page = url.searchParams.get('page') || 'home';
       const sys = await readSystemConfig(env);
       const [cfg, rel] = await Promise.all([readSiteConfig(env), fetchLatestRelease(env, sys)]);
@@ -1032,7 +1037,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       const sys = await readSystemConfig(env);
       const rel = buildReleasePayload(env, await fetchLatestRelease(env, sys), sys);
       const olderReleases = await fetchOlderReleases(env, rel.tag || '', sys);
-      return jsonResponse({ ...rel, olderReleases }, 200, 60);
+      return jsonResponse({ ...rel, olderReleases }, 200, (rel.ok && rel.assets.length > 0) ? 60 : 0);
     }
     if (path === '/api/notices') {
       const cfg = await readSiteConfig(env);
