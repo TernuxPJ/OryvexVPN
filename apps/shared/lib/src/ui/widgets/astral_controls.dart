@@ -362,7 +362,7 @@ class _AstralCountryModalState extends State<_AstralCountryModal> {
                           ],
                         ),
                       ),
-                      if (widget.selected.isEmpty) Icon(Icons.check_circle_rounded, size: 18, color: Ox.blue),
+                      if (widget.selected.isEmpty) const Icon(Icons.check_circle_rounded, size: 18, color: Ox.blue),
                     ],
                   ),
                 ),
@@ -395,7 +395,7 @@ class _AstralCountryModalState extends State<_AstralCountryModal> {
                             Text(e.key.toUpperCase(), style: Ox.code(11.5, color: Ox.secondary)),
                             if (sel) ...[
                               const SizedBox(width: 8),
-                              Icon(Icons.check_circle_rounded, size: 17, color: Ox.blue),
+                              const Icon(Icons.check_circle_rounded, size: 17, color: Ox.blue),
                             ],
                           ],
                         ),

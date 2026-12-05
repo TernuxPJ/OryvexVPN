@@ -1,3 +1,7 @@
+<div align="center">
+  <img src="branding/oryvexcore-256.png" width="96" height="96" alt="OryvexVPN Logo" />
+</div>
+
 # OryvexVPN
 
 Multi-route, anti-censorship VPN client for **Windows** and **Android**, backed by a Rust/Go/C native core and a Cloudflare Workers + D1 edge platform (`oryvex.top`).

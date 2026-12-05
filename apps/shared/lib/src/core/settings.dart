@@ -394,6 +394,18 @@ class CoreSettings {
         'protocolVersion': _protocolVersion,
         'bypassDoh': bypassDoh,
         'bypassDropQuic': bypassDropQuic,
+        'astralExitCountry': astralExitCountry,
+        'astralExitMode': astralExitMode,
+        'astralOuterTransport': astralOuterTransport,
+        'astralStrategy': astralStrategy,
+        'astralObfuscation': astralObfuscation,
+        'astralTunnelPool': astralTunnelPool,
+        'astralH2Fragment': astralH2Fragment,
+        'astralH2Fingerprint': astralH2Fingerprint,
+        'astralIpVersion': astralIpVersion,
+        'astralTunMtu': astralTunMtu,
+        'astralGhostHandover': astralGhostHandover,
+        'astralStartupSpeedTest': astralStartupSpeedTest,
         'dnsPrimary': dnsPrimary,
         'dnsSecondary': dnsSecondary,
         'dnsAutoSelect': dnsAutoSelect,
@@ -501,18 +513,6 @@ class CoreSettings {
 
     // Unknown protocols (SSTP, removed in 3) fall back on Auto through the allowed list.
     s.protocol = str('protocol', s.protocol, Choices.protocols);
-    s.astralExitCountry = prefs.getString('astralExitCountry') ?? '';
-    s.astralExitMode = prefs.getString('astralExitMode') ?? 'chain';
-    s.astralOuterTransport = prefs.getString('astralOuterTransport') ?? 'auto';
-    s.astralStrategy = prefs.getString('astralStrategy') ?? 'auto';
-    s.astralObfuscation = prefs.getString('astralObfuscation') ?? 'balanced';
-    s.astralTunnelPool = prefs.getBool('astralTunnelPool') ?? false;
-    s.astralH2Fragment = prefs.getString('astralH2Fragment') ?? 'auto';
-    s.astralH2Fingerprint = prefs.getString('astralH2Fingerprint') ?? 'default';
-    s.astralIpVersion = prefs.getString('astralIpVersion') ?? 'auto';
-    s.astralTunMtu = prefs.getInt('astralTunMtu') ?? 1400;
-    s.astralGhostHandover = prefs.getBool('astralGhostHandover') ?? true;
-    s.astralStartupSpeedTest = prefs.getBool('astralStartupSpeedTest') ?? false;
     if (s.protocol == 'dns') s.protocol = 'auto';
     final version = j['protocolVersion'];
     if ((version is! int || version < 2) && s.protocol == 'masque') s.protocol = 'auto';
@@ -523,6 +523,18 @@ class CoreSettings {
       return v is int ? v.clamp(minV, maxV) : d;
     }
 
+    s.astralExitCountry = str('astralExitCountry', s.astralExitCountry);
+    s.astralExitMode = str('astralExitMode', s.astralExitMode);
+    s.astralOuterTransport = str('astralOuterTransport', s.astralOuterTransport);
+    s.astralStrategy = str('astralStrategy', s.astralStrategy);
+    s.astralObfuscation = str('astralObfuscation', s.astralObfuscation);
+    s.astralTunnelPool = flag('astralTunnelPool', s.astralTunnelPool);
+    s.astralH2Fragment = str('astralH2Fragment', s.astralH2Fragment);
+    s.astralH2Fingerprint = str('astralH2Fingerprint', s.astralH2Fingerprint);
+    s.astralIpVersion = str('astralIpVersion', s.astralIpVersion);
+    s.astralTunMtu = boundedInt('astralTunMtu', s.astralTunMtu, 1000, 1500);
+    s.astralGhostHandover = flag('astralGhostHandover', s.astralGhostHandover);
+    s.astralStartupSpeedTest = flag('astralStartupSpeedTest', s.astralStartupSpeedTest);
     s.dnsPrimary = str('dnsPrimary', s.dnsPrimary);
     s.dnsSecondary = str('dnsSecondary', s.dnsSecondary);
     s.dnsAutoSelect = flag('dnsAutoSelect', s.dnsAutoSelect);
