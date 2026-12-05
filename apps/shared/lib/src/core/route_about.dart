@@ -141,14 +141,39 @@ const routeAbout = <String, RouteAbout>{
     platforms: 'Android 7.0+ (ARM64 and ARMv7) and Windows 10/11 (x64).',
   ),
   'cbypass': RouteAbout(
-    summary: 'Userspace C DPI desync SOCKS5 proxy that breaks SNI inspection locally with zero remote server.',
-    goodFor: 'Unblocking SNI-filtered sites at full native ISP speed without needing a VPS or admin driver.',
-    note: 'Keeps your native IP address; use Towix, Astral, or VPNGate when you need a foreign IP.',
+    title: 'CBypass',
+    summary: 'Userspace C DPI desync SOCKS5 proxy that breaks SNI and TLS inspection locally with zero remote server.',
+    how: [
+      'Runs a lightweight local userspace SOCKS5 proxy (cbypass) with no kernel driver or admin privileges needed.',
+      'Splits, disorders, and frames outgoing TLS ClientHello packets (or sends short-TTL fake packets) so ISP DPI cannot match blocked SNI.',
+      'Supports Balanced, Aggressive, and Deep Fake presets right from the Connect screen.',
+    ],
+    good: [
+      'Full native ISP speed with zero remote VPS or subscription required',
+      'Works in userspace on both Windows and Android without installing WinDivert drivers',
+      'Great for unblocking SNI-filtered websites and APIs instantly',
+    ],
+    limits: [
+      'Keeps your native IP address; use Towix, Astral, or VPNGate when you need a foreign exit IP',
+    ],
+    platforms: 'Windows 10/11 (x64) and Android 7.0+ (ARM64 and ARMv7).',
   ),
   'vpngate': RouteAbout(
-    summary: 'Volunteer OpenVPN relay network synced every 6 hours with real countries, regions, and cities.',
-    goodFor: 'Free international exit IPs (Japan, US, Korea, Europe) fetched reliably via the Oryvex Worker relay.',
-    note: 'Speeds depend on the volunteer host; switch nodes anytime from the live VPNGate picker.',
+    title: 'VPNGate',
+    summary: 'Free volunteer OpenVPN relay network synced every 6 hours with live countries, regions, cities, and Oryvex Worker relay.',
+    how: [
+      'Fetches the verified live VPNGate directory of countries, regions, cities, ping, and speed via oryvex.top/api/vpngate/nodes.',
+      'Downloads the exact OpenVPN profile for your chosen city or node through oryvex.top/api/vpngate/ovpn.',
+      'Connects directly to the volunteer OpenVPN relay with real international exit IPs.',
+    ],
+    good: [
+      'Real country and city exit IPs (Japan, US, Korea, Europe, and more) with zero personal server needed',
+      'Edge-cached Worker relay keeps directory and profile downloads working even when vpngate.net is blocked',
+    ],
+    limits: [
+      'Speed and uptime depend on community volunteer hosts; switch nodes anytime from the live picker',
+    ],
+    platforms: 'Windows 10/11 (x64) with OpenVPN and Android.',
   ),
   'xray': RouteAbout(
     title: 'Xray',

@@ -1910,11 +1910,13 @@ Future<void> _showUpdateAvailableModal(
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
-                                  child: Text(
-                                    rawNotes[i],
-                                    maxLines: 2,
+                                  child: Text.rich(
+                                    _formatRichInline(
+                                      rawNotes[i],
+                                      Ox.body(12.5, color: Ox.secondary, height: 1.35),
+                                    ),
+                                    maxLines: 3,
                                     overflow: TextOverflow.ellipsis,
-                                    style: Ox.body(12.5, color: Ox.secondary, height: 1.35),
                                   ),
                                 ),
                               ],
@@ -2690,4 +2692,52 @@ class _TabItem extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Parses inline Markdown/LaTeX-style tokens (`**bold**`, `*italic*`, `` `code` ``,
+/// `[label](url)`, `$expr$`) into styled [TextSpan]s so release notes and changelogs
+/// never display raw `**` or backticks.
+TextSpan _formatRichInline(String input, TextStyle base) {
+  final cleaned = input
+      .replaceAll(RegExp(r'^\s*#{1,6}\s+'), '')
+      .replaceAllMapped(RegExp(r'\$\$([^$]+)\$\$|\$([^$]+)\$'), (m) => (m.group(1) ?? m.group(2) ?? '').trim());
+  final tokenRe = RegExp(r'\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?://[^)]+)\)|\*([^*]+)\*');
+  final spans = <InlineSpan>[];
+  var cursor = 0;
+
+  for (final m in tokenRe.allMatches(cleaned)) {
+    if (m.start > cursor) {
+      spans.add(TextSpan(text: cleaned.substring(cursor, m.start)));
+    }
+    if (m.group(1) != null) {
+      spans.add(TextSpan(
+        text: m.group(1),
+        style: base.copyWith(fontWeight: FontWeight.w700, color: Ox.text),
+      ));
+    } else if (m.group(2) != null) {
+      spans.add(TextSpan(
+        text: m.group(2),
+        style: base.copyWith(
+          fontFamily: Ox.mono,
+          fontWeight: FontWeight.w600,
+          color: Ox.link,
+        ),
+      ));
+    } else if (m.group(3) != null) {
+      spans.add(TextSpan(
+        text: m.group(3),
+        style: base.copyWith(color: Ox.link, fontWeight: FontWeight.w600),
+      ));
+    } else if (m.group(5) != null) {
+      spans.add(TextSpan(
+        text: m.group(5),
+        style: base.copyWith(fontStyle: FontStyle.italic),
+      ));
+    }
+    cursor = m.end;
+  }
+  if (cursor < cleaned.length) {
+    spans.add(TextSpan(text: cleaned.substring(cursor)));
+  }
+  return TextSpan(style: base, children: spans);
 }

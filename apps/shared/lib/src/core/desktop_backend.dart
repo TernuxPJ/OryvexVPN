@@ -8,7 +8,6 @@ import 'args.dart';
 import 'backend.dart';
 import 'controller.dart';
 import 'dns_engine.dart';
-import 'args.dart';
 import 'vpngate_directory.dart';
 import 'xray_engine.dart';
 import 'settings.dart';
@@ -125,7 +124,7 @@ try {
 } catch {}
 if ([string]::IsNullOrWhiteSpace($latest)) {
   try {
-    $m = Invoke-RestMethod -Uri 'https://api.github.com/repos/TernuxPJ/OryvexVirtualVP/releases/latest' -TimeoutSec 12 -Headers @{ 'User-Agent' = 'OryvexVPN-Updater'; 'Accept' = 'application/vnd.github+json' }
+    $m = Invoke-RestMethod -Uri 'https://oryvex.top/repos/TernuxPJ/OryvexVirtualVP/releases/latest' -TimeoutSec 12 -Headers @{ 'User-Agent' = 'OryvexVPN-Updater'; 'Accept' = 'application/vnd.github+json' }
     if ($m -and $m.tag_name) { $latest = "$($m.tag_name)".Trim().TrimStart('v') }
   } catch {}
 }
@@ -563,7 +562,7 @@ try {
       } catch (_) {}
       if (Platform.isWindows) {
         try {
-          WinProxy.disable();
+          WinProxy.restore();
         } catch (_) {}
       }
       if (emitExit && run != 0) {
@@ -643,7 +642,7 @@ try {
         _cbypassRun = 0;
         if (Platform.isWindows) {
           try {
-            WinProxy.disable();
+            WinProxy.restore();
           } catch (_) {}
         }
         _events.add(ExitEvent(run, code));

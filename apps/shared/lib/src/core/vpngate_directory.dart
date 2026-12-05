@@ -103,11 +103,9 @@ class VpnGateCountry {
 class VpnGateDirectory {
   static const _cacheKey = 'oryvexcore.vpngate.nodes.v1';
 
+  // Primary Oryvex Cloudflare Worker relay (handles Main Repo -> Mirror Raw -> jsDelivr failover server-side).
   static const _nodeUrls = <String>[
     'https://oryvex.top/api/vpngate/nodes',
-    'https://raw.githubusercontent.com/TernuxPJ/OryvexVPN/main/mirror/vpngate-nodes.json',
-    'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror/vpngate-nodes.json',
-    'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/vpngate-nodes.json',
   ];
 
   static Future<String?> _getUrl(String url, {Duration timeout = const Duration(seconds: 9)}) async {
@@ -169,24 +167,6 @@ class VpnGateDirectory {
     if (cleanIp.isEmpty) return null;
     final direct = await _getUrl('https://oryvex.top/api/vpngate/ovpn?ip=${Uri.encodeQueryComponent(cleanIp)}');
     if (direct != null && direct.contains('remote ')) return direct;
-
-    for (final url in const <String>[
-      'https://raw.githubusercontent.com/TernuxPJ/OryvexVPN/main/mirror/vpngate-ovpn.json',
-      'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror/vpngate-ovpn.json',
-      'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/vpngate-ovpn.json',
-    ]) {
-      final body = await _getUrl(url, timeout: const Duration(seconds: 12));
-      if (body == null || body.isEmpty) continue;
-      try {
-        final decoded = jsonDecode(body);
-        if (decoded is Map && decoded['nodes'] is Map) {
-          final entry = (decoded['nodes'] as Map)[cleanIp];
-          if (entry is Map && entry['ovpn_b64'] is String) {
-            return utf8.decode(base64Decode(entry['ovpn_b64'] as String));
-          }
-        }
-      } catch (_) {}
-    }
     return null;
   }
 }
