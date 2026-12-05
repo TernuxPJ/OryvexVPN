@@ -1124,3 +1124,184 @@ class _AddressRow extends StatelessWidget {
     );
   }
 }
+
+/// Fills the right-column dashboard space below the Bento telemetry cards with:
+/// 1) Quick Dark Accent Theme Swatches + Local Proxy / Setup Replay bar
+/// 2) Live Connection Activity Feed (latest 5 lines + View Activity link)
+class _DashboardRightExtras extends StatelessWidget {
+  const _DashboardRightExtras({
+    required this.controller,
+    required this.onOpenActivity,
+  });
+
+  final CoreController controller;
+  final VoidCallback onOpenActivity;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final s = c.settings;
+    final preset = Ox.presetById(s.accentTheme);
+    final recent = c.lines.length > 5 ? c.lines.sublist(c.lines.length - 5) : c.lines;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 1) Quick Dark Theme & Local Endpoints Card
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Ox.card,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Ox.hairlineSoft),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.palette_outlined, size: 17, color: preset.hi),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Appearance · ${preset.name}',
+                      style: Ox.body(14, weight: FontWeight.w600),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => c.updateSettings((x) => x.onboardingDone = false),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text('Setup Wizard', style: Ox.body(12, weight: FontWeight.w600, color: preset.hi)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final p in Ox.accentPresets)
+                    Tooltip(
+                      message: p.name,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () {
+                          Ox.applyAccentTheme(p.id);
+                          c.updateSettings((x) => x.accentTheme = p.id);
+                        },
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(colors: [p.hi, p.primary]),
+                            border: Border.all(
+                              color: preset.id == p.id ? Colors.white : Colors.white.withValues(alpha: 0.2),
+                              width: preset.id == p.id ? 2.0 : 1.0,
+                            ),
+                          ),
+                          child: preset.id == p.id
+                              ? const Icon(Icons.check_rounded, size: 13, color: Colors.white)
+                              : null,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  _MiniInfoChip(label: 'SOCKS5', value: '127.0.0.1:${s.socksPort}'),
+                  _MiniInfoChip(label: 'HTTP', value: '127.0.0.1:${s.httpPort}'),
+                  _MiniInfoChip(label: 'Mode', value: s.systemProxy ? 'System Proxy' : 'Local Only'),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        // 2) Live Connection Activity Feed Card
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Ox.card,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Ox.hairlineSoft),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.terminal_rounded, size: 17, color: preset.hi),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text('Live Activity', style: Ox.body(14, weight: FontWeight.w600)),
+                  ),
+                  TextButton(
+                    onPressed: onOpenActivity,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text('Full Logs', style: Ox.body(12, weight: FontWeight.w600, color: preset.hi)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (recent.isEmpty)
+                Text(
+                  'Ready to connect. Select any of the 13 engines and press the switch to start.',
+                  style: Ox.body(12.5, color: Ox.secondary),
+                )
+              else
+                for (final entry in recent)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      entry.text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Ox.code(11.5, color: Ox.secondary),
+                    ),
+                  ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MiniInfoChip extends StatelessWidget {
+  const _MiniInfoChip({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: Ox.field,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Ox.hairlineSoft),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('$label: ', style: Ox.body(11, color: Ox.tertiary, weight: FontWeight.w600)),
+          Text(value, style: Ox.code(11, color: Ox.text)),
+        ],
+      ),
+    );
+  }
+}

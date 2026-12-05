@@ -45,7 +45,6 @@ class RepoFetch {
     final clean = relativePath.startsWith('/') ? relativePath.substring(1) : relativePath;
     final endpoints = <(String, String)>[
       (_siteHost, '/$clean?cb=$bust'),
-      ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/mirror/$clean?cb=$bust'),
     ];
     for (final (host, reqPath) in endpoints) {
       final reply = await _tryHost(

@@ -19,6 +19,7 @@ import 'ui/changelog_page.dart';
 import 'ui/maintenance_screen.dart';
 import 'ui/settings_page.dart';
 import 'ui/theme.dart';
+import 'ui/widgets/onboarding_wizard.dart';
 import 'ui/widgets/brand.dart';
 import 'ui/widgets/tor_exit_picker.dart' show CountryFlag;
 import 'ui/widgets/fox_controls.dart';
@@ -772,6 +773,7 @@ class _ShellState extends State<Shell> {
                 ? latest.version
                 : null;
 
+        Ox.applyAccentTheme(c.settings.accentTheme);
         final mq = MediaQuery.of(context);
         final width = mq.size.width;
         final style = width >= 900

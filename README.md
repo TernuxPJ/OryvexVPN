@@ -205,11 +205,12 @@ flowchart TB
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>Obsidian &amp; Electric Royal Blue Design System</h3>
+      <h3>Obsidian Design System · 20 Dark Themes &amp; First-Run Setup</h3>
       <p>Unified across Windows, Android, and <code>oryvex.top</code> with strict flat-matte zero-shadow discipline:</p>
       <ul>
         <li><strong>Palette:</strong> Deep obsidian canvas (<code>#05070B</code>), lifted cards (<code>#0A101D</code>), 1px architectural borders (<code>#233454</code>), and electric royal blue accents (<code>#2563EB</code> / <code>#3B82F6</code>).</li>
-        <li><strong>Desktop Ergonomics:</strong> Mouse-wheel horizontal chip scrolling + <code>&lt;</code> <code>&gt;</code> navigation arrows, tabular numerals on all metrics/timers, and balanced 1380px two-column layout.</li>
+        <li><strong>20 Dark Color Themes &amp; Setup Wizard:</strong> Animated <em>Hello &rarr; Welcome to OryvexVPN</em> first-run setup + 20 browser-style Dark + Accent palettes (Blue/Black, Green/Black, Cyan/Black, Crimson/Black &amp; more) available in Setup, Dashboard &amp; Settings.</li>
+        <li><strong>Responsive Desktop &amp; Mobile Ergonomics:</strong> Mouse-wheel horizontal chip scrolling + <code>&lt;</code> <code>&gt;</code> navigation arrows, tabular numerals on all metrics/timers, and balanced 1380px two-column layout.</li>
       </ul>
     </td>
   </tr>

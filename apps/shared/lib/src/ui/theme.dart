@@ -11,6 +11,24 @@ import 'package:flutter/material.dart';
 /// The surface colours are switched as a group by [setDarkMode]. Widgets read them while they
 /// build, so the app rebuilds every element when the appearance changes (see app.dart): no
 /// widget, const or not, can keep a colour from the other appearance.
+
+/// One of OryvexVPN's 20 browser-style Dark + Accent themes.
+class OxAccentPreset {
+  const OxAccentPreset({
+    required this.id,
+    required this.name,
+    required this.primary,
+    required this.hi,
+    required this.deep,
+  });
+
+  final String id;
+  final String name;
+  final Color primary;
+  final Color hi;
+  final Color deep;
+}
+
 class Ox {
   Ox._();
 
@@ -50,6 +68,52 @@ class Ox {
 
   /// A blue-tinted fill for selected tiles and "on" capsules.
   static Color blueWash = const Color(0x290A6CFF);
+
+  static const List<OxAccentPreset> accentPresets = <OxAccentPreset>[
+    OxAccentPreset(id: 'royal_blue', name: 'Blue & Black', primary: Color(0xFF2563EB), hi: Color(0xFF60A5FA), deep: Color(0xFF1D4ED8)),
+    OxAccentPreset(id: 'emerald', name: 'Green & Black', primary: Color(0xFF10B981), hi: Color(0xFF34D399), deep: Color(0xFF047857)),
+    OxAccentPreset(id: 'cyan', name: 'Cyan & Black', primary: Color(0xFF06B6D4), hi: Color(0xFF22D3EE), deep: Color(0xFF0E7490)),
+    OxAccentPreset(id: 'crimson', name: 'Crimson & Black', primary: Color(0xFFEF4444), hi: Color(0xFFF87171), deep: Color(0xFFB91C1C)),
+    OxAccentPreset(id: 'amber', name: 'Amber & Black', primary: Color(0xFFF59E0B), hi: Color(0xFFFBBF24), deep: Color(0xFFB45309)),
+    OxAccentPreset(id: 'rose', name: 'Rose & Black', primary: Color(0xFFF43F5E), hi: Color(0xFFFB7185), deep: Color(0xFFBE123C)),
+    OxAccentPreset(id: 'teal', name: 'Teal & Black', primary: Color(0xFF14B8A6), hi: Color(0xFF2DD4BF), deep: Color(0xFF0F766E)),
+    OxAccentPreset(id: 'indigo', name: 'Indigo & Black', primary: Color(0xFF6366F1), hi: Color(0xFF818CF8), deep: Color(0xFF4338CA)),
+    OxAccentPreset(id: 'orange', name: 'Sunset & Black', primary: Color(0xFFF97316), hi: Color(0xFFFB923C), deep: Color(0xFFC2410C)),
+    OxAccentPreset(id: 'lime', name: 'Lime & Black', primary: Color(0xFF84CC16), hi: Color(0xFFA3E635), deep: Color(0xFF4D7C0F)),
+    OxAccentPreset(id: 'sky', name: 'Arctic Sky & Black', primary: Color(0xFF0EA5E9), hi: Color(0xFF38BDF8), deep: Color(0xFF0369A1)),
+    OxAccentPreset(id: 'magenta', name: 'Magenta & Black', primary: Color(0xFFEC4899), hi: Color(0xFFF472B6), deep: Color(0xFFBE185D)),
+    OxAccentPreset(id: 'mint', name: 'Mint & Black', primary: Color(0xFF34D399), hi: Color(0xFF6EE7B7), deep: Color(0xFF059669)),
+    OxAccentPreset(id: 'coral', name: 'Coral & Black', primary: Color(0xFFFB7185), hi: Color(0xFFFDA4AF), deep: Color(0xFFE11D48)),
+    OxAccentPreset(id: 'cobalt', name: 'Cobalt & Black', primary: Color(0xFF3B82F6), hi: Color(0xFF93C5FD), deep: Color(0xFF1E40AF)),
+    OxAccentPreset(id: 'gold', name: 'Solar Gold & Black', primary: Color(0xFFEAB308), hi: Color(0xFFFACC15), deep: Color(0xFFA16207)),
+    OxAccentPreset(id: 'jade', name: 'Forest Jade & Black', primary: Color(0xFF22C55E), hi: Color(0xFF4ADE80), deep: Color(0xFF15803D)),
+    OxAccentPreset(id: 'steel', name: 'Titanium & Black', primary: Color(0xFF64748B), hi: Color(0xFF94A3B8), deep: Color(0xFF334155)),
+    OxAccentPreset(id: 'violet', name: 'Violet & Black', primary: Color(0xFF8B5CF6), hi: Color(0xFFA78BFA), deep: Color(0xFF6D28D9)),
+    OxAccentPreset(id: 'lava', name: 'Lava & Black', primary: Color(0xFFEA580C), hi: Color(0xFFF97316), deep: Color(0xFF9A3412)),
+  ];
+
+  static String activeAccentId = 'royal_blue';
+  static Color accent = const Color(0xFF2563EB);
+  static Color accentHi = const Color(0xFF60A5FA);
+  static Color accentDeep = const Color(0xFF1D4ED8);
+
+  static OxAccentPreset presetById(String id) {
+    for (final p in accentPresets) {
+      if (p.id == id) return p;
+    }
+    return accentPresets.first;
+  }
+
+  static void applyAccentTheme(String id) {
+    final p = presetById(id);
+    activeAccentId = p.id;
+    accent = p.primary;
+    accentHi = p.hi;
+    accentDeep = p.deep;
+    link = p.hi;
+    blueWash = p.primary.withValues(alpha: 0.16);
+  }
+
 
   // Type
   static Color text = const Color(0xFFF8FAFC);

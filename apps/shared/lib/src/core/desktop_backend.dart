@@ -652,7 +652,8 @@ try {
 
   Future<void> _startVpngateSession(CoreSettings settings, int run) async {
     _events.add(LineEvent(run, '[*] fetching VPNGate relay directory via Oryvex Worker relay...'));
-    final countries = await VpnGateDirectory.refresh();
+    final relay = settings.vpngateRelayEnabled ? settings.vpngateRelayUrl.trim() : '';
+    final countries = await VpnGateDirectory.refresh(relayUrl: relay);
     if (countries.isEmpty) {
       throw BackendException('Could not load VPNGate relay directory. Check your connection and retry.');
     }
@@ -692,7 +693,7 @@ try {
     chosen ??= countries.first.nodes.first;
 
     _events.add(LineEvent(run, '[*] downloading OpenVPN profile for ${chosen.ip} (${chosen.locationLabel})...'));
-    final ovpn = await VpnGateDirectory.fetchOvpnConfig(chosen.ip);
+    final ovpn = await VpnGateDirectory.fetchOvpnConfig(chosen.ip, relayUrl: relay);
     if (ovpn == null || ovpn.isEmpty) {
       throw BackendException('Could not download OpenVPN config for VPNGate relay ${chosen.ip}.');
     }

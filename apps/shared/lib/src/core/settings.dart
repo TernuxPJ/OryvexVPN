@@ -233,6 +233,8 @@ class CoreSettings {
 
   /// Dark appearance is the first-launch default.
   bool darkTheme = true;
+  String accentTheme = 'royal_blue';
+  bool onboardingDone = false;
 
   /// Android: route the whole phone through the core with a VpnService.
   bool vpnMode = true;
@@ -324,6 +326,8 @@ class CoreSettings {
   String vpngateCountry = '';
   String vpngateCity = '';
   String vpngateNodeIp = '';
+  bool vpngateRelayEnabled = false;
+  String vpngateRelayUrl = '';
   bool get xrayOnly => protocol == 'xray';
   bool get cbypassOnly => protocol == 'cbypass';
   bool get vpngateOnly => protocol == 'vpngate';
@@ -420,6 +424,8 @@ class CoreSettings {
         'vpngateCountry': vpngateCountry,
         'vpngateCity': vpngateCity,
         'vpngateNodeIp': vpngateNodeIp,
+        'vpngateRelayEnabled': vpngateRelayEnabled,
+        'vpngateRelayUrl': vpngateRelayUrl,
         'dnsPrimary': dnsPrimary,
         'dnsSecondary': dnsSecondary,
         'dnsAutoSelect': dnsAutoSelect,
@@ -494,6 +500,8 @@ class CoreSettings {
         'dns': dns,
         'peer': peer,
         'darkTheme': darkTheme,
+        'accentTheme': accentTheme,
+        'onboardingDone': onboardingDone,
         'vpnMode': vpnMode,
         'fakeDns': fakeDns,
         'vpnIpv6': vpnIpv6,
@@ -555,6 +563,8 @@ class CoreSettings {
     s.vpngateCountry = str('vpngateCountry', s.vpngateCountry);
     s.vpngateCity = str('vpngateCity', s.vpngateCity);
     s.vpngateNodeIp = str('vpngateNodeIp', s.vpngateNodeIp);
+    s.vpngateRelayEnabled = flag('vpngateRelayEnabled', s.vpngateRelayEnabled);
+    s.vpngateRelayUrl = str('vpngateRelayUrl', s.vpngateRelayUrl);
     s.dnsPrimary = str('dnsPrimary', s.dnsPrimary);
     s.dnsSecondary = str('dnsSecondary', s.dnsSecondary);
     s.dnsAutoSelect = flag('dnsAutoSelect', s.dnsAutoSelect);
@@ -670,6 +680,8 @@ class CoreSettings {
     // 'exitLoc' (the exit-country check) is gone with the IP / country lookup: ignored if saved.
     s.peer = str('peer', s.peer);
     s.darkTheme = flag('darkTheme', s.darkTheme);
+    s.accentTheme = str('accentTheme', s.accentTheme);
+    s.onboardingDone = flag('onboardingDone', s.onboardingDone);
     s.vpnMode = flag('vpnMode', s.vpnMode);
     s.fakeDns = flag('fakeDns', s.fakeDns);
     s.vpnIpv6 = flag('vpnIpv6', s.vpnIpv6);

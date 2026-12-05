@@ -290,8 +290,6 @@ class TorExitDirectory {
   // OryvexVirtualVP public mirror
   static const List<String> _remoteEndpoints = <String>[
     'https://oryvex.top/api/towix/exits',
-    'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror/tor-exits-cities.json',
-    'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/tor-exits-cities.json',
   ];
 
   /// Fetches the pre-verified multi-city exit directory from primary Worker API

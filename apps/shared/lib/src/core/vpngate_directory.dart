@@ -146,8 +146,13 @@ class VpnGateDirectory {
     return const <VpnGateCountry>[];
   }
 
-  static Future<List<VpnGateCountry>> refresh() async {
-    for (final url in _nodeUrls) {
+  static Future<List<VpnGateCountry>> refresh({String relayUrl = ''}) async {
+    final base = relayUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final urls = <String>[
+      if (base.startsWith('https://') || base.startsWith('http://')) '$base/api/vpngate/nodes',
+      ..._nodeUrls,
+    ];
+    for (final url in urls) {
       final body = await _getUrl(url);
       if (body == null || body.isEmpty) continue;
       final countries = parseCountries(body);
@@ -162,9 +167,14 @@ class VpnGateDirectory {
     return loadCached();
   }
 
-  static Future<String?> fetchOvpnConfig(String ip) async {
+  static Future<String?> fetchOvpnConfig(String ip, {String relayUrl = ''}) async {
     final cleanIp = ip.trim();
     if (cleanIp.isEmpty) return null;
+    final base = relayUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (base.startsWith('https://') || base.startsWith('http://')) {
+      final custom = await _getUrl('$base/api/vpngate/ovpn?ip=${Uri.encodeQueryComponent(cleanIp)}');
+      if (custom != null && custom.contains('remote ')) return custom;
+    }
     final direct = await _getUrl('https://oryvex.top/api/vpngate/ovpn?ip=${Uri.encodeQueryComponent(cleanIp)}');
     if (direct != null && direct.contains('remote ')) return direct;
     return null;

@@ -1235,6 +1235,9 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     if (path === '/api/vpngate/ovpn' && request.method === 'GET') {
       return serveVpnGateOvpn(env, url);
     }
+    if (path === '/api/relay/vpngate-worker.js' && request.method === 'GET') {
+      return serveVpnGateRelayScript(env);
+    }
     if (path === '/api/vpngate/live' && request.method === 'GET') {
       return serveVpnGateLive();
     }
@@ -1730,5 +1733,34 @@ async function serveVpnGateLive(): Promise<Response> {
       headers: { 'Access-Control-Allow-Origin': '*' },
     });
   }
+}
+
+async function serveVpnGateRelayScript(env: Env): Promise<Response> {
+  const ghToken = (env as unknown as Record<string, string | undefined>).GITHUB_TOKEN;
+  const urls = [
+    'https://api.github.com/repos/TernuxPJ/OryvexVPN/contents/mirror/vpngate-relay-worker.js?ref=main',
+    'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror/vpngate-relay-worker.js',
+    'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/vpngate-relay-worker.js',
+  ];
+  for (const u of urls) {
+    try {
+      const headers: Record<string, string> = { 'User-Agent': 'OryvexVPN-Worker/3.0' };
+      if (ghToken && u.includes('api.github.com')) {
+        headers['Authorization'] = `Bearer ${ghToken}`;
+        headers['Accept'] = 'application/vnd.github.raw+json';
+      }
+      const res = await fetch(u, { headers, cf: { cacheTtl: 300, cacheEverything: true } } as RequestInit);
+      if (res.ok) {
+        return new Response(await res.text(), {
+          headers: {
+            'Content-Type': 'application/javascript; charset=utf-8',
+            'Cache-Control': 'public, max-age=300',
+            'Access-Control-Allow-Origin': '*',
+          },
+        });
+      }
+    } catch {}
+  }
+  return new Response('// vpngate relay template unavailable', { status: 502 });
 }
 

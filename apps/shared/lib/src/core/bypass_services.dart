@@ -158,7 +158,6 @@ Future<BypassListResult> fetchBypassList(
   // Try primary oryvex.top first, then fall back to the OryvexVirtualVP mirror.
   final endpoints = <(String, String)>[
     (_siteHost, txtPath),
-    ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/mirror/bypasslist/$encodedFolder/bypass.txt?cb=$bust'),
   ];
   final portsToTry = <int?>[if (socksPort != null) socksPort, null];
   outer:

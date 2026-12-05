@@ -559,12 +559,13 @@ class _VpnPillSwitchPainter extends CustomPainter {
     final double h = pillH * frame.scale;
     final Rect track = Rect.fromCenter(center: c, width: w, height: h);
     final double rTrack = h / 2.0;
+    final RRect trackRR = RRect.fromRectAndRadius(track, Radius.circular(rTrack));
 
-    // 1) Halo around the pill
+    // 1) Refined concentric architectural radar halo when active/connecting
     if (frame.glow > 0.01) {
-      for (int i = 0; i < 5; i++) {
-        final double k = i / 4.0;
-        final double e = h * (0.06 + 0.30 * k);
+      for (int i = 0; i < 4; i++) {
+        final double k = i / 3.0;
+        final double e = h * (0.06 + 0.24 * k);
         final RRect halo = RRect.fromRectAndRadius(
           track.inflate(e),
           Radius.circular(rTrack + e),
@@ -572,18 +573,18 @@ class _VpnPillSwitchPainter extends CustomPainter {
         canvas.drawRRect(
           halo,
           Paint()
-            ..color = _kOnBlue.withValues(
-              alpha: (frame.glow * 0.10 * (1.0 - k * 0.7)).clamp(0.0, 1.0),
+            ..color = Ox.accent.withValues(
+              alpha: (frame.glow * 0.11 * (1.0 - k * 0.72)).clamp(0.0, 1.0),
             )
             ..style = PaintingStyle.fill,
         );
       }
     }
 
-    // 2) One-shot expanding pill outline ripple
+    // 2) Crisp one-shot expanding pulse outline on connect lock-in
     if (frame.ripple < 1.0) {
       final double t = _easeOutQuad4(frame.ripple);
-      final double e = h * 0.45 * t;
+      final double e = h * 0.42 * t;
       final RRect rippleRect = RRect.fromRectAndRadius(
         track.inflate(e),
         Radius.circular(rTrack + e),
@@ -591,52 +592,125 @@ class _VpnPillSwitchPainter extends CustomPainter {
       canvas.drawRRect(
         rippleRect,
         Paint()
-          ..color = _kOnBlue.withValues(alpha: (0.6 * (1.0 - t)).clamp(0.0, 1.0))
+          ..color = Ox.accentHi.withValues(alpha: (0.72 * (1.0 - t)).clamp(0.0, 1.0))
           ..style = PaintingStyle.stroke
-          ..strokeWidth = h * 0.04 * (1.0 - t) + 0.5,
+          ..strokeWidth = h * 0.036 * (1.0 - t) + 0.8,
       );
     }
 
-    // 3) Track
-    final Color trackColor =
-        Color.lerp(_kOffTrack, _kOnBlue, frame.onT) ?? _kOffTrack;
+    // 3) Modern machined gradient track (Obsidian Slate -> Electric Royal Blue)
+    final Color leftC = Color.lerp(const Color(0xFF0C1426), Ox.accentDeep, frame.onT)!;
+    final Color midC = Color.lerp(const Color(0xFF13203A), Ox.accent, frame.onT)!;
+    final Color rightC = Color.lerp(const Color(0xFF1A2B4C), Ox.accentHi, frame.onT)!;
     canvas.drawRRect(
-      RRect.fromRectAndRadius(track, Radius.circular(rTrack)),
+      trackRR,
       Paint()
-        ..color = trackColor
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [leftC, midC, rightC],
+          stops: const [0.0, 0.55, 1.0],
+        ).createShader(track)
         ..style = PaintingStyle.fill,
     );
 
-    // 4) Sliding knob with spring overshoot & velocity squash-and-stretch
-    final double pad = h * 0.09;
+    // 3b) Subtle top glass sheen inside track
+    canvas.save();
+    canvas.clipRRect(trackRR);
+    final Rect sheenRect = Rect.fromLTWH(track.left, track.top, track.width, track.height * 0.48);
+    canvas.drawRect(
+      sheenRect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: 0.14 + 0.08 * frame.onT),
+            Colors.white.withValues(alpha: 0.0),
+          ],
+        ).createShader(sheenRect),
+    );
+
+    // 3c) Minimal directional slide cues (>>) when disconnected, subtle power bar when connected
+    final double cueAlpha = ((1.0 - frame.onT) * 0.36).clamp(0.0, 1.0);
+    if (cueAlpha > 0.02) {
+      final Paint cuePaint = Paint()
+        ..color = Ox.accentHi.withValues(alpha: cueAlpha)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      for (int idx = 0; idx < 2; idx++) {
+        final double cx = track.right - h * (0.48 - idx * 0.14);
+        final double cy = c.dy;
+        final double arm = h * 0.085;
+        final Path chev = Path()
+          ..moveTo(cx - arm * 0.5, cy - arm)
+          ..lineTo(cx + arm * 0.5, cy)
+          ..lineTo(cx - arm * 0.5, cy + arm);
+        canvas.drawPath(chev, cuePaint);
+      }
+    }
+    canvas.restore();
+
+    // 3d) Architectural 1.5px precision bezel rim
+    final Color rimColor = Color.lerp(
+      const Color(0xFF2B3F66),
+      Ox.accentHi.withValues(alpha: 0.72),
+      frame.onT,
+    )!;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(track.deflate(0.75), Radius.circular(rTrack - 0.75)),
+      Paint()
+        ..color = rimColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+
+    // 4) Sliding ceramic-metallic knob with spring overshoot & subtle squash-and-stretch
+    final double pad = h * 0.085;
     final double d = h - 2.0 * pad;
     final double xLeft = track.left + pad + d / 2.0;
     final double xRight = track.right - pad - d / 2.0;
     final double kx = xLeft + (xRight - xLeft) * frame.progress;
-    final double stretch = math.min(0.22, frame.vel.abs() * 0.045);
+    final double stretch = math.min(0.20, frame.vel.abs() * 0.042);
     final double kw = d * (1.0 + stretch);
-    final double kh = d * (1.0 - stretch * 0.35);
-    final Rect knob =
-        Rect.fromCenter(center: Offset(kx, c.dy), width: kw, height: kh);
-    final Color knobColor =
-        Color.lerp(_kOffKnob, Colors.white, frame.onT) ?? _kOffKnob;
+    final double kh = d * (1.0 - stretch * 0.32);
+    final Rect knob = Rect.fromCenter(center: Offset(kx, c.dy), width: kw, height: kh);
+    final RRect knobRR = RRect.fromRectAndRadius(knob, Radius.circular(kh / 2.0));
+
+    final Color knobTop = Color.lerp(const Color(0xFF334A75), const Color(0xFFFFFFFF), frame.onT)!;
+    final Color knobBot = Color.lerp(const Color(0xFF1E2D4A), const Color(0xFFE0ECFF), frame.onT)!;
     canvas.drawRRect(
-      RRect.fromRectAndRadius(knob, Radius.circular(kh / 2.0)),
+      knobRR,
       Paint()
-        ..color = knobColor
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [knobTop, knobBot],
+        ).createShader(knob)
         ..style = PaintingStyle.fill,
     );
 
-    // 5) Oryvex Icon inside the knob (open ring with top-right gap + dot)
+    // Crisp inner rim on knob
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(knob.deflate(0.7), Radius.circular((kh / 2.0) - 0.7)),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.28 + 0.42 * frame.onT)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+
+    // 5) Oryvex Emblem inside the knob (animated open ring + locking core dot)
     final Offset ic = Offset(kx, c.dy);
-    final double s = d * 0.9;
+    final double s = d * 0.88;
     Offset polar(double ang, double dist) =>
         ic + Offset(math.cos(ang) * dist, math.sin(ang) * dist);
 
-    final Color baseInk = Color.lerp(Colors.white, _kOnBlue, frame.onT) ?? Colors.white;
+    final Color baseInk = Color.lerp(const Color(0xFFE2ECFF), Ox.accentDeep, frame.onT)!;
     final Color ink = baseInk.withValues(alpha: frame.ringAlpha.clamp(0.0, 1.0));
     final double r = s * 0.255 * frame.ringScale;
-    final double sw = s * 0.105;
+    final double sw = s * 0.108;
     const double gapCenter = -math.pi / 4.0;
     final double half = frame.gap * (38.0 * math.pi / 180.0);
 
@@ -660,7 +734,7 @@ class _VpnPillSwitchPainter extends CustomPainter {
       );
     }
 
-    final double dotR = s * (0.055 + 0.02 * (1.0 - frame.dotDist));
+    final double dotR = s * (0.058 + 0.022 * (1.0 - frame.dotDist));
     final double dotOffset = frame.dotDist * r * 1.25 / frame.ringScale;
     canvas.drawCircle(
       polar(gapCenter + frame.rot, dotOffset),

@@ -96,7 +96,9 @@ class _VpnGatePickerState extends State<VpnGatePicker> {
         final cached = await VpnGateDirectory.loadCached();
         if (cached.isNotEmpty && mounted) setState(() => _countries = cached);
       }
-      final fresh = await VpnGateDirectory.refresh();
+      final s = widget.controller.settings;
+      final relay = s.vpngateRelayEnabled ? s.vpngateRelayUrl.trim() : '';
+      final fresh = await VpnGateDirectory.refresh(relayUrl: relay);
       if (fresh.isNotEmpty && mounted) setState(() => _countries = fresh);
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -198,6 +200,40 @@ class _VpnGatePickerState extends State<VpnGatePicker> {
                 : 'Active: ${chosenCc.toUpperCase()}${s.vpngateCity.isNotEmpty ? " · ${s.vpngateCity}" : ""}${s.vpngateNodeIp.isNotEmpty ? " · ${s.vpngateNodeIp}" : ""}',
             style: Ox.body(11.5, color: Ox.secondary),
           ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Icon(Icons.cloud_done_outlined, size: 15, color: Ox.secondary),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text('Personal VPNGate Relay (Worker)', style: Ox.body(12.5, weight: FontWeight.w500)),
+              ),
+              Switch(
+                value: s.vpngateRelayEnabled,
+                onChanged: (v) => widget.controller.updateSettings((x) => x.vpngateRelayEnabled = v),
+              ),
+            ],
+          ),
+          if (s.vpngateRelayEnabled) ...[
+            const SizedBox(height: 6),
+            TextFormField(
+              initialValue: s.vpngateRelayUrl,
+              style: Ox.code(12, color: Ox.text),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'https://your-vpngate-relay.workers.dev',
+                hintStyle: Ox.code(11.5, color: Ox.tertiary),
+                filled: true,
+                fillColor: Ox.field,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: Ox.hairlineSoft),
+                ),
+              ),
+              onChanged: (v) => widget.controller.updateSettings((x) => x.vpngateRelayUrl = v.trim()),
+            ),
+          ],
+
         ],
       ),
     );

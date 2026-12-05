@@ -96,6 +96,99 @@ class _SettingsPageState extends State<SettingsPage> {
 
         bool show(_SettingsCategory cat) => _category == _SettingsCategory.all || _category == cat;
 
+        final activeThemePreset = Ox.presetById(s.accentTheme);
+        final appearanceSection = OxSection(
+          title: 'Appearance & Dark Themes',
+          icon: Icons.palette_outlined,
+          footer: 'Always Dark Obsidian canvas with 20 selectable accent color palettes (${activeThemePreset.name}).',
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 460;
+                  final cols = compact ? 2 : (constraints.maxWidth < 720 ? 3 : 4);
+                  final tileW = ((constraints.maxWidth - (cols - 1) * 8) / cols).floorToDouble();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final p in Ox.accentPresets)
+                            InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () {
+                                Ox.applyAccentTheme(p.id);
+                                c.updateSettings((x) => x.accentTheme = p.id);
+                              },
+                              child: Container(
+                                width: tileW,
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                                decoration: BoxDecoration(
+                                  color: activeThemePreset.id == p.id
+                                      ? p.primary.withValues(alpha: 0.16)
+                                      : Ox.field,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: activeThemePreset.id == p.id ? p.primary : Ox.hairlineSoft,
+                                    width: activeThemePreset.id == p.id ? 1.5 : 1.0,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 18,
+                                      height: 18,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        gradient: LinearGradient(colors: [p.hi, p.primary]),
+                                        border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+                                      ),
+                                      child: activeThemePreset.id == p.id
+                                          ? const Icon(Icons.check_rounded, size: 12, color: Colors.white)
+                                          : null,
+                                    ),
+                                    const SizedBox(width: 7),
+                                    Expanded(
+                                      child: Text(
+                                        p.name.replaceAll(' & Black', ''),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Ox.body(12, weight: FontWeight.w600, color: Ox.text),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton.icon(
+                          onPressed: () => c.updateSettings((x) => x.onboardingDone = false),
+                          icon: Icon(Icons.auto_awesome_rounded, size: 16, color: activeThemePreset.hi),
+                          label: Text(
+                            'Run Initial Setup Wizard',
+                            style: Ox.body(13, weight: FontWeight.w600, color: activeThemePreset.hi),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: activeThemePreset.primary.withValues(alpha: 0.5)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+
         final generalSection = OxSection(
           title: 'App behavior',
           icon: Icons.widgets_outlined,
@@ -646,6 +739,7 @@ class _SettingsPageState extends State<SettingsPage> {
         final leftColumn = <Widget>[
           if (show(_SettingsCategory.general)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.general),
+            appearanceSection,
             generalSection,
           ],
           if (show(_SettingsCategory.connection)) ...[
