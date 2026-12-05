@@ -436,7 +436,27 @@ pub fn summarize(body: &str) -> Option<Directory> {
         country
             .top
             .sort_by(|a, b| b.bw.cmp(&a.bw).then_with(|| a.nick.cmp(&b.nick)));
-        country.top.truncate(TOP_RELAYS);
+        // Diversify across /24 subnets (max 2 per /24 first) so countries show multiple cities/datacenters
+        let mut seen_subnet: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        let mut diverse: Vec<ExitRelay> = Vec::with_capacity(TOP_RELAYS);
+        let mut overflow: Vec<ExitRelay> = Vec::new();
+        for r in country.top.drain(..) {
+            let prefix = r.ip.rsplit_once('.').map(|(p, _)| p.to_string()).unwrap_or_else(|| r.nick.clone());
+            let cnt = seen_subnet.entry(prefix).or_insert(0);
+            if *cnt < 2 && diverse.len() < TOP_RELAYS {
+                *cnt += 1;
+                diverse.push(r);
+            } else {
+                overflow.push(r);
+            }
+        }
+        for r in overflow {
+            if diverse.len() >= TOP_RELAYS {
+                break;
+            }
+            diverse.push(r);
+        }
+        country.top = diverse;
     }
     countries.sort_by(|a, b| {
         b.bandwidth

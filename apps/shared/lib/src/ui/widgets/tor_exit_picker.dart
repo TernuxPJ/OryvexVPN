@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 
 
 import '../../core/controller.dart';
+import '../../core/https_client.dart';
 import '../../core/settings.dart';
 import '../../core/tor_exits.dart';
 import '../theme.dart';
@@ -709,23 +711,95 @@ class _CountryNodesModal extends StatefulWidget {
   State<_CountryNodesModal> createState() => _CountryNodesModalState();
 }
 
+final Map<String, ({String city, String region})> _exitSubnetGeoCache = <String, ({String city, String region})>{};
+
+String _ipSubnetKey(String ip) {
+  final dot = ip.lastIndexOf('.');
+  return dot > 0 ? ip.substring(0, dot) : ip;
+}
+
 class _CountryNodesModalState extends State<_CountryNodesModal> {
   String _cityFilter = '';
+  bool _loadingGeo = false;
 
   @override
   void initState() {
     super.initState();
     _cityFilter = widget.selectedCity;
+    _resolveMissingCities();
+  }
+
+  Future<void> _resolveMissingCities() async {
+    final toLookup = <String, String>{};
+    for (final r in widget.country.top) {
+      if (r.city.isNotEmpty || r.ip.isEmpty) continue;
+      final key = _ipSubnetKey(r.ip);
+      if (!_exitSubnetGeoCache.containsKey(key) && !toLookup.containsKey(key)) {
+        toLookup[key] = r.ip;
+      }
+    }
+    if (toLookup.isEmpty) return;
+    setState(() => _loadingGeo = true);
+
+    Future<void> probeOne(String key, String ip) async {
+      for (final (host, reqPath) in <(String, String)>[
+        ('ipwho.is', '/$ip'),
+        ('freeipapi.com', '/api/json/$ip'),
+      ]) {
+        try {
+          final reply = await HttpsGet.fetch(host, reqPath, timeout: const Duration(seconds: 5));
+          if (!reply.ok || reply.body.isEmpty) continue;
+          final j = jsonDecode(reply.body);
+          if (j is! Map || j['success'] == false) continue;
+          final city = ((j['city'] ?? j['cityName']) as String?)?.trim() ?? '';
+          final region = ((j['region'] ?? j['regionName']) as String?)?.trim() ?? '';
+          if (city.isNotEmpty || region.isNotEmpty) {
+            _exitSubnetGeoCache[key] = (city: city.isNotEmpty ? city : region, region: region);
+            return;
+          }
+        } catch (_) {}
+      }
+    }
+
+    await Future.wait([for (final e in toLookup.entries.take(12)) probeOne(e.key, e.value)]);
+    if (mounted) setState(() => _loadingGeo = false);
+  }
+
+  String _cityOf(TorExitRelay r) {
+    if (r.city.isNotEmpty) return r.city;
+    if (r.ip.isNotEmpty) {
+      final cached = _exitSubnetGeoCache[_ipSubnetKey(r.ip)];
+      if (cached != null && cached.city.isNotEmpty) return cached.city;
+    }
+    return r.region;
+  }
+
+  String _locationLabelOf(TorExitRelay r, String fallbackCountry) {
+    final c = _cityOf(r);
+    var reg = r.region;
+    if (reg.isEmpty && r.ip.isNotEmpty) {
+      reg = _exitSubnetGeoCache[_ipSubnetKey(r.ip)]?.region ?? '';
+    }
+    if (c.isNotEmpty && reg.isNotEmpty && reg.toLowerCase() != c.toLowerCase()) {
+      return '$c, $reg';
+    }
+    return c.isNotEmpty ? c : fallbackCountry;
   }
 
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final country = widget.country;
-    final cities = country.cities;
+    final bwByCity = <String, int>{};
+    for (final r in country.top) {
+      final c = _cityOf(r);
+      if (c.isEmpty) continue;
+      bwByCity[c] = (bwByCity[c] ?? 0) + r.bandwidth;
+    }
+    final cities = bwByCity.keys.toList()..sort((a, b) => (bwByCity[b] ?? 0).compareTo(bwByCity[a] ?? 0));
     final relays = _cityFilter.isEmpty
         ? country.top
-        : country.top.where((r) => (r.city.isNotEmpty ? r.city : r.region) == _cityFilter).toList();
+        : country.top.where((r) => _cityOf(r) == _cityFilter).toList();
 
     return Dialog(
       backgroundColor: Ox.card,
@@ -845,7 +919,7 @@ class _CountryNodesModalState extends State<_CountryNodesModal> {
                 children: [
                   Expanded(
                     child: Text(
-                      _cityFilter.isEmpty ? 'Top Exit Nodes' : 'Exit Nodes in $_cityFilter',
+                      _loadingGeo ? 'Resolving cities & regions…' : (_cityFilter.isEmpty ? 'Top Exit Nodes' : 'Exit Nodes in $_cityFilter'),
                       style: Ox.body(12.5, weight: FontWeight.w600, color: Ox.tertiary),
                     ),
                   ),
@@ -864,7 +938,7 @@ class _CountryNodesModalState extends State<_CountryNodesModal> {
                 separatorBuilder: (_, __) => const SizedBox(height: 6),
                 itemBuilder: (context, index) {
                   final r = relays[index];
-                  final cityLabel = r.locationLabel.isNotEmpty ? r.locationLabel : country.name;
+                  final cityLabel = _locationLabelOf(r, country.name);
                   final nodeId = r.ip.isNotEmpty ? r.ip : r.nickname;
                   final isSelected = widget.selectedNode == nodeId && nodeId.isNotEmpty;
                   return Material(
@@ -873,7 +947,7 @@ class _CountryNodesModalState extends State<_CountryNodesModal> {
                     child: InkWell(
                       borderRadius: BorderRadius.circular(12),
                       onTap: () => Navigator.of(context).pop((
-                        city: r.city.isNotEmpty ? r.city : (r.region.isNotEmpty ? r.region : _cityFilter),
+                        city: _cityOf(r).isNotEmpty ? _cityOf(r) : _cityFilter,
                         node: nodeId,
                       )),
                       child: Container(
