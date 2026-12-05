@@ -504,6 +504,13 @@ class CoreController extends ChangeNotifier {
     settings = await CoreSettings.load();
     plan = ConnectionPlan.of(settings, android: backend.isAndroid);
     torExits = await TorExitDirectory.load();
+    unawaited(TorExitDirectory.fetchRemote().then((remote) {
+      if (remote != null && remote.countries.isNotEmpty) {
+        torExits = remote;
+        unawaited(remote.save());
+        notifyListeners();
+      }
+    }));
     history = await SessionHistory.load();
     if (Platform.isWindows) {
       if (WinProxy.hasBackup) {
@@ -1154,7 +1161,7 @@ class CoreController extends ChangeNotifier {
     // The core's exit directory: one machine-readable line, kept out of Activity.
     final directory = TorExitDirectory.fromLogLine(msg);
     if (directory != null) {
-      torExits = directory;
+      torExits = torExits.mergeCoreUpdate(directory);
       if (directory.source != 'bundled') unawaited(directory.save());
       _scheduleNotify();
       return;

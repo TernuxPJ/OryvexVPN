@@ -1,0 +1,65 @@
+name: Sync Towix Exit Cities
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-towix-exits
+  cancel-in-progress: false
+
+jobs:
+  sync-exits:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout OryvexVPN (Main Repo)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Scan, Diversify & Verify Towix Exit Cities
+        run: |
+          python3 tools/sync_towix_exits.py \
+            --out mirror/tor-exits-cities.json \
+            --existing mirror/tor-exits-cities.json \
+            --verify
+
+      - name: Commit & Push to Main Repo (OryvexVPN)
+        run: |
+          git config user.name "oryvexofficial"
+          git config user.email "oryvex_official@proton.me"
+          git add mirror/tor-exits-cities.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(towix): sync verified exit cities directory"
+            git push
+          else
+            echo "No changes in main repo."
+          fi
+
+      - name: Sync to Public Mirror Repo (OryvexVirtualVP)
+        if: ${{ secrets.MIRROR_GITHUB_TOKEN != '' }}
+        env:
+          MIRROR_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN }}
+        run: |
+          git clone --depth=1 "https://x-access-token:${MIRROR_TOKEN}@github.com/TernuxPJ/OryvexVirtualVP.git" /tmp/mirror_repo
+          mkdir -p /tmp/mirror_repo/mirror
+          cp mirror/tor-exits-cities.json /tmp/mirror_repo/mirror/tor-exits-cities.json
+          cd /tmp/mirror_repo
+          git config user.name "oryvexofficial"
+          git config user.email "oryvex_official@proton.me"
+          git add mirror/tor-exits-cities.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(mirror): sync verified towix exit cities directory"
+            git push
+          else
+            echo "No changes in mirror repo."
+          fi

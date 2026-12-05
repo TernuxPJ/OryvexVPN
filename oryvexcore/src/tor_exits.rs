@@ -32,7 +32,7 @@ pub const FASTEST_CANDIDATES: usize = 6;
 /// How many circuits `--tor-exit-best` measures side by side in the chosen country.
 pub const BEST_PROBES: usize = 4;
 /// How many of a country's strongest exit relays travel with the directory.
-const TOP_RELAYS: usize = 5;
+const TOP_RELAYS: usize = 15;
 
 /// Every country that has hosted Tor exit relays in recent years, best served first. Used before
 /// the first directory fetch, so the apps can offer every exit location from the start, and to

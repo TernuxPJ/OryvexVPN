@@ -231,6 +231,88 @@ async function serveRelayWorkerScript(
   }
 }
 
+
+async function serveTowixExitsDirectory(env: Env, url: URL): Promise<Response> {
+  const sys = await readSystemConfig(env);
+  const ccFilter = (url.searchParams.get('cc') || '').trim().toLowerCase();
+  const sources: Array<{ name: string; fetchFn: () => Promise<Response> }> = [];
+
+  if (sys.token && sys.repo) {
+    const ghUrl = `https://api.github.com/repos/${sys.repo}/contents/mirror/tor-exits-cities.json?ref=${encodeURIComponent(sys.branch || 'main')}`;
+    sources.push({
+      name: 'main-repo',
+      fetchFn: () => fetch(ghUrl, {
+        headers: ghHeadersWithToken(sys.token, 'application/vnd.github.raw+json'),
+        cf: { cacheTtl: 300, cacheEverything: true } as any,
+      }),
+    });
+  }
+
+  // OryvexVirtualVP public mirror fallbacks
+  sources.push({
+    name: 'mirror-github',
+    fetchFn: () => fetch('https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror/tor-exits-cities.json', {
+      headers: { 'User-Agent': USER_AGENT, 'Accept': 'application/json' },
+      cf: { cacheTtl: 300, cacheEverything: true } as any,
+    }),
+  });
+  sources.push({
+    name: 'mirror-jsdelivr',
+    fetchFn: () => fetch('https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/tor-exits-cities.json', {
+      headers: { 'User-Agent': USER_AGENT, 'Accept': 'application/json' },
+      cf: { cacheTtl: 300, cacheEverything: true } as any,
+    }),
+  });
+
+  for (const src of sources) {
+    try {
+      const res = await src.fetchFn();
+      if (!res.ok) continue;
+      const text = await res.text();
+      const parsed = JSON.parse(text);
+      if (!parsed || !Array.isArray(parsed.countries) || parsed.countries.length === 0) continue;
+
+      if (ccFilter) {
+        const match = parsed.countries.find((c: any) => String(c.cc || '').toLowerCase() === ccFilter);
+        if (!match) {
+          return jsonResponse({ ok: false, error: `Country '${ccFilter}' not found` }, 404, 60, {
+            'X-Exits-Source': src.name,
+          });
+        }
+        return jsonResponse(
+          {
+            ok: true,
+            updated: parsed.updated || 0,
+            updated_iso: parsed.updated_iso || '',
+            source: parsed.source || 'oryvex-directory',
+            country: match,
+          },
+          200,
+          300,
+          { 'X-Exits-Source': src.name },
+        );
+      }
+
+      const bytes = UTF8_ENC.encode(text);
+      return new Response(bytes, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Length': String(bytes.byteLength),
+          'Cache-Control': 'public, max-age=300, no-transform',
+          'Access-Control-Allow-Origin': '*',
+          'X-Content-Type-Options': 'nosniff',
+          'X-Exits-Source': src.name,
+        },
+      });
+    } catch (_) {
+      continue;
+    }
+  }
+
+  return jsonResponse({ ok: false, error: 'Towix exits directory temporarily unavailable' }, 503, 0);
+}
+
 function siteOrigin(env: Env): string { return `https://${(env.SITE_DOMAIN || 'oryvex.top').trim()}`; }
 
 const UTF8_ENC = new TextEncoder();
@@ -1137,6 +1219,14 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       request.method === 'GET'
     ) {
       return serveRelayWorkerScript(env, 'towix-relay/worker.js');
+    }
+
+    // 2c. Verified Towix Exit Countries, Cities & Nodes API (Main Repo + Public Mirror fallback)
+    if (
+      (path === '/api/towix/exits' || path === '/api/tor/exits') &&
+      request.method === 'GET'
+    ) {
+      return serveTowixExitsDirectory(env, url);
     }
 
     // 3. Single-Request Edge-Cached Bootstrap API for Website Pages (100% D1 + private release)

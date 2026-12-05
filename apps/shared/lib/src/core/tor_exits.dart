@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -202,7 +203,7 @@ class TorExitDirectory {
   final String source;
   final List<TorExitCountry> countries;
 
-  static const _cacheKey = 'oryvexcore.tor.exits.v1';
+  static const _cacheKey = 'oryvexcore.tor.exits.v2';
   static const _marker = '[=] tor-exits ';
 
   bool get isBundled => source == 'bundled';
@@ -279,6 +280,71 @@ class TorExitDirectory {
     final m = _using.firstMatch(message);
     if (m == null) return null;
     return (m.group(1)!.toLowerCase(), int.tryParse(m.group(2) ?? ''));
+  }
+
+
+  /// Whether this directory already includes resolved city/region names.
+  bool get hasCities => countries.any((c) => c.top.any((r) => r.city.isNotEmpty || r.region.isNotEmpty));
+
+  /// Primary (non-mirror Worker API) + Public Mirror fallbacks.
+  // OryvexVirtualVP public mirror
+  static const List<String> _remoteEndpoints = <String>[
+    'https://oryvex.top/api/towix/exits',
+    'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror/tor-exits-cities.json',
+    'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/tor-exits-cities.json',
+  ];
+
+  /// Fetches the pre-verified multi-city exit directory from primary Worker API
+  /// with automatic fallback to public mirror endpoints.
+  static Future<TorExitDirectory?> fetchRemote({Duration timeout = const Duration(seconds: 12)}) async {
+    for (final endpoint in _remoteEndpoints) {
+      HttpClient? client;
+      try {
+        client = HttpClient()..connectionTimeout = timeout;
+        final req = await client.getUrl(Uri.parse(endpoint)).timeout(timeout);
+        req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+        req.headers.set(HttpHeaders.userAgentHeader, 'OryvexVPN/2.0');
+        final res = await req.close().timeout(timeout);
+        if (res.statusCode != 200) continue;
+        final body = await res.transform(utf8.decoder).join().timeout(timeout);
+        final parsed = decode(body);
+        if (parsed != null && parsed.countries.isNotEmpty) {
+          return parsed;
+        }
+      } catch (_) {
+        continue;
+      } finally {
+        client?.close(force: true);
+      }
+    }
+    return null;
+  }
+
+  /// Merges a core-emitted Onionoo update without losing resolved city/region data.
+  TorExitDirectory mergeCoreUpdate(TorExitDirectory incoming) {
+    if (incoming.hasCities || !hasCities) return incoming;
+    final existingByCode = <String, TorExitCountry>{for (final c in countries) c.code: c};
+    final merged = <TorExitCountry>[];
+    for (final c in incoming.countries) {
+      final prev = existingByCode[c.code];
+      if (prev != null && prev.top.any((r) => r.city.isNotEmpty || r.region.isNotEmpty)) {
+        merged.add(TorExitCountry(
+          code: c.code,
+          name: c.name,
+          relays: c.relays > 0 ? c.relays : prev.relays,
+          bandwidth: c.bandwidth > 0 ? c.bandwidth : prev.bandwidth,
+          probability: c.probability > 0 ? c.probability : prev.probability,
+          top: prev.top,
+        ));
+      } else {
+        merged.add(c);
+      }
+    }
+    return TorExitDirectory(
+      updated: updated ?? incoming.updated,
+      source: source,
+      countries: merged.isNotEmpty ? merged : countries,
+    );
   }
 
   static Future<TorExitDirectory> load() async {
