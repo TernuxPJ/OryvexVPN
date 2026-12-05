@@ -18,7 +18,7 @@ Future<UpdateInfo?> checkForUpdate(String currentVersion, {int? socksPort}) asyn
   const endpoints = <(String, String, Map<String, String>)>[
     ('oryvex.top', '/api/release', {'Accept': 'application/json', 'User-Agent': 'OryvexVPN-update-check'}),
     (
-      'api.github.com',
+      'api.github.com', // OryvexVirtualVP public mirror
       '/repos/$kMirrorReleasesRepo/releases/latest',
       {'Accept': 'application/vnd.github+json', 'User-Agent': 'OryvexVPN-update-check'},
     ),

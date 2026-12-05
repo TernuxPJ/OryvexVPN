@@ -322,7 +322,7 @@ class UpdateService extends ChangeNotifier {
         const {'Accept': 'application/json', 'User-Agent': 'OryvexVPN-update-check'},
       ),
       (
-        'api.github.com',
+        'api.github.com', // OryvexVirtualVP public mirror
         '/repos/$kMirrorReleasesRepo/releases/latest',
         const {'Accept': 'application/vnd.github+json', 'User-Agent': 'OryvexVPN-update-check'},
       ),
