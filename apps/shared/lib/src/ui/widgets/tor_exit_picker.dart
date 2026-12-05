@@ -1002,10 +1002,9 @@ class _CountryNodesModalState extends State<_CountryNodesModal> {
 
 /// Desktop + Mobile horizontal scroller with mouse-wheel support and `<` `>` arrow buttons.
 class _HorizontalChipScroller extends StatefulWidget {
-  const _HorizontalChipScroller({required this.child, this.height = 38});
+  const _HorizontalChipScroller({required this.child});
 
   final Widget child;
-  final double height;
 
   @override
   State<_HorizontalChipScroller> createState() => _HorizontalChipScrollerState();
@@ -1033,7 +1032,7 @@ class _HorizontalChipScrollerState extends State<_HorizontalChipScroller> {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: widget.height,
+      height: 38,
       child: Row(
         children: [
           _ArrowBtn(icon: Icons.chevron_left_rounded, onTap: () => _nudge(-220)),
@@ -1089,21 +1088,4 @@ class _ArrowBtn extends StatelessWidget {
   }
 }
 
-/// Keeps at most 2 fastest relays per /24 subnet (up to [limit]) so the default list
-/// stays clean and diverse instead of showing 200+ duplicate datacenter nodes.
-List<TorExitRelay> _dedupeDiverse(List<TorExitRelay> input, {int limit = 40}) {
-  if (input.length <= limit) return input;
-  final out = <TorExitRelay>[];
-  final subCount = <String, int>{};
-  for (final r in input) {
-    final parts = r.ip.split('.');
-    final sub = parts.length == 4 ? '${parts[0]}.${parts[1]}.${parts[2]}' : r.nickname;
-    final used = subCount[sub] ?? 0;
-    if (used >= 2) continue;
-    subCount[sub] = used + 1;
-    out.add(r);
-    if (out.length >= limit) break;
-  }
-  return out.isNotEmpty ? out : input.take(limit).toList();
-}
 

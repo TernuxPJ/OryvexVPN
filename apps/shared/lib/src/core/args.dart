@@ -39,6 +39,33 @@ List<String> buildCoreArgs(
     if (s.towixRelayEnabled && relay.isNotEmpty) {
       args.addAll(['--towix-relay', relay]);
     }
+  } else if (s.astralOnly) {
+    // Astral adaptive stealth route: configures outer carrier, fragmentation, IP family & handover.
+    final outer = s.astralOuterTransport;
+    final coreProto = outer == 'wg' ? 'wg' : 'masque';
+    args.addAll(['--protocol', coreProto, '--scan', s.scan]);
+    switch (s.astralIpVersion) {
+      case 'v6':
+        args.add('-6');
+      case 'both':
+        args.add('--dual');
+      default:
+        args.add('-4');
+    }
+    if (coreProto == 'masque') {
+      args.add(outer == 'masque-h3' ? '--h3' : '--h2');
+    }
+    if (s.astralH2Fragment == 'on' || (s.astralH2Fragment == 'auto' && coreProto == 'masque')) {
+      args.add('--fragment');
+    }
+    if (s.astralObfuscation != 'off') {
+      args.addAll(['--noize', s.astralObfuscation]);
+    }
+    args.add(s.astralGhostHandover ? '--quick-reconnect' : '--no-quick-reconnect');
+    final peer = s.peer.trim();
+    if (peer.isNotEmpty) args.addAll(['--peer', peer]);
+    final dns = s.dns.trim();
+    if (dns.isNotEmpty) args.addAll(['--dns', dns]);
   } else if (s.torOnly) {
     // No tunnel: protocol, scan and carrier mean nothing, and Tor needs no WARP identity.
     args.add('--tor-only');

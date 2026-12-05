@@ -1064,9 +1064,9 @@ class XrayEngine {
       ..connectionTimeout = timeout
       ..idleTimeout = const Duration(seconds: 6)
       ..maxConnectionsPerHost = 1
-      ..autoUncompress = false
-      ..badCertificateCallback = (_, __, ___) => true
-      ..findProxy = (_) => 'PROXY 127.0.0.1:$proxyPort';
+      ..autoUncompress = false;
+    client.badCertificateCallback = (_, __, ___) => true;
+    client.findProxy = (_) => 'PROXY 127.0.0.1:$proxyPort';
     try {
       int? bestMs;
       for (var pass = 0; pass < 2; pass++) {

@@ -22,6 +22,7 @@ const ROUTE_MAP: Record<string, string> = {
   bypass: 'Bypass',
   fox: 'Fox',
   towix: 'Towix',
+  astral: 'Astral',
 };
 function sanitizeLegacyText(val: string): string {
   return (val || '')

@@ -21,12 +21,14 @@ import 'widgets/motion.dart';
 import 'widgets/ox_toast.dart';
 import 'widgets/route_about.dart';
 import 'widgets/section.dart';
+import 'widgets/astral_controls.dart';
 import 'widgets/tor_exit_picker.dart';
 
 enum _SettingsCategory {
   all('All', 'Every setting organized by topic', Icons.grid_view_rounded),
   general('General', 'Launch, reconnect & window behavior', Icons.widgets_outlined),
   connection('Connection', 'Protocol, carrier, obfuscation & exits', Icons.alt_route_rounded),
+  astral('Astral', 'Adaptive stealth core, exit countries & tunnel tuning', Icons.auto_awesome_rounded),
   xray('Xray', 'VLESS/VMess/Trojan routing, DoH, MTU, Mux & Fragment', Icons.hub_rounded),
   proxyVpn('Proxy & VPN', 'Local ports, Android VPN & system proxy', Icons.lan_rounded),
   advanced('Advanced', 'Peer override, tunnel DNS & logs', Icons.code_rounded),
@@ -651,6 +653,10 @@ class _SettingsPageState extends State<SettingsPage> {
             connectionSection,
             if (torExitSection != null) torExitSection,
             if (foxSection != null) foxSection,
+          ],
+          if (show(_SettingsCategory.astral)) ...[
+            AstralSettingsSection(controller: c),
+            const SizedBox(height: 14),
           ],
           if (show(_SettingsCategory.xray)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.xray),

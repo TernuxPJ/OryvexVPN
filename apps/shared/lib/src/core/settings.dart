@@ -304,7 +304,22 @@ class CoreSettings {
   bool get dnsOnly => protocol == 'dns';
 
   /// Xray-core route (VLESS, VMess, Trojan, Shadowsocks, Subscriptions).
+  // Astral adaptive stealth core settings
+  String astralExitCountry = '';
+  String astralExitMode = 'chain';
+  String astralOuterTransport = 'auto';
+  String astralStrategy = 'auto';
+  String astralObfuscation = 'balanced';
+  bool astralTunnelPool = false;
+  String astralH2Fragment = 'auto';
+  String astralH2Fingerprint = 'default';
+  String astralIpVersion = 'auto';
+  int astralTunMtu = 1400;
+  bool astralGhostHandover = true;
+  bool astralStartupSpeedTest = false;
+
   bool get xrayOnly => protocol == 'xray';
+  bool get astralOnly => protocol == 'astral';
 
   /// Goes out directly, with an engine of its own on the SOCKS5 port (Bypass).
   bool get directOnly => bypassOnly;
@@ -486,6 +501,18 @@ class CoreSettings {
 
     // Unknown protocols (SSTP, removed in 3) fall back on Auto through the allowed list.
     s.protocol = str('protocol', s.protocol, Choices.protocols);
+    s.astralExitCountry = prefs.getString('astralExitCountry') ?? '';
+    s.astralExitMode = prefs.getString('astralExitMode') ?? 'chain';
+    s.astralOuterTransport = prefs.getString('astralOuterTransport') ?? 'auto';
+    s.astralStrategy = prefs.getString('astralStrategy') ?? 'auto';
+    s.astralObfuscation = prefs.getString('astralObfuscation') ?? 'balanced';
+    s.astralTunnelPool = prefs.getBool('astralTunnelPool') ?? false;
+    s.astralH2Fragment = prefs.getString('astralH2Fragment') ?? 'auto';
+    s.astralH2Fingerprint = prefs.getString('astralH2Fingerprint') ?? 'default';
+    s.astralIpVersion = prefs.getString('astralIpVersion') ?? 'auto';
+    s.astralTunMtu = prefs.getInt('astralTunMtu') ?? 1400;
+    s.astralGhostHandover = prefs.getBool('astralGhostHandover') ?? true;
+    s.astralStartupSpeedTest = prefs.getBool('astralStartupSpeedTest') ?? false;
     if (s.protocol == 'dns') s.protocol = 'auto';
     final version = j['protocolVersion'];
     if ((version is! int || version < 2) && s.protocol == 'masque') s.protocol = 'auto';
@@ -797,6 +824,7 @@ class Choices {
     'fox': 'Fox',
     'towix': 'Towix',
     'xray': 'Xray',
+    'astral': 'Astral',
   };
 
   /// `auto`, `fastest` or a lowercase two-letter country code.
