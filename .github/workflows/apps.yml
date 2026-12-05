@@ -327,10 +327,21 @@ jobs:
           unzip -o -j /tmp/astral-arm64.zip warp-plus -d /tmp/astral-arm64
           cp /tmp/astral-arm64/warp-plus android/app/src/main/jniLibs/arm64-v8a/libastral.so
           chmod +x android/app/src/main/jniLibs/arm64-v8a/libastral.so
-          curl -fsSL "https://github.com/bepass-org/warp-plus/releases/download/v1.2.4/warp-plus_android-arm7.zip" -o /tmp/astral-arm32.zip
-          unzip -o -j /tmp/astral-arm32.zip warp-plus -d /tmp/astral-arm32
-          cp /tmp/astral-arm32/warp-plus android/app/src/main/jniLibs/armeabi-v7a/libastral.so
-          chmod +x android/app/src/main/jniLibs/armeabi-v7a/libastral.so
+          ASTRAL_ARM32_OK=0
+          for asset in warp-plus_android-arm.zip warp-plus_linux-arm7.zip warp-plus_linux-arm.zip; do
+            if curl -fsSL "https://github.com/bepass-org/warp-plus/releases/download/v1.2.4/${asset}" -o /tmp/astral-arm32.zip; then
+              if unzip -o -j /tmp/astral-arm32.zip warp-plus -d /tmp/astral-arm32; then
+                cp /tmp/astral-arm32/warp-plus android/app/src/main/jniLibs/armeabi-v7a/libastral.so
+                chmod +x android/app/src/main/jniLibs/armeabi-v7a/libastral.so
+                ASTRAL_ARM32_OK=1
+                echo "Bundled 32-bit Astral from ${asset}"
+                break
+              fi
+            fi
+          done
+          if [ "${ASTRAL_ARM32_OK}" -ne 1 ]; then
+            echo "Note: no 32-bit ARM Astral archive published in v1.2.4; continuing with arm64-v8a libastral.so"
+          fi
 
       - name: Check native libraries
         run: |
