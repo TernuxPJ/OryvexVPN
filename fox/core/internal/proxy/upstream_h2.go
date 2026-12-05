@@ -47,7 +47,7 @@ const (
 	// wait seconds beside a download (SESSIONS.md). One tunnel's speed is at most
 	// this per round trip. Several tunnels add up: the connection's window stays
 	// large, since a client that stopped reading holds on to its share of it.
-	upstreamStreamWindow = 1 << 20
+	upstreamStreamWindow = 4 << 20
 )
 
 var errProxyHTTP2Unavailable = errors.New("proxy did not negotiate HTTP/2")
