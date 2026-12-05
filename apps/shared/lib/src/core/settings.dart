@@ -193,6 +193,7 @@ class CoreSettings {
   /// With a country picked: measure several exit relays in that country and keep the quickest
   /// circuit, instead of the first one Tor builds there.
   bool torExitBest = true;
+  String torExitIps = '';
 
   /// Optional Cloudflare Relay for Towix WebTunnel bridges (off by default).
   bool towixRelayEnabled = false;
@@ -406,6 +407,7 @@ class CoreSettings {
         'astralTunMtu': astralTunMtu,
         'astralGhostHandover': astralGhostHandover,
         'astralStartupSpeedTest': astralStartupSpeedTest,
+        'torExitIps': torExitIps,
         'dnsPrimary': dnsPrimary,
         'dnsSecondary': dnsSecondary,
         'dnsAutoSelect': dnsAutoSelect,
@@ -535,6 +537,7 @@ class CoreSettings {
     s.astralTunMtu = boundedInt('astralTunMtu', s.astralTunMtu, 1000, 1500);
     s.astralGhostHandover = flag('astralGhostHandover', s.astralGhostHandover);
     s.astralStartupSpeedTest = flag('astralStartupSpeedTest', s.astralStartupSpeedTest);
+    s.torExitIps = str('torExitIps', s.torExitIps);
     s.dnsPrimary = str('dnsPrimary', s.dnsPrimary);
     s.dnsSecondary = str('dnsSecondary', s.dnsSecondary);
     s.dnsAutoSelect = flag('dnsAutoSelect', s.dnsAutoSelect);

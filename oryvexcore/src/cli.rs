@@ -592,6 +592,7 @@ pub fn parse_args(args: Vec<String>) -> crate::error::Result<Parsed> {
             "--tor-exit" => set("ORYVEXCORE_TOR_EXIT", next_value!()),
             "--tor-exit-strict" => set("ORYVEXCORE_TOR_EXIT_STRICT", "1"),
             "--tor-exit-best" | "--tor-best-exit" => set("ORYVEXCORE_TOR_EXIT_BEST", "1"),
+            "--tor-exit-ips" => set("ORYVEXCORE_TOR_EXIT_IPS", next_value!()),
             "--bypass" => set("ORYVEXCORE_BYPASS", "1"),
             "--bypass-bin" => set("ORYVEXCORE_BYPASS_BIN", next_value!()),
             "--bypass-strategy" => set("ORYVEXCORE_BYPASS_STRATEGY", next_value!()),

@@ -104,6 +104,10 @@ List<String> buildCoreArgs(
     if (s.torExitStrict) args.add('--tor-exit-strict');
     // A single country: measure a few of its exits and keep the quickest circuit.
     if (s.torExitBest && Choices.torExitMode(s.torExit) == 'country') args.add('--tor-exit-best');
+    final targetIps = s.torExitIps.trim();
+    if (targetIps.isNotEmpty && Choices.torExitMode(s.torExit) == 'country') {
+      args.addAll(['--tor-exit-ips', targetIps]);
+    }
   }
 
   // On Windows, Bypass can route the system proxy directly to its local HTTP forwarder.

@@ -1312,9 +1312,60 @@ mod with_tor {
         prefs.clone()
     }
 
-    /// `--tor-exit-best`: opens [BEST_PROBES] test streams through exits in `cc` side by side,
-    /// each on its own circuit, and returns the quickest one's preferences, its time, the
-    /// slowest answer and how many answered. None when no circuit there answered.
+    fn exit_target_ips() -> Vec<String> {
+        std::env::var("ORYVEXCORE_TOR_EXIT_IPS")
+            .unwrap_or_default()
+            .split([',', ';', ' '])
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect()
+    }
+
+    fn ip_matches_targets(ip: &str, targets: &[String]) -> bool {
+        let ip = ip.trim();
+        if ip.is_empty() {
+            return false;
+        }
+        targets.iter().any(|t| ip == t || (t.ends_with('.') && ip.starts_with(t.as_str())))
+    }
+
+    #[cfg(feature = "tor-exit-country")]
+    async fn probe_exit_ip(client: &Client, prefs: &Prefs) -> Option<String> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream =
+            tokio::time::timeout(Duration::from_secs(6), dial(client, "api.ipify.org", 80, Some(prefs)))
+                .await
+                .ok()?
+                .ok()?;
+        let req = b"GET / HTTP/1.1\r\nHost: api.ipify.org\r\nUser-Agent: OryvexVPN/2.0\r\nConnection: close\r\n\r\n";
+        tokio::time::timeout(Duration::from_secs(4), stream.write_all(req))
+            .await
+            .ok()?
+            .ok()?;
+        let mut buf = [0u8; 512];
+        let n = tokio::time::timeout(Duration::from_secs(4), stream.read(&mut buf))
+            .await
+            .ok()?
+            .ok()?;
+        let text = std::str::from_utf8(&buf[..n]).ok()?;
+        let body = text.split("\r\n\r\n").nth(1)?.trim();
+        let ip = body.lines().next()?.trim();
+        if ip.split('.').count() == 4 {
+            Some(ip.to_string())
+        } else {
+            None
+        }
+    }
+
+    #[cfg(not(feature = "tor-exit-country"))]
+    async fn probe_exit_ip(_client: &Client, _prefs: &Prefs) -> Option<String> {
+        None
+    }
+
+    /// `--tor-exit-best`: opens isolated test circuits through exits in `cc` side by side.
+    /// When `ORYVEXCORE_TOR_EXIT_IPS` specifies city/node IPs or `/24.` prefixes, probes up to
+    /// 2 waves of 6 circuits, checks each circuit's real exit IP, and locks onto a matching
+    /// city/node circuit before falling back to the fastest circuit in `cc`.
     async fn best_in_country(
         client: &Client,
         cc: &str,
@@ -1323,54 +1374,86 @@ mod with_tor {
         port: u16,
     ) -> Option<(Prefs, Duration, Duration, usize)> {
         let upper = cc.to_uppercase();
-        let probes = (0..BEST_PROBES).map(|_| {
-            let client = client.clone();
-            let host = host.to_string();
-            let prefs = isolated(base);
-            async move {
-                let started = std::time::Instant::now();
-                let outcome =
-                    tokio::time::timeout(EXIT_PROBE, dial(&client, &host, port, Some(&prefs))).await;
-                (prefs, started.elapsed(), outcome)
-            }
-        });
-        let results = futures::future::join_all(probes).await;
+        let targets = exit_target_ips();
+        let waves: usize = if targets.is_empty() { 1 } else { 2 };
+        let per_wave: usize = if targets.is_empty() { BEST_PROBES } else { 6 };
 
         let mut answered = 0usize;
         let mut slowest = Duration::ZERO;
-        let mut best: Option<(Prefs, Duration)> = None;
-        for (n, (prefs, took, outcome)) in results.into_iter().enumerate() {
-            match outcome {
-                Ok(Ok(_stream)) => {
-                    answered += 1;
-                    log::info!(
-                        "[*] tor exit: {upper} circuit {} of {BEST_PROBES} answered in {} ms",
-                        n + 1,
-                        took.as_millis()
-                    );
-                    if took > slowest {
-                        slowest = took;
-                    }
-                    let better = match &best {
-                        Some((_, held)) => took < *held,
-                        None => true,
-                    };
-                    if better {
-                        best = Some((prefs, took));
+        let mut best_any: Option<(Prefs, Duration)> = None;
+        let mut best_match: Option<(Prefs, Duration, String)> = None;
+
+        for wave in 0..waves {
+            let probes = (0..per_wave).map(|_| {
+                let client = client.clone();
+                let host = host.to_string();
+                let prefs = isolated(base);
+                let check_ip = !targets.is_empty();
+                async move {
+                    let started = std::time::Instant::now();
+                    if check_ip {
+                        let ip = probe_exit_ip(&client, &prefs).await;
+                        let took = started.elapsed();
+                        let ok = ip.is_some();
+                        (prefs, took, ok, ip)
+                    } else {
+                        let outcome =
+                            tokio::time::timeout(EXIT_PROBE, dial(&client, &host, port, Some(&prefs))).await;
+                        let took = started.elapsed();
+                        let ok = matches!(outcome, Ok(Ok(_)));
+                        (prefs, took, ok, None)
                     }
                 }
-                Ok(Err(e)) => log::warn!(
-                    "[-] tor exit: {upper} circuit {} of {BEST_PROBES} did not answer: {e}",
-                    n + 1
-                ),
-                Err(_) => log::warn!(
-                    "[-] tor exit: {upper} circuit {} of {BEST_PROBES} stayed silent for {}s",
-                    n + 1,
-                    EXIT_PROBE.as_secs()
-                ),
+            });
+            let results = futures::future::join_all(probes).await;
+
+            for (n, (prefs, took, ok, exit_ip)) in results.into_iter().enumerate() {
+                if !ok {
+                    continue;
+                }
+                answered += 1;
+                if took > slowest {
+                    slowest = took;
+                }
+                let idx = wave * per_wave + n + 1;
+                if let Some(ref ip) = exit_ip {
+                    log::info!(
+                        "[*] tor exit: {upper} circuit {idx} answered in {} ms (exit IP {ip})",
+                        took.as_millis()
+                    );
+                    if ip_matches_targets(ip, &targets) {
+                        let better = match &best_match {
+                            Some((_, held, _)) => took < *held,
+                            None => true,
+                        };
+                        if better {
+                            best_match = Some((prefs.clone(), took, ip.clone()));
+                        }
+                    }
+                } else {
+                    log::info!(
+                        "[*] tor exit: {upper} circuit {idx} of {per_wave} answered in {} ms",
+                        took.as_millis()
+                    );
+                }
+                let better_any = match &best_any {
+                    Some((_, held)) => took < *held,
+                    None => true,
+                };
+                if better_any {
+                    best_any = Some((prefs, took));
+                }
+            }
+
+            if let Some((prefs, took, ip)) = best_match {
+                log::info!(
+                    "[+] tor exit: matched requested city/node exit IP {ip} in {} ms",
+                    took.as_millis()
+                );
+                return Some((prefs, took, slowest, answered));
             }
         }
-        best.map(|(prefs, took)| (prefs, took, slowest, answered))
+        best_any.map(|(prefs, took)| (prefs, took, slowest, answered))
     }
 
     fn exit_strict() -> bool {
