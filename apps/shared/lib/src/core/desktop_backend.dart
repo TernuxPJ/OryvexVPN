@@ -1244,7 +1244,27 @@ try {
     } else {
       proxy.putIfAbsent('listen', () => '127.0.0.1:1819');
     }
+    // Irancell / restricted-ISP Desktop resilience:
+    // Avoid Windows IPv6 blackholing and split TLS ClientHello across SNI by default.
+    final curIpVer = (proxy['ip_version'] as String?)?.trim() ?? '';
+    if (curIpVer.isEmpty || curIpVer == 'auto') {
+      proxy['ip_version'] = 'ipv4';
+    }
+    proxy.putIfAbsent('transport', () => 'h2');
+    if ((proxy['upstream_connections'] is! num) || (proxy['upstream_connections'] as num) < 2) {
+      proxy['upstream_connections'] = 4;
+    }
     root['proxy'] = proxy;
+    final network = root['network'] is Map
+        ? Map<String, dynamic>.from(root['network'] as Map)
+        : <String, dynamic>{};
+    final curSplit = (network['hello_split'] as String?)?.trim() ?? '';
+    if (curSplit.isEmpty || curSplit == 'off') {
+      network['hello_split'] = 'sni';
+    }
+    network.putIfAbsent('api_relay_enabled', () => true);
+    network.putIfAbsent('shared_relay_enabled', () => true);
+    root['network'] = network;
     final dashboard = root['dashboard'] is Map
         ? Map<String, dynamic>.from(root['dashboard'] as Map)
         : <String, dynamic>{};

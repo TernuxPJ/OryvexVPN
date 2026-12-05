@@ -1133,11 +1133,11 @@ class _AddressRow extends StatelessWidget {
 class _DashboardRightExtras extends StatelessWidget {
   const _DashboardRightExtras({
     required this.controller,
-    required this.onOpenActivity,
+    this.onOpenActivity,
   });
 
   final CoreController controller;
-  final VoidCallback onOpenActivity;
+  final VoidCallback? onOpenActivity;
 
   @override
   Widget build(BuildContext context) {
