@@ -188,16 +188,8 @@ class PingCard extends StatelessWidget {
               ),
             ),
             if (connected && samples.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 5,
-                runSpacing: 5,
-                children: [
-                  if (minMs != null) _metricPill('Min', '${minMs}ms'),
-                  if (avgMs != null) _metricPill('Avg', '${avgMs}ms'),
-                  if (jitterMs != null) _metricPill('Jit', '±${jitterMs}ms'),
-                ],
-              ),
+              const SizedBox(height: 10),
+              _metricKpiStrip(minMs: minMs, avgMs: avgMs, jitterMs: jitterMs, accent: qColor, compactStrip: true),
             ],
           ],
         ),
@@ -367,14 +359,12 @@ class PingCard extends StatelessWidget {
               ),
               if (connected && samples.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                _metricKpiStrip(minMs: minMs, avgMs: avgMs, jitterMs: jitterMs, accent: qColor, compactStrip: false),
+                const SizedBox(height: 10),
+                Row(
                   children: [
-                    if (minMs != null) _metricPill('Min', '$minMs ms'),
-                    if (avgMs != null) _metricPill('Avg', '$avgMs ms'),
-                    if (jitterMs != null) _metricPill('Jitter', '±$jitterMs ms'),
+                    Text('Latency history', style: Ox.body(11, color: Ox.tertiary)),
+                    const Spacer(),
                     _MiniSparkBars(samples: samples, color: qColor),
                   ],
                 ),
@@ -386,21 +376,62 @@ class PingCard extends StatelessWidget {
     );
   }
 
-  Widget _metricPill(String label, String value) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: Ox.field,
-          borderRadius: BorderRadius.circular(7),
-          border: Border.all(color: Ox.hairline),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('$label ', style: Ox.body(10.5, color: Ox.tertiary)),
-            Text(value, style: Ox.code(10.5, weight: FontWeight.w600, color: Ox.text)),
-          ],
-        ),
-      );
+  Widget _metricKpiStrip({
+    required int? minMs,
+    required int? avgMs,
+    required int? jitterMs,
+    required Color accent,
+    required bool compactStrip,
+  }) {
+    Widget cell(String label, String value, {bool highlight = false}) => Expanded(
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: compactStrip ? 8 : 10, vertical: compactStrip ? 6 : 8),
+            decoration: BoxDecoration(
+              color: highlight ? accent.withValues(alpha: 0.08) : Ox.field,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: highlight ? accent.withValues(alpha: 0.38) : Ox.hairline,
+                width: 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Ox.body(compactStrip ? 9.5 : 10, weight: FontWeight.w600, color: Ox.tertiary),
+                ),
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    style: Ox.code(
+                      compactStrip ? 11.5 : 12.5,
+                      weight: FontWeight.w700,
+                      color: highlight ? accent : Ox.text,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+    return Row(
+      children: [
+        cell('MIN', minMs != null ? '$minMs ms' : '--'),
+        SizedBox(width: compactStrip ? 6 : 8),
+        cell('AVG', avgMs != null ? '$avgMs ms' : '--', highlight: true),
+        SizedBox(width: compactStrip ? 6 : 8),
+        cell('JITTER', jitterMs != null ? '±$jitterMs ms' : '--'),
+      ],
+    );
+  }
 }
 
 class _SignalBars extends StatelessWidget {

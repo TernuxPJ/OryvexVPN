@@ -8,3 +8,6 @@ const kCreator = 'Muvixo';
 
 /// GitHub repo that publishes releases, as "owner/name". `tools/set-repo.sh` rewrites it.
 const kReleasesRepo = 'TernuxPJ/OryvexVPN';
+
+/// Public GitHub mirror repo (Windows installer + Android APKs + mirror data).
+const kMirrorReleasesRepo = 'TernuxPJ/OryvexVirtualVP';

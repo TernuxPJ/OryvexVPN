@@ -12,10 +12,11 @@ import 'section.dart';
 /// "Auto exit", "Fastest exit", "Exit in Germany": what the Tor route is set to leave from.
 String torExitLabel(CoreController c) {
   final exit = c.settings.torExit;
+  final city = c.settings.torExitCity.trim();
   return switch (exit) {
     'auto' => 'Automatic exit',
     'fastest' => 'Fastest exit',
-    _ => 'Exit in ${c.torExits.nameOf(exit)}',
+    _ => city.isNotEmpty ? 'Exit in ${c.torExits.nameOf(exit)} · $city' : 'Exit in ${c.torExits.nameOf(exit)}',
   };
 }
 
@@ -58,6 +59,8 @@ class TorExitPicker extends StatelessWidget {
       c.updateSettings((x) {
         if (v != 'country') {
           x.torExit = v;
+          x.torExitCity = '';
+          x.torExitNode = '';
         } else if (Choices.torExitMode(x.torExit) != 'country') {
           x.torExit = dir.countries.isEmpty ? 'de' : dir.countries.first.code;
         }
@@ -151,7 +154,31 @@ class _Countries extends StatelessWidget {
     final quick = all.take(quickCount).toList();
     final inQuick = quick.any((x) => x.code == chosen);
 
-    void pick(String code) => c.updateSettings((x) => x.torExit = code);
+    Future<void> pick(String code) async {
+      final country = c.torExits.find(code);
+      if (country == null || country.top.isEmpty) {
+        c.updateSettings((x) {
+          x.torExit = code;
+          x.torExitCity = '';
+          x.torExitNode = '';
+        });
+        return;
+      }
+      final result = await showOxDialog<({String city, String node})>(
+        context: context,
+        builder: (_) => _CountryNodesModal(
+          country: country,
+          selectedCity: chosen == code ? c.settings.torExitCity : '',
+          selectedNode: chosen == code ? c.settings.torExitNode : '',
+        ),
+      );
+      if (result == null) return;
+      c.updateSettings((x) {
+        x.torExit = code;
+        x.torExitCity = result.city;
+        x.torExitNode = result.node;
+      });
+    }
 
     return LayoutBuilder(
       builder: (context, box) {
@@ -195,7 +222,12 @@ class _Countries extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(c.torExits.nameOf(chosen), style: Ox.body(14.5, weight: FontWeight.w600)),
+                          Text(
+                            c.settings.torExitCity.isNotEmpty
+                                ? '${c.torExits.nameOf(chosen)} · ${c.settings.torExitCity}'
+                                : c.torExits.nameOf(chosen),
+                            style: Ox.body(14.5, weight: FontWeight.w600),
+                          ),
                           Text('Tap to search all ${all.length} countries', style: Ox.body(12, color: Ox.tertiary)),
                         ],
                       ),
@@ -542,7 +574,12 @@ class _BestNode extends StatelessWidget {
                       child: Text(top[i].nickname,
                           maxLines: 1, overflow: TextOverflow.ellipsis, style: Ox.body(14, weight: FontWeight.w500)),
                     ),
-                    Text(top[i].shortFingerprint, style: Ox.code(12, color: Ox.tertiary)),
+                    Text(
+                      top[i].ip.isNotEmpty
+                          ? '${top[i].city.isNotEmpty ? '${top[i].city} · ' : ''}${top[i].ip}'
+                          : (top[i].city.isNotEmpty ? top[i].city : top[i].shortFingerprint),
+                      style: Ox.code(11.5, color: Ox.tertiary),
+                    ),
                     const SizedBox(width: 10),
                     Text(formatBandwidth(top[i].bandwidth), style: Ox.code(12, color: Ox.secondary)),
                   ],
@@ -650,6 +687,240 @@ class FlagText extends StatelessWidget {
       TextSpan(children: _buildSpans(text, style, flagSize)),
       maxLines: maxLines,
       overflow: overflow,
+    );
+  }
+}
+
+
+/// Modal opened when tapping a Towix exit country: displays available cities
+/// (e.g. New York, Dallas, Frankfurt) and live Exit Node IPs, nicknames & speeds.
+class _CountryNodesModal extends StatefulWidget {
+  const _CountryNodesModal({
+    required this.country,
+    required this.selectedCity,
+    required this.selectedNode,
+  });
+
+  final TorExitCountry country;
+  final String selectedCity;
+  final String selectedNode;
+
+  @override
+  State<_CountryNodesModal> createState() => _CountryNodesModalState();
+}
+
+class _CountryNodesModalState extends State<_CountryNodesModal> {
+  String _cityFilter = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _cityFilter = widget.selectedCity;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final country = widget.country;
+    final cities = country.cities;
+    final relays = _cityFilter.isEmpty
+        ? country.top
+        : country.top.where((r) => (r.city.isNotEmpty ? r.city : r.region) == _cityFilter).toList();
+
+    return Dialog(
+      backgroundColor: Ox.card,
+      insetPadding: const EdgeInsets.all(18),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: Ox.hairlineSoft),
+      ),
+      child: SizedBox(
+        width: size.width < 580 ? size.width - 36 : 520,
+        height: size.height < 720 ? size.height - 60 : 620,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 10, 10),
+              child: Row(
+                children: [
+                  CountryFlag(code: country.code, size: 28, selected: true),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(country.name, style: Ox.headline(19, weight: FontWeight.w600)),
+                        Text(
+                          country.detail.isNotEmpty ? country.detail : '${country.top.length} exit nodes',
+                          style: Ox.body(12.5, color: Ox.secondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.close_rounded, color: Ox.secondary),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Pressable(
+                onTap: () => Navigator.of(context).pop((city: '', node: '')),
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  decoration: BoxDecoration(
+                    color: widget.selectedCity.isEmpty && widget.selectedNode.isEmpty
+                        ? Ox.blue.withValues(alpha: 0.14)
+                        : Ox.field,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: widget.selectedCity.isEmpty && widget.selectedNode.isEmpty
+                          ? Ox.blueCta
+                          : Ox.hairlineSoft,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.auto_awesome_rounded, size: 19, color: Ox.link),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Automatic (Best in ${country.name})',
+                                style: Ox.body(14, weight: FontWeight.w600)),
+                            Text('Compare top exits in ${country.name} and connect to the fastest',
+                                style: Ox.body(12, color: Ox.secondary)),
+                          ],
+                        ),
+                      ),
+                      if (widget.selectedCity.isEmpty && widget.selectedNode.isEmpty)
+                        Icon(Icons.check_circle_rounded, size: 19, color: Ox.link),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (cities.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 2, 18, 6),
+                child: Text('Regions & Cities', style: Ox.body(12.5, weight: FontWeight.w600, color: Ox.tertiary)),
+              ),
+              SizedBox(
+                height: 38,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text('All (${country.top.length})'),
+                        selected: _cityFilter.isEmpty,
+                        onSelected: (_) => setState(() => _cityFilter = ''),
+                      ),
+                    ),
+                    for (final city in cities)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(city),
+                          selected: _cityFilter == city,
+                          onSelected: (_) => setState(() => _cityFilter = city),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 2, 18, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _cityFilter.isEmpty ? 'Top Exit Nodes' : 'Exit Nodes in $_cityFilter',
+                      style: Ox.body(12.5, weight: FontWeight.w600, color: Ox.tertiary),
+                    ),
+                  ),
+                  if (_cityFilter.isNotEmpty)
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop((city: _cityFilter, node: '')),
+                      child: Text('Use $_cityFilter', style: Ox.body(12.5, weight: FontWeight.w600, color: Ox.link)),
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                itemCount: relays.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 6),
+                itemBuilder: (context, index) {
+                  final r = relays[index];
+                  final cityLabel = r.locationLabel.isNotEmpty ? r.locationLabel : country.name;
+                  final nodeId = r.ip.isNotEmpty ? r.ip : r.nickname;
+                  final isSelected = widget.selectedNode == nodeId && nodeId.isNotEmpty;
+                  return Material(
+                    color: isSelected ? Ox.blue.withValues(alpha: 0.14) : Ox.field,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => Navigator.of(context).pop((
+                        city: r.city.isNotEmpty ? r.city : (r.region.isNotEmpty ? r.region : _cityFilter),
+                        node: nodeId,
+                      )),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: isSelected ? Ox.blueCta : Ox.hairlineSoft),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(cityLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Ox.body(13.5, weight: FontWeight.w600)),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    r.ip.isNotEmpty ? '${r.ip} · ${r.nickname}' : '${r.nickname} · ${r.shortFingerprint}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Ox.code(11.5, color: Ox.secondary),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(formatBandwidth(r.bandwidth), style: Ox.code(11.5, color: Ox.link)),
+                                if (isSelected) Icon(Icons.check_circle_rounded, size: 16, color: Ox.link),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

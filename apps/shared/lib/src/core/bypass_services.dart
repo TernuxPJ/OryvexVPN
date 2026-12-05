@@ -155,21 +155,40 @@ Future<BypassListResult> fetchBypassList(
   HttpsBytesReply? reply;
   Object? lastError;
 
-  // Try via SOCKS5 first when connected, then fall back to direct HTTPS.
+  // Try primary oryvex.top first, then fall back to the OryvexVirtualVP mirror.
+  final endpoints = <(String, String)>[
+    (_siteHost, txtPath),
+    ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/mirror/bypasslist/$encodedFolder/bypass.txt?cb=$bust'),
+  ];
   final portsToTry = <int?>[if (socksPort != null) socksPort, null];
-  for (final port in portsToTry) {
-    try {
-      reply = await HttpsGet.fetchBytes(
-        _siteHost,
-        txtPath,
-        socksPort: port,
-        headers: _headers,
-        timeout: const Duration(seconds: 12),
-      );
-      lastError = null;
-      break;
-    } on Object catch (e) {
-      lastError = e;
+  outer:
+  for (final (host, reqPath) in endpoints) {
+    for (final port in portsToTry) {
+      try {
+        final candidate = await HttpsGet.fetchBytes(
+          host,
+          reqPath,
+          socksPort: port,
+          headers: _headers,
+          timeout: const Duration(seconds: 12),
+        );
+        final low = candidate.body.trimLeft().toLowerCase();
+        final blocked = candidate.statusCode == 429 ||
+            candidate.statusCode == 502 ||
+            candidate.statusCode == 503 ||
+            low.startsWith('<!doctype html') ||
+            low.startsWith('<html') ||
+            low.contains('error 1027');
+        if (blocked) continue;
+        if (candidate.ok || host != _siteHost) {
+          reply = candidate;
+          lastError = null;
+          break outer;
+        }
+        reply = candidate;
+      } on Object catch (e) {
+        lastError = e;
+      }
     }
   }
 

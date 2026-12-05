@@ -182,6 +182,10 @@ class CoreSettings {
   /// bandwidth), fastest (the core measures the best-served countries) or a lowercase country
   /// code such as de.
   String torExit = 'auto';
+  /// Optional preferred city (e.g. 'Dallas', 'Frankfurt') inside the selected country.
+  String torExitCity = '';
+  /// Optional preferred exit node IP/nickname label for UI display.
+  String torExitNode = '';
 
   /// Fail instead of leaving from another country when the chosen exit country does not answer.
   bool torExitStrict = false;
@@ -427,6 +431,8 @@ class CoreSettings {
         'xrayPingTimeoutMs': xrayPingTimeoutMs,
         'xrayPingConcurrency': xrayPingConcurrency,
         'torExit': torExit,
+        'torExitCity': torExitCity,
+        'torExitNode': torExitNode,
         'torExitStrict': torExitStrict,
         'torExitBest': torExitBest,
         'towixRelayEnabled': towixRelayEnabled,
@@ -566,6 +572,8 @@ class CoreSettings {
     s.xrayPingConcurrency = boundedInt('xrayPingConcurrency', s.xrayPingConcurrency, 1, 10);
     final exit = j['torExit'];
     if (exit is String && Choices.isTorExit(exit)) s.torExit = exit;
+    s.torExitCity = str('torExitCity', s.torExitCity);
+    s.torExitNode = str('torExitNode', s.torExitNode);
     s.torExitStrict = flag('torExitStrict', s.torExitStrict);
     s.torExitBest = flag('torExitBest', s.torExitBest);
     s.towixRelayEnabled = flag('towixRelayEnabled', s.towixRelayEnabled);

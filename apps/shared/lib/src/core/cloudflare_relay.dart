@@ -340,11 +340,13 @@ class CloudflareRelayClient {
   static const List<String> _foxWorkerSourceUrls = <String>[
     'https://oryvex.top/api/relay/fox-worker.js',
     'https://oryvex.top/fox-relay-worker.js',
+    'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror/fox-relay-worker.js',
   ];
 
   static const List<String> _towixWorkerSourceUrls = <String>[
     'https://oryvex.top/api/relay/towix-worker.js',
     'https://oryvex.top/towix-relay-worker.js',
+    'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror/towix-relay-worker.js',
   ];
 
   Future<String> _fetchWorkerSource({bool towix = false}) async {
@@ -367,12 +369,12 @@ class CloudflareRelayClient {
           return body;
         }
         lastError = CloudflareRelayException(
-          'Could not load Fox Relay template from ${uri.host} (HTTP ${response.statusCode}).',
+          'Could not load ${towix ? 'Towix' : 'Fox'} Relay template from ${uri.host} (HTTP ${response.statusCode}).',
           statusCode: response.statusCode,
         );
       } catch (e) {
         lastError = CloudflareRelayException(
-          'Could not download Fox Relay template from $rawUrl.',
+          'Could not download ${towix ? 'Towix' : 'Fox'} Relay template from $rawUrl.',
         );
       }
     }

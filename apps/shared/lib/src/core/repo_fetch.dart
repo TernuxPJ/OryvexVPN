@@ -43,19 +43,28 @@ class RepoFetch {
     int? socksPort,
   }) async {
     final clean = relativePath.startsWith('/') ? relativePath.substring(1) : relativePath;
-    final reply = await _tryHost(
-      _siteHost,
-      '/$clean?cb=$bust',
-      socksPort: socksPort,
-      timeout: const Duration(seconds: 8),
-    );
-    if (reply == null) return null;
-    final sampleLen = reply.bodyBytes.length > 512 ? 512 : reply.bodyBytes.length;
-    final preview = utf8.decode(reply.bodyBytes.sublist(0, sampleLen), allowMalformed: true);
-    if (isUnavailableResponse(reply.statusCode, preview)) {
-      return null;
+    final endpoints = <(String, String)>[
+      (_siteHost, '/$clean?cb=$bust'),
+      ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/mirror/$clean?cb=$bust'),
+    ];
+    for (final (host, reqPath) in endpoints) {
+      final reply = await _tryHost(
+        host,
+        reqPath,
+        socksPort: socksPort,
+        timeout: const Duration(seconds: 8),
+      );
+      if (reply == null) continue;
+      final sampleLen = reply.bodyBytes.length > 512 ? 512 : reply.bodyBytes.length;
+      final preview = utf8.decode(reply.bodyBytes.sublist(0, sampleLen), allowMalformed: true);
+      if (isUnavailableResponse(reply.statusCode, preview)) {
+        continue;
+      }
+      if (reply.ok || host != _siteHost) {
+        return reply;
+      }
     }
-    return reply;
+    return null;
   }
 
   static Future<HttpsBytesReply?> _tryHost(

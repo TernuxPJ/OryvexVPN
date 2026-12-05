@@ -10,7 +10,14 @@ export 'flag_codes.dart';
 /// One exit relay in a country: the strongest few per country travel with the directory, so
 /// the app can show what "best exit node" will choose between.
 class TorExitRelay {
-  const TorExitRelay({required this.nickname, this.fingerprint = '', this.bandwidth = 0});
+  const TorExitRelay({
+    required this.nickname,
+    this.fingerprint = '',
+    this.bandwidth = 0,
+    this.city = '',
+    this.region = '',
+    this.ip = '',
+  });
 
   final String nickname;
 
@@ -19,6 +26,23 @@ class TorExitRelay {
 
   /// Advertised bandwidth in bytes per second.
   final int bandwidth;
+
+  /// City name (e.g. "Dallas", "Frankfurt"), or "" when unknown.
+  final String city;
+
+  /// Region / state name (e.g. "Texas", "Hesse"), or "" when unknown.
+  final String region;
+
+  /// Exit IP address (e.g. "185.220.101.4"), or "" when unknown.
+  final String ip;
+
+  /// Human-friendly location label: "Dallas, Texas" or "Frankfurt" or "".
+  String get locationLabel {
+    if (city.isNotEmpty && region.isNotEmpty && region.toLowerCase() != city.toLowerCase()) {
+      return '$city, $region';
+    }
+    return city.isNotEmpty ? city : region;
+  }
 
   /// "ABCD 1234 …" for display: the first eight hex digits in two groups.
   String get shortFingerprint {
@@ -32,14 +56,27 @@ class TorExitRelay {
     if (nick is! String || nick.trim().isEmpty) return null;
     final fp = raw['fp'] ?? raw['fingerprint'];
     final bw = raw['bw'] ?? raw['bandwidth'];
+    final city = raw['city'] ?? raw['city_name'];
+    final region = raw['region'] ?? raw['region_name'];
+    final ip = raw['ip'];
     return TorExitRelay(
       nickname: nick.trim(),
       fingerprint: fp is String ? fp.trim().toUpperCase() : '',
       bandwidth: bw is num ? bw.toInt() : 0,
+      city: city is String ? city.trim() : '',
+      region: region is String ? region.trim() : '',
+      ip: ip is String ? ip.trim() : '',
     );
   }
 
-  Map<String, dynamic> toJson() => {'nick': nickname, 'fp': fingerprint, 'bw': bandwidth};
+  Map<String, dynamic> toJson() => {
+        'nick': nickname,
+        'fp': fingerprint,
+        'bw': bandwidth,
+        if (city.isNotEmpty) 'city': city,
+        if (region.isNotEmpty) 'region': region,
+        if (ip.isNotEmpty) 'ip': ip,
+      };
 }
 
 /// One country Tor can leave from, as the core's exit directory lists it.
@@ -79,6 +116,19 @@ class TorExitCountry {
     if (relays <= 0) return '';
     final rate = bandwidth > 0 ? ' · ${formatBandwidth(bandwidth)}' : '';
     return '$relays exit${relays == 1 ? '' : 's'}$rate';
+  }
+
+  /// Unique city names present among [top] exit relays, ordered by total bandwidth.
+  List<String> get cities {
+    final bwByCity = <String, int>{};
+    for (final r in top) {
+      final c = r.city.isNotEmpty ? r.city : r.region;
+      if (c.isEmpty) continue;
+      bwByCity[c] = (bwByCity[c] ?? 0) + r.bandwidth;
+    }
+    final list = bwByCity.keys.toList()
+      ..sort((a, b) => (bwByCity[b] ?? 0).compareTo(bwByCity[a] ?? 0));
+    return list;
   }
 
   static TorExitCountry? fromJson(Object? raw) {

@@ -69,7 +69,7 @@ jobs:
           for d in changelogs bypasslist maintenance notice; do
             test ! -e "$d" || { echo "::error::Public data folder $d should not exist in private repo"; exit 1; }
           done
-          if grep -rnE "raw\.githubusercontent\.com|api\.github\.com|cdn\.jsdelivr\.net" apps/shared/lib/; then
+          if grep -rnE "raw\.githubusercontent\.com|api\.github\.com|cdn\.jsdelivr\.net" apps/shared/lib/ | grep -v "OryvexVirtualVP"; then
             echo "::error::Found leftover GitHub raw/API URL in apps/shared/lib/"
             exit 1
           fi

@@ -56,13 +56,14 @@ class HomePage extends StatelessWidget {
 
         return LayoutBuilder(
           builder: (context, box) {
-            final side = box.maxWidth < 420 ? 12.0 : (box.maxWidth < 700 ? 16.0 : 28.0);
+            final side = box.maxWidth < 400 ? 12.0 : (box.maxWidth < 760 ? 16.0 : 24.0);
             final content = math.max(0.0, math.min(box.maxWidth - side * 2, maxContent));
-            final wide = content >= 880;
-            final panelWidth = wide ? (content - 22) * 10 / 21 : content;
+            final wide = content >= 820;
+            final colGap = content >= 1040 ? 20.0 : 16.0;
+            final panelWidth = wide ? (content - colGap) * 10 / 21 : content;
             final orbSize = wide
-                ? (panelWidth * 0.58).clamp(210.0, 276.0)
-                : (panelWidth * 0.56).clamp(176.0, 240.0);
+                ? (panelWidth * 0.54).clamp(196.0, 256.0)
+                : (panelWidth * 0.52).clamp(164.0, 224.0);
 
             final panel = RepaintBoundary(
               child: _ConnectionPanel(
@@ -92,15 +93,21 @@ class HomePage extends StatelessWidget {
                         flex: 10,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [panel, if (showPingCard) ...[const SizedBox(height: 14), pingCard]],
+                          children: [panel, const SizedBox(height: 14), route],
                         ),
                       ),
-                      const SizedBox(width: 22),
+                      SizedBox(width: colGap),
                       Expanded(
                         flex: 11,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [steps, myLocation, const SizedBox(height: 14), stats, const SizedBox(height: 14), route],
+                          children: [
+                            steps,
+                            myLocation,
+                            if (showPingCard) ...[const SizedBox(height: 14), pingCard],
+                            const SizedBox(height: 14),
+                            stats,
+                          ],
                         ),
                       ),
                     ],
@@ -111,6 +118,8 @@ class HomePage extends StatelessWidget {
                       panel,
                       const SizedBox(height: 14),
                       steps,
+                      route,
+                      const SizedBox(height: 14),
                       myLocation,
                       if (showPingCard) ...[
                         const SizedBox(height: 14),
@@ -118,8 +127,6 @@ class HomePage extends StatelessWidget {
                       ],
                       const SizedBox(height: 14),
                       stats,
-                      const SizedBox(height: 14),
-                      route,
                     ],
                   );
 

@@ -1913,6 +1913,10 @@ class CoreController extends ChangeNotifier {
       for (final (host, path) in const <(String, String)>[
         ('myip.oryvex.top', '/api'),
         ('oryvex.top', '/api/geo'),
+        ('ipwho.is', '/'),
+        ('ipapi.co', '/json/'),
+        ('freeipapi.com', '/api/json'),
+        ('ipinfo.io', '/json'),
       ]) {
         if (_run != run || state != CoreState.connected) return false;
         try {
@@ -1931,10 +1935,10 @@ class CoreController extends ChangeNotifier {
           if (decoded is! Map) continue;
           if (decoded['success'] == false) continue;
 
-          final cc = ((decoded['country_code'] ?? decoded['country']) as String?)?.trim().toLowerCase() ?? '';
-          final cname = (decoded['country_name'] ?? decoded['country'])?.toString().trim() ?? '';
-          final city = (decoded['city'] as String?)?.trim() ?? '';
-          final ip = ((decoded['ip'] ?? decoded['clientIp']) as String?)?.trim() ?? '';
+          final cc = ((decoded['country_code'] ?? decoded['countryCode'] ?? decoded['country']) as String?)?.trim().toLowerCase() ?? '';
+          final cname = (decoded['country_name'] ?? decoded['countryName'] ?? decoded['country'])?.toString().trim() ?? '';
+          final city = ((decoded['city'] ?? decoded['cityName']) as String?)?.trim() ?? '';
+          final ip = ((decoded['ip'] ?? decoded['clientIp'] ?? decoded['ipAddress']) as String?)?.trim() ?? '';
           double? parseCoord(Object? raw) {
             if (raw is num) return raw.toDouble();
             if (raw is String) return double.tryParse(raw.trim());
@@ -1942,6 +1946,13 @@ class CoreController extends ChangeNotifier {
           }
           double? lat = parseCoord(decoded['latitude'] ?? decoded['lat']);
           double? lon = parseCoord(decoded['longitude'] ?? decoded['lon']);
+          if ((lat == null || lon == null) && decoded['loc'] is String) {
+            final locParts = (decoded['loc'] as String).split(',');
+            if (locParts.length == 2) {
+              lat ??= double.tryParse(locParts[0].trim());
+              lon ??= double.tryParse(locParts[1].trim());
+            }
+          }
 
           var resolvedCc = cc;
           var resolvedName = (cname.length > 2) ? cname : (isCountryCode(cc) ? countryName(cc) : '');

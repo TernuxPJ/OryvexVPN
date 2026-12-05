@@ -91,3 +91,38 @@ jobs:
             eligibility are controlled by Mozilla.
 
             SHA256SUMS.txt contains checksums for all downloads.
+
+      - name: Mirror Windows Installer & Android APKs to OryvexVirtualVP
+        if: ${{ env.MIRROR_GITHUB_TOKEN != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN }}
+          MIRROR_GITHUB_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          MIRROR_REPO="TernuxPJ/OryvexVirtualVP"
+          mkdir -p mirror_dist
+          shopt -s nullglob
+          for f in dist/OryvexVPN-Setup-*-x64.exe dist/OryvexVPN-Setup-*-x64.exe.sha256 \
+                   dist/OryvexVPN-android-*.apk dist/OryvexVPN-android-*.apk.sha256; do
+            cp -f "$f" mirror_dist/
+          done
+          ls -lh mirror_dist
+          NOTES=$(cat <<EOF
+          ## OryvexVPN ${RELEASE_TAG} (Official Mirror)
+
+          - **Windows 10/11 (x64):** Setup Installer (\`.exe\`)
+          - **Android 7.0+:** Universal, ARM64-v8a, and ARMv7a APKs (\`.apk\`)
+
+          Primary site: https://oryvex.top/downloads
+          EOF
+          )
+          if gh release view "$RELEASE_TAG" --repo "$MIRROR_REPO" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" mirror_dist/* --repo "$MIRROR_REPO" --clobber
+          else
+            gh release create "$RELEASE_TAG" mirror_dist/* \
+              --repo "$MIRROR_REPO" \
+              --title "OryvexVPN ${RELEASE_TAG}" \
+              --notes "$NOTES"
+          fi

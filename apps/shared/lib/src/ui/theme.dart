@@ -23,16 +23,16 @@ class Ox {
   // Cosmic Galaxy Surfaces
   static const cosmicViolet = Color(0xFF1D4ED8);
   static const auroraCyan = Color(0xFF3B82F6);
-  static const cosmicRim = Color(0xFF1A2D54);
+  static const cosmicRim = Color(0xFF243B6B);
 
-  static Color canvas = const Color(0xFF05070B);
-  static Color nav = const Color(0xFA06090F);
-  static Color tile = const Color(0xFF0B0F17);
-  static Color tileHi = const Color(0xFF111827);
-  static Color tileTop = const Color(0xFF172033);
-  static Color field = const Color(0xFF080C14);
-  static Color hairline = const Color(0xFF1B2436);
-  static Color hairlineSoft = const Color(0xFF141C2B);
+  static Color canvas = const Color(0xFF030508);
+  static Color nav = const Color(0xF505080E);
+  static Color tile = const Color(0xFF0A0F1A);
+  static Color tileHi = const Color(0xFF111A2B);
+  static Color tileTop = const Color(0xFF162238);
+  static Color field = const Color(0xFF070B13);
+  static Color hairline = const Color(0xFF263550);
+  static Color hairlineSoft = const Color(0xFF1B2740);
 
   /// A wash for hover, pressed and "selected" fills that works on any surface.
   static Color overlay = const Color(0x0FFFFFFF);
@@ -53,8 +53,8 @@ class Ox {
 
   // Type
   static Color text = const Color(0xFFF8FAFC);
-  static Color secondary = const Color(0xFF94A3B8);
-  static Color tertiary = const Color(0xFF64748B);
+  static Color secondary = const Color(0xFF9BB0CE);
+  static Color tertiary = const Color(0xFF6D82A1);
 
   // States
   static const danger = Color(0xFFE3342F);
@@ -83,20 +83,20 @@ class Ox {
   static void setDarkMode(bool dark) {
     if (dark != darkMode) palette++;
     darkMode = dark;
-    canvas = dark ? const Color(0xFF05070B) : const Color(0xFFF4F5F9);
-    nav = dark ? const Color(0xFA06090F) : const Color(0xEEFFFFFF);
-    tile = dark ? const Color(0xFF0B0F17) : const Color(0xFFFFFFFF);
-    tileHi = dark ? const Color(0xFF111827) : const Color(0xFFE9ECF5);
-    tileTop = dark ? const Color(0xFF172033) : const Color(0xFFFFFFFF);
-    field = dark ? const Color(0xFF080C14) : const Color(0xFFF0F2F8);
-    hairline = dark ? const Color(0xFF1B2436) : const Color(0xFFD5D9E4);
-    hairlineSoft = dark ? const Color(0xFF141C2B) : const Color(0xFFE5E8F0);
+    canvas = dark ? const Color(0xFF030508) : const Color(0xFFF4F5F9);
+    nav = dark ? const Color(0xF505080E) : const Color(0xEEFFFFFF);
+    tile = dark ? const Color(0xFF0A0F1A) : const Color(0xFFFFFFFF);
+    tileHi = dark ? const Color(0xFF111A2B) : const Color(0xFFE9ECF5);
+    tileTop = dark ? const Color(0xFF162238) : const Color(0xFFFFFFFF);
+    field = dark ? const Color(0xFF070B13) : const Color(0xFFF0F2F8);
+    hairline = dark ? const Color(0xFF263550) : const Color(0xFFD5D9E4);
+    hairlineSoft = dark ? const Color(0xFF1B2740) : const Color(0xFFE5E8F0);
     overlay = dark ? const Color(0x0FFFFFFF) : const Color(0x0D000000);
     link = dark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
     blueWash = dark ? const Color(0x260A6CFF) : const Color(0x1A0A6CFF);
     text = dark ? const Color(0xFFF8FAFC) : const Color(0xFF111318);
-    secondary = dark ? const Color(0xFFA0AEC0) : const Color(0xFF555B69);
-    tertiary = dark ? const Color(0xFF718096) : const Color(0xFF626B7A);
+    secondary = dark ? const Color(0xFF9BB0CE) : const Color(0xFF555B69);
+    tertiary = dark ? const Color(0xFF6D82A1) : const Color(0xFF626B7A);
     warn = dark ? const Color(0xFFF59E0B) : const Color(0xFFB45309);
     tileShadow = const <BoxShadow>[];
   }

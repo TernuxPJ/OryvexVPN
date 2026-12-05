@@ -116,8 +116,17 @@ if ([string]::IsNullOrWhiteSpace($cur)) { exit 0 }
 $latest = $null
 try {
   $r = Invoke-RestMethod -Uri 'https://oryvex.top/api/release' -TimeoutSec 12 -Headers @{ 'User-Agent' = 'OryvexVPN-Updater' }
-  if ($r -and $r.version) { $latest = "$($r.version)".Trim().TrimStart('v') }
+  if ($r -and ($r.version -or $r.tag_name)) {
+    $rawVer = if ($r.version) { "$($r.version)" } else { "$($r.tag_name)" }
+    $latest = $rawVer.Trim().TrimStart('v')
+  }
 } catch {}
+if ([string]::IsNullOrWhiteSpace($latest)) {
+  try {
+    $m = Invoke-RestMethod -Uri 'https://api.github.com/repos/TernuxPJ/OryvexVirtualVP/releases/latest' -TimeoutSec 12 -Headers @{ 'User-Agent' = 'OryvexVPN-Updater'; 'Accept' = 'application/vnd.github+json' }
+    if ($m -and $m.tag_name) { $latest = "$($m.tag_name)".Trim().TrimStart('v') }
+  } catch {}
+}
 if ([string]::IsNullOrWhiteSpace($latest)) { exit 0 }
 
 function Parse-Ver([string]$v) {

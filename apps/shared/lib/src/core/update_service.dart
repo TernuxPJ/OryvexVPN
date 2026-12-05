@@ -43,8 +43,9 @@ class ReleaseAsset {
       return null;
     }
     final isSiteDownload = uri.host == 'oryvex.top' && uri.path.startsWith('/download/');
-    final isGitHubDownload =
-        uri.host == 'github.com' && uri.path.startsWith('/$kReleasesRepo/releases/download/');
+    final isGitHubDownload = uri.host == 'github.com' &&
+        (uri.path.startsWith('/$kReleasesRepo/releases/download/') ||
+            uri.path.startsWith('/$kMirrorReleasesRepo/releases/download/'));
     if (!isSiteDownload && !isGitHubDownload) return null;
     return uri.toString();
   }
@@ -314,44 +315,58 @@ class UpdateService extends ChangeNotifier {
     final viaTunnel = controller.state == CoreState.connected;
     ReleaseInfo? found;
     String? problem;
-    try {
-      final reply = await HttpsGet.fetch(
+    final sources = <(String, String, Map<String, String>)>[
+      (
         'oryvex.top',
         '/api/release',
-        socksPort: viaTunnel ? controller.settings.socksPort : null,
-        headers: const {
-          'Accept': 'application/json',
-          'User-Agent': 'OryvexVPN-update-check',
-        },
-      );
-      final bodyLow = reply.body.trimLeft().toLowerCase();
-      final unavailable = reply.statusCode == 429 ||
-          reply.statusCode == 502 ||
-          reply.statusCode == 503 ||
-          bodyLow.startsWith('<!doctype html') ||
-          bodyLow.startsWith('<html') ||
-          bodyLow.contains('error 1027') ||
-          bodyLow.contains('temporarily rate limited');
-      if (unavailable) {
-        problem = 'Update service is temporarily unavailable. Please try again later.';
-        latest = null;
-      } else if (reply.statusCode == 404) {
-        problem = 'No release has been published yet.';
-      } else if (reply.ok) {
-        found = ReleaseInfo.fromGitHub(reply.body);
-        if (found == null) {
+        const {'Accept': 'application/json', 'User-Agent': 'OryvexVPN-update-check'},
+      ),
+      (
+        'api.github.com',
+        '/repos/$kMirrorReleasesRepo/releases/latest',
+        const {'Accept': 'application/vnd.github+json', 'User-Agent': 'OryvexVPN-update-check'},
+      ),
+    ];
+
+    for (final (host, reqPath, hdrs) in sources) {
+      if (_disposed) return;
+      try {
+        final reply = await HttpsGet.fetch(
+          host,
+          reqPath,
+          socksPort: viaTunnel ? controller.settings.socksPort : null,
+          headers: hdrs,
+        );
+        final bodyLow = reply.body.trimLeft().toLowerCase();
+        final unavailable = reply.statusCode == 429 ||
+            reply.statusCode == 502 ||
+            reply.statusCode == 503 ||
+            bodyLow.startsWith('<!doctype html') ||
+            bodyLow.startsWith('<html') ||
+            bodyLow.contains('error 1027') ||
+            bodyLow.contains('temporarily rate limited');
+        if (unavailable) {
           problem = 'Update service is temporarily unavailable. Please try again later.';
-          latest = null;
+          continue;
         }
-      } else {
+        if (reply.ok) {
+          final parsed = ReleaseInfo.fromGitHub(reply.body);
+          if (parsed != null && parsed.assets.isNotEmpty) {
+            found = parsed;
+            problem = null;
+            break;
+          }
+        }
+        problem = reply.statusCode == 404
+            ? 'No release has been published yet.'
+            : 'Update service is temporarily unavailable. Please try again later.';
+      } on TimeoutException {
         problem = 'Update service is temporarily unavailable. Please try again later.';
-        latest = null;
+      } on Object {
+        problem = 'Update service is temporarily unavailable. Please try again later.';
       }
-    } on TimeoutException {
-      problem = 'Update service is temporarily unavailable. Please try again later.';
-      latest = null;
-    } on Object {
-      problem = 'Update service is temporarily unavailable. Please try again later.';
+    }
+    if (found == null) {
       latest = null;
     }
     if (_disposed) return;

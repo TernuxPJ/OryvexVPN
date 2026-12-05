@@ -197,6 +197,15 @@ pub struct ExitRelay {
     /// Advertised bandwidth, bytes per second.
     #[serde(default)]
     pub bw: u64,
+    /// City name (falls back to region_name when Onionoo omits city_name).
+    #[serde(default)]
+    pub city: String,
+    /// Region / state name as Onionoo reports it.
+    #[serde(default)]
+    pub region: String,
+    /// Public exit IPv4/IPv6 address (stripped of port).
+    #[serde(default)]
+    pub ip: String,
 }
 
 /// One country in the exit directory.
@@ -323,6 +332,14 @@ struct OnionooRelay {
     #[serde(default)]
     country_name: Option<String>,
     #[serde(default)]
+    region_name: Option<String>,
+    #[serde(default)]
+    city_name: Option<String>,
+    #[serde(default)]
+    exit_addresses: Option<Vec<String>>,
+    #[serde(default)]
+    or_addresses: Option<Vec<String>>,
+    #[serde(default)]
     advertised_bandwidth: Option<u64>,
     #[serde(default)]
     exit_probability: Option<f64>,
@@ -369,6 +386,33 @@ pub fn summarize(body: &str) -> Option<Directory> {
         entry.bandwidth += bandwidth;
         entry.probability += relay.exit_probability.unwrap_or(0.0);
         if let Some(nick) = relay.nickname.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) {
+            let region = relay.region_name.map(|s| s.trim().to_string()).unwrap_or_default();
+            let city = relay
+                .city_name
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| region.clone());
+            let ip = relay
+                .exit_addresses
+                .as_deref()
+                .and_then(|v| v.first())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .or_else(|| {
+                    relay
+                        .or_addresses
+                        .as_deref()
+                        .and_then(|v| v.first())
+                        .map(|raw| {
+                            let s = raw.trim();
+                            if let Some(rest) = s.strip_prefix('[') {
+                                rest.split(']').next().unwrap_or(s).to_string()
+                            } else {
+                                s.rsplit_once(':').map(|(h, _)| h).unwrap_or(s).to_string()
+                            }
+                        })
+                })
+                .unwrap_or_default();
             entry.top.push(ExitRelay {
                 nick,
                 fp: relay
@@ -376,6 +420,9 @@ pub fn summarize(body: &str) -> Option<Directory> {
                     .map(|f| f.trim().to_uppercase())
                     .unwrap_or_default(),
                 bw: bandwidth,
+                city,
+                region,
+                ip,
             });
         }
     }
@@ -493,7 +540,7 @@ pub async fn fetch_through(tor_proxy: SocketAddr) -> Option<Directory> {
             ("flag", "Exit"),
             (
                 "fields",
-                "nickname,fingerprint,country,country_name,advertised_bandwidth,exit_probability,flags,running",
+                "nickname,fingerprint,country,country_name,region_name,city_name,exit_addresses,or_addresses,advertised_bandwidth,exit_probability,flags,running",
             ),
         ])
         .send()
