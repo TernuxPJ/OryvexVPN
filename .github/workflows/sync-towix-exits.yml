@@ -46,10 +46,13 @@ jobs:
           fi
 
       - name: Sync to Public Mirror Repo (OryvexVirtualVP)
-        if: ${{ secrets.MIRROR_GITHUB_TOKEN != '' }}
         env:
           MIRROR_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN }}
         run: |
+          if [ -z "${MIRROR_TOKEN:-}" ]; then
+            echo "MIRROR_GITHUB_TOKEN secret is not set; skipping mirror sync."
+            exit 0
+          fi
           git clone --depth=1 "https://x-access-token:${MIRROR_TOKEN}@github.com/TernuxPJ/OryvexVirtualVP.git" /tmp/mirror_repo
           mkdir -p /tmp/mirror_repo/mirror
           cp mirror/tor-exits-cities.json /tmp/mirror_repo/mirror/tor-exits-cities.json

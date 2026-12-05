@@ -16,8 +16,9 @@ class PingCard extends StatelessWidget {
   (String, Color, int) _quality(int? ms, bool connected) {
     if (!connected) return ('Disconnected', Ox.tertiary, 0);
     if (ms == null) return ('Measuring…', Ox.blue, 2);
-    if (ms <= 1000) return ('Good', Ox.ok, ms <= 350 ? 4 : 3);
-    if (ms <= 2000) return ('Fair', Ox.warn, 2);
+    if (ms <= 260) return ('Excellent', Ox.ok, 4);
+    if (ms <= 520) return ('Good', Ox.ok, 3);
+    if (ms <= 900) return ('Fair', Ox.warn, 2);
     return ('High', Ox.danger, 1);
   }
 
@@ -53,10 +54,10 @@ class PingCard extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: dark ? const Color(0xFF070C16) : Ox.tile,
+          color: dark ? const Color(0xFF0B1120) : Ox.tile,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: connected ? qColor.withValues(alpha: 0.34) : Ox.hairlineSoft,
+            color: connected ? qColor.withValues(alpha: 0.26) : Ox.hairline,
             width: 1.0,
           ),
         ),

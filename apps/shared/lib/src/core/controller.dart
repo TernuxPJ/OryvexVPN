@@ -1766,47 +1766,63 @@ class CoreController extends ChangeNotifier {
     }
   }
 
-  /// Measures live round-trip latency (ms) through the currently active VPN/proxy connection.
-  /// Works across ALL routes (Auto, WireGuard, MASQUE, MASQUE², Gool, Bypass, Fox, Towix).
+  /// Measures live real-delay latency (ms) through the active VPN/proxy connection
+  /// using V2rayN's exact 2-pass Keep-Alive HTTP `/generate_204` method:
+  /// Pass 1 warms up the SOCKS5/TLS socket; Pass 2 measures true 1-RTT response headers
+  /// on the warmed socket, with an instant 1-shot outlier guard against single-packet spikes.
   Future<void> measurePing() async {
     if (pingBusy || state != CoreState.connected || backend.platformLabel == 'test') return;
     final run = _run;
     pingBusy = true;
     _notify();
     try {
-      // Always measure latency strictly through the active SOCKS5 tunnel (except Bypass-only).
-      final portsToTry = <int?>[
-        if (settings.bypassOnly || settings.dnsOnly) null else settings.socksPort,
-      ];
+      final int? port = (settings.bypassOnly || settings.dnsOnly) ? null : settings.socksPort;
       const probes = <(String, String)>[
-        ('connectivitycheck.gstatic.com', '/generate_204'),
         ('www.gstatic.com', '/generate_204'),
-        ('www.google.com', '/generate_204'),
         ('cp.cloudflare.com', '/generate_204'),
+        ('connectivitycheck.gstatic.com', '/generate_204'),
+        ('www.google.com', '/generate_204'),
       ];
+
       int? measured;
-      for (final port in portsToTry) {
+      (String, String)? winningProbe;
+
+      for (final probe in probes) {
         if (_run != run || state != CoreState.connected) return;
-        for (final (host, path) in probes) {
-          final sw = Stopwatch()..start();
-          try {
-            final reply = await HttpsGet.fetch(
-              host,
-              path,
-              socksPort: port,
-              timeout: const Duration(seconds: 6),
-            );
-            sw.stop();
-            if (reply.statusCode >= 200 && reply.statusCode < 400) {
-              measured = sw.elapsedMilliseconds.clamp(1, 9999);
-              break;
-            }
-          } catch (_) {
-            sw.stop();
+        final ms = await HttpsGet.measureRealPing(
+          probe.$1,
+          probe.$2,
+          socksPort: port,
+          timeout: const Duration(seconds: 5),
+        );
+        if (ms != null && ms > 0) {
+          measured = ms;
+          winningProbe = probe;
+          break;
+        }
+      }
+
+      // Outlier spike guard: if a single sample jumps > 2.2x recent median (and > 350ms),
+      // run one instant confirmation probe on the same host and keep the lower value.
+      if (measured != null && winningProbe != null && pingSamples.length >= 2 && _run == run && state == CoreState.connected) {
+        final recent = pingSamples.length > 5
+            ? pingSamples.sublist(pingSamples.length - 5)
+            : List<int>.of(pingSamples);
+        recent.sort();
+        final median = recent[recent.length ~/ 2];
+        if (measured > 350 && measured > (median * 2.2).round()) {
+          final confirm = await HttpsGet.measureRealPing(
+            winningProbe.$1,
+            winningProbe.$2,
+            socksPort: port,
+            timeout: const Duration(seconds: 5),
+          );
+          if (confirm != null && confirm > 0 && confirm < measured) {
+            measured = confirm;
           }
         }
-        if (measured != null) break;
       }
+
       if (_run == run && state == CoreState.connected) {
         if (measured != null) {
           _consecutivePingFails = 0;

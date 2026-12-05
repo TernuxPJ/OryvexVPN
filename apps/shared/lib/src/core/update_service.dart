@@ -741,9 +741,98 @@ class UpdateService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Validates a downloaded Windows installer file before attempting launch.
+  String? _validateWindowsInstaller(String winPath) {
+    final f = File(winPath);
+    if (!f.existsSync()) return 'Installer file not found. Please download again.';
+    final size = f.lengthSync();
+    if (size < 65536) {
+      return 'Downloaded installer is incomplete (${(size / 1024).toStringAsFixed(0)} KB). Please download again.';
+    }
+    if (winPath.toLowerCase().endsWith('.exe')) {
+      RandomAccessFile? raf;
+      try {
+        raf = f.openSync(mode: FileMode.read);
+        final head = raf.readSync(2);
+        if (head.length < 2 || head[0] != 0x4D || head[1] != 0x5A) {
+          return 'Downloaded file is not a valid Windows executable. Please download again.';
+        }
+      } catch (_) {
+        // Ignore read lock errors and proceed to OS launch.
+      } finally {
+        try {
+          raf?.closeSync();
+        } catch (_) {}
+      }
+    }
+    return null;
+  }
+
+  /// Launches a Windows installer with 3 detached execution strategies:
+  /// 1) PowerShell hidden delayed launcher (Unblock-File + 900ms wait for app exit + Start-Process / RunAs UAC)
+  /// 2) `cmd.exe /c start "" "<path>"` (ShellExecute fallback)
+  /// 3) Direct `Process.start(path)` (non-elevated per-user installer fallback)
+  /// Returns true if a launcher was successfully spawned.
+  Future<bool> _launchWindowsInstaller(String rawPath) async {
+    final winPath = rawPath.replaceAll('/', '\\');
+    final winDir = File(winPath).parent.path.replaceAll('/', '\\');
+    final escapedPath = winPath.replaceAll("'", "''");
+    final escapedDir = winDir.replaceAll("'", "''");
+
+    // Mode 1 (Primary): PowerShell detached delayed launcher — handles spaces, Mark-of-the-Web,
+    // file-lock release after OryvexVPN exits, and UAC elevation cleanly.
+    final psScript =
+        "Start-Sleep -Milliseconds 900; "
+        "try { Unblock-File -LiteralPath '$escapedPath' -ErrorAction SilentlyContinue } catch {}; "
+        "try { Start-Process -FilePath '$escapedPath' -WorkingDirectory '$escapedDir' -ErrorAction Stop } "
+        "catch { try { Start-Process -FilePath '$escapedPath' -WorkingDirectory '$escapedDir' -Verb RunAs -ErrorAction Stop } "
+        "catch { Start-Process -FilePath 'explorer.exe' -ArgumentList \"/select,`\"$escapedPath`\"\" } }";
+    try {
+      await Process.start(
+        'powershell.exe',
+        <String>[
+          '-NoProfile',
+          '-NonInteractive',
+          '-WindowStyle',
+          'Hidden',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-Command',
+          psScript,
+        ],
+        mode: ProcessStartMode.detached,
+      );
+      return true;
+    } catch (_) {}
+
+    // Mode 2 (Fallback): cmd.exe ShellExecute start (works even when PowerShell is restricted)
+    try {
+      await Process.start(
+        'cmd.exe',
+        <String>['/c', 'ping 127.0.0.1 -n 2 >nul & start "" "$winPath"'],
+        mode: ProcessStartMode.detached,
+      );
+      return true;
+    } catch (_) {}
+
+    // Mode 3 (Fallback): Direct detached execution (works for per-user non-UAC installers)
+    try {
+      await Process.start(
+        winPath,
+        const <String>[],
+        workingDirectory: winDir,
+        mode: ProcessStartMode.detached,
+      );
+      return true;
+    } catch (_) {}
+
+    return false;
+  }
+
   /// Opens the downloaded installer:
-  /// - Windows: cleanly stops VPN/proxy, launches the setup via explorer.exe (space-safe & UAC-safe),
-  ///   and closes the Flutter window gracefully without raw exit(0) Win32/Direct3D crash dialogs.
+  /// - Windows: validates file integrity, cleanly stops VPN/proxy, launches setup via
+  ///   multi-strategy detached launcher (PowerShell -> cmd -> direct -> Explorer folder fallback),
+  ///   and only exits OryvexVPN once launch is confirmed.
   /// - Android: opens the standard Android Package Installer via FileProvider.
   Future<void> openDownloadedInstaller({Future<void> Function()? beforeExit}) async {
     final path = downloadedFilePath;
@@ -777,6 +866,16 @@ class UpdateService extends ChangeNotifier {
       return;
     }
 
+    if (Platform.isWindows) {
+      final validationErr = _validateWindowsInstaller(path.replaceAll('/', '\\'));
+      if (validationErr != null) {
+        downloadError = validationErr;
+        downloadPhase = UpdateDownloadPhase.failed;
+        _notify();
+        return;
+      }
+    }
+
     downloadPhase = UpdateDownloadPhase.installing;
     _notify();
     try {
@@ -784,15 +883,35 @@ class UpdateService extends ChangeNotifier {
     } catch (_) {}
 
     try {
+      var launched = false;
       if (Platform.isWindows) {
-        // explorer.exe uses ShellExecute cleanly with spaces in paths and triggers UAC safely.
-        await Process.start('explorer.exe', <String>[path], mode: ProcessStartMode.detached);
+        launched = await _launchWindowsInstaller(path);
+        if (!launched) {
+          // Mode 4 (Safe Fallback): Never close the app silently — highlight the installer in Explorer!
+          await openDownloadedFolder();
+          if (_disposed) return;
+          installNotice = 'Opened the installer folder — double-click the setup file to finish updating.';
+          downloadPhase = UpdateDownloadPhase.downloaded;
+          _notify();
+          return;
+        }
       } else if (Platform.isLinux) {
         await Process.start('xdg-open', <String>[path], mode: ProcessStartMode.detached);
+        launched = true;
       } else if (Platform.isMacOS) {
         await Process.start('open', <String>[path], mode: ProcessStartMode.detached);
+        launched = true;
       }
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+
+      if (!launched) {
+        if (_disposed) return;
+        downloadPhase = UpdateDownloadPhase.downloaded;
+        installNotice = 'Could not auto-launch installer. Click Open Folder to run it manually.';
+        _notify();
+        return;
+      }
+
+      await Future<void>.delayed(const Duration(milliseconds: 650));
       if (beforeExit != null) {
         await beforeExit().timeout(const Duration(seconds: 3));
         return;

@@ -57,8 +57,8 @@ class Ox {
   static Color tertiary = const Color(0xFF6D82A1);
 
   // States
-  static const danger = Color(0xFFE3342F);
-  static const success = Color(0xFF34C759);
+  static const danger = Color(0xFFEF4444);
+  static const success = Color(0xFF22C55E);
   static const ok = success;
   static Color warn = const Color(0xFFFFB454);
 
@@ -105,14 +105,14 @@ class Ox {
   static const radiusTile = 28.0; // apple.com tiles
   static const radiusGroup = 18.0;
   static const radiusField = 12.0;
-  static const contentMax = 980.0; // apple.com's content width
+  static const contentMax = 1360.0; // apple.com's content width
   static const navHeight = 52.0;
   static const tabBarHeight = 64.0;
 
   // Motion. Apple's curves: a quick start that settles slowly, never a bounce on text.
-  static const fast = Duration(milliseconds: 140);
-  static const medium = Duration(milliseconds: 240);
-  static const slow = Duration(milliseconds: 520);
+  static const fast = Duration(milliseconds: 160);
+  static const medium = Duration(milliseconds: 260);
+  static const slow = Duration(milliseconds: 440);
   static const page = Duration(milliseconds: 240);
   static const ease = Cubic(0.25, 0.1, 0.25, 1.0); // apple.com's default ease
   static const easeOut = Cubic(0.16, 1.0, 0.3, 1.0); // expo-out: arrivals
@@ -159,6 +159,7 @@ class Ox {
         fontSize: size,
         height: height,
         fontWeight: weight,
+        fontFeatures: const [FontFeature.tabularFigures()],
         color: color ?? text,
       );
 }

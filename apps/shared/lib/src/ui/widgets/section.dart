@@ -37,8 +37,8 @@ class PageTitle extends StatelessWidget {
   }
 }
 
-/// A rounded white tile on the grey canvas: apple.com's product tile.
-class OxTile extends StatelessWidget {
+/// A refined obsidian/paper tile with crisp 1px borders and subtle desktop hover elevation.
+class OxTile extends StatefulWidget {
   const OxTile({super.key, required this.child, this.padding = const EdgeInsets.all(20), this.color});
 
   final Widget child;
@@ -46,29 +46,62 @@ class OxTile extends StatelessWidget {
   final Color? color;
 
   @override
+  State<OxTile> createState() => _OxTileState();
+}
+
+class _OxTileState extends State<OxTile> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
-    final tileColor = color ?? Ox.tile;
+    final tileColor = widget.color ?? Ox.tile;
     final isDefault = tileColor == Ox.tile;
+    final dark = Ox.darkMode;
+    final borderColor = dark
+        ? (_hovered ? const Color(0xFF334C78) : Ox.hairline)
+        : (_hovered ? const Color(0xFFB7C2D9) : Ox.hairline);
+
     return RepaintBoundary(
-      child: Container(
-        padding: padding,
-        decoration: BoxDecoration(
-          color: Ox.darkMode && isDefault ? null : tileColor,
-          gradient: Ox.darkMode && isDefault
-              ? const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xF0171C30), Color(0xF0111524)],
-                )
-              : null,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: Ox.darkMode ? const Color(0xFF2A3352) : Ox.hairline,
-            width: 1.0,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: AnimatedContainer(
+          duration: context.reduceMotion ? Duration.zero : Ox.fast,
+          curve: Ox.easeOut,
+          padding: widget.padding,
+          decoration: BoxDecoration(
+            color: dark && isDefault ? null : tileColor,
+            gradient: dark && isDefault
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: _hovered
+                        ? const [Color(0xFF10192D), Color(0xFF0B1120)]
+                        : const [Color(0xFF0D1424), Color(0xFF090E1A)],
+                  )
+                : null,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: borderColor, width: 1.0),
+            boxShadow: dark
+                ? (_hovered
+                    ? [
+                        BoxShadow(
+                          color: Ox.blue.withValues(alpha: 0.08),
+                          blurRadius: 20,
+                          offset: const Offset(0, 6),
+                        ),
+                      ]
+                    : const <BoxShadow>[])
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: _hovered ? 0.07 : 0.035),
+                      blurRadius: _hovered ? 18 : 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
           ),
-          boxShadow: Ox.tileShadow,
+          child: widget.child,
         ),
-        child: child,
       ),
     );
   }

@@ -41,7 +41,7 @@ class HomePage extends StatelessWidget {
   final bool showPingCard;
 
   /// Widest the page content grows; past this it stays centred.
-  static const maxContent = 1240.0;
+  static const maxContent = 1380.0;
 
   @override
   Widget build(BuildContext context) {
@@ -218,25 +218,40 @@ class _ConnectionPanel extends StatelessWidget {
     final c = controller;
     final on = c.state == CoreState.connected;
     final protocol = c.settings.protocol;
+    final dark = Ox.darkMode;
     return AnimatedContainer(
-      duration: context.reduceMotion ? Duration.zero : Ox.slow,
-      curve: Ox.easeInOut,
+      duration: context.reduceMotion ? Duration.zero : Ox.medium,
+      curve: Ox.easeOut,
+      padding: EdgeInsets.fromLTRB(compact ? 16 : 24, 18, compact ? 16 : 24, 20),
       decoration: BoxDecoration(
-        color: Ox.darkMode ? const Color(0xE80E1629) : Ox.tile,
+        color: dark ? null : Ox.tile,
+        gradient: dark
+            ? LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: on
+                    ? const [Color(0xFF0E1A33), Color(0xFF090F1D)]
+                    : const [Color(0xFF0D1424), Color(0xFF090E1A)],
+              )
+            : null,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: on ? Ox.blue.withValues(alpha: 0.65) : Ox.hairline,
-          width: 1.1,
+          color: on
+              ? Ox.blueSoft.withValues(alpha: dark ? 0.46 : 0.55)
+              : Ox.hairline,
+          width: 1.0,
         ),
+        boxShadow: on
+            ? [
+                BoxShadow(
+                  color: Ox.blue.withValues(alpha: dark ? 0.14 : 0.10),
+                  blurRadius: 32,
+                  spreadRadius: -4,
+                  offset: const Offset(0, 8),
+                ),
+              ]
+            : const <BoxShadow>[],
       ),
-      child: AnimatedContainer(
-          duration: Ox.slow,
-          curve: Ox.easeInOut,
-          padding: EdgeInsets.fromLTRB(compact ? 16 : 26, 20, compact ? 16 : 26, 24),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(25),
-            color: Ox.tile,
-          ),
         child: Column(
           children: [
             Row(
@@ -250,7 +265,6 @@ class _ConnectionPanel extends StatelessWidget {
             _Hero(controller: c, orbSize: orbSize, compact: compact, onOpenActivity: onOpenActivity),
           ],
         ),
-      ),
     );
   }
 }

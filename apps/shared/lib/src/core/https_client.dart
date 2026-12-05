@@ -67,6 +67,280 @@ class HttpsGet {
     return _fetchViaSocks(host, path, socksPort: socksPort, headers: headers, timeout: timeout);
   }
 
+
+  /// V2rayN-style Real Delay measurement (2-pass HTTP Keep-Alive `/generate_204`).
+  ///
+  /// Pass 1 warms up the SOCKS5/TCP/TLS connection; Pass 2 reuses the exact same
+  /// open TLS socket and measures ONLY the true 1-RTT HTTP response headers time
+  /// (equivalent to v2rayN's `GetRealPingTime` with `ResponseHeadersRead` and
+  /// `for (i = 0; i < 2; i++)` keeping the faster valid delay).
+  /// Returns latency in milliseconds, or `null` on failure/timeout.
+  static Future<int?> measureRealPing(
+    String host,
+    String path, {
+    int? socksPort,
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    if (socksPort == null) {
+      return _measureRealPingDirect(host, path, timeout: timeout);
+    }
+    return _measureRealPingViaSocks(host, path, socksPort: socksPort, timeout: timeout);
+  }
+
+  static Future<int?> _measureRealPingDirect(
+    String host,
+    String path, {
+    required Duration timeout,
+  }) async {
+    final client = HttpClient()
+      ..connectionTimeout = timeout
+      ..idleTimeout = const Duration(seconds: 6)
+      ..maxConnectionsPerHost = 1
+      ..autoUncompress = false
+      ..findProxy = (_) => 'DIRECT';
+    try {
+      final cleanPath = path.startsWith('/') ? path : '/$path';
+      final uri = Uri.parse('https://$host$cleanPath');
+      int? bestMs;
+
+      for (var pass = 0; pass < 2; pass++) {
+        final sw = Stopwatch()..start();
+        try {
+          final req = await client.getUrl(uri).timeout(timeout);
+          req.persistentConnection = true;
+          req.followRedirects = false;
+          req.headers.set(HttpHeaders.acceptHeader, '*/*');
+          req.headers.set(HttpHeaders.userAgentHeader, 'OryvexVPN/2.0');
+          final res = await req.close().timeout(timeout);
+          sw.stop();
+          final ok = res.statusCode >= 200 && res.statusCode < 400;
+          // Drain body immediately so HttpClient keeps the TLS socket pooled for Pass 2.
+          await res.drain<void>().timeout(const Duration(seconds: 2));
+          if (ok) {
+            final ms = sw.elapsedMilliseconds.clamp(1, 9999);
+            if (bestMs == null || ms < bestMs) bestMs = ms;
+          } else {
+            break;
+          }
+        } catch (_) {
+          sw.stop();
+          if (pass == 0) return null;
+        }
+      }
+      return bestMs;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static Future<int?> _measureRealPingViaSocks(
+    String host,
+    String path, {
+    required int socksPort,
+    required Duration timeout,
+  }) async {
+    RawSocket? raw;
+    RawSecureSocket? tls;
+    _RawSocketReader? proxyReader;
+    Timer? watchdog;
+
+    void kill() {
+      try {
+        tls?.close();
+      } catch (_) {}
+      try {
+        raw?.close();
+      } catch (_) {}
+    }
+
+    try {
+      final totalTimeout = Duration(milliseconds: timeout.inMilliseconds * 2 + 1500);
+      raw = await RawSocket.connect(
+        InternetAddress.loopbackIPv4,
+        socksPort,
+        timeout: const Duration(seconds: 3),
+      );
+      watchdog = Timer(totalTimeout, kill);
+
+      proxyReader = _RawSocketReader(raw);
+      await _socksConnectRaw(raw, proxyReader, host, 443).timeout(timeout);
+
+      final sub = proxyReader.detachSubscription();
+      proxyReader = null;
+
+      final handshakeSw = Stopwatch()..start();
+      tls = await RawSecureSocket.secure(
+        raw,
+        subscription: sub,
+        host: host,
+        supportedProtocols: const ['http/1.1'],
+      ).timeout(timeout);
+
+      final cleanPath = path.startsWith('/') ? path : '/$path';
+      final reqStr = 'GET $cleanPath HTTP/1.1\r\n'
+          'Host: $host\r\n'
+          'User-Agent: OryvexVPN/2.0\r\n'
+          'Accept: */*\r\n'
+          'Accept-Encoding: identity\r\n'
+          'Connection: keep-alive\r\n\r\n';
+      final reqBytes = utf8.encode(reqStr);
+
+      // Run 2 sequential HTTP requests on the SAME warmed TLS keep-alive socket.
+      return await _twoPassKeepAlivePing(
+        tls,
+        reqBytes,
+        pass1WarmupSw: handshakeSw,
+        perPassTimeout: timeout,
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      watchdog?.cancel();
+      await proxyReader?.cancel();
+      kill();
+    }
+  }
+
+  static Future<int?> _twoPassKeepAlivePing(
+    RawSecureSocket tls,
+    List<int> reqBytes, {
+    required Stopwatch pass1WarmupSw,
+    required Duration perPassTimeout,
+  }) {
+    final completer = Completer<int?>();
+    final buf = <int>[];
+    var pass = 0; // 0 = warm-up, 1 = measured 1-RTT on warmed TLS socket
+    var writeOffset = 0;
+    int? pass1Ms;
+    final pass2Sw = Stopwatch();
+    Timer? passTimer;
+    late StreamSubscription<RawSocketEvent> sub;
+
+    void done(int? value) {
+      if (completer.isCompleted) return;
+      passTimer?.cancel();
+      sub.cancel();
+      completer.complete(value);
+    }
+
+    void armPassTimer() {
+      passTimer?.cancel();
+      passTimer = Timer(perPassTimeout, () => done(pass1Ms));
+    }
+
+    void pumpWrite() {
+      while (writeOffset < reqBytes.length) {
+        final n = tls.write(reqBytes, writeOffset, reqBytes.length - writeOffset);
+        if (n <= 0) {
+          tls.writeEventsEnabled = true;
+          return;
+        }
+        writeOffset += n;
+      }
+      tls.writeEventsEnabled = false;
+    }
+
+    int findHeaderEnd(List<int> b) {
+      for (var i = 0; i + 3 < b.length; i++) {
+        if (b[i] == 13 && b[i + 1] == 10 && b[i + 2] == 13 && b[i + 3] == 10) {
+          return i + 4;
+        }
+      }
+      return -1;
+    }
+
+    int parseStatusCode(List<int> b, int headerEnd) {
+      var lineEnd = 0;
+      while (lineEnd < headerEnd && b[lineEnd] != 13 && b[lineEnd] != 10) {
+        lineEnd++;
+      }
+      final line = ascii.decode(b.sublist(0, lineEnd), allowInvalid: true);
+      final parts = line.split(' ');
+      if (parts.length < 2) return 0;
+      return int.tryParse(parts[1]) ?? 0;
+    }
+
+    int parseContentLength(List<int> b, int headerEnd) {
+      final headerText = ascii.decode(b.sublist(0, headerEnd), allowInvalid: true).toLowerCase();
+      final m = RegExp(r'content-length:\s*(\d+)').firstMatch(headerText);
+      if (m == null) return 0;
+      return int.tryParse(m.group(1)!) ?? 0;
+    }
+
+    bool serverWantsClose(List<int> b, int headerEnd) {
+      final headerText = ascii.decode(b.sublist(0, headerEnd), allowInvalid: true).toLowerCase();
+      return headerText.contains('connection: close');
+    }
+
+    sub = tls.listen(
+      (event) {
+        if (completer.isCompleted) return;
+        if (event == RawSocketEvent.write) {
+          pumpWrite();
+          return;
+        }
+        if (event == RawSocketEvent.read) {
+          final chunk = tls.read();
+          if (chunk == null || chunk.isEmpty) return;
+          buf.addAll(chunk);
+
+          final hdrEnd = findHeaderEnd(buf);
+          if (hdrEnd < 0) {
+            if (buf.length > 16384) done(pass1Ms);
+            return;
+          }
+
+          final status = parseStatusCode(buf, hdrEnd);
+          final ok = status >= 200 && status < 400;
+          if (!ok) {
+            done(pass1Ms);
+            return;
+          }
+
+          if (pass == 0) {
+            // Wait for any tiny body (for /generate_204, content-length is 0) before Pass 2.
+            final cl = parseContentLength(buf, hdrEnd);
+            if (buf.length < hdrEnd + cl) return;
+
+            pass1WarmupSw.stop();
+            pass1Ms = pass1WarmupSw.elapsedMilliseconds.clamp(1, 9999);
+
+            // If server refused keep-alive, return pass 1 cleanly.
+            if (serverWantsClose(buf, hdrEnd)) {
+              done(pass1Ms);
+              return;
+            }
+
+            // Start Pass 2 immediately on the warmed keep-alive TLS socket!
+            buf.clear();
+            pass = 1;
+            writeOffset = 0;
+            armPassTimer();
+            pass2Sw.start();
+            pumpWrite();
+          } else {
+            // Pass 2: stop timer as soon as HTTP response headers arrive (ResponseHeadersRead)!
+            pass2Sw.stop();
+            final ms2 = pass2Sw.elapsedMilliseconds.clamp(1, 9999);
+            final best = (pass1Ms != null && pass1Ms! < ms2) ? pass1Ms! : ms2;
+            done(best);
+          }
+          return;
+        }
+        if (event == RawSocketEvent.readClosed || event == RawSocketEvent.closed) {
+          done(pass1Ms);
+        }
+      },
+      onError: (_) => done(pass1Ms),
+      onDone: () => done(pass1Ms),
+    );
+
+    armPassTimer();
+    pumpWrite();
+    return completer.future;
+  }
+
+
   static Future<HttpsBytesReply> _fetchDirectHttpClient(
     String host,
     String path, {
