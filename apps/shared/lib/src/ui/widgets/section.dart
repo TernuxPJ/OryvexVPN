@@ -82,23 +82,6 @@ class _OxTileState extends State<OxTile> {
                 : null,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: borderColor, width: 1.0),
-            boxShadow: dark
-                ? (_hovered
-                    ? [
-                        BoxShadow(
-                          color: Ox.blue.withValues(alpha: 0.08),
-                          blurRadius: 20,
-                          offset: const Offset(0, 6),
-                        ),
-                      ]
-                    : const <BoxShadow>[])
-                : [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: _hovered ? 0.07 : 0.035),
-                      blurRadius: _hovered ? 18 : 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
           ),
           child: widget.child,
         ),

@@ -241,16 +241,6 @@ class _ConnectionPanel extends StatelessWidget {
               : Ox.hairline,
           width: 1.0,
         ),
-        boxShadow: on
-            ? [
-                BoxShadow(
-                  color: Ox.blue.withValues(alpha: dark ? 0.14 : 0.10),
-                  blurRadius: 32,
-                  spreadRadius: -4,
-                  offset: const Offset(0, 8),
-                ),
-              ]
-            : const <BoxShadow>[],
       ),
         child: Column(
           children: [
