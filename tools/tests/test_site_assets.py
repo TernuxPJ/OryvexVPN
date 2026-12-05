@@ -73,14 +73,8 @@ class SiteAssets(unittest.TestCase):
                 self.assertTrue(target.is_file(), path)
 
     def test_fonts_flags_and_protocol_icons_match_app(self):
-        for src in (ROOT / 'apps/shared/assets/flags').glob('*.png'):
-            target = SITE / 'assets/flags' / src.name
-            self.assertTrue(target.is_file(), str(target))
-            self.assertEqual(
-                hashlib.sha256(src.read_bytes()).digest(),
-                hashlib.sha256(target.read_bytes()).digest(),
-                src.name,
-            )
+        # Location flags were intentionally removed from the worker site.
+        self.assertFalse((SITE / 'assets/flags').exists(), 'oryvex-site-worker/public/assets/flags should remain removed')
         for name in sorted(ACTIVE_PROTOCOLS):
             src = ROOT / 'apps/shared/assets/protocols' / name
             target = SITE / 'assets/protocols' / name
