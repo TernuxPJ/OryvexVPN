@@ -330,7 +330,7 @@ class CoreController extends ChangeNotifier {
   bool get isAuto => settings.protocol == 'auto';
 
   /// Tor is in play: as the whole route, or as the extra exit carried by the tunnel.
-  bool get usesTor => !settings.foxOnly && (settings.torOnly || settings.towixOnly || settings.chain == 'tor' || (settings.astralOnly && (settings.astralExitMode != 'carrier' || settings.astralExitCountry.trim().length == 2)));
+  bool get usesTor => !settings.foxOnly && (settings.torOnly || settings.towixOnly || settings.chain == 'tor');
 
   /// The protocol to show: the one in use, or the one that will be tried first.
   String get routeProtocol => activeProtocol ?? (isAuto ? Choices.autoOrder.first : settings.protocol);

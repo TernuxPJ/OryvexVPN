@@ -1378,7 +1378,7 @@ mod with_tor {
     async fn fetch_ip_over_host(client: &Client, prefs: &Prefs, host: &str) -> Option<String> {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut stream =
-            tokio::time::timeout(Duration::from_secs(5), dial(client, host, 80, Some(prefs)))
+            tokio::time::timeout(Duration::from_millis(4500), dial(client, host, 80, Some(prefs)))
                 .await
                 .ok()?
                 .ok()?;
@@ -1406,10 +1406,12 @@ mod with_tor {
 
     #[cfg(feature = "tor-exit-country")]
     async fn probe_exit_ip(client: &Client, prefs: &Prefs) -> Option<String> {
-        if let Some(ip) = fetch_ip_over_host(client, prefs, "api.ipify.org").await {
-            return Some(ip);
+        for host in ["checkip.amazonaws.com", "icanhazip.com", "ifconfig.me"] {
+            if let Some(ip) = fetch_ip_over_host(client, prefs, host).await {
+                return Some(ip);
+            }
         }
-        fetch_ip_over_host(client, prefs, "icanhazip.com").await
+        None
     }
 
     #[cfg(not(feature = "tor-exit-country"))]
@@ -1431,8 +1433,8 @@ mod with_tor {
         let upper = cc.to_uppercase();
         let targets = exit_target_ips();
         let has_targets = !targets.is_empty();
-        let waves: usize = if has_targets { 6 } else { 1 };
-        let per_wave: usize = if has_targets { 10 } else { BEST_PROBES };
+        let waves: usize = if has_targets { 10 } else { 1 };
+        let per_wave: usize = if has_targets { 12 } else { BEST_PROBES };
 
         let mut answered = 0usize;
         let mut slowest = Duration::ZERO;

@@ -329,6 +329,18 @@ try {
 
   @override
   Future<void> start(CoreSettings settings, int run) async {
+    if (settings.astralOnly) {
+      final old = _current;
+      if (old != null && old.alive) await _stopSession(old);
+      if (_foxRun != 0) await _stopFoxConnection();
+      if (_dnsRun != 0) await _stopDnsSession(emitExit: false);
+      await _stopCbypassSession(emitExit: false);
+      await _stopVpngateSession(emitExit: false);
+      await _stopAstralSession(emitExit: false);
+      await _startAstralSession(settings, run);
+      return;
+    }
+    await _stopAstralSession(emitExit: false);
     if (settings.cbypassOnly) {
       final old = _current;
       if (old != null && old.alive) await _stopSession(old);
@@ -509,6 +521,7 @@ try {
 
   @override
   Future<void> stop() async {
+    await _stopAstralSession();
     await _stopCbypassSession();
     await _stopVpngateSession();
     try {
@@ -545,6 +558,121 @@ try {
     _events.add(LineEvent(run, line));
   }
 
+
+
+  Process? _astralProcess;
+  int _astralRun = 0;
+
+  Future<void> _stopAstralSession({bool emitExit = true}) async {
+    final p = _astralProcess;
+    final run = _astralRun;
+    _astralProcess = null;
+    _astralRun = 0;
+    if (p != null) {
+      try {
+        p.kill();
+      } catch (_) {}
+      if (Platform.isWindows) {
+        try {
+          WinProxy.restore();
+        } catch (_) {}
+      }
+      if (emitExit && run != 0) {
+        _events.add(ExitEvent(run, 0));
+      }
+    }
+  }
+
+  Future<void> _startAstralSession(CoreSettings settings, int run) async {
+    final coreDir = File(coreExe).parent.path;
+    final names = Platform.isWindows
+        ? const ['astral.exe', 'warp-plus.exe']
+        : const ['astral', 'warp-plus'];
+    String? bin;
+    for (final n in names) {
+      final candidate = '$coreDir$_sep$n';
+      if (File(candidate).existsSync()) {
+        bin = candidate;
+        break;
+      }
+    }
+    if (bin == null) {
+      throw BackendException(
+        'Astral engine binary (astral.exe) was not found next to oryvexcore.exe. Reinstall the latest OryvexVPN v3.0.0 release.',
+      );
+    }
+
+    final bindHost = settings.shareLan ? '0.0.0.0' : '127.0.0.1';
+    final cc = settings.astralExitCountry.trim().toUpperCase();
+    final hasCountry = cc.length == 2 && cc != 'AUTO';
+    final args = <String>['--bind', '$bindHost:${settings.socksPort}', '--scan'];
+
+    if (settings.astralIpVersion == 'v6') {
+      args.add('-6');
+    } else if (settings.astralIpVersion == 'v4') {
+      args.add('-4');
+    }
+    final dns = settings.dns.trim();
+    if (dns.isNotEmpty) {
+      args.addAll(['--dns', dns.split(',').first.trim()]);
+    }
+    if (hasCountry) {
+      args.addAll(['--cfon', '--country', cc]);
+    } else if (settings.astralExitMode == 'direct') {
+      args.addAll(['--cfon', '--country', 'DE']);
+    } else if (settings.astralExitMode != 'carrier') {
+      args.add('--gool');
+    }
+
+    final label = hasCountry ? 'Astral ($cc)' : (settings.astralExitMode == 'carrier' ? 'Astral Carrier' : 'Astral Auto');
+    _events.add(LineEvent(run, '[*] starting $label fast stealth core on $bindHost:${settings.socksPort}'));
+    final proc = await Process.start(bin, args, runInShell: false);
+    _astralProcess = proc;
+    _astralRun = run;
+
+    var markedConnected = false;
+    void handleLine(String raw) {
+      final clean = raw.replaceAll(RegExp(r'psiphon', caseSensitive: false), 'astral');
+      _events.add(LineEvent(run, '[astral] $clean'));
+      final low = raw.toLowerCase();
+      if (!markedConnected && (low.contains('serving proxy') || low.contains('listening') || low.contains('socks5'))) {
+        markedConnected = true;
+        if (Platform.isWindows && settings.systemProxy) {
+          WinProxy.enable('socks=127.0.0.1:${settings.socksPort}');
+          _events.add(LineEvent(run, '[gui] system proxy set to socks=127.0.0.1:${settings.socksPort}'));
+        }
+        _events.add(LineEvent(run, '[+] connected via $label (127.0.0.1:${settings.socksPort})'));
+      }
+    }
+
+    proc.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen(handleLine);
+    proc.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen(handleLine);
+
+    // Fallback readiness check if binary does not emit a banner line within 4.5s
+    Future<void>.delayed(const Duration(milliseconds: 4500), () {
+      if (!markedConnected && _astralRun == run && _astralProcess != null) {
+        markedConnected = true;
+        if (Platform.isWindows && settings.systemProxy) {
+          WinProxy.enable('socks=127.0.0.1:${settings.socksPort}');
+          _events.add(LineEvent(run, '[gui] system proxy set to socks=127.0.0.1:${settings.socksPort}'));
+        }
+        _events.add(LineEvent(run, '[+] connected via $label (127.0.0.1:${settings.socksPort})'));
+      }
+    });
+
+    proc.exitCode.then((code) {
+      if (_astralRun == run) {
+        _astralProcess = null;
+        _astralRun = 0;
+        if (Platform.isWindows) {
+          try {
+            WinProxy.restore();
+          } catch (_) {}
+        }
+        _events.add(ExitEvent(run, code));
+      }
+    });
+  }
 
   Process? _cbypassProcess;
   int _cbypassRun = 0;

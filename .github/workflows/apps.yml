@@ -322,6 +322,15 @@ jobs:
           curl -fsSL "https://github.com/hufrea/byedpi/releases/download/v0.17.3/byedpi-17.3-armv7l.tar.gz" | tar -xz -C /tmp/byedpi-arm32
           cp /tmp/byedpi-arm32/ciadpi-armv7l android/app/src/main/jniLibs/armeabi-v7a/libcbypass.so || cp /tmp/byedpi-arm32/ciadpi android/app/src/main/jniLibs/armeabi-v7a/libcbypass.so
           chmod +x android/app/src/main/jniLibs/armeabi-v7a/libcbypass.so
+          mkdir -p /tmp/astral-arm64 /tmp/astral-arm32
+          curl -fsSL "https://github.com/bepass-org/warp-plus/releases/download/v1.2.4/warp-plus_android-arm64.zip" -o /tmp/astral-arm64.zip
+          unzip -o -j /tmp/astral-arm64.zip warp-plus -d /tmp/astral-arm64
+          cp /tmp/astral-arm64/warp-plus android/app/src/main/jniLibs/arm64-v8a/libastral.so
+          chmod +x android/app/src/main/jniLibs/arm64-v8a/libastral.so
+          curl -fsSL "https://github.com/bepass-org/warp-plus/releases/download/v1.2.4/warp-plus_android-arm7.zip" -o /tmp/astral-arm32.zip
+          unzip -o -j /tmp/astral-arm32.zip warp-plus -d /tmp/astral-arm32
+          cp /tmp/astral-arm32/warp-plus android/app/src/main/jniLibs/armeabi-v7a/libastral.so
+          chmod +x android/app/src/main/jniLibs/armeabi-v7a/libastral.so
 
       - name: Check native libraries
         run: |
@@ -517,6 +526,9 @@ jobs:
           curl -fsSL "https://github.com/hufrea/byedpi/releases/download/v0.17.3/byedpi-17.3-x86_64-w64.zip" -o /tmp/byedpi-win64.zip
           unzip -o -j /tmp/byedpi-win64.zip ciadpi.exe -d /tmp/byedpi-win64
           cp /tmp/byedpi-win64/ciadpi.exe ../stage/core/cbypass.exe
+          curl -fsSL "https://github.com/bepass-org/warp-plus/releases/download/v1.2.4/warp-plus_windows-amd64.zip" -o /tmp/astral-win64.zip
+          unzip -o -j /tmp/astral-win64.zip warp-plus.exe -d /tmp/astral-win64
+          cp /tmp/astral-win64/warp-plus.exe ../stage/core/astral.exe
           XRAY_VER="v25.3.6"
           curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-windows-64.zip" -o /tmp/xray-win64.zip
           unzip -o -j /tmp/xray-win64.zip xray.exe geoip.dat geosite.dat -d ../stage/core/
