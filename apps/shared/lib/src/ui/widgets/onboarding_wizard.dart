@@ -167,7 +167,7 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
       key: const ValueKey('intro-step'),
       mainAxisSize: MainAxisSize.min,
       children: [
-        BrandMark(size: compact ? 54 : 64),
+        OxLogoTile(size: compact ? 54 : 64),
         SizedBox(height: compact ? 22 : 28),
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 520),

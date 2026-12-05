@@ -1142,7 +1142,7 @@ class _DashboardRightExtras extends StatelessWidget {
     final c = controller;
     final s = c.settings;
     final preset = Ox.presetById(s.accentTheme);
-    final recent = c.lines.length > 5 ? c.lines.sublist(c.lines.length - 5) : c.lines;
+    final recent = c.logs.length > 5 ? c.logs.sublist(c.logs.length - 5) : c.logs;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

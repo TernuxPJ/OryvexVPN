@@ -7,8 +7,6 @@ import '../../core/controller.dart';
 import '../theme.dart';
 import 'motion.dart';
 
-const Color _kOffTrack = Color(0xFF2B3140);
-const Color _kOffKnob = Color(0xFF4A5265);
 const Color _kOnBlue = Color(0xFF1F6CFF);
 
 enum _ConnAnimState { off, connecting, on }

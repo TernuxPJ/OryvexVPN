@@ -896,7 +896,18 @@ class _ShellState extends State<Shell> {
                     child: Transform.scale(scale: 0.985 + 0.015 * v, child: child),
                   );
                 },
-                child: body,
+                child: Stack(
+                  children: [
+                    body,
+                    if (!c.settings.onboardingDone)
+                      Positioned.fill(
+                        child: OnboardingWizard(
+                          controller: c,
+                          onComplete: () => setState(() {}),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
