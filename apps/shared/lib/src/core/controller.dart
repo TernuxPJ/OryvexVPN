@@ -712,7 +712,12 @@ class CoreController extends ChangeNotifier {
         _gui('[gui] auto: trying ${Choices.protocolLong(attempt.protocol)} '
             '(${autoIndex + 1} of ${Choices.autoOrder.length})');
       }
-      await backend.start(attempt, run);
+      await backend.start(attempt, run).timeout(
+        const Duration(seconds: 25),
+        onTimeout: () => throw BackendException(
+          'Connection startup timed out. Check your internet connection or try another protocol.',
+        ),
+      );
       if (_run != run) return;
       if (_cancelRequested) {
         await backend.stop();
@@ -726,8 +731,10 @@ class CoreController extends ChangeNotifier {
     } catch (e) {
       _failStart(run, friendlyError('$e'));
     } finally {
-      _busy = false;
-      _notify();
+      if (_run == run) {
+        _busy = false;
+        _notify();
+      }
     }
   }
 
@@ -811,6 +818,8 @@ class CoreController extends ChangeNotifier {
     }
     if (state == CoreState.starting) {
       _cancelRequested = true;
+      _run++;
+      _busy = false;
       state = CoreState.stopping;
       _notify();
       try {
@@ -856,6 +865,8 @@ class CoreController extends ChangeNotifier {
   }
 
   void _markStopped() {
+    _busy = false;
+    _switching = false;
     _pingTimer?.cancel();
     _pingTimer = null;
     _verifying = false;

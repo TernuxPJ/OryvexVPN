@@ -66,11 +66,11 @@ class Ox {
 
   // Fonts bundled by the oryvex_shared package (fonts/, SIL OFL 1.1). A font a package bundles
   // is only found under "packages/<package>/<family>".
-  static const sans = 'packages/oryvex_shared/Geist';
-  static const display = 'packages/oryvex_shared/Geist';
-  static const mono = 'packages/oryvex_shared/GeistMono';
-  static const fallback = <String>['packages/oryvex_shared/Inter', 'packages/oryvex_shared/Vazirmatn', 'Segoe UI', 'Roboto', 'sans-serif'];
-  static const monoFallback = <String>['packages/oryvex_shared/JetBrainsMono', 'packages/oryvex_shared/Vazirmatn', 'Cascadia Mono', 'Consolas', 'monospace'];
+  static const sans = 'packages/oryvex_shared/Inter';
+  static const display = 'packages/oryvex_shared/InterDisplay';
+  static const mono = 'packages/oryvex_shared/JetBrainsMono';
+  static const fallback = <String>['packages/oryvex_shared/Vazirmatn', 'packages/oryvex_shared/Geist', 'Segoe UI', 'Roboto', 'sans-serif'];
+  static const monoFallback = <String>['packages/oryvex_shared/GeistMono', 'packages/oryvex_shared/Vazirmatn', 'Cascadia Mono', 'Consolas', 'monospace'];
 
   // Short names used across the widgets.
   static Color get card => tile;

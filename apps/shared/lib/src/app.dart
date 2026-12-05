@@ -43,10 +43,15 @@ Future<void> runOryvex(CoreBackend backend) async {
   }
   Ox.setDarkMode(true);
   final controller = CoreController(backend);
-  await controller.init();
+  try {
+    await controller.init().timeout(const Duration(seconds: 6));
+  } catch (_) {}
   final updates = UpdateService(controller);
-  await updates.init();
-  final maintenance = MaintenanceController(controller)..init();
+  try {
+    await updates.init().timeout(const Duration(seconds: 6));
+  } catch (_) {}
+  final maintenance = MaintenanceController(controller);
+  unawaited(maintenance.init().catchError((_) {}));
   runApp(OryvexApp(controller: controller, updates: updates, maintenance: maintenance));
 }
 
@@ -313,8 +318,12 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
   void onWindowClose() => unawaited(_askCloseChoice());
 
   Future<void> _askCloseChoice() async {
+    if (_closeDialogOpen) return;
     final context = _navigatorKey.currentContext;
-    if (context == null || !mounted || _closeDialogOpen) return;
+    if (context == null || !mounted) {
+      await _quitFromTray();
+      return;
+    }
     final remembered = widget.controller.settings.closeAction;
     if (remembered == 'quit' || (remembered == 'tray' && _trayReady)) {
       await _applyCloseChoice(remembered);

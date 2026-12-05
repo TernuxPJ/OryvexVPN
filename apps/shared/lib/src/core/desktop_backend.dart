@@ -528,14 +528,21 @@ try {
       }
     }
     if (chosen == null) {
-      // Auto mode: ping up to first 12 profiles and pick fastest live node
+      // Auto mode: probe up to first 12 profiles in parallel (capped at ~2s even on poor internet)
+      final candidates = settings.xrayProfiles.take(12).toList();
+      final results = await Future.wait<int?>(
+        candidates.map(
+          (p) => XrayEngine.pingProfile(p, timeout: const Duration(milliseconds: 1800))
+              .catchError((_) => null),
+        ),
+      );
       XrayProfile? fastest;
       var bestMs = 1 << 30;
-      for (final p in settings.xrayProfiles.take(12)) {
-        final ms = await XrayEngine.pingProfile(p, timeout: const Duration(milliseconds: 1800));
+      for (var i = 0; i < candidates.length; i++) {
+        final ms = results[i];
         if (ms != null && ms < bestMs) {
           bestMs = ms;
-          fastest = p;
+          fastest = candidates[i];
         }
       }
       chosen = fastest ?? settings.xrayProfiles.first;
