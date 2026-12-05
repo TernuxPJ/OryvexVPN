@@ -1,3 +1,4 @@
+const __OX_API__ = (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io')) ? 'https://oryvex.top' : '';
 /* === OryvexVPN OxAlert v92 — Silky-Smooth Zero-Conflict IN & WAAPI OUT Animations === */
 (function initOxAlertFallback(global) {
   if (global.__OX_REACT_TSX_READY__ || global.__OX_ALERT_V92_READY__) return;
@@ -606,9 +607,16 @@
         }
       } catch (_) {}
     }
-    return fetch(url).then((r) => {
+    const fullUrl = (url.startsWith('/') ? (__OX_API__ + url) : url);
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const tid = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+    return fetch(fullUrl, ctrl ? { signal: ctrl.signal } : undefined).then((r) => {
+      if (tid) clearTimeout(tid);
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
+    }).catch((err) => {
+      if (tid) clearTimeout(tid);
+      throw err;
     }).then((data) => {
       const isEmptyRelease = !!(data && ((data.release && (!data.release.ok || !Array.isArray(data.release.assets) || !data.release.assets.length)) || (cacheKey.includes('release') && (!data.ok || !Array.isArray(data.assets) || !data.assets.length))));
       if (data && data.ok !== false && !isEmptyRelease) {
@@ -876,7 +884,7 @@
       stage.innerHTML = `
         <div class="max-w-xl mx-auto ox-bento-card text-center" role="status" aria-live="polite">
           <h3 class="text-lg font-bold text-main mb-2">Builds Temporarily Unavailable</h3>
-          <p class="text-sm text-muted leading-relaxed mb-6">Release builds are currently being prepared. Please check back shortly or check live infrastructure health.</p>
+          <p class="text-sm text-muted leading-relaxed mb-6">Something went wrong. Live release builds are temporarily unavailable right now. Please try again shortly.</p>
           <a href="/status" class="ox-btn-secondary">Check System Status</a>
         </div>`;
       if (allSlot) allSlot.innerHTML = '';
@@ -1048,7 +1056,7 @@
       return;
     }
     if (state.bypassError) {
-      stage.innerHTML = `<div class="p-8 text-center" style="grid-column:1/-1"><p class="text-sm text-muted mb-3">Could not load services right now.</p><button type="button" id="retry-bypass" class="inline-flex items-center justify-center h-10 px-5 rounded-full border border-line bg-surface-2 text-xs font-semibold text-main hover:border-accent transition">Retry</button></div>`;
+      stage.innerHTML = `<div class="p-8 text-center" style="grid-column:1/-1"><p class="text-sm text-muted mb-3">Something went wrong. Could not load live Bypass List services right now.</p><button type="button" id="retry-bypass" class="inline-flex items-center justify-center h-10 px-5 rounded-full border border-line bg-surface-2 text-xs font-semibold text-main hover:border-accent transition">Retry</button></div>`;
       const rb = document.getElementById('retry-bypass');
       if (rb) rb.addEventListener('click', () => loadBypassRoute(state.bypassRoute));
       return;
@@ -1082,7 +1090,7 @@
     state.bypassLoading = true;
     state.bypassError = false;
     renderBypassServices();
-    fetch('/api/bypasslist?route=' + encodeURIComponent(folder))
+    fetch(__OX_API__ + '/api/bypasslist?route=' + encodeURIComponent(folder))
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d) => {
         state.bypassLoading = false;
@@ -1134,7 +1142,7 @@
     const load = () => {
       const btn = document.getElementById('status-refresh-btn');
       if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
-      fetch('/api/health?t=' + Date.now(), { cache: 'no-store' })
+      fetch(__OX_API__ + '/api/health?t=' + Date.now(), { cache: 'no-store' })
         .then((r) => r.json())
         .then((d) => {
           syncStatusIndicators(d);
@@ -1968,7 +1976,7 @@
       })
       .catch(() => {
         clearTimeout(safety);
-        fetch('/api/release')
+        fetch(__OX_API__ + '/api/release')
           .then((r) => (r.ok ? r.json() : null))
           .then((rel) => { if (rel) { state.release = rel; if (Array.isArray(rel.olderReleases)) state.olderReleases = rel.olderReleases.slice(0, 5); } finish(); })
           .catch(finish);
