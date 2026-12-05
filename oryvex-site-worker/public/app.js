@@ -566,8 +566,10 @@
   }
 
   const SOLAR_SPRITES = {};
-  (function preloadSolarSprites() {
-    if (!document.getElementById('ox-solar-canvas')) return;
+  let _solarSpritesLoaded = false;
+  function preloadSolarSprites() {
+    if (_solarSpritesLoaded) return;
+    _solarSpritesLoaded = true;
     const names = ['sun', 'mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'];
     for (const n of names) {
       const im = new Image();
@@ -575,7 +577,7 @@
       im.src = `/assets/planets/${n}.png?v=20261130v14`;
       SOLAR_SPRITES[n] = im;
     }
-  })();
+  }
 
   function drawPlanetTexture(ctx, key, x, y, r, fallbackColor, sizeScale = 1.0, rot = 0) {
     const im = SOLAR_SPRITES[key];
@@ -603,6 +605,7 @@
   function mountSolarSystemUI() {
     const canvas = document.getElementById('ox-solar-canvas');
     if (!canvas || !canvas.getContext) return;
+    preloadSolarSprites();
     const ctx = canvas.getContext('2d');
     const W = canvas.width, H = canvas.height, cx = W / 2, cy = H * 0.50;
     const fov = 980;
