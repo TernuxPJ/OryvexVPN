@@ -886,7 +886,9 @@ class _CountryNodesModalState extends State<_CountryNodesModal> {
                 padding: const EdgeInsets.fromLTRB(18, 2, 18, 6),
                 child: Text('Regions & Cities', style: Ox.body(12.5, weight: FontWeight.w600, color: Ox.tertiary)),
               ),
-              _RegionsCitiesScroller(builder: (ctrl) => ListView(
+              SizedBox(
+                height: 48,
+                child: _RegionsCitiesScroller(builder: (ctrl) => ListView(
         controller: ctrl,
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -897,6 +899,7 @@ class _CountryNodesModalState extends State<_CountryNodesModal> {
                         label: Text('All (${country.top.length})'),
                         selected: _cityFilter.isEmpty,
                         onSelected: (_) => setState(() => _cityFilter = ''),
+                      ),
                     ),
                     for (final city in cities)
                       Padding(
@@ -1118,38 +1121,35 @@ class _RegionsCitiesScrollerState extends State<_RegionsCitiesScroller> {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 46,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          _CityScrollArrow(icon: Icons.chevron_left_rounded, onTap: () => _nudge(-220)),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Listener(
-              onPointerSignal: (event) {
-                if (event is PointerScrollEvent && _ctrl.hasClients) {
-                  final delta = event.scrollDelta.dy != 0 ? event.scrollDelta.dy : event.scrollDelta.dx;
-                  final next = (_ctrl.offset + delta).clamp(0.0, _ctrl.position.maxScrollExtent);
-                  _ctrl.jumpTo(next);
-                }
-              },
-              child: Scrollbar(
-                controller: _ctrl,
-                thumbVisibility: true,
-                thickness: 4,
-                radius: const Radius.circular(99),
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: widget.builder(_ctrl),
-                ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        _CityScrollArrow(icon: Icons.chevron_left_rounded, onTap: () => _nudge(-220)),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Listener(
+            onPointerSignal: (event) {
+              if (event is PointerScrollEvent && _ctrl.hasClients) {
+                final delta = event.scrollDelta.dy != 0 ? event.scrollDelta.dy : event.scrollDelta.dx;
+                final next = (_ctrl.offset + delta).clamp(0.0, _ctrl.position.maxScrollExtent);
+                _ctrl.jumpTo(next);
+              }
+            },
+            child: Scrollbar(
+              controller: _ctrl,
+              thumbVisibility: true,
+              thickness: 4,
+              radius: const Radius.circular(99),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: widget.builder(_ctrl),
               ),
             ),
           ),
-          const SizedBox(width: 6),
-          _CityScrollArrow(icon: Icons.chevron_right_rounded, onTap: () => _nudge(220)),
-        ],
-      ),
+        ),
+        const SizedBox(width: 6),
+        _CityScrollArrow(icon: Icons.chevron_right_rounded, onTap: () => _nudge(220)),
+      ],
     );
   }
 }

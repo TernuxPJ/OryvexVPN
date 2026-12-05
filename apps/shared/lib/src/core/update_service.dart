@@ -768,54 +768,53 @@ class UpdateService extends ChangeNotifier {
     return null;
   }
 
-  /// Launches a Windows installer with 3 detached execution strategies:
-  /// 1) PowerShell hidden delayed launcher (Unblock-File + 900ms wait for app exit + Start-Process / RunAs UAC)
-  /// 2) `cmd.exe /c start "" "<path>"` (ShellExecute fallback)
-  /// 3) Direct `Process.start(path)` (non-elevated per-user installer fallback)
-  /// Returns true if a launcher was successfully spawned.
+  /// Launches a Windows installer via an independent, space-safe, self-deleting `.bat` helper
+  /// so the setup always opens cleanly AFTER OryvexVPN closes — even when the Windows username
+  /// contains spaces (e.g. `C:\Users\First Last\...`) or requires UAC elevation.
   Future<bool> _launchWindowsInstaller(String rawPath) async {
     final winPath = rawPath.replaceAll('/', '\\');
     final winDir = File(winPath).parent.path.replaceAll('/', '\\');
-    final escapedPath = winPath.replaceAll("'", "''");
-    final escapedDir = winDir.replaceAll("'", "''");
+    final psPath = winPath.replaceAll("'", "''");
+    final psDir = winDir.replaceAll("'", "''");
 
-    // Mode 1 (Primary): PowerShell detached delayed launcher — handles spaces, Mark-of-the-Web,
-    // file-lock release after OryvexVPN exits, and UAC elevation cleanly.
-    final psScript =
-        "Start-Sleep -Milliseconds 900; "
-        "try { Unblock-File -LiteralPath '$escapedPath' -ErrorAction SilentlyContinue } catch {}; "
-        "try { Start-Process -FilePath '$escapedPath' -WorkingDirectory '$escapedDir' -ErrorAction Stop } "
-        "catch { try { Start-Process -FilePath '$escapedPath' -WorkingDirectory '$escapedDir' -Verb RunAs -ErrorAction Stop } "
-        "catch { Start-Process -FilePath 'explorer.exe' -ArgumentList \"/select,`\"$escapedPath`\"\" } }";
+    // Mode 1 (Primary): Independent self-deleting batch launcher in %TEMP%
     try {
+      final batFile = File(
+        '${Directory.systemTemp.path}\\oryvex_launch_update_${DateTime.now().millisecondsSinceEpoch}.bat',
+      );
+      final batContent = '@echo off\r\n'
+          'setlocal\r\n'
+          'timeout /t 2 /nobreak >nul\r\n'
+          'taskkill /F /IM oryvexvpn.exe >nul 2>&1\r\n'
+          'timeout /t 1 /nobreak >nul\r\n'
+          'powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass '
+          '-Command "try { Unblock-File -LiteralPath \'$psPath\' -ErrorAction SilentlyContinue } catch {}" >nul 2>&1\r\n'
+          'start "" /D "$winDir" "$winPath"\r\n'
+          'if errorlevel 1 (\r\n'
+          '  powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass '
+          '-Command "try { Start-Process -FilePath \'$psPath\' -WorkingDirectory \'$psDir\' -Verb RunAs } catch { Start-Process explorer.exe \'/select,$psPath\' }"\r\n'
+          ')\r\n'
+          'del "%~f0" >nul 2>&1\r\n';
+      await batFile.writeAsString(batContent, flush: true);
       await Process.start(
-        'powershell.exe',
-        <String>[
-          '-NoProfile',
-          '-NonInteractive',
-          '-WindowStyle',
-          'Hidden',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-Command',
-          psScript,
-        ],
+        'cmd.exe',
+        <String>['/c', 'start', '/min', '""', batFile.path],
         mode: ProcessStartMode.detached,
       );
       return true;
     } catch (_) {}
 
-    // Mode 2 (Fallback): cmd.exe ShellExecute start (works even when PowerShell is restricted)
+    // Mode 2 (Fallback): Direct cmd.exe ShellExecute start
     try {
       await Process.start(
         'cmd.exe',
-        <String>['/c', 'ping 127.0.0.1 -n 2 >nul & start "" "$winPath"'],
+        <String>['/c', 'timeout /t 2 /nobreak >nul & start "" "$winPath"'],
         mode: ProcessStartMode.detached,
       );
       return true;
     } catch (_) {}
 
-    // Mode 3 (Fallback): Direct detached execution (works for per-user non-UAC installers)
+    // Mode 3 (Fallback): Direct detached execution
     try {
       await Process.start(
         winPath,
