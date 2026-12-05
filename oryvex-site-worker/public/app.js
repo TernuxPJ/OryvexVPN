@@ -574,7 +574,7 @@
     for (const n of names) {
       const im = new Image();
       im.decoding = 'async';
-      im.src = `/assets/planets/${n}.png?v=20261130v14`;
+      im.src = `/assets/planets/${n}.png`;
       SOLAR_SPRITES[n] = im;
     }
   }
