@@ -1060,10 +1060,10 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           id: 'bypass-engine',
           name: 'Bypass List & Routing Sync',
           description: 'Per-route split-tunnel service directory for Windows & Android clients',
-          status: dbOk && bypassCount > 0 ? 'operational' : (dbOk ? 'degraded' : 'outage'),
-          statusLabel: dbOk && bypassCount > 0 ? 'Operational' : (dbOk ? 'Empty' : 'Outage'),
+          status: bypassCount > 0 ? 'operational' : 'degraded',
+          statusLabel: bypassCount > 0 ? 'Operational' : 'Degraded',
           latencyMs: dbLatency,
-          detail: `${bypassCount} active services`,
+          detail: dbOk ? `${bypassCount} active services` : `Edge Fallback · ${bypassCount} active services`,
         },
         {
           id: 'admin-console',
