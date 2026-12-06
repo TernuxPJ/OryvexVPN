@@ -315,10 +315,6 @@ jobs:
           unzip -o -j /tmp/xray-android/arm32.zip xray -d /tmp/xray-android/arm32
           cp /tmp/xray-android/arm32/xray android/app/src/main/jniLibs/armeabi-v7a/libxray.so
           chmod +x android/app/src/main/jniLibs/armeabi-v7a/libxray.so
-                break
-              fi
-            fi
-          done
 
       - name: Check native libraries
         run: |
@@ -356,6 +352,7 @@ jobs:
             echo "::notice::ANDROID_KEYSTORE_* secrets are not set. Signing with the consistent repository keystore (oryvex-default.jks) so APK updates install in place without uninstalling."
           else
             echo "No private signing key configured; signing with the consistent repository keystore (oryvex-default.jks) for in-place updates."
+          fi
 
       - name: Bootstrap Flutter project
         run: bash tool/bootstrap.sh
@@ -623,7 +620,9 @@ jobs:
           finally { Pop-Location }
 
       - name: Build
-        run: flutter build windows --release
+        run: |
+          Add-Content -Path "windows/runner/CMakeLists.txt" -Value 'target_link_options(${BINARY_NAME} PRIVATE "/MANIFESTUAC:level=''requireAdministrator'' uiAccess=''false''")'
+          flutter build windows --release
 
       - name: Stage installer contents
         shell: pwsh
