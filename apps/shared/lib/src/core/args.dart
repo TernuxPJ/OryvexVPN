@@ -72,7 +72,6 @@ List<String> buildCoreArgs(
     if (dns.isNotEmpty) args.addAll(['--dns', dns]);
   }
 
-  if (!s.astralOnly && s.usesTorExit && s.torExit != 'auto') {
     args.addAll(['--tor-exit', s.torExit]);
     if (s.torExitStrict) args.add('--tor-exit-strict');
     final targetIps = s.torExitIps.trim();

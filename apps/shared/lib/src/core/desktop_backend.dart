@@ -8,7 +8,6 @@ import 'args.dart';
 import 'backend.dart';
 import 'controller.dart';
 import 'dns_engine.dart';
-import 'vpngate_directory.dart';
 import 'xray_engine.dart';
 import 'settings.dart';
 import 'tor_exits.dart';
@@ -338,40 +337,9 @@ try {
 
   Future<void> _startSerialized(CoreSettings settings, int run) async {
     if (Platform.isWindows && _current == null) await _reclaimStaleOryvexProcesses();
-    if (settings.astralOnly) {
-      final old = _current;
-      if (old != null && old.alive) await _stopSession(old);
-      if (_foxRun != 0) await _stopFoxConnection();
-      if (_dnsRun != 0) await _stopDnsSession(emitExit: false);
-      await _stopCbypassSession(emitExit: false);
-      await _stopVpngateSession(emitExit: false);
-      await _stopAstralSession(emitExit: false);
-      await _startAstralSession(settings, run);
-      return;
-    }
-    await _stopAstralSession(emitExit: false);
-    if (settings.cbypassOnly) {
-      final old = _current;
-      if (old != null && old.alive) await _stopSession(old);
-      if (_foxRun != 0) await _stopFoxConnection();
-      if (_dnsRun != 0) await _stopDnsSession(emitExit: false);
-      await _stopVpngateSession(emitExit: false);
-      await _stopCbypassSession(emitExit: false);
-      await _startCbypassSession(settings, run);
-      return;
-    }
-    if (settings.vpngateOnly) {
-      final old = _current;
-      if (old != null && old.alive) await _stopSession(old);
-      if (_foxRun != 0) await _stopFoxConnection();
-      if (_dnsRun != 0) await _stopDnsSession(emitExit: false);
-      await _stopCbypassSession(emitExit: false);
-      await _stopVpngateSession(emitExit: false);
-      await _startVpngateSession(settings, run);
-      return;
-    }
-    await _stopCbypassSession(emitExit: false);
-    await _stopVpngateSession(emitExit: false);
+
+
+
     if (settings.xrayOnly) {
       final old = _current;
       if (old != null && old.alive) await _stopSession(old);
@@ -530,9 +498,6 @@ try {
 
   @override
   Future<void> stop() async {
-    await _stopAstralSession();
-    await _stopCbypassSession();
-    await _stopVpngateSession();
     try {
       if (_dnsRun != 0) {
         await _stopDnsSession(emitExit: true);
@@ -577,14 +542,7 @@ try {
     return next;
   }
 
-  Process? _astralProcess;
-  int _astralRun = 0;
 
-  Future<void> _stopAstralSession({bool emitExit = true}) async {
-    final p = _astralProcess;
-    final run = _astralRun;
-    _astralProcess = null;
-    _astralRun = 0;
     if (p != null) {
       try {
         await _killProcessTree(p);
@@ -617,7 +575,6 @@ try {
 
   Future<void> _reclaimStaleOryvexProcesses() async {
     if (!Platform.isWindows) return;
-    for (final img in const ['oryvexcore.exe', 'astral.exe', 'cbypass.exe', 'fox-core.exe', 'xray.exe']) {
       try {
         await Process.run('taskkill', ['/IM', img, '/F', '/T'], runInShell: false);
       } catch (_) {}
@@ -638,17 +595,12 @@ try {
     } catch (_) {}
   }
 
-  String _astralDataDir() {
     if (Platform.isWindows) {
       final local = Platform.environment['LOCALAPPDATA'] ?? Platform.environment['APPDATA'] ?? Directory.systemTemp.path;
-      return '$local${_sep}OryvexCore${_sep}astral';
     }
     final home = Platform.environment['HOME'] ?? Directory.systemTemp.path;
-    return '$home/.local/share/OryvexCore/astral';
   }
 
-  String _prepareAstralBinary(String coreDir, int run) {
-    final names = Platform.isWindows ? const ['astral.exe', 'warp-plus.exe'] : const ['astral', 'warp-plus'];
     String? srcBin;
     for (final n in names) {
       final candidate = '$coreDir$_sep$n';
@@ -660,7 +612,6 @@ try {
     }
     if (srcBin == null) {
       throw BackendException(
-        'Astral engine binary (astral.exe) was not found or is incomplete next to oryvexcore. Reinstall OryvexVPN.',
       );
     }
     final srcFile = File(srcBin);
@@ -676,15 +627,12 @@ try {
         }
       } catch (_) {}
     }
-    _events.add(LineEvent(run, '[gui] astral preflight: path=$srcBin size=${srcStat.size} zoneCleared=$zoneCleared'));
     if (!Platform.isWindows) return srcBin;
 
-    // Copy to writable %LOCALAPPDATA%\OryvexCore\bin\astral.exe so Program Files ACLs never block execution
     final localBase = Platform.environment['LOCALAPPDATA'] ?? Platform.environment['APPDATA'] ?? Directory.systemTemp.path;
     final binDir = Directory('$localBase${_sep}OryvexCore${_sep}bin');
     try {
       binDir.createSync(recursive: true);
-      final dst = File('${binDir.path}${_sep}astral.exe');
       var needCopy = true;
       if (dst.existsSync()) {
         final dstStat = dst.statSync();
@@ -705,20 +653,13 @@ try {
     }
   }
 
-  Future<void> _startAstralSession(CoreSettings settings, int run) async {
     final coreDir = File(coreExe).parent.path;
-    final bin = _prepareAstralBinary(coreDir, run);
-    final astralWorkDir = _astralDataDir();
-    Directory(astralWorkDir).createSync(recursive: true);
 
     final bindHost = settings.shareLan ? '0.0.0.0' : '127.0.0.1';
-    final cc = settings.astralExitCountry.trim().toUpperCase();
     final hasCountry = cc.length == 2 && cc != 'AUTO';
     final args = <String>['--bind', '$bindHost:${settings.socksPort}', '--scan'];
 
-    if (settings.astralIpVersion == 'v6') {
       args.add('-6');
-    } else if (settings.astralIpVersion == 'v4') {
       args.add('-4');
     }
     final dns = settings.dns.trim();
@@ -727,20 +668,16 @@ try {
     }
     if (hasCountry) {
       args.addAll(['--cfon', '--country', cc]);
-    } else if (settings.astralExitMode == 'direct') {
       args.addAll(['--cfon', '--country', 'DE']);
-    } else if (settings.astralExitMode != 'carrier') {
       args.add('--gool');
     }
 
-    final label = hasCountry ? 'Astral ($cc)' : (settings.astralExitMode == 'carrier' ? 'Astral Carrier' : 'Astral Auto');
     _events.add(LineEvent(run, '[*] starting $label fast stealth core on $bindHost:${settings.socksPort}'));
     final Process proc;
     try {
       proc = await Process.start(
         bin,
         args,
-        workingDirectory: astralWorkDir,
         mode: ProcessStartMode.normal,
         runInShell: false,
       );
@@ -752,13 +689,9 @@ try {
       }
       rethrow;
     }
-    _astralProcess = proc;
-    _astralRun = run;
 
     var markedConnected = false;
     void handleLine(String raw) {
-      final clean = raw.replaceAll(RegExp('psi' 'phon', caseSensitive: false), 'astral');
-      _events.add(LineEvent(run, '[astral] $clean'));
       final low = raw.toLowerCase();
       if (!markedConnected && (low.contains('serving proxy') || low.contains('listening') || low.contains('socks5'))) {
         markedConnected = true;
@@ -775,7 +708,6 @@ try {
 
     // Fallback readiness check if binary does not emit a banner line within 4.5s
     _waitTcpReady(settings.socksPort, timeout: const Duration(seconds: 60)).then((ready) {
-      if (_astralRun != run || markedConnected) return;
       if (ready) {
         markedConnected = true;
         if (Platform.isWindows && settings.systemProxy) {
@@ -784,14 +716,10 @@ try {
         }
         _events.add(LineEvent(run, '[+] connected via $label (127.0.0.1:${settings.socksPort})'));
       } else {
-        _events.add(LineEvent(run, '[-] Astral did not open SOCKS5 on 127.0.0.1:${settings.socksPort} within 60s'));
       }
     });
 
     proc.exitCode.then((code) {
-      if (_astralRun == run) {
-        _astralProcess = null;
-        _astralRun = 0;
         if (Platform.isWindows) {
           try {
             WinProxy.restore();
@@ -802,16 +730,7 @@ try {
     });
   }
 
-  Process? _cbypassProcess;
-  int _cbypassRun = 0;
-  Process? _vpngateProcess;
-  int _vpngateRun = 0;
 
-  Future<void> _stopCbypassSession({bool emitExit = true}) async {
-    final p = _cbypassProcess;
-    final run = _cbypassRun;
-    _cbypassProcess = null;
-    _cbypassRun = 0;
     if (p != null) {
       try {
         await _killProcessTree(p);
@@ -827,11 +746,6 @@ try {
     }
   }
 
-  Future<void> _stopVpngateSession({bool emitExit = true}) async {
-    final p = _vpngateProcess;
-    final run = _vpngateRun;
-    _vpngateProcess = null;
-    _vpngateRun = 0;
     if (p != null) {
       try {
         await _killProcessTree(p);
@@ -842,11 +756,8 @@ try {
     }
   }
 
-  Future<void> _startCbypassSession(CoreSettings settings, int run) async {
     final coreDir = File(coreExe).parent.path;
     final names = Platform.isWindows
-        ? const ['cbypass.exe', 'ciadpi.exe']
-        : const ['cbypass', 'ciadpi'];
     String? bin;
     for (final n in names) {
       final candidate = '$coreDir$_sep$n';
@@ -857,13 +768,11 @@ try {
     }
     if (bin == null) {
       throw BackendException(
-        'CBypass binary (cbypass.exe) was not found next to oryvexcore.exe. Reinstall the latest OryvexVPN release.',
       );
     }
 
     final bindHost = settings.shareLan ? '0.0.0.0' : '127.0.0.1';
     final args = <String>['--ip', bindHost, '--port', '${settings.socksPort}'];
-    switch (settings.cbypassStrategy) {
       case 'aggressive':
         args.addAll(['--split', '1+s', '--disorder', '3+s', '--tlsrec', '1+s', '--auto=torst']);
       case 'deep':
@@ -871,31 +780,21 @@ try {
       default:
         args.addAll(['--disorder', '1', '--auto=torst', '--tlsrec', '1+s']);
     }
-    final extra = splitArgs(settings.cbypassExtraArgs);
     if (extra.isNotEmpty) args.addAll(extra);
 
-    _events.add(LineEvent(run, '[*] starting CBypass userspace DPI desync on $bindHost:${settings.socksPort}'));
     final proc = await Process.start(bin, args, runInShell: false);
-    _cbypassProcess = proc;
-    _cbypassRun = run;
 
     proc.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
-      _events.add(LineEvent(run, '[cbypass] $line'));
     });
     proc.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
-      _events.add(LineEvent(run, '[cbypass] $line'));
     });
 
     if (Platform.isWindows && settings.systemProxy) {
       WinProxy.enable('socks=127.0.0.1:${settings.socksPort}');
       _events.add(LineEvent(run, '[gui] system proxy set to socks=127.0.0.1:${settings.socksPort}'));
     }
-    _events.add(LineEvent(run, '[+] connected via CBypass (127.0.0.1:${settings.socksPort})'));
 
     proc.exitCode.then((code) {
-      if (_cbypassRun == run) {
-        _cbypassProcess = null;
-        _cbypassRun = 0;
         if (Platform.isWindows) {
           try {
             WinProxy.restore();
@@ -906,18 +805,9 @@ try {
     });
   }
 
-  Future<void> _startVpngateSession(CoreSettings settings, int run) async {
-    _events.add(LineEvent(run, '[*] fetching VPNGate relay directory via Oryvex Worker relay...'));
-    final relay = settings.vpngateRelayEnabled ? settings.vpngateRelayUrl.trim() : '';
-    final countries = await VpnGateDirectory.refresh(relayUrl: relay);
     if (countries.isEmpty) {
-      throw BackendException(VpnGateDirectory.lastDiagnostic.isNotEmpty ? VpnGateDirectory.lastDiagnostic : 'Could not load VPNGate relay directory. Check your connection and retry.');
     }
 
-    VpnGateNode? chosen;
-    final wantIp = settings.vpngateNodeIp.trim();
-    final wantCc = settings.vpngateCountry.trim().toLowerCase();
-    final wantCity = settings.vpngateCity.trim().toLowerCase();
 
     if (wantIp.isNotEmpty) {
       for (final c in countries) {
@@ -949,14 +839,11 @@ try {
     chosen ??= countries.first.nodes.first;
 
     _events.add(LineEvent(run, '[*] downloading OpenVPN profile for ${chosen.ip} (${chosen.locationLabel})...'));
-    final ovpn = await VpnGateDirectory.fetchOvpnConfig(chosen.ip, relayUrl: relay);
     if (ovpn == null || ovpn.isEmpty) {
-      throw BackendException('Could not download OpenVPN config for VPNGate relay ${chosen.ip}.');
     }
 
     final dir = Directory(dataDir);
     if (!await dir.exists()) await dir.create(recursive: true);
-    final cfgFile = File('${dir.path}${_sep}vpngate_active.ovpn');
     cfgFile.writeAsStringSync(ovpn);
 
     final coreDir = File(coreExe).parent.path;
@@ -1000,23 +887,15 @@ try {
     }
 
     final proc = await Process.start(ovpnBin, ['--config', cfgFile.path], runInShell: false);
-    _vpngateProcess = proc;
-    _vpngateRun = run;
 
     proc.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
-      _events.add(LineEvent(run, '[vpngate] $line'));
       if (line.contains('Initialization Sequence Completed')) {
-        _events.add(LineEvent(run, '[+] connected via VPNGate (${chosen!.ip})'));
       }
     });
     proc.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
-      _events.add(LineEvent(run, '[vpngate] $line'));
     });
 
     proc.exitCode.then((code) {
-      if (_vpngateRun == run) {
-        _vpngateProcess = null;
-        _vpngateRun = 0;
         _events.add(ExitEvent(run, code));
       }
     });

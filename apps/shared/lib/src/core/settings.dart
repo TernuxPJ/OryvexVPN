@@ -308,8 +308,6 @@ class CoreSettings {
 
   /// Xray-core route (VLESS, VMess, Trojan, Shadowsocks, Subscriptions).
 
-  bool vpngateRelayEnabled = false;
-  String vpngateRelayUrl = '';
   bool get xrayOnly => protocol == 'xray';
 
   /// Goes out directly, with an engine of its own on the SOCKS5 port (Bypass).
@@ -386,8 +384,6 @@ class CoreSettings {
         'bypassDoh': bypassDoh,
         'bypassDropQuic': bypassDropQuic,
         'torExitIps': torExitIps,
-        'vpngateRelayEnabled': vpngateRelayEnabled,
-        'vpngateRelayUrl': vpngateRelayUrl,
         'dnsPrimary': dnsPrimary,
         'dnsSecondary': dnsSecondary,
         'dnsAutoSelect': dnsAutoSelect,
@@ -508,8 +504,6 @@ class CoreSettings {
     }
 
     s.torExitIps = str('torExitIps', s.torExitIps);
-    s.vpngateRelayEnabled = flag('vpngateRelayEnabled', s.vpngateRelayEnabled);
-    s.vpngateRelayUrl = str('vpngateRelayUrl', s.vpngateRelayUrl);
     s.dnsPrimary = str('dnsPrimary', s.dnsPrimary);
     s.dnsSecondary = str('dnsSecondary', s.dnsSecondary);
     s.dnsAutoSelect = flag('dnsAutoSelect', s.dnsAutoSelect);

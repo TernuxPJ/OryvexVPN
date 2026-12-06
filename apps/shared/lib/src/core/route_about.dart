@@ -140,41 +140,6 @@ const routeAbout = <String, RouteAbout>{
     limits: ['Does not beat filters that rebuild the whole stream or block by address'],
     platforms: 'Android 7.0+ (ARM64 and ARMv7) and Windows 10/11 (x64).',
   ),
-  'cbypass': RouteAbout(
-    title: 'CBypass',
-    summary: 'Userspace C DPI desync SOCKS5 proxy that breaks SNI and TLS inspection locally with zero remote server.',
-    how: [
-      'Runs a lightweight local userspace SOCKS5 proxy (cbypass) with no kernel driver or admin privileges needed.',
-      'Splits, disorders, and frames outgoing TLS ClientHello packets (or sends short-TTL fake packets) so ISP DPI cannot match blocked SNI.',
-      'Supports Balanced, Aggressive, and Deep Fake presets right from the Connect screen.',
-    ],
-    good: [
-      'Full native ISP speed with zero remote VPS or subscription required',
-      'Works in userspace on both Windows and Android without installing WinDivert drivers',
-      'Great for unblocking SNI-filtered websites and APIs instantly',
-    ],
-    limits: [
-      'Keeps your native IP address; use Towix, Astral, or VPNGate when you need a foreign exit IP',
-    ],
-    platforms: 'Windows 10/11 (x64) and Android 7.0+ (ARM64 and ARMv7).',
-  ),
-  'vpngate': RouteAbout(
-    title: 'VPNGate',
-    summary: 'Free volunteer OpenVPN relay network synced every 6 hours with live countries, regions, cities, and Oryvex Worker relay.',
-    how: [
-      'Fetches the verified live VPNGate directory of countries, regions, cities, ping, and speed via oryvex.top/api/vpngate/nodes.',
-      'Downloads the exact OpenVPN profile for your chosen city or node through oryvex.top/api/vpngate/ovpn.',
-      'Connects directly to the volunteer OpenVPN relay with real international exit IPs.',
-    ],
-    good: [
-      'Real country and city exit IPs (Japan, US, Korea, Europe, and more) with zero personal server needed',
-      'Edge-cached Worker relay keeps directory and profile downloads working even when vpngate.net is blocked',
-    ],
-    limits: [
-      'Speed and uptime depend on community volunteer hosts; switch nodes anytime from the live picker',
-    ],
-    platforms: 'Windows 10/11 (x64) with OpenVPN and Android.',
-  ),
   'xray': RouteAbout(
     title: 'Xray',
     summary: 'Full Xray-core proxy client supporting VLESS (Reality/TLS/XHTTP/WS/gRPC), VMess, Trojan, Shadowsocks, raw JSON configs, and subscription links.',
@@ -191,25 +156,6 @@ const routeAbout = <String, RouteAbout>{
     ],
     limits: [
       'Requires your own server config or subscription link (no built-in paid servers)',
-    ],
-    platforms: 'Windows 10/11 (x64) and Android 7.0+ (ARM64 and ARMv7).',
-  ),
-  'astral': RouteAbout(
-    title: 'Astral',
-    summary: 'Adaptive multi-hop stealth core with automatic country routing, domain-fronted CDN fallback, and 25+ exit regions.',
-    how: [
-      'Starts an outer carrier (MASQUE HTTP/2, HTTP/3, or WireGuard) or runs directly depending on your selected routing mode.',
-      'Adapts across domain-fronted CDN and direct TLS/SSH handshakes with configurable ClientHello fingerprinting and HTTP/2 fragmentation.',
-      'Supports Automatic fastest-nearby region selection or pinning any of 25 bundled exit countries.',
-      'Optional dual parallel tunnels and seamless ghost handover keep active connections resilient on filtered networks.',
-    ],
-    good: [
-      'Automatic + 25 exit countries without manual server configs',
-      'Full obfuscation, TLS ClientHello fingerprint, TUN MTU, and dual-tunnel tuning in Settings',
-      'Seamless ghost handover for uninterrupted reconnects',
-    ],
-    limits: [
-      'Chained mode adds one extra hop compared to direct WireGuard',
     ],
     platforms: 'Windows 10/11 (x64) and Android 7.0+ (ARM64 and ARMv7).',
   ),

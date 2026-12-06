@@ -23,7 +23,6 @@ run_worker_first = [
   "/api/status",
   "/api/health",
   "/api/bypasslist",
-  "/api/vpngate/*",
   "/api/relay/*",
   "/bypasslist/*",
   "/download/*",
