@@ -18,10 +18,13 @@ binding = "ASSETS"
 # while negative rules serve all 379 static files (fonts, flags, planets, icons, CSS, JS) FREE with 0 Worker requests!
 run_worker_first = [
   "/",
-  "/api/*",
-  "/notice/*",
-  "/changelogs/*",
-  "/maintenance/*",
+  "/api/admin/*",
+  "/api/bootstrap",
+  "/api/status",
+  "/api/health",
+  "/api/bypasslist",
+  "/api/vpngate/*",
+  "/api/relay/*",
   "/bypasslist/*",
   "/download/*",
   "/admin",

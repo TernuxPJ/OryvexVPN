@@ -33,3 +33,23 @@
 
 /admin/*
   X-Robots-Tag: noindex, nofollow
+
+/api/release
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: public, max-age=300, stale-while-revalidate=3600
+  Access-Control-Allow-Origin: *
+
+/notice/*
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300, stale-while-revalidate=3600
+  Access-Control-Allow-Origin: *
+
+/maintenance/*
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=120, stale-while-revalidate=600
+  Access-Control-Allow-Origin: *
+
+/changelogs/*
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300, stale-while-revalidate=3600
+  Access-Control-Allow-Origin: *
