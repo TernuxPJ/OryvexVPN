@@ -1,0 +1,404 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+import '../../core/controller.dart';
+import '../../core/notice_service.dart';
+import '../../core/text_direction_util.dart';
+import '../theme.dart';
+
+/// Displays live announcements fetched from `/notice/<type>.txt` at the top of the Connect page
+/// with automatic background polling and smooth GPU-accelerated IN/OUT animations.
+class NoticeBanners extends StatefulWidget {
+  const NoticeBanners({super.key, required this.controller});
+
+  final CoreController controller;
+
+  /// How often to silently check GitHub for updated, added, or removed notices.
+  static const pollInterval = Duration(seconds: 90);
+
+  @override
+  State<NoticeBanners> createState() => _NoticeBannersState();
+}
+
+class _NoticeBannersState extends State<NoticeBanners> {
+  List<NoticeEntry> _notices = const <NoticeEntry>[];
+  final Set<String> _dismissed = <String>{};
+  final Set<String> _exiting = <String>{};
+  bool _loaded = false;
+  bool _fetching = false;
+  bool _pendingRefresh = false;
+  CoreState? _lastState;
+  Timer? _pollTimer;
+  Timer? _retryTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastState = widget.controller.state;
+    widget.controller.addListener(_onController);
+    unawaited(_load(forceRefresh: true));
+    _pollTimer = Timer.periodic(
+      NoticeBanners.pollInterval,
+      (_) => unawaited(_load(forceRefresh: true)),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    _retryTimer?.cancel();
+    widget.controller.removeListener(_onController);
+    super.dispose();
+  }
+
+  void _onController() {
+    final now = widget.controller.state;
+    final becameConnected = now == CoreState.connected && _lastState != CoreState.connected;
+    _lastState = now;
+    if (becameConnected) {
+      unawaited(_load(forceRefresh: true));
+    }
+  }
+
+  Future<void> _load({bool forceRefresh = false}) async {
+    if (_fetching) {
+      if (forceRefresh) _pendingRefresh = true;
+      return;
+    }
+    _fetching = true;
+    _pendingRefresh = false;
+    try {
+      final port = widget.controller.state == CoreState.connected
+          ? widget.controller.settings.socksPort
+          : null;
+      final items = await fetchNotices(socksPort: port, forceRefresh: forceRefresh);
+      if (!mounted) return;
+      if (items == null) {
+        // Transient network error: keep existing notices and retry shortly.
+        _retryTimer?.cancel();
+        _retryTimer = Timer(const Duration(seconds: 10), () {
+          if (mounted) unawaited(_load(forceRefresh: true));
+        });
+        return;
+      }
+      _retryTimer?.cancel();
+      final incomingIds = items.map((e) => e.id).toSet();
+      final currentIds = _notices.map((e) => e.id).toSet();
+      final changed = !_loaded ||
+          incomingIds.length != currentIds.length ||
+          !incomingIds.containsAll(currentIds);
+      if (changed) {
+        unawaited(_notifyNewNotices(items));
+        setState(() {
+          _notices = items;
+          _exiting.removeWhere((id) => !incomingIds.contains(id));
+          _loaded = true;
+        });
+      }
+    } finally {
+      _fetching = false;
+      if (_pendingRefresh && mounted) {
+        _pendingRefresh = false;
+        unawaited(_load(forceRefresh: true));
+      }
+    }
+  }
+
+
+  Future<void> _notifyNewNotices(List<NoticeEntry> entries) async {
+    if (!widget.controller.backend.isAndroid || entries.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final seen = (prefs.getStringList('oryvex.notified_notices') ?? <String>[]).toSet();
+      var changed = false;
+      for (final n in entries) {
+        if (seen.contains(n.id)) continue;
+        seen.add(n.id);
+        changed = true;
+        final id = 3000 + (n.id.hashCode.abs() % 50000);
+        await widget.controller.backend.showNotification(
+          id: id,
+          title: 'OryvexVPN · ${n.title}',
+          body: n.description.isNotEmpty ? n.description : n.title,
+        );
+      }
+      if (changed) {
+        await prefs.setStringList('oryvex.notified_notices', seen.take(60).toList());
+      }
+    } catch (_) {}
+  }
+
+  void _dismiss(String id) {
+    if (_exiting.contains(id)) return;
+    setState(() => _exiting.add(id));
+    Future<void>.delayed(const Duration(milliseconds: 220), () {
+      if (!mounted) return;
+      setState(() {
+        _exiting.remove(id);
+        _dismissed.add(id);
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_loaded) return const SizedBox.shrink();
+    final visible = _notices.where((n) => !_dismissed.contains(n.id)).toList(growable: false);
+    if (visible.isEmpty) return const SizedBox.shrink();
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < visible.length; i++)
+              _AnimatedNoticeCard(
+                key: ValueKey<String>(visible[i].id),
+                entry: visible[i],
+                exiting: _exiting.contains(visible[i].id),
+                bottomGap: i < visible.length - 1 ? 10 : 0,
+                onDismiss: () => _dismiss(visible[i].id),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AnimatedNoticeCard extends StatefulWidget {
+  const _AnimatedNoticeCard({
+    super.key,
+    required this.entry,
+    required this.exiting,
+    required this.bottomGap,
+    required this.onDismiss,
+  });
+
+  final NoticeEntry entry;
+  final bool exiting;
+  final double bottomGap;
+  final VoidCallback onDismiss;
+
+  @override
+  State<_AnimatedNoticeCard> createState() => _AnimatedNoticeCardState();
+}
+
+class _AnimatedNoticeCardState extends State<_AnimatedNoticeCard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _anim;
+  late final Animation<double> _fade;
+  late final Animation<Offset> _slide;
+  late final Animation<double> _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    _anim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+      reverseDuration: const Duration(milliseconds: 200),
+    );
+    final curved = CurvedAnimation(
+      parent: _anim,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    _fade = curved;
+    _slide = Tween<Offset>(begin: const Offset(0, -0.06), end: Offset.zero).animate(curved);
+    _scale = Tween<double>(begin: 0.98, end: 1.0).animate(curved);
+    _anim.forward();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnimatedNoticeCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.exiting && !oldWidget.exiting) {
+      _anim.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizeTransition(
+      sizeFactor: _fade,
+      axisAlignment: -1,
+      child: FadeTransition(
+        opacity: _fade,
+        child: SlideTransition(
+          position: _slide,
+          child: ScaleTransition(
+            scale: _scale,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: widget.bottomGap),
+              child: _NoticeCard(entry: widget.entry, onDismiss: widget.onDismiss),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NoticeCard extends StatelessWidget {
+  const _NoticeCard({required this.entry, required this.onDismiss});
+
+  final NoticeEntry entry;
+  final VoidCallback onDismiss;
+
+  Color get _accent => switch (entry.type) {
+        'error' => Ox.danger,
+        'warn' => Ox.warn,
+        'success' => Ox.success,
+        _ => Ox.blue,
+      };
+
+  String _badgeLabel(bool rtl) => rtl
+      ? switch (entry.type) {
+          'error' => 'خطا',
+          'warn' => 'هشدار',
+          'success' => 'موفقیت',
+          _ => 'اطلاعیه',
+        }
+      : switch (entry.type) {
+          'error' => 'Alert',
+          'warn' => 'Warning',
+          'success' => 'Update',
+          _ => 'Notice',
+        };
+
+  IconData get _fallbackIcon => switch (entry.type) {
+        'error' => Icons.error_outline_rounded,
+        'warn' => Icons.warning_amber_rounded,
+        'success' => Icons.check_circle_outline_rounded,
+        _ => Icons.info_outline_rounded,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _accent;
+    final rtl = isRtlText('${entry.title} ${entry.description}');
+    final dir = rtl ? TextDirection.rtl : TextDirection.ltr;
+
+    return Directionality(
+      textDirection: dir,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        decoration: BoxDecoration(
+          color: Ox.card,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: color.withValues(alpha: Ox.darkMode ? 0.28 : 0.24)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _NoticeIcon(entry: entry, color: color, fallback: _fallbackIcon),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          entry.title,
+                          textDirection: textDirectionFor(entry.title),
+                          style: Ox.body(14.5, weight: FontWeight.w600, color: Ox.text),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Text(
+                          _badgeLabel(rtl),
+                          style: Ox.body(11, weight: FontWeight.w600, color: color),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (entry.description.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      entry.description,
+                      textDirection: textDirectionFor(entry.description),
+                      style: Ox.body(13.5, color: Ox.secondary),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: rtl ? 'بستن' : 'Dismiss',
+              onPressed: onDismiss,
+              icon: Icon(Icons.close_rounded, size: 18, color: Ox.tertiary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NoticeIcon extends StatelessWidget {
+  const _NoticeIcon({
+    required this.entry,
+    required this.color,
+    required this.fallback,
+  });
+
+  final NoticeEntry entry;
+  final Color color;
+  final IconData fallback;
+
+  @override
+  Widget build(BuildContext context) {
+    if (entry.svgIcon != null) {
+      return SvgPicture.string(
+        entry.svgIcon!,
+        width: 30,
+        height: 30,
+        fit: BoxFit.contain,
+      );
+    }
+    if (entry.pngIcon != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(9),
+        child: Image.memory(
+          entry.pngIcon!,
+          width: 30,
+          height: 30,
+          fit: BoxFit.cover,
+        ),
+      );
+    }
+    return Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(9),
+      ),
+      alignment: Alignment.center,
+      child: Icon(fallback, size: 18, color: color),
+    );
+  }
+}
