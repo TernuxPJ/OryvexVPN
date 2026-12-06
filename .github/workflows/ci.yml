@@ -522,7 +522,6 @@ jobs:
           Write-Host "[OK] CBypass (ciadpi.exe) Windows binary verified!"
 
       - name: Verify VPNGate directory, Zero-Dallas Towix mirror & Rust --tor-exclude-ips
-        shell: pwsh
         shell: bash
         run: |
           python - << 'PY'
