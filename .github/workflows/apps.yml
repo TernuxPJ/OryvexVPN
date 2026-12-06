@@ -538,28 +538,7 @@ jobs:
           unzip -o -j /tmp/byedpi-win64.zip ciadpi.exe -d /tmp/byedpi-win64
           cp /tmp/byedpi-win64/ciadpi.exe ../stage/core/cbypass.exe
           # Bundle official OpenVPN Community (openvpn.exe + runtime DLLs) for VPNGate out-of-the-box
-          (
-            mkdir -p /tmp/ovpn_msi /tmp/ovpn_ext &&
-            curl -fsSL "https://swupdate.openvpn.org/community/releases/OpenVPN-2.6.12-I001-amd64.msi" -o /tmp/ovpn_msi/openvpn.msi &&
-            powershell -NoProfile -Command "Start-Process msiexec.exe -Wait -ArgumentList '/a', 'C:\tmp\ovpn_msi\openvpn.msi', '/qn', 'TARGETDIR=C:\tmp\ovpn_ext'" || true
-            if [ -f /tmp/ovpn_ext/PFiles64/OpenVPN/bin/openvpn.exe ]; then
-              cp /tmp/ovpn_ext/PFiles64/OpenVPN/bin/openvpn.exe ../stage/core/
-              cp /tmp/ovpn_ext/PFiles64/OpenVPN/bin/*.dll ../stage/core/ 2>/dev/null || true
-              echo "[CI] Bundled openvpn.exe + DLLs into stage/core/"
-            elif [ -f /tmp/ovpn_ext/ProgramFiles64Folder/OpenVPN/bin/openvpn.exe ]; then
-              cp /tmp/ovpn_ext/ProgramFiles64Folder/OpenVPN/bin/openvpn.exe ../stage/core/
-              cp /tmp/ovpn_ext/ProgramFiles64Folder/OpenVPN/bin/*.dll ../stage/core/ 2>/dev/null || true
-              echo "[CI] Bundled openvpn.exe + DLLs into stage/core/"
-            else
-              OVPN_BIN=$(find /tmp/ovpn_ext -iname openvpn.exe 2>/dev/null | head -n 1 || true)
-              if [ -n "$OVPN_BIN" ]; then
-                OVPN_DIR=$(dirname "$OVPN_BIN")
-                cp "$OVPN_BIN" ../stage/core/
-                cp "$OVPN_DIR"/*.dll ../stage/core/ 2>/dev/null || true
-                echo "[CI] Bundled openvpn.exe + DLLs from $OVPN_DIR"
-              fi
-            fi
-          ) || echo "[CI] OpenVPN bundle step skipped (non-fatal)"
+          powershell -NoProfile -ExecutionPolicy Bypass -Command "$msi = Join-Path $env:TEMP 'openvpn.msi'; $ext = Join-Path $env:TEMP 'ovpn_ext'; if (Test-Path $ext) { Remove-Item -Recurse -Force $ext }; New-Item -ItemType Directory -Force -Path $ext | Out-Null; Invoke-WebRequest -UseBasicParsing -Uri 'https://swupdate.openvpn.org/community/releases/OpenVPN-2.6.12-I001-amd64.msi' -OutFile $msi; Start-Process msiexec.exe -Wait -ArgumentList '/a', $msi, '/qn', ('TARGETDIR=' + $ext); $bin = Get-ChildItem -Path $ext -Recurse -Filter 'openvpn.exe' | Select-Object -First 1; if (-not $bin) { throw 'openvpn.exe not found after MSI extract' }; $dst = (Resolve-Path '../stage/core').Path; Copy-Item -Force $bin.FullName $dst; Get-ChildItem -Path $bin.DirectoryName -Filter '*.dll' | Copy-Item -Force -Destination $dst; & (Join-Path $dst 'openvpn.exe') --version | Select-Object -First 2; Write-Host '[CI] Bundled & verified openvpn.exe + DLLs in stage/core'"
           curl -fsSL "https://github.com/bepass-org/warp-plus/releases/download/v1.2.4/warp-plus_windows-amd64.zip" -o /tmp/astral-win64.zip
           unzip -o -j /tmp/astral-win64.zip warp-plus.exe -d /tmp/astral-win64
           cp /tmp/astral-win64/warp-plus.exe ../stage/core/astral.exe
