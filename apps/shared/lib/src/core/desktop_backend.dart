@@ -328,7 +328,16 @@ try {
   }
 
   @override
-  Future<void> start(CoreSettings settings, int run) async {
+  Future<void> start(CoreSettings settings, int run) {
+    final targetRun = ++_latestRun;
+    return _serial(() async {
+      if (targetRun != _latestRun) return;
+      await _startSerialized(settings, run);
+    });
+  }
+
+  Future<void> _startSerialized(CoreSettings settings, int run) async {
+    if (Platform.isWindows && _current == null) await _reclaimStaleOryvexProcesses();
     if (settings.astralOnly) {
       final old = _current;
       if (old != null && old.alive) await _stopSession(old);
@@ -578,7 +587,7 @@ try {
     _astralRun = 0;
     if (p != null) {
       try {
-        p.kill();
+        await _killProcessTree(p);
       } catch (_) {}
       if (Platform.isWindows) {
         try {
@@ -805,7 +814,7 @@ try {
     _cbypassRun = 0;
     if (p != null) {
       try {
-        p.kill();
+        await _killProcessTree(p);
       } catch (_) {}
       if (Platform.isWindows) {
         try {
@@ -825,7 +834,7 @@ try {
     _vpngateRun = 0;
     if (p != null) {
       try {
-        p.kill();
+        await _killProcessTree(p);
       } catch (_) {}
       if (emitExit && run != 0) {
         _events.add(ExitEvent(run, 0));

@@ -2338,7 +2338,7 @@ class _UpdateAvailableBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    accent = Ox.blue;
+    final accent = Ox.blue;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
       decoration: BoxDecoration(
