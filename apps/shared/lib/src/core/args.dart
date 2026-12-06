@@ -74,15 +74,19 @@ List<String> buildCoreArgs(
 
   if (s.usesTorExit && s.torExit != 'auto') {
     args.addAll(['--tor-exit', s.torExit]);
-    if (s.torExitStrict) args.add('--tor-exit-strict');
     final targetIps = s.torExitIps.trim();
+    if (s.torExitStrict || targetIps.isNotEmpty) args.add('--tor-exit-strict');
     final isCountry = Choices.torExitMode(s.torExit) == 'country';
-    if (isCountry && (s.torExitBest || targetIps.isNotEmpty)) {
+    if ((isCountry && s.torExitBest) || targetIps.isNotEmpty) {
       args.add('--tor-exit-best');
     }
-    if (isCountry && targetIps.isNotEmpty) {
+    if (targetIps.isNotEmpty) {
       args.addAll(['--tor-exit-ips', targetIps]);
     }
+    // Always hard-block known Dallas exit subnets at the Rust core level.
+    args.addAll(['--tor-exclude-ips', '204.8.96.0/24,104.244.72.0/22,198.251.88.0/22,23.128.248.0/24']);
+  } else if (s.usesTorExit && true) {
+    args.addAll(['--tor-exclude-ips', '204.8.96.0/24,104.244.72.0/22,198.251.88.0/22,23.128.248.0/24']);
   }
 
   // On Windows, Bypass can route the system proxy directly to its local HTTP forwarder.

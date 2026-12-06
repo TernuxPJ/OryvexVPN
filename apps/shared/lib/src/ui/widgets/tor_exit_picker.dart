@@ -572,27 +572,64 @@ class _BestNode extends StatelessWidget {
             const SizedBox(height: 10),
             Text('Top relays in $name', style: Ox.body(13, weight: FontWeight.w600, color: Ox.tertiary)),
             const SizedBox(height: 4),
-            for (var i = 0; i < top.length; i++)
+            for (var i = 0; i < (top.length > 20 ? 20 : top.length); i++)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
                 child: Row(
                   children: [
-                    SizedBox(width: 42, child: Text('#${i + 1}', maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: Ox.code(13, color: Ox.tertiary))),
+                    SizedBox(width: 38, child: Text('#${i + 1}', maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: Ox.code(12.5, color: Ox.tertiary))),
                     Expanded(
-                      child: Text(top[i].nickname,
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: Ox.body(14, weight: FontWeight.w500)),
+                      flex: 2,
+                      child: Text(
+                        top[i].nickname,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Ox.body(13.5, weight: FontWeight.w500),
+                      ),
                     ),
-                    Text(
-                      top[i].ip.isNotEmpty
-                          ? '${top[i].city.isNotEmpty ? '${top[i].city} · ' : ''}${top[i].ip}'
-                          : (top[i].city.isNotEmpty ? top[i].city : top[i].shortFingerprint),
-                      style: Ox.code(11.5, color: Ox.tertiary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 3,
+                      child: Text(
+                        top[i].ip.isNotEmpty
+                            ? '${top[i].city.isNotEmpty ? '${top[i].city} · ' : ''}${top[i].ip}'
+                            : (top[i].city.isNotEmpty ? top[i].city : top[i].shortFingerprint),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: Ox.code(11, color: Ox.tertiary),
+                      ),
                     ),
-                    const SizedBox(width: 10),
-                    Text(formatBandwidth(top[i].bandwidth), style: Ox.code(12, color: Ox.secondary)),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 76,
+                      child: Text(
+                        formatBandwidth(top[i].bandwidth),
+                        maxLines: 1,
+                        softWrap: false,
+                        textAlign: TextAlign.right,
+                        style: Ox.code(11.5, color: Ox.secondary),
+                      ),
+                    ),
                   ],
                 ),
               ),
+            if (top.length > 20) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => _showAllRelaysModal(context, name, top),
+                  icon: Icon(Icons.list_rounded, size: 16, color: Ox.link),
+                  label: Text('Show all (${top.length} relays)', style: Ox.body(12.5, weight: FontWeight.w600, color: Ox.link)),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: Ox.hairline),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
+                ),
+              ),
+            ],
           ] else
             Padding(
               padding: const EdgeInsets.only(top: 8),

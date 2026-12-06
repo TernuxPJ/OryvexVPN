@@ -747,7 +747,7 @@ class _ShellState extends State<Shell> {
     final maintenance = widget.maintenance;
 
     return ListenableBuilder(
-      listenable: maintenance == null ? updates : Listenable.merge(<Listenable>[updates, maintenance]),
+      listenable: maintenance == null ? Listenable.merge(<Listenable>[c, updates]) : Listenable.merge(<Listenable>[c, updates, maintenance]),
       builder: (context, _) {
         if (maintenance != null && maintenance.enabled) {
           return Scaffold(
