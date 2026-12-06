@@ -286,7 +286,7 @@ jobs:
           flutter test
 
   windows-installer-check:
-    name: Windows PowerShell & NSIS Installer Live Compile Check
+    name: Windows PowerShell & Inno Setup 6 Live Compile Check
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -309,6 +309,26 @@ jobs:
             }
             Write-Host "OK: $s"
           }
+
+      - name: Live-compile Modern Inno Setup 6 installer (OryvexVPN.iss)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $src = Join-Path $env:TEMP "oryvex-inno-ci-src"
+          $out = Join-Path $env:TEMP "oryvex-inno-ci-out"
+          if (Test-Path $src) { Remove-Item -Recurse -Force $src }
+          if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+          New-Item -ItemType Directory -Force -Path (Join-Path $src "core") | Out-Null
+          Set-Content -Path (Join-Path $src "OryvexVPN.exe") -Value "ci-stub"
+          foreach ($b in @("oryvexcore.exe", "openvpn.exe", "astral.exe", "cbypass.exe", "xray.exe")) {
+            Set-Content -Path (Join-Path $src "core\$b") -Value "ci-stub"
+          }
+          & .\installer\windows\build-installer.ps1 -Source $src -Version "3.9.9" -OutDir $out
+          $exe = Join-Path $out "OryvexVPN-Setup-3.9.9-x64.exe"
+          if (-not (Test-Path $exe)) { throw "Inno Setup installer was not created: $exe" }
+          $len = (Get-Item $exe).Length
+          Write-Host "[OK] Live Inno Setup 6 installer compiled cleanly: $exe ($len bytes)"
+          if ($len -lt 200000) { throw "Installer unexpectedly small ($len bytes)" }
 
 
   xray-download-verification:
