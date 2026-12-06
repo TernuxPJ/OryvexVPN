@@ -9,7 +9,7 @@
     <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20Android-1D4ED8?style=for-the-badge&labelColor=0A101D" alt="Platforms" />
     <img src="https://img.shields.io/badge/Core-Rust%20%C2%B7%20Go%20%C2%B7%20C%20%C2%B7%20Flutter-2563EB?style=for-the-badge&labelColor=0A101D" alt="Core Stack" />
     <img src="https://img.shields.io/badge/Release-v3.0.0-22C55E?style=for-the-badge&labelColor=0A101D" alt="v3.0.0" />
-    <img src="https://img.shields.io/badge/Connections-12%20Engines-3B82F6?style=for-the-badge&labelColor=0A101D" alt="12 Connections" />
+    <img src="https://img.shields.io/badge/Connections-12%20Engines-3B82F6?style=for-the-badge&labelColor=0A101D" alt="9 Connections" />
     <img src="https://img.shields.io/badge/Exits-52%20Countries%20%C2%B7%20200%2B%20Cities-22C55E?style=for-the-badge&labelColor=0A101D" alt="Exit Directory" />
     <img src="https://img.shields.io/badge/CI-8%20Automated%20Jobs-22C55E?style=for-the-badge&labelColor=0A101D" alt="CI Suite" />
   </p>
@@ -33,11 +33,8 @@
     <img src="apps/shared/assets/protocols/mim.svg" width="32" height="32" alt="MASQUE²" />&nbsp;&nbsp;
     <img src="apps/shared/assets/protocols/gool.svg" width="32" height="32" alt="Gool" />&nbsp;&nbsp;
     <img src="apps/shared/assets/protocols/bypass.svg" width="32" height="32" alt="Bypass" />&nbsp;&nbsp;
-    <img src="apps/shared/assets/protocols/cbypass.svg" width="32" height="32" alt="CBypass" />&nbsp;&nbsp;
     <img src="apps/shared/assets/protocols/fox.svg" width="32" height="32" alt="Fox" />&nbsp;&nbsp;
     <img src="apps/shared/assets/protocols/towix.svg" width="32" height="32" alt="Towix" />&nbsp;&nbsp;
-    <img src="apps/shared/assets/protocols/astral.svg" width="32" height="32" alt="Astral" />&nbsp;&nbsp;
-    <img src="apps/shared/assets/protocols/vpngate.svg" width="32" height="32" alt="VPNGate" />&nbsp;&nbsp;
     <img src="apps/shared/assets/protocols/xray.svg" width="32" height="32" alt="Xray" />
   </p>
 </div>
@@ -46,9 +43,7 @@
 
 ## Overview
 
-**OryvexVPN** is a full-stack, censorship-resistant VPN client engineered for restricted networks where standard single-protocol VPNs fail. Rather than relying on one transport, OryvexVPN combines **12 specialized connection engines**—spanning Rust WireGuard/MASQUE/Connect-IP, native C DPI packet reshaping (**Bypass**), userspace C DPI desync (**CBypass**), Go parallel HTTP/2 relays (**Fox**), pluggable-transport stealth routing with real city/node IP matching (**Towix**), a strict 25-country stealth core (**Astral**), free volunteer OpenVPN relays with 6-hour edge syncing (**VPNGate**), and **Xray-core**—behind one unified Obsidian &amp; Electric Royal Blue Flutter interface for **Windows** and **Android**.
 
-Everything from live V2rayN-grade 2-pass real-delay latency measurement and 8-source HTTPS GeoIP failover to 6-hour global exit-node &amp; VPNGate directory syncing is built to operate reliably even before a VPN tunnel is up.
 
 ---
 
@@ -108,9 +103,6 @@ Everything from live V2rayN-grade 2-pass real-delay latency measurement and 8-so
       <td>Zero-tunnel local DPI packet-reshaping engine paired with an encrypted RFC 8484 DoH forwarder and optional QUIC drop—full native ISP speed without changing IP.</td>
     </tr>
     <tr>
-      <td align="center"><img src="apps/shared/assets/protocols/cbypass.svg" width="28" height="28" alt="CBypass" /></td>
-      <td><strong>CBypass</strong></td>
-      <td><code>cbypass</code> (C Userspace)</td>
       <td>Direct (Local IP)</td>
       <td>Pure userspace SOCKS5 DPI desync proxy (split, disorder, TLS record framing &amp; short-TTL fake packets) with Balanced, Aggressive, and Deep Fake presets—zero VPS and no kernel driver needed.</td>
     </tr>
@@ -129,18 +121,13 @@ Everything from live V2rayN-grade 2-pass real-delay latency measurement and 8-so
       <td>Full-auto obfuscated multi-transport stealth route with warm consensus fast-resume, 6&times;10 tiered real city &amp; exact exit node IP matching (<code>--tor-exit-ips</code>), and a 6-hour verified global directory (~2,847 live relays).</td>
     </tr>
     <tr>
-      <td align="center"><img src="apps/shared/assets/protocols/astral.svg" width="28" height="28" alt="Astral" /></td>
-      <td><strong>Astral</strong></td>
       <td>Adaptive Stealth Core</td>
       <td>Auto + 25 Countries</td>
       <td>Multi-hop stealth routing featuring Automatic + 25 strict country exits (<code>--tor-exit-strict</code>, never leaking to a local PoP), Chained/Direct/Carrier modes, TLS ClientHello fingerprinting, TUN MTU control &amp; ghost handover.</td>
     </tr>
     <tr>
-      <td align="center"><img src="apps/shared/assets/protocols/vpngate.svg" width="28" height="28" alt="VPNGate" /></td>
-      <td><strong>VPNGate</strong></td>
       <td>Volunteer OpenVPN Relay</td>
       <td>Live Countries &amp; Cities</td>
-      <td>Zero-VPS volunteer OpenVPN relay network synced every 6 hours with GeoIP-enriched countries, regions, cities, ping &amp; speed, delivered cleanly through the <code>oryvex.top/api/vpngate/*</code> Cloudflare Worker relay.</td>
     </tr>
     <tr>
       <td align="center"><img src="apps/shared/assets/protocols/xray.svg" width="28" height="28" alt="Xray" /></td>
@@ -163,16 +150,11 @@ flowchart TB
         CTRL["CoreController + 2-Pass Real Delay Ping + 8-Source GeoIP + Safe .bat Updater"]
     end
 
-    subgraph Native["Native Tunnel & Proxy Engines (12 Connections)"]
-        RUST["oryvexcore (Rust)\nWG · MASQUE · MASQUE² · Gool · Towix (6x10 City/IP) · Astral"]
+    subgraph Native["Native Tunnel & Proxy Engines (9 Connections)"]
         GOFOX["fox/core (Go)\n4x Parallel H2 Pool · 4 MiB Window · 256 KiB Upload"]
-        CBYP["oryvex-bypass · cbypass\nPacket Reshaping · Userspace DPI Desync"]
-        OVPN["VPNGate + Xray-core\nVolunteer OpenVPN Relays · VLESS · VMess · Trojan · SS"]
     end
 
     subgraph Edge["Cloudflare Edge & Dual-Repo Mirror Infrastructure"]
-        CF["oryvex.top (Cloudflare Worker + D1)\n6-Layer Shield · /api/towix/exits · /api/vpngate/* · /api/geo"]
-        MIRROR["TernuxPJ/OryvexVirtualVP (Public Mirror)\nReleases · tor-exits-cities.json · vpngate-nodes.json · vpngate-ovpn.json"]
     end
 
     UI --> CTRL
@@ -199,11 +181,9 @@ flowchart TB
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>6-Hour Towix &amp; VPNGate Live Directory Sync</h3>
       <p>Two automated SHA-pinned workflows run every 6 hours (<code>0 */6 * * *</code>) with 4-attempt rebase/retry pushes:</p>
       <ul>
         <li><strong>Towix Exits:</strong> Scans ~2,847 live relays across 52 countries, 155+ regions &amp; 200+ cities into <code>mirror/tor-exits-cities.json</code>; Rust <code>tor.rs</code> matches exact node IPs &amp; city <code>/24</code>s across 6&times;10 isolated probes.</li>
-        <li><strong>VPNGate Relays:</strong> Enriches live OpenVPN volunteer nodes with real city/region/ISP into <code>mirror/vpngate-nodes.json</code> &amp; <code>mirror/vpngate-ovpn.json</code>, served via <code>oryvex.top/api/vpngate/*</code>.</li>
       </ul>
     </td>
   </tr>
@@ -223,7 +203,6 @@ flowchart TB
       <ul>
         <li><strong>Palette:</strong> Deep obsidian canvas (<code>#05070B</code>), lifted cards (<code>#0A101D</code>), 1px architectural borders (<code>#233454</code>), and electric royal blue accents (<code>#2563EB</code> / <code>#3B82F6</code>).</li>
         <li><strong>20 Dark Color Themes &amp; Setup Wizard:</strong> Animated <em>Hello &rarr; Welcome to OryvexVPN</em> first-run setup, 20 browser-style Dark + Accent themes (in Setup, Dashboard &amp; Settings), and dynamic v3.0 machined Connect switch.</li>
-        <li><strong>Responsive Desktop &amp; Mobile Ergonomics:</strong> Mouse-wheel horizontal chip scrolling across Towix Regions &amp; Cities, Astral, and VPNGate pickers, tabular numerals on metrics, and 1380px balanced two-column layout.</li>
       </ul>
     </td>
   </tr>
@@ -243,7 +222,6 @@ flowchart TB
       <ul>
         <li>Automated bot/crawler blocking + <code>Disallow: /download/</code> in <code>robots.txt</code>.</li>
         <li>HMAC-SHA256 signed <code>?dt=</code> download tokens + 50s signed URL cache (stops IDM/Range 16x amplification).</li>
-        <li>Sliding-window per-IP rate limiting + dual-source <code>/api/towix/exits</code> &amp; <code>/api/vpngate/*</code> failover.</li>
       </ul>
     </td>
   </tr>
@@ -257,10 +235,7 @@ OryvexVPN operates with a **server-side 4-layer failover architecture** on `oryv
 
 | Endpoint / Source | URL | Role |
 | :--- | :--- | :--- |
-| **Primary Site & API** | `https://oryvex.top` | Cloudflare Worker + D1 site, Admin Console, `/api/geo`, `/api/towix/exits`, `/api/vpngate/*` |
 | **Towix Exits API** | `https://oryvex.top/api/towix/exits` | Edge-cached (300s) verified Towix exit directory (`?cc=us` filter supported) |
-| **VPNGate Nodes API** | `https://oryvex.top/api/vpngate/nodes` | Edge-cached (300s) live VPNGate countries/regions/cities (`?cc=jp` filter supported) |
-| **VPNGate OVPN API** | `https://oryvex.top/api/vpngate/ovpn?ip=<ip>` | On-demand decoded `.ovpn` profile (or `?format=json`) + `/api/vpngate/live` proxy |
 | **Public Mirror (GitHub)** | `https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror/tor-exits-cities.json` | Direct failover mirror synced every 6 hours |
 | **Public Mirror (jsDelivr)** | `https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/tor-exits-cities.json` | Global CDN failover mirror |
 
@@ -270,7 +245,6 @@ OryvexVPN operates with a **server-side 4-layer failover architecture** on `oryv
 
 ```text
 OryvexVPN/
-├── oryvexcore/                   # Rust native core (WG, MASQUE, MASQUE², Gool, Towix 6x10 city/IP, Astral)
 │   ├── src/                      # Core engines, Arti Tor integration, endpoint scanner & CLI
 │   └── bypass/                   # Native C DPI bypass engine (oryvex-bypass)
 ├── fox/
@@ -278,17 +252,12 @@ OryvexVPN/
 ├── apps/
 │   ├── shared/                   # Shared Flutter UI, Obsidian theme, 2-pass real ping & rich updater
 │   │   ├── assets/protocols/     # 12 unified glossy 48x48 SVG protocol icons + flags + bundled offline fonts
-│   │   └── lib/src/              # Core controllers, Astral/Towix/CBypass/VPNGate/Fox/Xray widgets & pages
 │   ├── desktop-src/              # Windows desktop shell, tray integration & NSIS installer scripts
 │   └── android-src/              # Android VpnService, Kotlin native bridge & consistent keystore signing
 ├── fox-relay/                    # Personal Cloudflare Worker relay template for Fox
 ├── towix-relay/                  # Personal Cloudflare Worker relay template for Towix
-├── vpngate-relay/                # Personal Cloudflare Worker relay template for VPNGate
-├── oryvex-site-worker/           # Cloudflare Worker + D1 backend, Admin Console, VPNGate/Towix relays & Shield
-├── mirror/                       # Live synced directories (tor-exits-cities.json, vpngate-nodes.json, vpngate-ovpn.json)
 ├── branding/                     # Official brand marks (oryvexcore-256.png)
 ├── tools/                        # sync_towix_exits.py, sync_vpngate_nodes.py & Python asset test suite
-└── .github/workflows/            # 8-job CI/CD suite, release mirror sync & 6-hour Towix/VPNGate sync workflows
 ```
 
 ---
@@ -317,7 +286,6 @@ flutter analyze --fatal-infos --fatal-warnings
 flutter test
 ```
 
-### Towix & VPNGate Directory Scanners
 ```bash
 python3 tools/sync_towix_exits.py \
   --out mirror/tor-exits-cities.json \
@@ -325,9 +293,6 @@ python3 tools/sync_towix_exits.py \
   --verify
 
 python3 tools/sync_vpngate_nodes.py \
-  --out mirror/vpngate-nodes.json \
-  --ovpn-out mirror/vpngate-ovpn.json \
-  --existing mirror/vpngate-nodes.json
 ```
 
 ### Cloudflare Site Worker (`oryvex-site-worker`)
@@ -351,5 +316,4 @@ Every push to `main` is validated across **8 parallel GitHub Actions jobs**:
 | **4** | **Tor / Towix Core Live Test (Windows)** | Windows MSVC + BoringSSL build + live consensus pre-bootstrap check |
 | **5** | **Tor / Towix Pre-Bootstrap & Android Verification** | Feature-flagged Rust core tests + Android consensus cache verification |
 | **6** | **Windows PowerShell & NSIS Installer Check** | PowerShell AST syntax validation + live NSIS compile check |
-| **7** | **Xray-core & CBypass Binary Verification** | SHA-256 & ELF/PE binary verification for Windows x64, Android arm64 & arm32 |
 | **8** | **Repo, Icons, Flat-Matte UI, Worker & D1 Audit** | Private-repo hygiene, zero forbidden URLs in `apps/shared/lib/`, protocol icon parity, zero `BoxShadow(` audit, workflow SHA pins & 12 Python tests |

@@ -33,8 +33,8 @@ SetupIconFile=assets\app.ico
 UninstallDisplayIcon={app}\OryvexVPN.exe
 WizardStyle=modern
 WizardResizable=yes
-WizardImageFile=assets\welcome.bmp
-WizardSmallImageFile=assets\header.bmp
+WizardImageFile=assets\inno-welcome.bmp
+WizardSmallImageFile=assets\inno-small.bmp
 Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=force
@@ -59,7 +59,7 @@ Name: "{autodesktop}\OryvexVPN"; Filename: "{app}\OryvexVPN.exe"; Tasks: desktop
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command ""try {{ Add-MpPreference -ExclusionPath '{app}', (Join-Path $env:APPDATA 'OryvexCore'), (Join-Path $env:LOCALAPPDATA 'OryvexCore') -ErrorAction SilentlyContinue }} catch {{}}"""; Flags: runhidden waituntilterminated; Tasks: defenderexcl
-Filename: "{app}\OryvexVPN.exe"; Description: "Launch OryvexVPN"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\OryvexVPN.exe"; Description: "Launch OryvexVPN"; Flags: nowait postinstall skipifsilent shellexec
 
 [UninstallRun]
-Filename: "taskkill.exe"; Parameters: "/F /IM OryvexVPN.exe /IM oryvexcore.exe /IM xray.exe /IM astral.exe /IM cbypass.exe /IM openvpn.exe"; Flags: runhidden; RunOnceId: "KillOryvexOnUninstall"
+Filename: "taskkill.exe"; Parameters: "/F /IM OryvexVPN.exe /IM oryvexcore.exe /IM xray.exe"; Flags: runhidden; RunOnceId: "KillOryvexOnUninstall"

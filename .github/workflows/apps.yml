@@ -315,33 +315,10 @@ jobs:
           unzip -o -j /tmp/xray-android/arm32.zip xray -d /tmp/xray-android/arm32
           cp /tmp/xray-android/arm32/xray android/app/src/main/jniLibs/armeabi-v7a/libxray.so
           chmod +x android/app/src/main/jniLibs/armeabi-v7a/libxray.so
-          mkdir -p /tmp/byedpi-arm64 /tmp/byedpi-arm32
-          curl -fsSL "https://github.com/hufrea/byedpi/releases/download/v0.17.3/byedpi-17.3-aarch64.tar.gz" | tar -xz -C /tmp/byedpi-arm64
-          cp /tmp/byedpi-arm64/ciadpi-aarch64 android/app/src/main/jniLibs/arm64-v8a/libcbypass.so || cp /tmp/byedpi-arm64/ciadpi android/app/src/main/jniLibs/arm64-v8a/libcbypass.so
-          chmod +x android/app/src/main/jniLibs/arm64-v8a/libcbypass.so
-          curl -fsSL "https://github.com/hufrea/byedpi/releases/download/v0.17.3/byedpi-17.3-armv7l.tar.gz" | tar -xz -C /tmp/byedpi-arm32
-          cp /tmp/byedpi-arm32/ciadpi-armv7l android/app/src/main/jniLibs/armeabi-v7a/libcbypass.so || cp /tmp/byedpi-arm32/ciadpi android/app/src/main/jniLibs/armeabi-v7a/libcbypass.so
-          chmod +x android/app/src/main/jniLibs/armeabi-v7a/libcbypass.so
-          mkdir -p /tmp/astral-arm64 /tmp/astral-arm32
-          curl -fsSL "https://github.com/bepass-org/warp-plus/releases/download/v1.2.4/warp-plus_android-arm64.zip" -o /tmp/astral-arm64.zip
-          unzip -o -j /tmp/astral-arm64.zip warp-plus -d /tmp/astral-arm64
-          cp /tmp/astral-arm64/warp-plus android/app/src/main/jniLibs/arm64-v8a/libastral.so
-          chmod +x android/app/src/main/jniLibs/arm64-v8a/libastral.so
-          ASTRAL_ARM32_OK=0
-          for asset in warp-plus_android-arm.zip warp-plus_linux-arm7.zip warp-plus_linux-arm.zip; do
-            if curl -fsSL "https://github.com/bepass-org/warp-plus/releases/download/v1.2.4/${asset}" -o /tmp/astral-arm32.zip; then
-              if unzip -o -j /tmp/astral-arm32.zip warp-plus -d /tmp/astral-arm32; then
-                cp /tmp/astral-arm32/warp-plus android/app/src/main/jniLibs/armeabi-v7a/libastral.so
-                chmod +x android/app/src/main/jniLibs/armeabi-v7a/libastral.so
-                ASTRAL_ARM32_OK=1
-                echo "Bundled 32-bit Astral from ${asset}"
                 break
               fi
             fi
           done
-          if [ "${ASTRAL_ARM32_OK}" -ne 1 ]; then
-            echo "Note: no 32-bit ARM Astral archive published in v1.2.4; continuing with arm64-v8a libastral.so"
-          fi
 
       - name: Check native libraries
         run: |
@@ -379,7 +356,6 @@ jobs:
             echo "::notice::ANDROID_KEYSTORE_* secrets are not set. Signing with the consistent repository keystore (oryvex-default.jks) so APK updates install in place without uninstalling."
           else
             echo "No private signing key configured; signing with the consistent repository keystore (oryvex-default.jks) for in-place updates."
-          fi
 
       - name: Bootstrap Flutter project
         run: bash tool/bootstrap.sh
@@ -534,32 +510,6 @@ jobs:
           mkdir -p ../stage/core
           cp target/x86_64-pc-windows-msvc/release/oryvexcore.exe ../stage/core/
           cp bypass-out/oryvex-bypass.exe ../stage/core/
-          curl -fsSL "https://github.com/hufrea/byedpi/releases/download/v0.17.3/byedpi-17.3-x86_64-w64.zip" -o /tmp/byedpi-win64.zip
-          unzip -o -j /tmp/byedpi-win64.zip ciadpi.exe -d /tmp/byedpi-win64
-          cp /tmp/byedpi-win64/ciadpi.exe ../stage/core/cbypass.exe
-          # Bundle official OpenVPN Community (openvpn.exe + runtime DLLs) for VPNGate out-of-the-box
-          cat <<'PS1' > /tmp/bundle-openvpn.ps1
-          $ErrorActionPreference = 'Stop'
-          $msi = Join-Path $env:TEMP 'openvpn.msi'
-          $ext = Join-Path $env:TEMP 'ovpn_ext'
-          if (Test-Path $ext) { Remove-Item -Recurse -Force $ext }
-          New-Item -ItemType Directory -Force -Path $ext | Out-Null
-          Invoke-WebRequest -UseBasicParsing -Uri 'https://swupdate.openvpn.org/community/releases/OpenVPN-2.6.12-I001-amd64.msi' -OutFile $msi
-          Start-Process msiexec.exe -Wait -ArgumentList '/a', $msi, '/qn', ('TARGETDIR=' + $ext)
-          $bin = Get-ChildItem -Path $ext -Recurse -Filter 'openvpn.exe' | Select-Object -First 1
-          if (-not $bin) { throw 'openvpn.exe not found after MSI extract' }
-          $dst = (Resolve-Path '../stage/core').Path
-          Copy-Item -Force $bin.FullName $dst
-          Get-ChildItem -Path $bin.DirectoryName -Filter '*.dll' | Copy-Item -Force -Destination $dst
-          $ver = & (Join-Path $dst 'openvpn.exe') --version 2>&1 | Select-Object -First 2
-          $ver | ForEach-Object { Write-Host $_ }
-          Write-Host '[CI] Bundled & verified openvpn.exe + DLLs in stage/core'
-          PS1
-          powershell -NoProfile -ExecutionPolicy Bypass -File /tmp/bundle-openvpn.ps1
-          curl -fsSL "https://github.com/bepass-org/warp-plus/releases/download/v1.2.4/warp-plus_windows-amd64.zip" -o /tmp/astral-win64.zip
-          unzip -o -j /tmp/astral-win64.zip warp-plus.exe -d /tmp/astral-win64
-          cp /tmp/astral-win64/warp-plus.exe ../stage/core/astral.exe
-          ../stage/core/astral.exe --help >/dev/null 2>&1 || true
           XRAY_VER="v25.3.6"
           curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-windows-64.zip" -o /tmp/xray-win64.zip
           unzip -o -j /tmp/xray-win64.zip xray.exe geoip.dat geosite.dat -d ../stage/core/

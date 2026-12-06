@@ -426,9 +426,6 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     const starterRoutes = <(String, String, String)>[
       ('auto', 'Auto (Smart)', 'Races WireGuard, MASQUE & Gool automatically'),
       ('towix', 'Towix', '52 countries & 200+ cities with real city/node IP matching'),
-      ('astral', 'Astral', 'Strict 25-country adaptive stealth routing'),
-      ('cbypass', 'CBypass', 'Userspace DPI desync proxy at full native ISP speed'),
-      ('vpngate', 'VPNGate', 'Free volunteer OpenVPN relays with live Worker relay'),
       ('xray', 'Xray', 'VLESS, VMess, Trojan, SS & subscription configs'),
     ];
 

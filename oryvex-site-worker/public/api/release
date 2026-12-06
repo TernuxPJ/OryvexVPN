@@ -1,37 +1,58 @@
 {
-  "ok": true,
-  "tag": "v3.0.13",
-  "tag_name": "v3.0.13",
-  "name": "OryvexVPN v3.0.13",
-  "publishedAt": "2026-12-06T05:16:55Z",
+  "tag_name": "v3.0.26",
+  "version": "3.0.26",
+  "name": "OryvexVPN v3.0.26",
+  "body": "## OryvexVPN v3.0.26 (Official Mirror)\n\n- **Windows 10/11 (x64):** Setup Installer (`.exe`)\n- **Android 7.0+:** Universal, ARM64-v8a, and ARMv7a APKs (`.apk`)\n\nPrimary site: https://oryvex.top/downloads",
+  "published_at": "2026-12-06T11:32:32Z",
+  "html_url": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/tag/v3.0.26",
   "assets": [
     {
-      "id": 839597792,
       "name": "OryvexVPN-android-arm64-v8a.apk",
-      "size": 93113538,
-      "contentType": "application/vnd.android.package-archive",
-      "downloadUrl": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.13/OryvexVPN-android-arm64-v8a.apk"
+      "size": 93108985,
+      "browser_download_url": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.26/OryvexVPN-android-arm64-v8a.apk",
+      "downloadUrl": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.26/OryvexVPN-android-arm64-v8a.apk"
     },
     {
-      "id": 839597790,
+      "name": "OryvexVPN-android-arm64-v8a.apk.sha256",
+      "size": 98,
+      "browser_download_url": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.26/OryvexVPN-android-arm64-v8a.apk.sha256",
+      "downloadUrl": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.26/OryvexVPN-android-arm64-v8a.apk.sha256"
+    },
+    {
       "name": "OryvexVPN-android-armeabi-v7a.apk",
-      "size": 92697242,
-      "contentType": "application/vnd.android.package-archive",
-      "downloadUrl": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.13/OryvexVPN-android-armeabi-v7a.apk"
+      "size": 92692028,
+      "browser_download_url": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.26/OryvexVPN-android-armeabi-v7a.apk",
+      "downloadUrl": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.26/OryvexVPN-android-armeabi-v7a.apk"
     },
     {
-      "id": 839597809,
+      "name": "OryvexVPN-android-armeabi-v7a.apk.sha256",
+      "size": 100,
+      "browser_download_url": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.26/OryvexVPN-android-armeabi-v7a.apk.sha256",
+      "downloadUrl": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.26/OryvexVPN-android-armeabi-v7a.apk.sha256"
+    },
+    {
       "name": "OryvexVPN-android-universal.apk",
-      "size": 100861422,
-      "contentType": "application/vnd.android.package-archive",
-      "downloadUrl": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.13/OryvexVPN-android-universal.apk"
+      "size": 100859114,
+      "browser_download_url": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.26/OryvexVPN-android-universal.apk",
+      "downloadUrl": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.26/OryvexVPN-android-universal.apk"
     },
     {
-      "id": 839597789,
-      "name": "OryvexVPN-Setup-3.0.13-x64.exe",
-      "size": 45110303,
-      "contentType": "application/octet-stream",
-      "downloadUrl": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.13/OryvexVPN-Setup-3.0.13-x64.exe"
+      "name": "OryvexVPN-android-universal.apk.sha256",
+      "size": 98,
+      "browser_download_url": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.26/OryvexVPN-android-universal.apk.sha256",
+      "downloadUrl": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.26/OryvexVPN-android-universal.apk.sha256"
+    },
+    {
+      "name": "OryvexVPN-Setup-3.0.26-x64.exe",
+      "size": 49405176,
+      "browser_download_url": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.26/OryvexVPN-Setup-3.0.26-x64.exe",
+      "downloadUrl": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.26/OryvexVPN-Setup-3.0.26-x64.exe"
+    },
+    {
+      "name": "OryvexVPN-Setup-3.0.26-x64.exe.sha256",
+      "size": 97,
+      "browser_download_url": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.26/OryvexVPN-Setup-3.0.26-x64.exe.sha256",
+      "downloadUrl": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/download/v3.0.26/OryvexVPN-Setup-3.0.26-x64.exe.sha256"
     }
   ]
 }

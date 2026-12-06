@@ -12,7 +12,7 @@ List<String> buildCoreArgs(
 }) {
   // Fox is a separate Mozilla VPN service with its own account store and API.
   // Its platform backend starts that service; it is not an OryvexCore protocol.
-  if (s.foxOnly || s.dnsOnly || s.xrayOnly || s.cbypassOnly || s.vpngateOnly || s.astralOnly) return const <String>[];
+  if (s.foxOnly || s.dnsOnly || s.xrayOnly   ) return const <String>[];
   final host = s.shareLan ? '0.0.0.0' : '127.0.0.1';
   final args = <String>[
     '--config', configPath,
@@ -39,15 +39,6 @@ List<String> buildCoreArgs(
     if (s.towixRelayEnabled && relay.isNotEmpty) {
       args.addAll(['--towix-relay', relay]);
     }
-  } else if (s.astralOnly) {
-    final cc = s.astralExitCountry.trim().toUpperCase();
-    final aArgs = <String>['-b', '127.0.0.1:${s.socksPort}', '--scan'];
-    if (cc.length == 2) {
-      aArgs.addAll(['--cfon', '--country', cc]);
-    } else {
-      aArgs.add('--gool');
-    }
-    return aArgs;
   } else if (s.torOnly) {
     // No tunnel: protocol, scan and carrier mean nothing, and Tor needs no WARP identity.
     args.add('--tor-only');

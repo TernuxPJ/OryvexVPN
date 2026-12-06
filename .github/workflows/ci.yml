@@ -320,7 +320,7 @@ jobs:
           if (Test-Path $out) { Remove-Item -Recurse -Force $out }
           New-Item -ItemType Directory -Force -Path (Join-Path $src "core") | Out-Null
           Set-Content -Path (Join-Path $src "OryvexVPN.exe") -Value "ci-stub"
-          foreach ($b in @("oryvexcore.exe", "openvpn.exe", "astral.exe", "cbypass.exe", "xray.exe")) {
+          foreach ($b in @("oryvexcore.exe", "xray.exe")) {
             Set-Content -Path (Join-Path $src "core\$b") -Value "ci-stub"
           }
           & .\installer\windows\build-installer.ps1 -Source $src -Version "3.9.9" -OutDir $out
@@ -469,118 +469,39 @@ jobs:
           Write-Host "[OK] Tor/Towix core verified cleanly on Windows!"
 
   verify-all-connections:
-    name: Verify All 12 Connections (Icons, CBypass, Astral, Towix, VPNGate, Fox)
+    name: Verify All 9 Connections, Zero-Dallas Towix & Site Worker (E2E)
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Verify all 12 protocol icons & live exit directories
-        run: |
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          protos = ["auto", "wg", "masque", "mim", "gool", "bypass", "cbypass", "fox", "towix", "astral", "vpngate", "xray"]
-          for p in protos:
-              assert Path(f"apps/shared/assets/protocols/{p}.svg").is_file(), f"Missing app icon {p}.svg"
-              assert Path(f"oryvex-site-worker/public/assets/protocols/{p}.svg").is_file(), f"Missing site icon {p}.svg"
-
-          towix = json.loads(Path("mirror/tor-exits-cities.json").read_text(encoding="utf-8"))
-          assert len(towix.get("countries", [])) >= 20, "Towix exit directory too small"
-
-          vg_nodes = json.loads(Path("mirror/vpngate-nodes.json").read_text(encoding="utf-8"))
-          assert vg_nodes.get("total_nodes", 0) >= 10, "VPNGate directory empty"
-
-          vg_ovpn = json.loads(Path("mirror/vpngate-ovpn.json").read_text(encoding="utf-8"))
-          assert vg_ovpn.get("total_nodes", 0) >= 10, "VPNGate OVPN map empty"
-
-          assert Path("mirror/vpngate-relay-worker.js").is_file(), "Missing vpngate-relay-worker.js"
-          print(f"OK: 12 icons, {len(towix['countries'])} Towix countries, {vg_nodes['total_nodes']} VPNGate nodes")
-          PY
-
-      - name: Verify CBypass (ByeDPI v0.17.3) & Astral (warp-plus v1.2.4) release binaries
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/conn-check/cbypass /tmp/conn-check/astral
-          curl -fsSL "https://github.com/hufrea/byedpi/releases/download/v0.17.3/byedpi-17.3-x86_64-w64.zip" -o /tmp/conn-check/cbypass-win.zip
-          unzip -o -j /tmp/conn-check/cbypass-win.zip ciadpi.exe -d /tmp/conn-check/cbypass
-          test -s /tmp/conn-check/cbypass/ciadpi.exe
-
-          curl -fsSL "https://github.com/bepass-org/warp-plus/releases/download/v1.2.4/warp-plus_windows-amd64.zip" -o /tmp/conn-check/astral-win.zip
-          unzip -o -j /tmp/conn-check/astral-win.zip warp-plus.exe -d /tmp/conn-check/astral
-          test -s /tmp/conn-check/astral/warp-plus.exe
-
-          curl -fsSL "https://github.com/bepass-org/warp-plus/releases/download/v1.2.4/warp-plus_android-arm64.zip" -o /tmp/conn-check/astral-arm64.zip
-          unzip -o -j /tmp/conn-check/astral-arm64.zip warp-plus -d /tmp/conn-check/astral-arm64
-          test -s /tmp/conn-check/astral-arm64/warp-plus
-          echo "All connection binaries verified cleanly!"
-
-  verify-openvpn-and-all-cores:
-    name: Verify OpenVPN (VPNGate), CBypass, Zero-Dallas & Site Worker (E2E)
-    runs-on: windows-2022
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '20'
-
-      - name: Download, unpack & live-test official OpenVPN (openvpn.exe --version)
-        shell: pwsh
+      - name: Verify all 9 protocol icons, Zero-Dallas Towix mirror & Rust --tor-exclude-ips
         run: |
-          $msi = Join-Path $env:TEMP 'openvpn-ci.msi'
-          $ext = Join-Path $env:TEMP 'ovpn-ci-ext'
-          if (Test-Path $ext) { Remove-Item -Recurse -Force $ext }
-          New-Item -ItemType Directory -Force -Path $ext | Out-Null
-          Invoke-WebRequest -UseBasicParsing -Uri 'https://swupdate.openvpn.org/community/releases/OpenVPN-2.6.12-I001-amd64.msi' -OutFile $msi
-          Start-Process msiexec.exe -Wait -ArgumentList '/a', $msi, '/qn', ('TARGETDIR=' + $ext)
-          $bin = Get-ChildItem -Path $ext -Recurse -Filter 'openvpn.exe' | Select-Object -First 1
-          if (-not $bin) { throw 'openvpn.exe missing after MSI unpack' }
-          $dlls = Get-ChildItem -Path $bin.DirectoryName -Filter '*.dll'
-          Write-Host "Found openvpn.exe ($($bin.Length) bytes) + $($dlls.Count) DLLs"
-          $ver = & $bin.FullName --version 2>&1 | Select-Object -First 3
-          $ver | ForEach-Object { Write-Host $_ }
-          if ($LASTEXITCODE -gt 1) { throw "openvpn.exe --version failed with exit $LASTEXITCODE" }
-          Write-Host "[OK] OpenVPN Windows binary verified!"
-
-      - name: Download & live-test CBypass (ByeDPI v0.17.3 Windows x64)
-        shell: pwsh
-        run: |
-          $zip = Join-Path $env:TEMP 'byedpi-ci.zip'
-          $ext = Join-Path $env:TEMP 'byedpi-ci-ext'
-          if (Test-Path $ext) { Remove-Item -Recurse -Force $ext }
-          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/hufrea/byedpi/releases/download/v0.17.3/byedpi-17.3-x86_64-w64.zip' -OutFile $zip
-          Expand-Archive -Force $zip $ext
-          $bin = Get-ChildItem -Path $ext -Recurse -Filter 'ciadpi.exe' | Select-Object -First 1
-          if (-not $bin) { throw 'ciadpi.exe missing' }
-          & $bin.FullName --version
-          Write-Host "[OK] CBypass (ciadpi.exe) Windows binary verified!"
-
-      - name: Verify VPNGate directory, Zero-Dallas Towix mirror & Rust --tor-exclude-ips
-        shell: bash
-        run: |
-          python - << 'PY'
-          import base64, json, pathlib
-          vg = json.loads(pathlib.Path('mirror/vpngate-nodes.json').read_text(encoding='utf-8'))
-          assert vg.get('total_nodes', 0) >= 5, f"Too few VPNGate nodes: {vg.get('total_nodes')}"
-          ov = json.loads(pathlib.Path('mirror/vpngate-ovpn.json').read_text(encoding='utf-8'))
-          first_entry = next(iter((ov.get('nodes') or {}).values()))
-          decoded = base64.b64decode(first_entry['ovpn_b64']).decode('utf-8', errors='ignore')
-          assert 'remote ' in decoded, 'Decoded .ovpn missing remote directive'
-          tor = json.loads(pathlib.Path('mirror/tor-exits-cities.json').read_text(encoding='utf-8'))
-          assert 'dallas' not in json.dumps(tor).lower(), 'Dallas leaked in tor-exits-cities.json'
-          cli_rs = pathlib.Path('oryvexcore/src/cli.rs').read_text(encoding='utf-8')
-          assert '--tor-exclude-ips' in cli_rs, 'Missing --tor-exclude-ips in cli.rs'
-          print(f"[OK] VPNGate ({vg['total_nodes']} nodes) + Zero-Dallas Towix + Rust --tor-exclude-ips verified!")
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          protos = ["auto", "wg", "masque", "mim", "gool", "bypass", "fox", "towix", "xray"]
+          for p in protos:
+              assert Path(f"apps/shared/assets/protocols/{p}.svg").is_file(), f"Missing app icon {p}.svg"
+              assert Path(f"oryvex-site-worker/public/assets/protocols/{p}.svg").is_file(), f"Missing site icon {p}.svg"
+          for removed in ("astral", "cbypass", "vpngate"):
+              assert not Path(f"apps/shared/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in app"
+              assert not Path(f"oryvex-site-worker/public/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in site"
+          towix = json.loads(Path("mirror/tor-exits-cities.json").read_text(encoding="utf-8"))
+          assert len(towix.get("countries", [])) >= 20, "Towix exit directory too small"
+          assert "dallas" not in json.dumps(towix).lower(), "Dallas leaked in tor-exits-cities.json"
+          cli_rs = Path("oryvexcore/src/cli.rs").read_text(encoding="utf-8")
+          assert "--tor-exclude-ips" in cli_rs, "Missing --tor-exclude-ips in cli.rs"
+          print(f"[OK] 9 protocol icons + Zero-Dallas Towix ({len(towix['countries'])} countries) + Rust --tor-exclude-ips verified!")
           PY
-
-      - name: Verify oryvex-site-worker (JS syntax, TypeScript typecheck & zero-invocation static snapshots)
-        shell: pwsh
+      - name: Verify oryvex-site-worker (JS syntax, TypeScript typecheck & static snapshots)
         working-directory: oryvex-site-worker
         run: |
           node --check public/admin.js
           node --check public/app.js
-          if (-not (Test-Path public/api/release)) { throw 'Missing static public/api/release snapshot' }
-          if (-not (Test-Path public/maintenance/maintenance.txt)) { throw 'Missing static maintenance.txt' }
+          test -f public/api/release
+          test -f public/maintenance/maintenance.txt
           npm ci --no-audit --no-fund
           npm run typecheck
-          Write-Host "[OK] oryvex-site-worker typecheck & static snapshots verified!"
+          echo "[OK] oryvex-site-worker typecheck & static snapshots verified!"

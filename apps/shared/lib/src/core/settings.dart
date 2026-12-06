@@ -307,31 +307,10 @@ class CoreSettings {
   bool get dnsOnly => protocol == 'dns';
 
   /// Xray-core route (VLESS, VMess, Trojan, Shadowsocks, Subscriptions).
-  // Astral adaptive stealth core settings
-  String astralExitCountry = '';
-  String astralExitMode = 'chain';
-  String astralOuterTransport = 'auto';
-  String astralStrategy = 'auto';
-  String astralObfuscation = 'balanced';
-  bool astralTunnelPool = false;
-  String astralH2Fragment = 'auto';
-  String astralH2Fingerprint = 'default';
-  String astralIpVersion = 'auto';
-  int astralTunMtu = 1400;
-  bool astralGhostHandover = true;
-  bool astralStartupSpeedTest = false;
 
-  String cbypassStrategy = 'balanced';
-  String cbypassExtraArgs = '';
-  String vpngateCountry = '';
-  String vpngateCity = '';
-  String vpngateNodeIp = '';
   bool vpngateRelayEnabled = false;
   String vpngateRelayUrl = '';
   bool get xrayOnly => protocol == 'xray';
-  bool get cbypassOnly => protocol == 'cbypass';
-  bool get vpngateOnly => protocol == 'vpngate';
-  bool get astralOnly => protocol == 'astral';
 
   /// Goes out directly, with an engine of its own on the SOCKS5 port (Bypass).
   bool get directOnly => bypassOnly;
@@ -406,24 +385,7 @@ class CoreSettings {
         'protocolVersion': _protocolVersion,
         'bypassDoh': bypassDoh,
         'bypassDropQuic': bypassDropQuic,
-        'astralExitCountry': astralExitCountry,
-        'astralExitMode': astralExitMode,
-        'astralOuterTransport': astralOuterTransport,
-        'astralStrategy': astralStrategy,
-        'astralObfuscation': astralObfuscation,
-        'astralTunnelPool': astralTunnelPool,
-        'astralH2Fragment': astralH2Fragment,
-        'astralH2Fingerprint': astralH2Fingerprint,
-        'astralIpVersion': astralIpVersion,
-        'astralTunMtu': astralTunMtu,
-        'astralGhostHandover': astralGhostHandover,
-        'astralStartupSpeedTest': astralStartupSpeedTest,
         'torExitIps': torExitIps,
-        'cbypassStrategy': cbypassStrategy,
-        'cbypassExtraArgs': cbypassExtraArgs,
-        'vpngateCountry': vpngateCountry,
-        'vpngateCity': vpngateCity,
-        'vpngateNodeIp': vpngateNodeIp,
         'vpngateRelayEnabled': vpngateRelayEnabled,
         'vpngateRelayUrl': vpngateRelayUrl,
         'dnsPrimary': dnsPrimary,
@@ -545,24 +507,7 @@ class CoreSettings {
       return v is int ? v.clamp(minV, maxV) : d;
     }
 
-    s.astralExitCountry = str('astralExitCountry', s.astralExitCountry);
-    s.astralExitMode = str('astralExitMode', s.astralExitMode);
-    s.astralOuterTransport = str('astralOuterTransport', s.astralOuterTransport);
-    s.astralStrategy = str('astralStrategy', s.astralStrategy);
-    s.astralObfuscation = str('astralObfuscation', s.astralObfuscation);
-    s.astralTunnelPool = flag('astralTunnelPool', s.astralTunnelPool);
-    s.astralH2Fragment = str('astralH2Fragment', s.astralH2Fragment);
-    s.astralH2Fingerprint = str('astralH2Fingerprint', s.astralH2Fingerprint);
-    s.astralIpVersion = str('astralIpVersion', s.astralIpVersion);
-    s.astralTunMtu = boundedInt('astralTunMtu', s.astralTunMtu, 1000, 1500);
-    s.astralGhostHandover = flag('astralGhostHandover', s.astralGhostHandover);
-    s.astralStartupSpeedTest = flag('astralStartupSpeedTest', s.astralStartupSpeedTest);
     s.torExitIps = str('torExitIps', s.torExitIps);
-    s.cbypassStrategy = str('cbypassStrategy', s.cbypassStrategy);
-    s.cbypassExtraArgs = str('cbypassExtraArgs', s.cbypassExtraArgs);
-    s.vpngateCountry = str('vpngateCountry', s.vpngateCountry);
-    s.vpngateCity = str('vpngateCity', s.vpngateCity);
-    s.vpngateNodeIp = str('vpngateNodeIp', s.vpngateNodeIp);
     s.vpngateRelayEnabled = flag('vpngateRelayEnabled', s.vpngateRelayEnabled);
     s.vpngateRelayUrl = str('vpngateRelayUrl', s.vpngateRelayUrl);
     s.dnsPrimary = str('dnsPrimary', s.dnsPrimary);
@@ -868,9 +813,6 @@ class Choices {
     'fox': 'Fox',
     'towix': 'Towix',
     'xray': 'Xray',
-    'cbypass': 'CBypass',
-    'vpngate': 'VPNGate',
-    'astral': 'Astral',
   };
 
   /// `auto`, `fastest` or a lowercase two-letter country code.
@@ -918,8 +860,6 @@ class Choices {
     'bypass': 'Go out directly and reshape the first packets of each connection so filters cannot read the site name. Your address does not change. Beats packet-by-packet filters and DNS blocking, not filters that block by address.',
     'fox': 'Connect through Mozilla’s unofficial Firefox VPN service with a Firefox Account. Manage sign-in and locations in the Route card.',
     'towix': 'Towix Core full-auto route: disguises traffic as standard HTTPS with warm-cache fast resume, TLS-verified nodes, and 30 top exit countries with exit-node ping testing.',
-    'cbypass': 'Userspace C DPI desync proxy (split, disorder, TLS record & fake TTL) with zero VPS or admin driver needed.',
-    'vpngate': 'Free volunteer OpenVPN relay network with live countries, regions, cities & Oryvex Worker relay.',
     'xray': 'Connect with VLESS, VMess, Trojan, Shadowsocks, custom JSON, or subscription links imported via Clipboard, QR Code, File, or URL.',
   };
 
@@ -990,8 +930,6 @@ class Choices {
         'bypass' => 'Bypass',
         'fox' => 'Fox (Firefox Account)',
         'towix' => 'Towix Core',
-        'cbypass' => 'CBypass (DPI Desync)',
-        'vpngate' => 'VPNGate Relay',
         'xray' => 'Xray',
         _ => p,
       };

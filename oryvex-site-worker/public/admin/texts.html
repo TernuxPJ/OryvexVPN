@@ -1031,6 +1031,57 @@ body.ox-page-leaving > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-s
   transform: translateX(28px) translateY(4px) scale(0.94) !important;
 }
 /* === End OryvexVPN v66 === */
+
+/* OryvexVPN Admin Main-Page Parity Header & Footer */
+.ox-admin-header {
+  position: sticky; top: 0; z-index: 90;
+  background: rgba(0, 0, 0, 0.86);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0 24px;
+}
+.ox-admin-header-inner {
+  max-width: 1240px; margin: 0 auto; height: 68px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+.ox-admin-brand {
+  display: inline-flex; align-items: center; gap: 10px;
+  text-decoration: none; color: #f5f7ff; font-weight: 700; font-size: 16px; letter-spacing: -0.02em;
+}
+.ox-admin-brand-badge {
+  font-size: 11px; font-weight: 600; color: #7aa7ff;
+  background: rgba(47, 107, 255, 0.14); border: 1px solid rgba(47, 107, 255, 0.32);
+  padding: 2px 8px; border-radius: 999px; letter-spacing: 0.03em; text-transform: uppercase;
+}
+.ox-admin-nav { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ox-admin-nav a {
+  color: #9ba3b8; text-decoration: none; font-size: 13px; font-weight: 500;
+  padding: 7px 11px; border-radius: 8px; transition: color .18s ease, background .18s ease;
+}
+.ox-admin-nav a:hover, .ox-admin-nav a.active { color: #ffffff; background: rgba(47, 107, 255, 0.16); }
+.ox-admin-site-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  color: #ffffff; background: #2f6bff; text-decoration: none;
+  font-size: 12.5px; font-weight: 600; padding: 7px 13px; border-radius: 9px;
+  border: 1px solid rgba(255,255,255,0.12); transition: background .18s ease, transform .18s ease;
+}
+.ox-admin-site-btn:hover { background: #1e56e8; transform: translateY(-1px); }
+.ox-admin-footer {
+  margin-top: 64px; background: #050507;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 36px 24px 32px; color: #8b94a8; font-size: 13px;
+}
+.ox-admin-footer-inner {
+  max-width: 1240px; margin: 0 auto;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px;
+}
+.ox-admin-footer-links { display: flex; flex-wrap: wrap; gap: 18px; }
+.ox-admin-footer-links a { color: #9ba3b8; text-decoration: none; transition: color .18s ease; }
+.ox-admin-footer-links a:hover { color: #ffffff; }
+@media (max-width: 860px) {
+  .ox-admin-header-inner { height: auto; padding: 12px 0; flex-direction: column; align-items: flex-start; }
+}
+
 </style>
   <script>try{if(localStorage.getItem('oryvex-site-theme')==='light')document.documentElement.classList.add('light');}catch(_){}</script>
 <style id="ox-alert-v45-css">
@@ -1928,9 +1979,15 @@ body.ox-page-entered > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-s
 </style>
 </head>
 <body data-admin-page="texts">
+<!-- OX_ADMIN_UNIFIED_HEADER_START -->
+<header class="ox-admin-header"><div class="ox-admin-header-inner"><a class="ox-admin-brand" href="/admin/"><img src="/assets/logo.svg" alt="OryvexVPN" width="28" height="28" onerror="this.style.display='none'"><span>Oryvex<span style="color:#2f6bff">VPN</span></span><span class="ox-admin-brand-badge">Admin</span></a><nav class="ox-admin-nav" aria-label="Admin Navigation"><a href="/admin/">Overview</a><a href="/admin/notices.html">Notices</a><a href="/admin/changelogs.html">Changelogs</a><a href="/admin/downloads.html">Downloads</a><a href="/admin/bypass.html">Bypass</a><a href="/admin/faqs.html">FAQs</a><a href="/admin/texts.html" class="active">Texts</a><a href="/admin/settings.html">Settings</a></nav><a class="ox-admin-site-btn" href="https://oryvex.top" target="_blank" rel="noopener">Main Site</a></div></header>
+<!-- OX_ADMIN_UNIFIED_HEADER_END -->
   <div id="ox-page-loader" class="ox-loader-overlay" aria-label="Loading"><div class="ox-loader-box"><div class="ox-loader-mark"><svg class="ox-loader-ring" viewBox="0 0 68 68" fill="none" aria-hidden="true"><circle cx="34" cy="34" r="31" stroke="currentColor" stroke-opacity="0.12" stroke-width="2"/><path d="M34 3 A31 31 0 0 1 65 34" stroke="var(--accent, #378eff)" stroke-width="2.4" stroke-linecap="round"/></svg><img class="ox-loader-logo" src="/assets/icons/icon-192.png" alt="OryvexVPN"></div><div class="ox-loader-text"><span class="ox-loader-title">OryvexVPN</span><span class="ox-loader-sub">Admin Console</span></div><div class="ox-loader-bar" aria-hidden="true"></div></div></div>
   <div id="admin-root"></div>
   <script defer src="/ox-alert-react.js?v=20261206v2"></script>
   <script defer src="/admin.js?v=20261206v2"></script>
+<!-- OX_ADMIN_UNIFIED_FOOTER_START -->
+<footer class="ox-admin-footer"><div class="ox-admin-footer-inner"><div><strong style="color:#f5f7ff;">Oryvex<span style="color:#2f6bff">VPN</span></strong> <span style="margin-left:8px;">Obsidian Control Console · 9 Core Connections</span></div><div class="ox-admin-footer-links"><a href="/admin/">Overview</a><a href="/admin/notices.html">Notices</a><a href="/admin/changelogs.html">Changelogs</a><a href="/admin/downloads.html">Downloads</a><a href="/admin/settings.html">Settings</a><a href="https://oryvex.top" target="_blank" rel="noopener">Public Site</a></div></div></footer>
+<!-- OX_ADMIN_UNIFIED_FOOTER_END -->
 </body>
 </html>

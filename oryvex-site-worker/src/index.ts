@@ -1472,17 +1472,8 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil(p: Pr
     ) {
       return serveTowixExitsDirectory(env, url);
     }
-    if (path === '/api/vpngate/nodes' && request.method === 'GET') {
-      return serveVpnGateNodes(env, url);
-    }
-    if (path === '/api/vpngate/ovpn' && request.method === 'GET') {
-      return serveVpnGateOvpn(env, url);
-    }
     if (path === '/api/relay/vpngate-worker.js' && request.method === 'GET') {
       return serveVpnGateRelayScript(env);
-    }
-    if (path === '/api/vpngate/live' && request.method === 'GET') {
-      return serveVpnGateLive();
     }
 
     // 3. Single-Request Edge-Cached Bootstrap API for Website Pages (100% D1 + private release)

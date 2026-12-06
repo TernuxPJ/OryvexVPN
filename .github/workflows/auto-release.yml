@@ -99,7 +99,7 @@ jobs:
             [ -f "$f" ] && sed -i -E "s/^version:.*/version: $full/" "$f"
           done
           # The version the app shows in Settings and uses for the update check.
-          sed -i -E "s/^const kAppVersion = '[^']*';/const kAppVersion = '$ver';/" apps/shared/lib/src/core/version.dart
+          sed -i -E "s/^const (String )?kAppVersion = '[^']*';/const String kAppVersion = '$ver';/" apps/shared/lib/src/core/version.dart
           if git diff --quiet; then
             echo "Version files already match v$ver"
             exit 0
