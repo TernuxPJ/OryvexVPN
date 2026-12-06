@@ -111,8 +111,6 @@ class Ox {
     accent = p.primary;
     accentHi = p.hi;
     accentDeep = p.deep;
-    blue = p.primary;
-    blueCta = p.primary;
     link = p.hi;
     blueWash = p.primary.withValues(alpha: 0.16);
   }
