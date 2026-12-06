@@ -50,10 +50,10 @@ class _DnsControlsState extends State<DnsControls> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 440),
                   child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
-                    padding: const EdgeInsets.all(20),
+                    margin: EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+                    padding: EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF06090F),
+                      color: Color(0xFF06090F),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(color: Ox.accent.withValues(alpha: 0.45)),
                     ),
@@ -346,7 +346,7 @@ class _DnsControlsState extends State<DnsControls> {
                 semanticLabel: 'Race DNS resolvers',
                 borderRadius: BorderRadius.circular(999),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                   decoration: BoxDecoration(
                     color: c.dnsRacing ? Ox.surface : Ox.blueCta,
                     borderRadius: BorderRadius.circular(999),
@@ -356,7 +356,7 @@ class _DnsControlsState extends State<DnsControls> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (c.dnsRacing)
-                        const SizedBox(
+                        SizedBox(
                           width: 13,
                           height: 13,
                           child: CircularProgressIndicator(strokeWidth: 2, color: Ox.accentHi),
@@ -444,7 +444,7 @@ class _FilterChip extends StatelessWidget {
       semanticLabel: label,
       borderRadius: BorderRadius.circular(999),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           color: selected ? Ox.accent.withValues(alpha: 0.22) : Ox.surface,
           borderRadius: BorderRadius.circular(999),
@@ -491,7 +491,7 @@ class _ResolverTile extends StatelessWidget {
       semanticLabel: '${server.name} ${server.ip}',
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+        padding: EdgeInsets.symmetric(horizontal: 11, vertical: 8),
         decoration: BoxDecoration(
           color: isPrimary
               ? Ox.accent.withValues(alpha: 0.18)
@@ -522,9 +522,9 @@ class _ResolverTile extends StatelessWidget {
                       ),
                     ),
                     if (isPrimary) ...[
-                      const SizedBox(width: 5),
+                      SizedBox(width: 5),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                        padding: EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                         decoration: BoxDecoration(
                           color: Ox.accent,
                           borderRadius: BorderRadius.circular(4),

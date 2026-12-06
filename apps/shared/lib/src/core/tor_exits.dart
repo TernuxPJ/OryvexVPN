@@ -1,3 +1,13 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'country_names.dart';
+import 'flag_codes.dart';
+
+export 'flag_codes.dart';
+
 /// Canonical city key so "New York", "New York City", and "NYC" match identically.
 String canonCityKey(String raw) {
   final s = raw.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
@@ -18,15 +28,6 @@ bool isExcludedTowixCity(String countryCode, String city) {
   return countryCode.trim().toLowerCase() == 'us' && canonCityKey(city) == 'dallas';
 }
 
-import 'dart:convert';
-import 'dart:io';
-
-import 'package:shared_preferences/shared_preferences.dart';
-
-import 'country_names.dart';
-import 'flag_codes.dart';
-
-export 'flag_codes.dart';
 
 /// One exit relay in a country: the strongest few per country travel with the directory, so
 /// the app can show what "best exit node" will choose between.

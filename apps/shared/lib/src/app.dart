@@ -564,7 +564,7 @@ class _CloseOption extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: () => Navigator.of(context).pop(value == 'cancel' ? null : value),
         child: Container(
-          padding: const EdgeInsets.all(13),
+          padding: EdgeInsets.all(13),
           decoration: BoxDecoration(color: Ox.nav, borderRadius: BorderRadius.circular(14), border: Border.all(color: Ox.hairlineSoft)),
           child: Row(
             children: [
@@ -949,7 +949,7 @@ class _SideNav extends StatelessWidget {
             decoration: BoxDecoration(
               color: const Color(0xFF0A6CFF).withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: const Color(0xFF0A6CFF).withValues(alpha: 0.36)),
+              border: Border.all(color: Color(0xFF0A6CFF).withValues(alpha: 0.36)),
             ),
             child: Text(
               'v$kAppVersion',
@@ -1838,10 +1838,10 @@ Future<void> _showUpdateAvailableModal(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 430),
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 20),
-              padding: const EdgeInsets.all(22),
+              margin: EdgeInsets.symmetric(horizontal: 20),
+              padding: EdgeInsets.all(22),
               decoration: BoxDecoration(
-                color: Ox.darkMode ? const Color(0xFF070C16) : Ox.surface,
+                color: Ox.darkMode ? Color(0xFF070C16) : Ox.surface,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: Ox.blue.withValues(alpha: 0.55), width: 1.25),
               ),
@@ -1859,7 +1859,7 @@ Future<void> _showUpdateAvailableModal(
                           borderRadius: BorderRadius.circular(13),
                           border: Border.all(color: Ox.blue.withValues(alpha: 0.45)),
                         ),
-                        child: const Icon(Icons.system_update_rounded, size: 22, color: Ox.blue),
+                        child: Icon(Icons.system_update_rounded, size: 22, color: Ox.blue),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -1879,7 +1879,7 @@ Future<void> _showUpdateAvailableModal(
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        padding: EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                         decoration: BoxDecoration(
                           color: Ox.blueWash,
                           borderRadius: BorderRadius.circular(999),
@@ -1911,11 +1911,11 @@ Future<void> _showUpdateAvailableModal(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Padding(
-                                  padding: const EdgeInsets.only(top: 6),
+                                  padding: EdgeInsets.only(top: 6),
                                   child: Container(
                                     width: 5,
                                     height: 5,
-                                    decoration: const BoxDecoration(
+                                    decoration: BoxDecoration(
                                       color: Ox.blue,
                                       shape: BoxShape.circle,
                                     ),
@@ -2338,7 +2338,7 @@ class _UpdateAvailableBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const accent = Ox.blue;
+    accent = Ox.blue;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
       decoration: BoxDecoration(
@@ -2398,7 +2398,7 @@ class _UpdateAvailableBanner extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 10),
+          SizedBox(width: 10),
           FilledButton(
             onPressed: onOpen,
             style: FilledButton.styleFrom(

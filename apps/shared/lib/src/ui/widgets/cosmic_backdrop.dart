@@ -212,7 +212,7 @@ class _OrbitSpec {
 
 const double _kOrbitTilt = -0.22;
 
-const List<_OrbitSpec> _kPlanets = <_OrbitSpec>[
+List<_OrbitSpec> _kPlanets = <_OrbitSpec>[
   _OrbitSpec(key: 'mercury', rxFactor: 0.19, ryFactor: 0.13, radius: 5.2, speed: 6.0, startAngle: 0.45, fallbackColor: Color(0xFF9CA3AF), opacity: 0.72),
   _OrbitSpec(key: 'venus',   rxFactor: 0.29, ryFactor: 0.20, radius: 8.8, speed: 4.0, startAngle: 5.55, fallbackColor: Color(0xFFE0A958), opacity: 0.78),
   _OrbitSpec(key: 'earth',   rxFactor: 0.41, ryFactor: 0.28, radius: 11.5, speed: 3.0, startAngle: 0.88, fallbackColor: Ox.accent, opacity: 0.84, hasMoon: true),

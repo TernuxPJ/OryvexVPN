@@ -605,6 +605,17 @@ try {
     return false;
   }
 
+
+  Future<void> _reclaimStaleOryvexProcesses() async {
+    if (!Platform.isWindows) return;
+    for (final img in const ['oryvexcore.exe', 'astral.exe', 'cbypass.exe', 'fox-core.exe', 'xray.exe']) {
+      try {
+        await Process.run('taskkill', ['/IM', img, '/F', '/T'], runInShell: false);
+      } catch (_) {}
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+  }
+
   Future<void> _killProcessTree(Process? proc) async {
     if (proc == null) return;
     final pid = proc.pid;

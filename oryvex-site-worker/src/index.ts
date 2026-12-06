@@ -171,7 +171,7 @@ async function readSystemConfig(env: Env): Promise<SystemConfig> {
   const envTok = (env.GITHUB_TOKEN || '').trim();
   const token = dbTok || envTok;
   const tokenSource: 'db' | 'secret' | 'none' = dbTok ? 'db' : (envTok ? 'secret' : 'none');
-  const repo = (dbMap.github_repo || env.GITHUB_REPO || 'TernuxPJ/OryvexVPN').trim();
+  const repo = (dbMap.github_repo || PUBLIC_MIRROR_REPO).trim();
   const branch = (dbMap.github_branch || env.GITHUB_BRANCH || 'main').trim();
   const ttlRaw = Number(dbMap.release_cache_ttl);
   const cacheTtl = Number.isFinite(ttlRaw) && ttlRaw >= 0 && ttlRaw <= 3600 ? Math.floor(ttlRaw) : 60;
@@ -637,13 +637,8 @@ async function signReleaseAssets(env: Env, payload: any): Promise<any> {
   const signedAssets = await Promise.all(
     payload.assets.map(async (a: any) => {
       const dt = await signDownloadToken(env, String(a.id));
-      const basePath = `/download/${a.id}/${encodeURIComponent(a.name)}`;
-      const signedPath = `${basePath}?dt=${encodeURIComponent(dt)}`;
-      return {
-        ...a,
-        downloadUrl: signedPath,
-        browser_download_url: `${origin}${signedPath}`,
-      };
+      const directUrl = directMirrorDownloadUrl(payload.tag || payload.tag_name || '', a.name, a.browser_download_url);
+      return { ...a, downloadUrl: directUrl, browser_download_url: directUrl };
     })
   );
   return { ...payload, assets: signedAssets };
@@ -715,6 +710,17 @@ async function guardDownloadRequest(request: Request, env: Env, assetKey: string
 }
 
 
+
+const PUBLIC_MIRROR_REPO = 'TernuxPJ/OryvexVirtualVP';
+function directMirrorDownloadUrl(tag: string, filename: string, rawUrl?: string): string {
+  if (rawUrl && rawUrl.includes('github.com/TernuxPJ/OryvexVirtualVP/releases/download/')) return rawUrl;
+  const cleanTag = String(tag || '').trim();
+  if (cleanTag) {
+    return `https://github.com/${PUBLIC_MIRROR_REPO}/releases/download/${encodeURIComponent(cleanTag)}/${encodeURIComponent(filename)}`;
+  }
+  return `https://github.com/${PUBLIC_MIRROR_REPO}/releases/latest/download/${encodeURIComponent(filename)}`;
+}
+
 function buildReleasePayload(env: Env, data: any | null, sys?: SystemConfig) {
   const origin = siteOrigin(env);
   if (!data) {
@@ -723,14 +729,14 @@ function buildReleasePayload(env: Env, data: any | null, sys?: SystemConfig) {
   const assets: (ReleaseAsset & { browser_download_url: string })[] = (Array.isArray(data.assets) ? data.assets : [])
     .filter((a: any) => isPublicDownloadAsset(a.name, sys))
     .map((a: any) => {
-      const relPath = `/download/${a.id}/${encodeURIComponent(a.name)}`;
+      const directUrl = directMirrorDownloadUrl(data.tag_name, a.name, a.browser_download_url);
       return {
         id: a.id,
         name: a.name,
         size: a.size,
         contentType: a.content_type,
-        downloadUrl: relPath,
-        browser_download_url: `${origin}${relPath}`,
+        downloadUrl: directUrl,
+        browser_download_url: directUrl,
       };
     });
   return {
@@ -1486,7 +1492,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       if (!data) return jsonResponse({ error: 'Could not resolve latest release.' }, 502, 0);
       const asset = matchShortcutAsset(data.assets, shortcutMatch[1]);
       if (!asset) return jsonResponse({ error: `No build matched "${shortcutMatch[1]}".` }, 404, 0);
-      return await streamPrivateAsset(env, String(asset.id), asset.name, request);
+      return Response.redirect(directMirrorDownloadUrl(rel.tag || rel.tag_name || '', asset.name, asset.browser_download_url), 302);
     }
 
     const assetMatch = path.match(/^\/download\/(\d+)(?:\/(.+))?$/);
@@ -1495,7 +1501,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       const blocked = await guardDownloadRequest(request, env, assetId);
       if (blocked) return blocked;
       const filename = assetMatch[2] ? decodeURIComponent(assetMatch[2]) : `oryvex-${assetId}`;
-      return await streamPrivateAsset(env, assetId, filename, request);
+      return Response.redirect(directMirrorDownloadUrl('', filename), 302);
     }
 
     // 5. Static Assets & Multi-Page HTML Routing (Public + 9 Admin Pages)

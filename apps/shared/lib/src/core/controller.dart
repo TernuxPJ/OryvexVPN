@@ -726,7 +726,7 @@ class CoreController extends ChangeNotifier {
           'Connection startup timed out. Check your internet connection or try another protocol.',
         ),
       );
-      if (_run != run) { await backend.stop(); return; }
+      if (_run != run) return;
       if (_cancelRequested) {
         await backend.stop();
         _finishCancelled(run);
@@ -754,7 +754,7 @@ class CoreController extends ChangeNotifier {
     final secs = Choices.autoTimeout(activeProtocol ?? Choices.autoOrder.first, settings.scan);
     _attemptTimer = Timer(Duration(seconds: secs), () {
       _attemptTimer = null;
-      if (_run != run) { await backend.stop(); return; }
+      if (_run != run) return;
       if (state == CoreState.connecting) {
         unawaited(_failover(run, 'nothing after $secs s'));
       }
@@ -802,14 +802,14 @@ class CoreController extends ChangeNotifier {
   }
 
   void _failStart(int run, String message) {
-    if (_run != run) { await backend.stop(); return; }
+    if (_run != run) return;
     _markStopped();
     lastError = message;
     _gui('[gui] could not connect: $message');
   }
 
   void _finishCancelled(int run) {
-    if (_run != run) { await backend.stop(); return; }
+    if (_run != run) return;
     _markStopped();
     _cancelRequested = false;
     _gui('[gui] cancelled');

@@ -101,9 +101,9 @@ class _MyLocationCardState extends State<MyLocationCard> with SingleTickerProvid
                   borderRadius: BorderRadius.circular(999),
                   onTap: c.locationBusy ? null : c.refreshLocation,
                   child: Padding(
-                    padding: const EdgeInsets.all(5),
+                    padding: EdgeInsets.all(5),
                     child: c.locationBusy
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 15,
                             height: 15,
                             child: CircularProgressIndicator(strokeWidth: 2, color: Ox.accent),
@@ -281,7 +281,7 @@ class _MyLocationCardState extends State<MyLocationCard> with SingleTickerProvid
                                 borderRadius: BorderRadius.circular(999),
                                 onTap: c.toggle,
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                                   decoration: BoxDecoration(
                                     color: Ox.accent,
                                     borderRadius: BorderRadius.circular(999),
@@ -497,7 +497,7 @@ class _CenterPinBeaconPainter extends CustomPainter {
     final spotlight = Paint()
       ..shader = RadialGradient(
         colors: <Color>[
-          const Color(0xFF22C55E).withValues(alpha: 0.34),
+          Color(0xFF22C55E).withValues(alpha: 0.34),
           Ox.accent.withValues(alpha: 0.22),
           Ox.accent.withValues(alpha: 0.0),
         ],

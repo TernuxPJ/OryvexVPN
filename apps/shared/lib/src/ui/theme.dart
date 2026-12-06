@@ -371,7 +371,7 @@ ThemeData buildOxTheme({required bool dark}) {
         borderRadius: BorderRadius.circular(Ox.radiusField),
         borderSide: BorderSide(color: Ox.hairlineSoft),
       ),
-      focusedBorder: const OutlineInputBorder(
+      focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.all(Radius.circular(Ox.radiusField)),
         borderSide: BorderSide(color: Ox.blue, width: 1.4),
       ),
@@ -431,7 +431,7 @@ ThemeData buildOxTheme({required bool dark}) {
       color: Ox.tile,
       elevation: 0,
       margin: EdgeInsets.zero,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(Ox.radiusTile))),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(Ox.radiusTile))),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: Ox.blue, linearTrackColor: Ox.tileHi),
     iconTheme: IconThemeData(color: Ox.text),
@@ -452,7 +452,7 @@ ThemeData buildOxTheme({required bool dark}) {
         backgroundColor: Ox.blueCta,
         foregroundColor: Colors.white,
         textStyle: Ox.body(15, weight: FontWeight.w600),
-        shape: const StadiumBorder(),
+        shape: StadiumBorder(),
       ),
     ),
     textButtonTheme: TextButtonThemeData(

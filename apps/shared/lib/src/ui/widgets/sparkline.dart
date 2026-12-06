@@ -9,7 +9,7 @@ class Sparkline extends StatelessWidget {
     super.key,
     required this.samples,
     this.tick = 0,
-    this.color = Ox.blue,
+    this.color,
     this.height = 46,
     this.slots = 48,
   });
@@ -18,7 +18,7 @@ class Sparkline extends StatelessWidget {
 
   /// Bumped for every new sample, so the newest point grows in even when the list is full.
   final int tick;
-  final Color color;
+  final Color? color;
   final double height;
 
   /// How many samples the graph spans; fewer are drawn right-aligned.
@@ -47,7 +47,7 @@ class _SparkPainter extends CustomPainter {
   _SparkPainter(this.data, this.color, this.slots, this.t);
 
   final List<double> data;
-  final Color color;
+  final Color? color;
   final int slots;
 
   /// 0..1: how far the newest sample has grown in.
@@ -103,7 +103,7 @@ class _SparkPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [color.withValues(alpha: 0.28), color.withValues(alpha: 0)],
+          colors: [(color ?? Ox.accent).withValues(alpha: 0.28), (color ?? Ox.accent).withValues(alpha: 0)],
         ).createShader(rect),
     );
     canvas.drawPath(
@@ -113,9 +113,9 @@ class _SparkPainter extends CustomPainter {
         ..strokeWidth = 2
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
-        ..color = color,
+        ..color = (color ?? Ox.accent),
     );
-    canvas.drawCircle(pts.last, 3, Paint()..color = color);
+    canvas.drawCircle(pts.last, 3, Paint()..color = (color ?? Ox.accent));
   }
 
   @override

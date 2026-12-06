@@ -375,7 +375,17 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                   ),
                   child: Row(
                     children: [
-                      Expanded(
+                      ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: SvgPicture.asset(
+                        'assets/protocols/$id.svg',
+                        package: 'oryvex_shared',
+                        width: 38,
+                        height: 38,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
