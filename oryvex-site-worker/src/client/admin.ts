@@ -379,6 +379,51 @@
               ${state.logs.length ? state.logs.slice(0, 8).map((l) => `<div class="list-item" style="padding:10px 12px"><div><span class="badge badge-info mono" style="margin-bottom:4px">${esc(l.action)}</span><div style="font-size:12.5px;color:var(--muted)">${esc(l.detail)}</div></div><span class="mono" style="font-size:11px;color:var(--soft);flex-shrink:0">${esc(fmtDate(l.created_at))}</span></div>`).join('') : '<p style="font-size:13px;color:var(--soft);margin:0">No activity recorded yet.</p>'}
             </div>
           </div>
+        </div>
+        <div class="card sec-card" id="ox-traffic-card" style="margin-top:16px">
+          <div class="sec-card-head" style="flex-wrap:wrap;gap:10px">
+            <div>
+              <h3>Incoming Request IPs (Live Traffic Monitor)</h3>
+              <p>Real-time IPs hitting oryvex.top pages &amp; APIs — spot bots/scrapers and block them in one click</p>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+              <button type="button" class="btn btn-sm" id="btn-traffic-sort">Sort: Top Hits</button>
+              <button type="button" class="btn btn-sm" id="btn-traffic-auto">Auto: Off</button>
+              <button type="button" class="btn btn-sm btn-primary" id="btn-traffic-refresh">Refresh</button>
+              <button type="button" class="btn btn-sm btn-danger" id="btn-traffic-clear">Clear Stats</button>
+            </div>
+          </div>
+
+          <div class="stat-row" style="margin-bottom:14px">
+            <div class="kpi-card"><div><div class="kpi-val" id="trf-unique">—</div><div class="kpi-lbl">Unique IPs</div></div></div>
+            <div class="kpi-card"><div><div class="kpi-val" id="trf-hits">—</div><div class="kpi-lbl">Tracked Hits</div></div></div>
+            <div class="kpi-card"><div><div class="kpi-val" id="trf-blocked">—</div><div class="kpi-lbl">Blocked IPs</div></div></div>
+          </div>
+
+          <form id="traffic-block-form" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">
+            <input id="trf-manual-ip" type="text" placeholder="Enter IP to block (e.g. 1.2.3.4)" style="flex:1;min-width:180px;padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--subtle);color:var(--text);font-family:monospace;font-size:12.5px">
+            <input id="trf-manual-reason" type="text" placeholder="Reason (optional)" style="flex:1;min-width:160px;padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--subtle);color:var(--text);font-size:12.5px">
+            <button type="submit" class="btn btn-sm btn-danger">Block IP</button>
+          </form>
+
+          <div style="overflow-x:auto;max-height:420px;overflow-y:auto;border:1px solid var(--border);border-radius:12px">
+            <table style="width:100%;border-collapse:collapse;font-size:12.5px;text-align:left">
+              <thead>
+                <tr style="border-bottom:1px solid var(--border);background:var(--subtle);color:var(--muted)">
+                  <th style="padding:10px 12px">IP Address</th>
+                  <th style="padding:10px 12px">Hits</th>
+                  <th style="padding:10px 12px">Country / ASN</th>
+                  <th style="padding:10px 12px">Last Path</th>
+                  <th style="padding:10px 12px">User-Agent</th>
+                  <th style="padding:10px 12px">Last Seen</th>
+                  <th style="padding:10px 12px;text-align:right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="ox-traffic-tbody">
+                <tr><td colspan="7" style="padding:18px;text-align:center;color:var(--soft)">Loading live request IPs...</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>`;
     }
 

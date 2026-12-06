@@ -22,6 +22,23 @@ import (
 // (inside_vpn). A phone that reported no network needs no check, nor does a
 // way through the user's own proxy (upstream_proxy): the internet outside it
 // says nothing about it.
+var netcheckMu sync.RWMutex
+
+func callNetcheck(ctx context.Context) netcheck.Result {
+	netcheckMu.RLock()
+	fn := netcheck.Check
+	netcheckMu.RUnlock()
+	return fn(ctx)
+}
+
+func setNetcheck(fn func(context.Context) netcheck.Result) func(context.Context) netcheck.Result {
+	netcheckMu.Lock()
+	old := netcheck.Check
+	netcheck.Check = fn
+	netcheckMu.Unlock()
+	return old
+}
+
 func failureCode(err error) string {
 	return checkedFailure(proxy.FailureCode(err))
 }
@@ -38,7 +55,7 @@ func checkedFailure(code string) string {
 	if resolver.UpstreamProxy() != "" {
 		return proxy.FailureUpstreamProxy
 	}
-	switch netcheck.Check(context.Background()) {
+	switch callNetcheck(context.Background()) {
 	case netcheck.Offline:
 		return proxy.FailureNoNetwork
 	case netcheck.Online:

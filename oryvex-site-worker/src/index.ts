@@ -846,6 +846,97 @@ function matchShortcutAsset(assets: any[], target: string): any | null {
   }
 }
 
+
+// --- Live Request IP Traffic Monitor & IP Blocker (D1 + Isolate Cache) ---
+let _trafficTablesReady = false;
+let _blockedCache: Set<string> | null = null;
+let _blockedCacheExp = 0;
+
+async function ensureTrafficTables(env: Env): Promise<void> {
+  if (_trafficTablesReady || !env.DB) return;
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS traffic_ip_stats (
+          ip TEXT PRIMARY KEY,
+          hits INTEGER NOT NULL DEFAULT 1,
+          country TEXT DEFAULT '',
+          asn TEXT DEFAULT '',
+          org TEXT DEFAULT '',
+          colo TEXT DEFAULT '',
+          last_path TEXT DEFAULT '',
+          last_ua TEXT DEFAULT '',
+          first_seen INTEGER NOT NULL,
+          last_seen INTEGER NOT NULL
+        )`
+      ),
+      env.DB.prepare(
+        `CREATE TABLE IF NOT EXISTS blocked_ips (
+          ip TEXT PRIMARY KEY,
+          reason TEXT DEFAULT '',
+          created_at INTEGER NOT NULL
+        )`
+      ),
+    ]);
+    _trafficTablesReady = true;
+  } catch (_) {}
+}
+
+async function isIpBlocked(env: Env, ip: string): Promise<boolean> {
+  if (!ip || !env.DB) return false;
+  const now = Date.now();
+  if (_blockedCache && now < _blockedCacheExp) {
+    return _blockedCache.has(ip);
+  }
+  try {
+    await ensureTrafficTables(env);
+    const res = await env.DB.prepare('SELECT ip FROM blocked_ips').all<{ ip: string }>();
+    _blockedCache = new Set((res.results || []).map((r) => r.ip));
+    _blockedCacheExp = now + 30_000;
+    return _blockedCache.has(ip);
+  } catch (_) {
+    return false;
+  }
+}
+
+function shouldTrackTrafficPath(path: string, isAdminHost: boolean): boolean {
+  if (isAdminHost) return false;
+  if (path.startsWith('/admin') || path.startsWith('/api/admin/')) return false;
+  if (path.startsWith('/assets/') || path.startsWith('/fonts/')) return false;
+  if (/\.(?:css|js|svg|png|jpg|jpeg|webp|ico|woff2?|ttf|map)$/i.test(path)) return false;
+  return true;
+}
+
+async function recordTrafficHit(request: Request, env: Env, path: string): Promise<void> {
+  if (!env.DB) return;
+  const ip = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For')?.split(',')[0] || '').trim();
+  if (!ip) return;
+  try {
+    await ensureTrafficTables(env);
+    const cf: any = (request as any).cf || {};
+    const country = String(cf.country || '').slice(0, 8);
+    const asn = cf.asn ? `AS${cf.asn}` : '';
+    const org = String(cf.asOrganization || '').slice(0, 80);
+    const colo = String(cf.colo || '').slice(0, 12);
+    const ua = String(request.headers.get('User-Agent') || '').slice(0, 140);
+    const cleanPath = String(path || '/').slice(0, 140);
+    const nowSec = Math.floor(Date.now() / 1000);
+    await env.DB.prepare(
+      `INSERT INTO traffic_ip_stats (ip, hits, country, asn, org, colo, last_path, last_ua, first_seen, last_seen)
+       VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(ip) DO UPDATE SET
+         hits = hits + 1,
+         country = COALESCE(NULLIF(excluded.country, ''), traffic_ip_stats.country),
+         asn = COALESCE(NULLIF(excluded.asn, ''), traffic_ip_stats.asn),
+         org = COALESCE(NULLIF(excluded.org, ''), traffic_ip_stats.org),
+         colo = COALESCE(NULLIF(excluded.colo, ''), traffic_ip_stats.colo),
+         last_path = excluded.last_path,
+         last_ua = excluded.last_ua,
+         last_seen = excluded.last_seen`
+    ).bind(ip, country, asn, org, colo, cleanPath, ua, nowSec, nowSec).run();
+  } catch (_) {}
+}
+
 // --- Admin API Router (/api/admin/*) ---
 async function handleAdminApi(request: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/admin/me') {
@@ -1097,20 +1188,79 @@ async function handleAdminApi(request: Request, env: Env, path: string): Promise
     }
   }
 
+
+  // Live Request IP Traffic Monitor & IP Blocker
+  if (path === '/api/admin/traffic' && request.method === 'GET') {
+    await ensureTrafficTables(env);
+    const sortParam = new URL(request.url).searchParams.get('sort') || 'hits';
+    const orderSql = sortParam === 'recent' ? 'last_seen DESC, hits DESC' : 'hits DESC, last_seen DESC';
+    const [ipsRes, blkRes, sumRes] = await Promise.all([
+      env.DB.prepare(`SELECT ip, hits, country, asn, org, colo, last_path, last_ua, first_seen, last_seen FROM traffic_ip_stats ORDER BY ${orderSql} LIMIT 120`).all(),
+      env.DB.prepare('SELECT ip, reason, created_at FROM blocked_ips ORDER BY created_at DESC LIMIT 200').all(),
+      env.DB.prepare('SELECT COUNT(*) AS unique_ips, COALESCE(SUM(hits), 0) AS total_hits FROM traffic_ip_stats').all<{ unique_ips: number; total_hits: number }>(),
+    ]);
+    return jsonResponse({
+      ok: true,
+      ips: ipsRes.results || [],
+      blocked: blkRes.results || [],
+      summary: {
+        uniqueIps: Number(sumRes?.results?.[0]?.unique_ips || 0),
+        totalHits: Number(sumRes?.results?.[0]?.total_hits || 0),
+        blockedCount: (blkRes.results || []).length,
+      },
+    }, 200, 0);
+  }
+
+  if (path === '/api/admin/traffic/block' && request.method === 'POST') {
+    await ensureTrafficTables(env);
+    const body = (await request.json().catch(() => ({}))) as Record<string, any>;
+    const ip = String(body.ip || '').trim().slice(0, 64);
+    const reason = String(body.reason || 'Blocked from Admin Console').trim().slice(0, 120);
+    if (!ip || ip.length < 3) return jsonResponse({ ok: false, error: 'Valid IP address is required.' }, 400, 0);
+    await env.DB.prepare(
+      'INSERT INTO blocked_ips (ip, reason, created_at) VALUES (?, ?, unixepoch()) ON CONFLICT(ip) DO UPDATE SET reason = excluded.reason, created_at = unixepoch()'
+    ).bind(ip, reason).run();
+    _blockedCache = null;
+    await logAudit(env, 'block_ip', `Blocked ${ip} (${reason})`);
+    return jsonResponse({ ok: true, ip }, 200, 0);
+  }
+
+  if (path === '/api/admin/traffic/block' && request.method === 'DELETE') {
+    await ensureTrafficTables(env);
+    const u = new URL(request.url);
+    let ip = (u.searchParams.get('ip') || '').trim();
+    if (!ip) {
+      const body = (await request.json().catch(() => ({}))) as Record<string, any>;
+      ip = String(body.ip || '').trim();
+    }
+    if (!ip) return jsonResponse({ ok: false, error: 'IP address is required.' }, 400, 0);
+    await env.DB.prepare('DELETE FROM blocked_ips WHERE ip = ?').bind(ip).run();
+    _blockedCache = null;
+    await logAudit(env, 'unblock_ip', `Unblocked ${ip}`);
+    return jsonResponse({ ok: true, ip }, 200, 0);
+  }
+
+  if (path === '/api/admin/traffic/clear' && request.method === 'POST') {
+    await ensureTrafficTables(env);
+    await env.DB.prepare('DELETE FROM traffic_ip_stats').run();
+    await logAudit(env, 'clear_traffic', 'Cleared traffic IP stats');
+    return jsonResponse({ ok: true }, 200, 0);
+  }
+
   return jsonResponse({ ok: false, error: 'Unknown admin endpoint.' }, 404, 0);
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     try {
-      return await handleRequest(request, env);
+      return await handleRequest(request, env, ctx);
     } catch (err: any) {
       return jsonResponse({ ok: false, error: err?.message || 'Internal Worker Error' }, 500, 0);
     }
   },
 };
 
-async function handleRequest(request: Request, env: Env): Promise<Response> {
+async function handleRequest(request: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
     const host = url.hostname.toLowerCase();
@@ -1134,6 +1284,19 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
           'Access-Control-Allow-Headers': 'Content-Type',
         },
       });
+    }
+
+    // 0. Live Request IP Monitor & IP Blocker
+    const _clientIp = (request.headers.get('CF-Connecting-IP') || '').trim();
+    if (!isAdminHost && !path.startsWith('/api/admin/') && _clientIp && (await isIpBlocked(env, _clientIp))) {
+      return textResponse('Access denied', 403, 0);
+    }
+    if (shouldTrackTrafficPath(path, isAdminHost)) {
+      if (ctx && typeof ctx.waitUntil === 'function') {
+        ctx.waitUntil(recordTrafficHit(request, env, path));
+      } else {
+        recordTrafficHit(request, env, path).catch(() => {});
+      }
     }
 
     // 1. Admin API

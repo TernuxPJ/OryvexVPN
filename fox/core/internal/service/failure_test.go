@@ -15,8 +15,9 @@ import (
 // without it, it is no_network; with it, a name or route that fails is
 // Mozilla's servers filtered. The account's problems need no check.
 func TestCheckedFailure(t *testing.T) {
-	old, oldInside := netcheck.Check, netcheck.InsideVPN
-	t.Cleanup(func() { netcheck.Check, netcheck.InsideVPN = old, oldInside })
+	oldInside := netcheck.InsideVPN
+	old := setNetcheck(func(context.Context) netcheck.Result { return netcheck.Unknown })
+	t.Cleanup(func() { setNetcheck(old); netcheck.InsideVPN = oldInside })
 	cases := []struct {
 		code  string
 		check netcheck.Result
@@ -32,7 +33,7 @@ func TestCheckedFailure(t *testing.T) {
 	}
 	for _, tc := range cases {
 		calls := 0
-		netcheck.Check = func(context.Context) netcheck.Result { calls++; return tc.check }
+		setNetcheck(func(context.Context) netcheck.Result { calls++; return tc.check })
 		insideVPNSeen.at = time.Time{}
 		if got := checkedFailure(tc.code); got != tc.want {
 			t.Errorf("%s with %v: %q, want %q", tc.code, tc.check, got, tc.want)
@@ -47,10 +48,10 @@ func TestCheckedFailure(t *testing.T) {
 // exit is inside_vpn; the answer is asked once for the network, not at
 // every retry, and again on another network.
 func TestCheckedFailureInsideVPN(t *testing.T) {
-	old, oldInside, oldNetwork := netcheck.Check, netcheck.InsideVPN, networkNow
-	t.Cleanup(func() { netcheck.Check, netcheck.InsideVPN, networkNow = old, oldInside, oldNetwork })
+	oldInside, oldNetwork := netcheck.InsideVPN, networkNow
+	old := setNetcheck(func(context.Context) netcheck.Result { return netcheck.Online })
+	t.Cleanup(func() { setNetcheck(old); netcheck.InsideVPN, networkNow = oldInside, oldNetwork })
 	insideVPNSeen.at = time.Time{}
-	netcheck.Check = func(context.Context) netcheck.Result { return netcheck.Online }
 	asked := 0
 	netcheck.InsideVPN = func(context.Context) bool { asked++; return true }
 	network := "Wi-Fi"
@@ -84,12 +85,11 @@ func TestFailureThroughTheUpstreamProxy(t *testing.T) {
 	if err := resolver.SetUpstreamProxy("127.0.0.1:1", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	old := netcheck.Check
-	t.Cleanup(func() { netcheck.Check = old })
-	netcheck.Check = func(context.Context) netcheck.Result {
+	old := setNetcheck(func(context.Context) netcheck.Result {
 		t.Error("the internet outside the proxy says nothing about it")
 		return netcheck.Online
-	}
+	})
+	t.Cleanup(func() { setNetcheck(old) })
 	for _, code := range []string{proxy.FailureUnreachable, proxy.FailureNoNetwork, proxy.FailureOther} {
 		if got := checkedFailure(code); got != proxy.FailureUpstreamProxy {
 			t.Errorf("%s: %s", code, got)

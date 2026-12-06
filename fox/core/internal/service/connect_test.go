@@ -62,9 +62,8 @@ func TestConnectThatReachedMozillaStaysOn(t *testing.T) {
 }
 
 func TestConnectRetriesBeforePublishingFailure(t *testing.T) {
-	oldCheck := netcheck.Check
-	netcheck.Check = func(context.Context) netcheck.Result { return netcheck.Online }
-	t.Cleanup(func() { netcheck.Check = oldCheck })
+	oldCheck := setNetcheck(func(context.Context) netcheck.Result { return netcheck.Online })
+	t.Cleanup(func() { setNetcheck(oldCheck) })
 
 	d, f := runLazyDaemon(t)
 	d.SetOn(false)
