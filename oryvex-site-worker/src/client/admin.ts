@@ -866,3 +866,239 @@
   }
   loadAll();
 })();
+
+/* === OryvexVPN Standalone Live Request IP Monitor v3 (Event Delegation + MutationObserver) === */
+(function () {
+  'use strict';
+  if (window.__oxTrafficMonitorV3) return;
+  window.__oxTrafficMonitorV3 = true;
+
+  var sortMode = 'hits';
+  var autoOn = false;
+  var autoTimer = null;
+  var lastData = null;
+  var loading = false;
+
+  function escHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function fmtAgo(sec) {
+    if (!sec) return '—';
+    var diff = Math.max(0, Math.floor(Date.now() / 1000) - Number(sec));
+    if (diff < 60) return diff + 's ago';
+    if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+    if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+    return Math.floor(diff / 86400) + 'd ago';
+  }
+
+  function notify(msg, type) {
+    try {
+      if (window.OxAlert && typeof window.OxAlert.toast === 'function') {
+        window.OxAlert.toast(msg, type || 'info');
+      }
+    } catch (_) {}
+  }
+
+  async function reqJson(url, opts) {
+    var ctrl = new AbortController();
+    var t = setTimeout(function () { ctrl.abort(); }, 10000);
+    try {
+      var res = await fetch(url, Object.assign({
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        signal: ctrl.signal
+      }, opts || {}));
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      return data;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  function syncButtonLabels() {
+    var sortBtn = document.getElementById('btn-traffic-sort');
+    if (sortBtn) sortBtn.textContent = sortMode === 'recent' ? 'Sort: Most Recent' : 'Sort: Top Hits';
+    var autoBtn = document.getElementById('btn-traffic-auto');
+    if (autoBtn) autoBtn.textContent = autoOn ? 'Auto: 10s ON' : 'Auto: Off';
+  }
+
+  function renderTable(data) {
+    var tbody = document.getElementById('ox-traffic-tbody');
+    if (!tbody || !data) return;
+    tbody.setAttribute('data-ox-loaded', '1');
+    syncButtonLabels();
+
+    var sum = data.summary || {};
+    var uEl = document.getElementById('trf-unique');
+    var hEl = document.getElementById('trf-hits');
+    var bEl = document.getElementById('trf-blocked');
+    if (uEl) uEl.textContent = String(sum.uniqueIps != null ? sum.uniqueIps : 0);
+    if (hEl) hEl.textContent = String(sum.totalHits != null ? sum.totalHits : 0);
+    if (bEl) bEl.textContent = String(sum.blockedCount != null ? sum.blockedCount : 0);
+
+    var blockedList = data.blocked || [];
+    var blockedSet = {};
+    blockedList.forEach(function (x) { blockedSet[x.ip] = true; });
+
+    var rows = (data.ips || []).slice();
+    blockedList.forEach(function (b) {
+      if (!rows.some(function (r) { return r.ip === b.ip; })) {
+        rows.push({ ip: b.ip, hits: 0, country: '—', asn: '', org: b.reason || 'Blocked', last_path: '—', last_ua: '', last_seen: b.created_at });
+      }
+    });
+
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="7" style="padding:18px;text-align:center;color:var(--soft)">No requests recorded yet. Open oryvex.top in a tab and click Refresh.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = rows.map(function (r) {
+      var isBlk = Boolean(blockedSet[r.ip]);
+      var isSus = Number(r.hits) >= 40;
+      var hitBadge = isBlk
+        ? '<span class="badge badge-error mono">' + escHtml(r.hits) + ' • BLOCKED</span>'
+        : (isSus ? '<span class="badge badge-warn mono">' + escHtml(r.hits) + ' • HIGH</span>' : '<span class="badge badge-info mono">' + escHtml(r.hits) + '</span>');
+      var netInfo = [r.country || '—', r.asn, r.org].filter(Boolean).join(' · ');
+      return '<tr style="border-bottom:1px solid var(--border)">' +
+        '<td class="mono" style="padding:9px 12px;font-weight:600;white-space:nowrap">' + escHtml(r.ip) + '</td>' +
+        '<td style="padding:9px 12px;white-space:nowrap">' + hitBadge + '</td>' +
+        '<td style="padding:9px 12px;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(netInfo) + '">' + escHtml(netInfo) + '</td>' +
+        '<td class="mono" style="padding:9px 12px;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(r.last_path) + '">' + escHtml(r.last_path || '/') + '</td>' +
+        '<td style="padding:9px 12px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)" title="' + escHtml(r.last_ua) + '">' + escHtml(r.last_ua || '—') + '</td>' +
+        '<td class="mono" style="padding:9px 12px;white-space:nowrap;color:var(--soft)">' + escHtml(fmtAgo(r.last_seen)) + '</td>' +
+        '<td style="padding:9px 12px;text-align:right;white-space:nowrap">' +
+          (isBlk
+            ? '<button type="button" class="btn btn-sm" data-ox-unblock="' + escHtml(r.ip) + '">Unblock</button>'
+            : '<button type="button" class="btn btn-sm btn-danger" data-ox-block="' + escHtml(r.ip) + '">Block</button>') +
+        '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  async function fetchTraffic(force) {
+    var tbody = document.getElementById('ox-traffic-tbody');
+    if (!tbody) return;
+    if (loading && !force) return;
+    loading = true;
+    tbody.setAttribute('data-ox-loaded', '1');
+    syncButtonLabels();
+    try {
+      var data = await reqJson('/api/admin/traffic?sort=' + encodeURIComponent(sortMode) + '&_t=' + Date.now());
+      lastData = data;
+      renderTable(data);
+    } catch (err) {
+      var liveTbody = document.getElementById('ox-traffic-tbody');
+      if (liveTbody) {
+        liveTbody.innerHTML = '<tr><td colspan="7" style="padding:18px;text-align:center;color:#ef4444">Error loading traffic: ' + escHtml(err && err.message || 'Unknown error') + '</td></tr>';
+      }
+    } finally {
+      loading = false;
+    }
+  }
+
+  // Document-level click delegation (works even after any innerHTML re-render!)
+  document.addEventListener('click', async function (ev) {
+    var el = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!el) return;
+
+    if (el.id === 'btn-traffic-refresh') {
+      ev.preventDefault();
+      fetchTraffic(true);
+      notify('Refreshing live IPs...', 'info');
+      return;
+    }
+
+    if (el.id === 'btn-traffic-sort') {
+      ev.preventDefault();
+      sortMode = sortMode === 'hits' ? 'recent' : 'hits';
+      syncButtonLabels();
+      fetchTraffic(true);
+      return;
+    }
+
+    if (el.id === 'btn-traffic-auto') {
+      ev.preventDefault();
+      autoOn = !autoOn;
+      syncButtonLabels();
+      if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+      if (autoOn) {
+        autoTimer = setInterval(function () {
+          if (document.getElementById('ox-traffic-tbody')) fetchTraffic(false);
+        }, 10000);
+      }
+      notify(autoOn ? 'Auto-refresh enabled (10s)' : 'Auto-refresh paused', 'info');
+      return;
+    }
+
+    if (el.id === 'btn-traffic-clear') {
+      ev.preventDefault();
+      try {
+        await reqJson('/api/admin/traffic/clear', { method: 'POST' });
+        notify('Traffic stats cleared', 'success');
+        fetchTraffic(true);
+      } catch (err) { notify(err.message || 'Failed to clear stats', 'danger'); }
+      return;
+    }
+
+    var blkIp = el.getAttribute('data-ox-block') || el.getAttribute('data-block-ip');
+    if (blkIp) {
+      ev.preventDefault();
+      try {
+        await reqJson('/api/admin/traffic/block', { method: 'POST', body: JSON.stringify({ ip: blkIp, reason: 'Blocked from Admin Console' }) });
+        notify('Blocked ' + blkIp, 'warn');
+        fetchTraffic(true);
+      } catch (err) { notify(err.message || 'Failed to block IP', 'danger'); }
+      return;
+    }
+
+    var unblkIp = el.getAttribute('data-ox-unblock') || el.getAttribute('data-unblock-ip');
+    if (unblkIp) {
+      ev.preventDefault();
+      try {
+        await reqJson('/api/admin/traffic/block?ip=' + encodeURIComponent(unblkIp), { method: 'DELETE' });
+        notify('Unblocked ' + unblkIp, 'success');
+        fetchTraffic(true);
+      } catch (err) { notify(err.message || 'Failed to unblock IP', 'danger'); }
+      return;
+    }
+  });
+
+  // Document-level submit delegation for manual Block IP form
+  document.addEventListener('submit', async function (ev) {
+    if (!ev.target || ev.target.id !== 'traffic-block-form') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    var ipEl = document.getElementById('trf-manual-ip');
+    var rsEl = document.getElementById('trf-manual-reason');
+    var ip = (ipEl && ipEl.value || '').trim();
+    var reason = (rsEl && rsEl.value || '').trim() || 'Manual block';
+    if (!ip) return;
+    try {
+      await reqJson('/api/admin/traffic/block', { method: 'POST', body: JSON.stringify({ ip: ip, reason: reason }) });
+      if (ipEl) ipEl.value = '';
+      if (rsEl) rsEl.value = '';
+      notify('Blocked ' + ip, 'warn');
+      fetchTraffic(true);
+    } catch (err) { notify(err.message || 'Failed to block IP', 'danger'); }
+  }, true);
+
+  // Auto-hydrate whenever #ox-traffic-tbody appears or is re-rendered
+  function checkAndHydrate() {
+    var tbody = document.getElementById('ox-traffic-tbody');
+    if (!tbody || tbody.getAttribute('data-ox-loaded') === '1') return;
+    if (lastData) renderTable(lastData);
+    fetchTraffic(false);
+  }
+
+  var mo = new MutationObserver(checkAndHydrate);
+  if (document.body) mo.observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('DOMContentLoaded', function () {
+    if (document.body) mo.observe(document.body, { childList: true, subtree: true });
+    checkAndHydrate();
+  });
+  setInterval(checkAndHydrate, 700);
+})();
