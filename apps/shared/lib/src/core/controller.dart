@@ -342,6 +342,7 @@ class CoreController extends ChangeNotifier {
     if (usesTor) {
       final inUse = torExitInUse;
       if (inUse != null && isCountryCode(inUse)) return inUse.toLowerCase();
+      final wanted = settings.torExit;
       if (isCountryCode(wanted)) return wanted.toLowerCase();
     }
     return null;
@@ -1887,6 +1888,8 @@ class CoreController extends ChangeNotifier {
           connectedCountryCode = inUse.toLowerCase();
           connectedCountryLabel = countryName(connectedCountryCode!);
           _notify();
+        } else if (isCountryCode(settings.torExit)) {
+          connectedCountryCode = (settings.torExit).toLowerCase();
           connectedCountryLabel = countryName(connectedCountryCode!);
           _notify();
         }
@@ -1952,6 +1955,7 @@ class CoreController extends ChangeNotifier {
               'User-Agent': 'OryvexVPN/2.0',
               'Accept': 'application/json',
             },
+            timeout: (usesTor)
                 ? const Duration(seconds: 9)
                 : const Duration(seconds: 5),
           );
