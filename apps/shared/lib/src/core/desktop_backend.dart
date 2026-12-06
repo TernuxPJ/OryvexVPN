@@ -601,7 +601,7 @@ try {
   }
 
 
-  Future<bool> _waitTcpReady(int port, {Duration timeout = const Duration(seconds: 15)}) async {
+  Future<bool> _waitTcpReady(int port, {Duration timeout = const Duration(seconds: 60)}) async {
     final deadline = DateTime.now().add(timeout);
     while (DateTime.now().isBefore(deadline)) {
       try {
@@ -774,7 +774,7 @@ try {
     proc.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen(handleLine);
 
     // Fallback readiness check if binary does not emit a banner line within 4.5s
-    _waitTcpReady(settings.socksPort, timeout: const Duration(seconds: 15)).then((ready) {
+    _waitTcpReady(settings.socksPort, timeout: const Duration(seconds: 60)).then((ready) {
       if (_astralRun != run || markedConnected) return;
       if (ready) {
         markedConnected = true;
@@ -784,7 +784,7 @@ try {
         }
         _events.add(LineEvent(run, '[+] connected via $label (127.0.0.1:${settings.socksPort})'));
       } else {
-        _events.add(LineEvent(run, '[-] Astral did not open SOCKS5 on 127.0.0.1:${settings.socksPort} within 15s'));
+        _events.add(LineEvent(run, '[-] Astral did not open SOCKS5 on 127.0.0.1:${settings.socksPort} within 60s'));
       }
     });
 
