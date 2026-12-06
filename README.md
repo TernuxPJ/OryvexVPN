@@ -121,12 +121,8 @@
       <td>Full-auto obfuscated multi-transport stealth route with warm consensus fast-resume, 6&times;10 tiered real city &amp; exact exit node IP matching (<code>--tor-exit-ips</code>), and a 6-hour verified global directory (~2,847 live relays).</td>
     </tr>
     <tr>
-      <td>Adaptive Stealth Core</td>
-      <td>Auto + 25 Countries</td>
-      <td>Multi-hop stealth routing featuring Automatic + 25 strict country exits (<code>--tor-exit-strict</code>, never leaking to a local PoP), Chained/Direct/Carrier modes, TLS ClientHello fingerprinting, TUN MTU control &amp; ghost handover.</td>
     </tr>
     <tr>
-      <td>Volunteer OpenVPN Relay</td>
       <td>Live Countries &amp; Cities</td>
     </tr>
     <tr>
