@@ -6,7 +6,8 @@ import '../theme.dart';
 
 export '../../core/version.dart';
 
-/// The OryvexVPN mark (orbit ring + core slipping out through its gap), from assets/logo-mark.svg.
+/// Dynamic theme-aware OryvexVPN emblem: squircle background follows the active
+/// accent theme (Gold, Emerald, Crimson, Cyan, Blue, etc.) with crisp emblem contrast.
 class OxMark extends StatelessWidget {
   const OxMark({super.key, this.size = 32});
 
@@ -14,29 +15,52 @@ class OxMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SvgPicture.asset(
-      'assets/logo-mark.svg',
-      package: 'oryvex_shared',
+    final radius = (size * 0.28).clamp(6.0, 20.0);
+    return Container(
       width: size,
       height: size,
-      semanticsLabel: kAppName,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Ox.accentHi, Ox.accent, Ox.accentDeep],
+        ),
+      ),
+      alignment: Alignment.center,
+      child: SvgPicture.asset(
+        'assets/logo-mark.svg',
+        package: 'oryvex_shared',
+        width: size * 0.68,
+        height: size * 0.68,
+        colorFilter: ColorFilter.mode(Ox.onAccent, BlendMode.srcIn),
+        semanticsLabel: kAppName,
+      ),
     );
   }
 }
 
-/// The full app icon tile, from assets/logo.svg.
+/// Alias used by OnboardingWizard / splash headers.
+class BrandMark extends StatelessWidget {
+  const BrandMark({super.key, this.size = 56});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => OxMark(size: size);
+}
+
+/// Full app icon tile that adapts smoothly to the active accent theme.
 class OxLogoTile extends StatelessWidget {
   const OxLogoTile({super.key, this.size = 72});
 
   final double size;
 
   @override
-  Widget build(BuildContext context) {
-    return SvgPicture.asset('assets/logo.svg', package: 'oryvex_shared', width: size, height: size);
-  }
+  Widget build(BuildContext context) => OxMark(size: size);
 }
 
-/// "OryvexVPN", set like an Apple product name: one face, the suffix in the brand blue.
+/// "OryvexVPN" wordmark: suffix tracks the active accent theme (zero hardcoded purple/blue).
 class OxWordmark extends StatelessWidget {
   const OxWordmark({super.key, this.size = 20});
 
@@ -48,7 +72,7 @@ class OxWordmark extends StatelessWidget {
       TextSpan(
         children: [
           TextSpan(text: 'Oryvex', style: Ox.headline(size, weight: FontWeight.w700)),
-          TextSpan(text: 'VPN', style: Ox.headline(size, weight: FontWeight.w600, color: Ox.blue)),
+          TextSpan(text: 'VPN', style: Ox.headline(size, weight: FontWeight.w600, color: Ox.accentHi)),
         ],
       ),
       maxLines: 1,

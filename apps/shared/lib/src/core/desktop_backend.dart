@@ -960,21 +960,38 @@ try {
     cfgFile.writeAsStringSync(ovpn);
 
     final coreDir = File(coreExe).parent.path;
+    final localAppData = Platform.environment['LOCALAPPDATA'] ?? '';
     final ovpnCandidates = Platform.isWindows
         ? <String>[
             '$coreDir${_sep}openvpn.exe',
+            '$coreDir${_sep}openvpn${_sep}openvpn.exe',
             r'C:\Program Files\OpenVPN\bin\openvpn.exe',
             r'C:\Program Files (x86)\OpenVPN\bin\openvpn.exe',
-            'openvpn.exe',
+            if (localAppData.isNotEmpty) '$localAppData\\Programs\\OpenVPN\\bin\\openvpn.exe',
           ]
-        : const <String>['openvpn'];
+        : const <String>['/usr/sbin/openvpn', '/usr/bin/openvpn', '/opt/homebrew/sbin/openvpn'];
 
     String? ovpnBin;
     for (final c in ovpnCandidates) {
-      if (c == 'openvpn.exe' || c == 'openvpn' || File(c).existsSync()) {
+      if (File(c).existsSync()) {
         ovpnBin = c;
         break;
       }
+    }
+    if (ovpnBin == null) {
+      try {
+        final whichRes = await Process.run(
+          Platform.isWindows ? 'where' : 'which',
+          [Platform.isWindows ? 'openvpn.exe' : 'openvpn'],
+          runInShell: false,
+        );
+        if (whichRes.exitCode == 0) {
+          final firstLine = whichRes.stdout.toString().trim().split(RegExp(r'\r?\n')).first.trim();
+          if (firstLine.isNotEmpty && File(firstLine).existsSync()) {
+            ovpnBin = firstLine;
+          }
+        }
+      } catch (_) {}
     }
     if (ovpnBin == null) {
       throw BackendException(

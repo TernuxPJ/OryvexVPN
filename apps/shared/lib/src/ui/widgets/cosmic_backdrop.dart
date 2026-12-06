@@ -246,7 +246,7 @@ class _StaticSpacePainter extends CustomPainter {
           end: Alignment.bottomRight,
           colors: <Color>[
             Color(0xFF06080D),
-            Color(0xFF0A101D),
+            Color(0xFF0B0B0F),
             Color(0xFF070B14),
             Color(0xFF05070B),
           ],
