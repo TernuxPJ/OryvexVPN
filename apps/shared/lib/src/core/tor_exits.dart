@@ -22,8 +22,6 @@ String canonCityKey(String raw) {
     'jersey city': 'new york',
     'newark': 'new york',
     'north bergen': 'new york',
-    'manhattan': 'new york',
-    'brooklyn': 'new york',
     'frankfurt am main': 'frankfurt',
     'washington, d.c.': 'washington',
     'washington dc': 'washington',
@@ -262,9 +260,6 @@ class TorExitDirectory {
       if (j is! Map) return null;
       final list = j['countries'];
       if (list is! List) return null;
-      if (decoded is Map && decoded['excluded_ips'] is List) {
-        excludedIps = (decoded['excluded_ips'] as List).map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
-      }
       final countries = <TorExitCountry>[];
       final seen = <String>{};
       final sourceStr = j['source'];

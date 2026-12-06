@@ -56,7 +56,10 @@ List<String> buildCoreArgs(
         args.addAll(['--towix-relay', relay]);
       }
       if (hasCountry) {
-        args.addAll(['--tor-exit', cc, '--tor-exit-best', '--tor-exit-strict']);
+        if (TorExitDirectory.excludedIps.isNotEmpty) {
+      args.addAll(['--tor-exclude-ips', TorExitDirectory.excludedIps.take(200).join(',')]);
+    }
+    args.addAll(['--tor-exit', cc, '--tor-exit-best', '--tor-exit-strict']);
       } else {
         args.addAll(['--tor-exit', 'fastest']);
       }
