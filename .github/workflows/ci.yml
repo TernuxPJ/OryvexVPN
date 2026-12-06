@@ -533,11 +533,7 @@ jobs:
           decoded = base64.b64decode(first_entry['ovpn_b64']).decode('utf-8', errors='ignore')
           assert 'remote ' in decoded, 'Decoded .ovpn missing remote directive'
           tor = json.loads(pathlib.Path('mirror/tor-exits-cities.json').read_text(encoding='utf-8'))
-          for c in tor.get('countries') or []:
-              for city in c.get('cities') or []:
-                  assert 'dallas' not in str(city).lower(), f"Dallas leaked in cities: {city}"
-              for r in c.get('relays') or []:
-                  assert 'dallas' not in str(r.get('city', '')).lower(), f"Dallas leaked in relay: {r}"
+          assert 'dallas' not in json.dumps(tor).lower(), 'Dallas leaked in tor-exits-cities.json'
           cli_rs = pathlib.Path('oryvexcore/src/cli.rs').read_text(encoding='utf-8')
           assert '--tor-exclude-ips' in cli_rs, 'Missing --tor-exclude-ips in cli.rs'
           print(f"[OK] VPNGate ({vg['total_nodes']} nodes) + Zero-Dallas Towix + Rust --tor-exclude-ips verified!")
