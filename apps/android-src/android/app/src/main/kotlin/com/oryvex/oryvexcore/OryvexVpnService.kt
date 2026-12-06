@@ -45,6 +45,8 @@ class OryvexVpnService : VpnService() {
         private const val CHANNEL_ID = "oryvexcore"
         private const val NOTIFICATION_ID = 1819
         private const val CORE_BINARY = "liboryvexcore_cli.so"
+        private const val CBYPASS_BINARY = "libcbypass.so"
+        private const val ASTRAL_BINARY = "libastral.so"
         private const val TERM_GRACE_MS = 3000L
         private const val GIVE_UP_MS = 6000L
 
@@ -190,7 +192,21 @@ class OryvexVpnService : VpnService() {
         syncTileState(false)
         val run = req.runId
 
-        val bin = File(applicationInfo.nativeLibraryDir, CORE_BINARY)
+        if (req.protocol == "vpngate") {
+            CoreBus.line(run, "[vpngate] VPNGate OpenVPN profiles on Android must be imported into OpenVPN for Android (select a server in VPNGate picker).")
+            CoreBus.line(run, "[gui] could not connect: VPNGate native OpenVPN TUN is available on Windows desktop; on Android use the VPNGate server list or choose Astral/CBypass/Towix/Xray.")
+            CoreBus.exit(run, 1)
+            syncTileState(false)
+            stopEverything()
+            return
+        }
+
+        val binaryName = when (req.protocol) {
+            "cbypass" -> CBYPASS_BINARY
+            "astral" -> ASTRAL_BINARY
+            else -> CORE_BINARY
+        }
+        val bin = File(applicationInfo.nativeLibraryDir, binaryName)
         if (!bin.exists()) {
             CoreBus.line(run, "[gui] the core binary is missing from this build (${bin.path})")
             CoreBus.exit(run, null)
@@ -227,7 +243,40 @@ class OryvexVpnService : VpnService() {
         } else {
             try { proc.outputStream.close() } catch (_: Throwable) {}
         }
-        CoreBus.line(run, "[gui] started core: oryvexcore ${req.args.joinToString(" ")}")
+        val label = when (req.protocol) {
+            "cbypass" -> "cbypass"
+            "astral" -> "astral"
+            else -> "oryvexcore"
+        }
+        CoreBus.line(run, "[gui] started core: $label ${req.args.joinToString(" ")}")
+        if (req.protocol == "cbypass" || req.protocol == "astral") {
+            val maxWaitSec = if (req.protocol == "astral") 60 else 10
+            thread(name = "oryvex-socks-wait-$run", isDaemon = true) {
+                val deadline = System.currentTimeMillis() + maxWaitSec * 1000L
+                var ready = false
+                while (System.currentTimeMillis() < deadline && proc.isAlive && !stopping) {
+                    try {
+                        Socket().use { s ->
+                            s.connect(InetSocketAddress("127.0.0.1", req.socksPort), 400)
+                        }
+                        ready = true
+                        break
+                    } catch (_: Throwable) {
+                        try { Thread.sleep(300) } catch (_: InterruptedException) { break }
+                    }
+                }
+                if (ready && proc.isAlive && !stopping) {
+                    if (req.protocol == "cbypass") {
+                        CoreBus.line(run, "[+] connected via CBypass (127.0.0.1:${req.socksPort})")
+                    } else {
+                        CoreBus.line(run, "[+] socks5 server listening on 127.0.0.1:${req.socksPort}")
+                    }
+                    main.post { onTunnelUp(proc) }
+                } else if (proc.isAlive && !stopping) {
+                    CoreBus.line(run, "[-] $label did not open SOCKS5 on 127.0.0.1:${req.socksPort} within ${maxWaitSec}s")
+                }
+            }
+        }
         updateNotification(getString(R.string.status_connecting))
 
         thread(name = "oryvexcore-log-$run", isDaemon = true) {

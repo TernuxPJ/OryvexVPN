@@ -30,15 +30,15 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     with TickerProviderStateMixin {
   int _step = 0;
   int _prevStep = 0;
-  int _introPhase = 0;
+  int _introPhase = 2;
   bool _isClosing = false;
   Timer? _t1;
   Timer? _t2;
 
   late final AnimationController _overlayCtrl = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 300),
-    reverseDuration: const Duration(milliseconds: 280),
+    duration: const Duration(milliseconds: 180),
+    reverseDuration: const Duration(milliseconds: 180),
   );
 
   late final Animation<double> _overlayFade = CurvedAnimation(
@@ -160,7 +160,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
                               child: ConstrainedBox(
                                 constraints: const BoxConstraints(maxWidth: 680),
                                 child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 300),
+                                  duration: const Duration(milliseconds: 180),
                                   reverseDuration: const Duration(milliseconds: 220),
                                   switchInCurve: Curves.easeOutCubic,
                                   switchOutCurve: Curves.easeInCubic,
@@ -250,7 +250,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
         BrandMark(size: compact ? 54 : 64),
         SizedBox(height: compact ? 20 : 26),
         AnimatedSwitcher(
-          duration: const Duration(milliseconds: 300),
+          duration: const Duration(milliseconds: 180),
           reverseDuration: const Duration(milliseconds: 200),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,

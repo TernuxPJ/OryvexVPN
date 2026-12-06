@@ -41,55 +41,14 @@ List<String> buildCoreArgs(
       args.addAll(['--towix-relay', relay]);
     }
   } else if (s.astralOnly) {
-    // Astral adaptive stealth route:
-    // - Whenever a 2-letter country is chosen (e.g. de, nl, us), ALWAYS route through
-    //   oryvexcore's country-enforced stealth exit engine (--towix --tor-exit <cc> --tor-exit-best
-    //   --tor-exit-strict) so traffic genuinely exits in that country and NEVER leaks to a local PoP.
-    // - When country is Automatic and mode != 'carrier', race fastest international exits (--tor-exit fastest).
-    // - Only when mode == 'carrier' with Automatic country does Astral run the raw outer MASQUE/WG carrier.
-    final cc = s.astralExitCountry.trim().toLowerCase();
-    final hasCountry = cc.length == 2 && cc != 'auto';
-    if (hasCountry || s.astralExitMode != 'carrier') {
-      args.add('--towix');
-      final relay = s.towixRelayUrl.trim();
-      if (s.towixRelayEnabled && relay.isNotEmpty) {
-        args.addAll(['--towix-relay', relay]);
-      }
-      if (hasCountry) {
-        if (TorExitDirectory.excludedIps.isNotEmpty) {
-      args.addAll(['--tor-exclude-ips', TorExitDirectory.excludedIps.take(200).join(',')]);
-    }
-    args.addAll(['--tor-exit', cc, '--tor-exit-best', '--tor-exit-strict']);
-      } else {
-        args.addAll(['--tor-exit', 'fastest']);
-      }
+    final cc = s.astralExitCountry.trim().toUpperCase();
+    final aArgs = <String>['-b', '127.0.0.1:${s.socksPort}', '--scan'];
+    if (cc.length == 2) {
+      aArgs.addAll(['--cfon', '--country', cc]);
     } else {
-      final outer = s.astralOuterTransport;
-      final coreProto = outer == 'wg' ? 'wg' : 'masque';
-      args.addAll(['--protocol', coreProto, '--scan', s.scan]);
-      switch (s.astralIpVersion) {
-        case 'v6':
-          args.add('-6');
-        case 'both':
-          args.add('--dual');
-        default:
-          args.add('-4');
-      }
-      if (coreProto == 'masque') {
-        args.add(outer == 'masque-h3' ? '--h3' : '--h2');
-      }
-      if (s.astralH2Fragment == 'on' || (s.astralH2Fragment == 'auto' && coreProto == 'masque')) {
-        args.add('--fragment');
-      }
-      if (s.astralObfuscation != 'off') {
-        args.addAll(['--noize', s.astralObfuscation]);
-      }
-      args.add(s.astralGhostHandover ? '--quick-reconnect' : '--no-quick-reconnect');
-      final peer = s.peer.trim();
-      if (peer.isNotEmpty) args.addAll(['--peer', peer]);
-      final dns = s.dns.trim();
-      if (dns.isNotEmpty) args.addAll(['--dns', dns]);
+      aArgs.add('--gool');
     }
+    return aArgs;
   } else if (s.torOnly) {
     // No tunnel: protocol, scan and carrier mean nothing, and Tor needs no WARP identity.
     args.add('--tor-only');
