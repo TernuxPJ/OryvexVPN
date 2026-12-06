@@ -1,12 +1,4 @@
-# Builds OryvexVPN-Setup-<version>-x64.exe from a finished Flutter Release folder.
-#
-#   cd apps/desktop-src
-#   ./tool/bootstrap.ps1
-#   flutter build windows --release
-#   # copy the core into build/windows/x64/runner/Release/core (CI does this), then:
-#   ../../installer/windows/build-installer.ps1
-#
-# Needs NSIS 3.x:  winget install NSIS.NSIS   (or: choco install nsis)
+# Builds OryvexVPN-Setup-<version>-x64.exe using Modern Inno Setup 6 (ISCC.exe).
 param(
   [string]$Source = (Join-Path $PSScriptRoot "..\..\apps\desktop-src\build\windows\x64\runner\Release"),
   [string]$Version = "",
@@ -27,23 +19,30 @@ if (-not $Version) {
 }
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.2.3 (got '$Version')" }
 
-$makensis = (Get-Command makensis.exe -ErrorAction SilentlyContinue).Source
-if (-not $makensis) {
-  foreach ($p in @("${env:ProgramFiles(x86)}\NSIS\makensis.exe", "$env:ProgramFiles\NSIS\makensis.exe")) {
-    if (Test-Path $p) { $makensis = $p; break }
+$iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
+if (-not $iscc) {
+  foreach ($p in @(
+    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+    "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+    "C:\ProgramData\chocolatey\bin\ISCC.exe"
+  )) {
+    if (Test-Path $p) { $iscc = $p; break }
   }
 }
-if (-not $makensis) { throw "NSIS not found. Install it with: winget install NSIS.NSIS  (or: choco install nsis)" }
+if (-not $iscc) {
+  throw "Inno Setup 6 (ISCC.exe) not found. Install it with: winget install JRSoftware.InnoSetup"
+}
 
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
-$out = Join-Path $OutDir "$Prefix-Setup-$Version-x64.exe"
+$outBase = "$Prefix-Setup-$Version-x64"
+$out = Join-Path $OutDir "$outBase.exe"
 
 Push-Location $PSScriptRoot
 try {
-  & $makensis /V3 /INPUTCHARSET UTF8 "/DVERSION=$Version" "/DSOURCE_DIR=$Source" "/DOUT_FILE=$out" "OryvexVPN.nsi"
-  if ($LASTEXITCODE -ne 0) { throw "makensis failed with exit code $LASTEXITCODE" }
+  & $iscc "/DVERSION=$Version" "/DSOURCE_DIR=$Source" "/DOUT_DIR=$OutDir" "/DOUT_BASE=$outBase" "OryvexVPN.iss"
+  if ($LASTEXITCODE -ne 0) { throw "ISCC.exe failed with exit code $LASTEXITCODE" }
 } finally {
   Pop-Location
 }
-Write-Host "Installer ready: $out"
+Write-Host "Modern Inno Setup installer ready: $out"
