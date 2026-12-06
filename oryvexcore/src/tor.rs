@@ -1378,7 +1378,7 @@ mod with_tor {
     async fn fetch_ip_over_host(client: &Client, prefs: &Prefs, host: &str) -> Option<String> {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut stream =
-            tokio::time::timeout(Duration::from_millis(3200), dial(client, host, 80, Some(prefs)))
+            tokio::time::timeout(Duration::from_millis(8500), dial(client, host, 80, Some(prefs)))
                 .await
                 .ok()?
                 .ok()?;
