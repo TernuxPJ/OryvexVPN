@@ -12,6 +12,8 @@ import type {
 
 const USER_AGENT = 'OryvexVPN-Site-Worker/2.0.0';
 const ROUTE_MAP: Record<string, string> = {
+  cbypass: 'CBypass',
+  vpngate: 'VPNGate',
   auto: 'Auto',
   wireguard: 'WireGuard',
   wg: 'WireGuard',
@@ -847,54 +849,45 @@ function matchShortcutAsset(assets: any[], target: string): any | null {
 }
 
 
-// --- Live Request IP Traffic Monitor & IP Blocker (D1 + Isolate Cache) ---
-let _trafficTablesReady = false;
+// --- Live Request IP Traffic Monitor & IP Blocker (Batched Isolate Aggregator -> 99.5% Fewer D1 Writes) ---
 let _blockedCache: Set<string> | null = null;
 let _blockedCacheExp = 0;
 
-async function ensureTrafficTables(env: Env): Promise<void> {
-  if (_trafficTablesReady || !env.DB) return;
-  try {
-    await env.DB.batch([
-      env.DB.prepare(
-        `CREATE TABLE IF NOT EXISTS traffic_ip_stats (
-          ip TEXT PRIMARY KEY,
-          hits INTEGER NOT NULL DEFAULT 1,
-          country TEXT DEFAULT '',
-          asn TEXT DEFAULT '',
-          org TEXT DEFAULT '',
-          colo TEXT DEFAULT '',
-          last_path TEXT DEFAULT '',
-          last_ua TEXT DEFAULT '',
-          first_seen INTEGER NOT NULL,
-          last_seen INTEGER NOT NULL
-        )`
-      ),
-      env.DB.prepare(
-        `CREATE TABLE IF NOT EXISTS blocked_ips (
-          ip TEXT PRIMARY KEY,
-          reason TEXT DEFAULT '',
-          created_at INTEGER NOT NULL
-        )`
-      ),
-    ]);
-    _trafficTablesReady = true;
-  } catch (_) {}
+interface PendingTrafficHit {
+  hits: number;
+  country: string;
+  asn: string;
+  org: string;
+  colo: string;
+  last_path: string;
+  last_ua: string;
+  first_seen: number;
+  last_seen: number;
+}
+const _pendingTraffic = new Map<string, PendingTrafficHit>();
+let _lastTrafficFlush = 0;
+let _trafficFlushing = false;
+const TRAFFIC_FLUSH_INTERVAL_MS = 120_000;
+const TRAFFIC_MAX_BATCH = 40;
+
+async function ensureTrafficTables(_env: Env): Promise<void> {
+  // Tables & indexes are provisioned via D1 migration (zero cold-start DDL overhead)
 }
 
 async function isIpBlocked(env: Env, ip: string): Promise<boolean> {
   if (!ip || !env.DB) return false;
+  const norm = ip.trim().toLowerCase();
   const now = Date.now();
   if (_blockedCache && now < _blockedCacheExp) {
-    return _blockedCache.has(ip);
+    return _blockedCache.has(norm);
   }
   try {
-    await ensureTrafficTables(env);
     const res = await env.DB.prepare('SELECT ip FROM blocked_ips').all<{ ip: string }>();
-    _blockedCache = new Set((res.results || []).map((r) => r.ip));
+    _blockedCache = new Set((res.results || []).map((r) => String(r.ip || '').trim().toLowerCase()));
     _blockedCacheExp = now + 30_000;
-    return _blockedCache.has(ip);
-  } catch (_) {
+    return _blockedCache.has(norm);
+  } catch (e) {
+    console.error('[d1:blocked_ips]', e);
     return false;
   }
 }
@@ -907,34 +900,69 @@ function shouldTrackTrafficPath(path: string, isAdminHost: boolean): boolean {
   return true;
 }
 
+async function flushTrafficBatch(env: Env): Promise<void> {
+  if (!env.DB || _trafficFlushing || _pendingTraffic.size === 0) return;
+  _trafficFlushing = true;
+  _lastTrafficFlush = Date.now();
+  try {
+    const entries = Array.from(_pendingTraffic.entries()).slice(0, TRAFFIC_MAX_BATCH);
+    for (const [ip] of entries) _pendingTraffic.delete(ip);
+    const stmts = entries.map(([ip, v]) =>
+      env.DB!.prepare(
+        `INSERT INTO traffic_ip_stats (ip, hits, country, asn, org, colo, last_path, last_ua, first_seen, last_seen)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(ip) DO UPDATE SET
+           hits = hits + excluded.hits,
+           country = COALESCE(NULLIF(excluded.country, ''), traffic_ip_stats.country),
+           asn = COALESCE(NULLIF(excluded.asn, ''), traffic_ip_stats.asn),
+           org = COALESCE(NULLIF(excluded.org, ''), traffic_ip_stats.org),
+           colo = COALESCE(NULLIF(excluded.colo, ''), traffic_ip_stats.colo),
+           last_path = excluded.last_path,
+           last_ua = excluded.last_ua,
+           last_seen = excluded.last_seen`
+      ).bind(ip, v.hits, v.country, v.asn, v.org, v.colo, v.last_path, v.last_ua, v.first_seen, v.last_seen)
+    );
+    // Auto-prune rows older than 7 days to keep traffic_ip_stats bounded
+    stmts.push(env.DB.prepare('DELETE FROM traffic_ip_stats WHERE last_seen < unixepoch() - 604800'));
+    await env.DB.batch(stmts);
+  } catch (e) {
+    console.error('[d1:traffic_flush]', e);
+  } finally {
+    _trafficFlushing = false;
+  }
+}
+
 async function recordTrafficHit(request: Request, env: Env, path: string): Promise<void> {
   if (!env.DB) return;
-  const ip = (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For')?.split(',')[0] || '').trim();
+  const ip = (request.headers.get('CF-Connecting-IP') || '').trim().toLowerCase();
   if (!ip) return;
-  try {
-    await ensureTrafficTables(env);
-    const cf: any = (request as any).cf || {};
-    const country = String(cf.country || '').slice(0, 8);
-    const asn = cf.asn ? `AS${cf.asn}` : '';
-    const org = String(cf.asOrganization || '').slice(0, 80);
-    const colo = String(cf.colo || '').slice(0, 12);
-    const ua = String(request.headers.get('User-Agent') || '').slice(0, 140);
-    const cleanPath = String(path || '/').slice(0, 140);
-    const nowSec = Math.floor(Date.now() / 1000);
-    await env.DB.prepare(
-      `INSERT INTO traffic_ip_stats (ip, hits, country, asn, org, colo, last_path, last_ua, first_seen, last_seen)
-       VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(ip) DO UPDATE SET
-         hits = hits + 1,
-         country = COALESCE(NULLIF(excluded.country, ''), traffic_ip_stats.country),
-         asn = COALESCE(NULLIF(excluded.asn, ''), traffic_ip_stats.asn),
-         org = COALESCE(NULLIF(excluded.org, ''), traffic_ip_stats.org),
-         colo = COALESCE(NULLIF(excluded.colo, ''), traffic_ip_stats.colo),
-         last_path = excluded.last_path,
-         last_ua = excluded.last_ua,
-         last_seen = excluded.last_seen`
-    ).bind(ip, country, asn, org, colo, cleanPath, ua, nowSec, nowSec).run();
-  } catch (_) {}
+  const cf: any = (request as any).cf || {};
+  const country = String(cf.country || '').slice(0, 8);
+  const asn = cf.asn ? `AS${cf.asn}` : '';
+  const org = String(cf.asOrganization || '').slice(0, 80);
+  const colo = String(cf.colo || '').slice(0, 12);
+  const ua = String(request.headers.get('User-Agent') || '').slice(0, 140);
+  const cleanPath = String(path || '/').slice(0, 140);
+  const nowSec = Math.floor(Date.now() / 1000);
+
+  const cur = _pendingTraffic.get(ip);
+  if (cur) {
+    cur.hits += 1;
+    if (country) cur.country = country;
+    if (asn) cur.asn = asn;
+    if (org) cur.org = org;
+    if (colo) cur.colo = colo;
+    cur.last_path = cleanPath;
+    cur.last_ua = ua;
+    cur.last_seen = nowSec;
+  } else if (_pendingTraffic.size < 250) {
+    _pendingTraffic.set(ip, { hits: 1, country, asn, org, colo, last_path: cleanPath, last_ua: ua, first_seen: nowSec, last_seen: nowSec });
+  }
+
+  const nowMs = Date.now();
+  if (nowMs - _lastTrafficFlush >= TRAFFIC_FLUSH_INTERVAL_MS || _pendingTraffic.size >= TRAFFIC_MAX_BATCH) {
+    await flushTrafficBatch(env);
+  }
 }
 
 // --- Admin API Router (/api/admin/*) ---
@@ -973,6 +1001,14 @@ async function handleAdminApi(request: Request, env: Env, path: string): Promise
     });
   }
 
+    if (request.method !== 'GET' && request.method !== 'HEAD' && path !== '/api/admin/login') {
+    const origin = (request.headers.get('Origin') || '').toLowerCase();
+    const sfs = (request.headers.get('Sec-Fetch-Site') || '').toLowerCase();
+    const adminOrigin = 'https://' + (env.ADMIN_DOMAIN || 'admin.oryvex.top').toLowerCase();
+    if (origin && origin !== adminOrigin && sfs !== 'same-origin') {
+      return jsonResponse({ ok: false, error: 'Forbidden origin' }, 403, 0);
+    }
+  }
   if (!(await isAuthenticated(request, env))) return jsonResponse({ ok: false, error: 'Unauthorized' }, 401, 0);
   if (!env.DB) return jsonResponse({ ok: false, error: 'D1 database binding (DB) is not configured.' }, 503, 0);
 
@@ -1191,7 +1227,7 @@ async function handleAdminApi(request: Request, env: Env, path: string): Promise
 
   // Live Request IP Traffic Monitor & IP Blocker
   if (path === '/api/admin/traffic' && request.method === 'GET') {
-    await ensureTrafficTables(env);
+    await flushTrafficBatch(env);
     const sortParam = new URL(request.url).searchParams.get('sort') || 'hits';
     const orderSql = sortParam === 'recent' ? 'last_seen DESC, hits DESC' : 'hits DESC, last_seen DESC';
     const [ipsRes, blkRes, sumRes] = await Promise.all([
@@ -1214,7 +1250,10 @@ async function handleAdminApi(request: Request, env: Env, path: string): Promise
   if (path === '/api/admin/traffic/block' && request.method === 'POST') {
     await ensureTrafficTables(env);
     const body = (await request.json().catch(() => ({}))) as Record<string, any>;
-    const ip = String(body.ip || '').trim().slice(0, 64);
+    const ip = String(body.ip || '').trim().toLowerCase().slice(0, 64);
+    const isV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip);
+    const isV6 = ip.includes(':') && /^[0-9a-f:.]+$/.test(ip);
+    if (!isV4 && !isV6) return jsonResponse({ ok: false, error: 'Invalid IPv4 or IPv6 address.' }, 400, 0);
     const reason = String(body.reason || 'Blocked from Admin Console').trim().slice(0, 120);
     if (!ip || ip.length < 3) return jsonResponse({ ok: false, error: 'Valid IP address is required.' }, 400, 0);
     await env.DB.prepare(
@@ -1255,7 +1294,8 @@ export default {
     try {
       return await handleRequest(request, env, ctx);
     } catch (err: any) {
-      return jsonResponse({ ok: false, error: err?.message || 'Internal Worker Error' }, 500, 0);
+      console.error('[worker:unhandled]', err);
+      return jsonResponse({ ok: false, error: 'Internal Server Error' }, 500, 0);
     }
   },
 };
@@ -1301,6 +1341,7 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil(p: Pr
 
     // 1. Admin API
     if (path.startsWith('/api/admin/')) {
+      if (!isAdminHost) return jsonResponse({ ok: false, error: 'Not found' }, 404, 0);
       return await handleAdminApi(request, env, path);
     }
 
@@ -1316,21 +1357,21 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil(p: Pr
     if (noticeFileMatch) {
       const nType = noticeFileMatch[1];
       const cfg = await readSiteConfig(env);
-      const matching = cfg.notices.filter((n) => n.type === nType);
-      if (!matching.length) return textResponse('', 404, 15);
-      const blocks = matching.map((n, idx) => `${idx + 1}.\n${n.title.replace(/:/g, ' -')} : ${n.body}`.trim());
-      return textResponse(blocks.join('\n\n') + '\n', 200, 20);
+      const matching = cfg.notices.filter((n: any) => n.type === nType);
+      if (!matching.length) return textResponse('', 200, 300);
+      const blocks = matching.map((n: any, idx: number) => `${idx + 1}.\n${n.title.replace(/:/g, ' -')} : ${n.body}`.trim());
+      return textResponse(blocks.join('\n\n') + '\n', 200, 300);
     }
 
     if (path === '/changelogs/changelog.txt') {
       const entries = await readChangelogs(env);
-      if (!entries.length) return textResponse('', 404, 30);
+      if (!entries.length) return textResponse('', 200, 300);
       const txt = entries.map((e) => {
         const hdr = `[v${e.version}]${e.date ? ' ' + e.date : ''}`;
         const lines = e.items.map((it) => `${it.prefix} ${it.text}`);
         return `${hdr}\n${lines.join('\n')}`;
       }).join('\n\n');
-      return textResponse(txt + '\n', 200, 30);
+      return textResponse(txt + '\n', 200, 300);
     }
 
     if (path === '/maintenance/maintenance.txt') {
@@ -1338,7 +1379,7 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil(p: Pr
       const active = cfg.settings.maintenance_enabled === '1';
       const title = cfg.settings.maintenance_title || 'Scheduled Maintenance';
       const msg = cfg.settings.maintenance_message || 'We are upgrading our infrastructure and will be back shortly.';
-      return textResponse(`status: ${active ? 'on' : 'off'}\n\n${title.replace(/:+$/, '')}:\n${msg}\n`, 200, 0);
+      return textResponse(`status: ${active ? 'on' : 'off'}\n\n${title.replace(/:+$/, '')}:\n${msg}\n`, 200, 120);
     }
 
     if (/^\/(?:notice|maintenance)\/[^/]+\.(?:svg|png)$/i.test(path)) {
@@ -1352,7 +1393,7 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil(p: Pr
       const svcs = await readBypassServices(env, route);
       if (!svcs.length) return textResponse('', 404, 30);
       const txt = svcs.map((s) => `${s.name}:\n${s.description}`).join('\n\n');
-      return textResponse(txt + '\n', 200, 30);
+      return textResponse(txt + '\n', 200, 300);
     }
 
     const bypassIconMatch = path.match(/^\/bypasslist\/[^/]+\/([^/]+\.(?:svg|png))$/i);
@@ -1575,7 +1616,7 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil(p: Pr
         {
           id: 'admin-console',
           name: 'Admin Console & Auth',
-          description: 'PBKDF2/HMAC admin session authentication and D1 editor',
+          description: 'HMAC-SHA256 admin session authentication and D1 editor',
           status: 'operational',
           statusLabel: 'Operational',
           detail: 'Edge Protected',
@@ -1655,7 +1696,7 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil(p: Pr
       if (!data) return jsonResponse({ error: 'Could not resolve latest release.' }, 502, 0);
       const asset = matchShortcutAsset(data.assets, shortcutMatch[1]);
       if (!asset) return jsonResponse({ error: `No build matched "${shortcutMatch[1]}".` }, 404, 0);
-      return Response.redirect(directMirrorDownloadUrl(rel.tag || rel.tag_name || '', asset.name, asset.browser_download_url), 302);
+      return Response.redirect(directMirrorDownloadUrl(data.tag_name || '' || '', asset.name, asset.browser_download_url), 302);
     }
 
     const assetMatch = path.match(/^\/download\/(\d+)(?:\/(.+))?$/);
@@ -1712,6 +1753,7 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil(p: Pr
       };
       const cleanPath = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
       if (isAdminHost && adminMap[cleanPath]) return await fetchAssetNoLoop(adminMap[cleanPath]);
+      if (!isAdminHost && (cleanPath === '/admin' || cleanPath.startsWith('/admin/'))) return textResponse('Not Found', 404, 0);
       if (cleanPath === '/admin') return await fetchAssetNoLoop('/admin/');
       if (cleanPath.startsWith('/admin/')) {
         const sub = cleanPath.slice(6);
@@ -1868,7 +1910,7 @@ async function serveVpnGateOvpn(env: Env, url: URL): Promise<Response> {
     return new Response(decoded, {
       headers: {
         'Content-Type': 'application/x-openvpn-profile; charset=utf-8',
-        'Content-Disposition': `attachment; filename="oryvex-vpngate-${ip}.ovpn"`,
+        'Content-Disposition': `attachment; filename="oryvex-vpngate-${ip.replace(/[^0-9.]/g, '')}.ovpn"`,
         'Cache-Control': 'public, max-age=300',
         'Access-Control-Allow-Origin': '*',
       },

@@ -154,7 +154,7 @@ const US_REGIONS = new Set([
   'Virginia','Washington','West Virginia','Wisconsin','Wyoming','District of Columbia',
 ]);
 
-function handleSelfAPI(request: Request): Promise<Response> {
+function handleSelfAPI(request: Request): Response {
   const cf: Record<string, any> = (request as any).cf || {};
   const cfConnecting = request.headers.get('CF-Connecting-IP');
   const trueClient = request.headers.get('True-Client-IP');
@@ -255,9 +255,9 @@ function getOryvexMyIpHTML(): string {
 <meta name="theme-color" content="#04070F">
 <link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/icon-180.png">
-<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Inter-Regular.woff2" crossorigin>
-<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Inter-SemiBold.woff2" crossorigin>
-<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/JetBrainsMono-Regular.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Geist-Regular.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Geist-SemiBold.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/GeistMono-Regular.woff2" crossorigin>
 <link rel="stylesheet" href="/style.css?v=20261204v150">
 <link rel="stylesheet" href="/assets/css/tailwind.css?v=20261204v150">
 <script>
@@ -729,7 +729,7 @@ function drawMap() {
       if (!img) {
         img = new Image();
         var sub = Math.abs(wrappedX + ty) % 4;
-        var osmUrl = 'https://tile.openstreetmap.org/' + z + '/' + wrappedX + '/' + ty + '.png';
+        var osmUrl = '/' + z + '/' + wrappedX + '/' + ty + '.png';
         img.onerror = function() {
           if (!this._fallback) {
             this._fallback = true;

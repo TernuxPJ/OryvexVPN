@@ -13,6 +13,7 @@ export interface Env {
 export interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
   all<T = Record<string, unknown>>(): Promise<{ results?: T[] }>;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
   run(): Promise<unknown>;
 }
 
@@ -58,8 +59,12 @@ export interface ReleaseInfo {
 }
 
 export interface BypassService {
+  id?: number;
+  route?: string;
   name: string;
   description: string;
+  sort_order?: number;
+  enabled?: number;
 }
 
 export interface ChangelogItem {

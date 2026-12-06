@@ -349,7 +349,7 @@ const __OX_API__ = (typeof window !== 'undefined' && window.location.hostname.en
   'use strict';
 
   const PAGE = document.body.getAttribute('data-page') || 'home';
-  const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const fmtBytes = (b) => {
     const n = Number(b || 0);
     if (!n) return '';
@@ -1127,7 +1127,7 @@ const __OX_API__ = (typeof window !== 'undefined' && window.location.hostname.en
             <span class="px-3 py-1 rounded-full border border-accent bg-accent-wash font-mono text-xs font-bold text-accent">v${esc(String(c.version || '').replace(/^v/, ''))}</span>
             <h2 class="text-base sm:text-lg font-bold text-main">${esc(c.title || ('Release ' + c.version))}</h2>
           </div>
-          ${c.release_date ? `<time class="font-mono text-xs text-muted">${esc(c.release_date)}</time>` : ''}
+          ${(c.date || c.release_date) ? `<time class="font-mono text-xs text-muted">${esc((c.date || c.release_date))}</time>` : ''}
         </div>
         <ul class="space-y-2.5">
           ${(c.items || []).map((it) => {

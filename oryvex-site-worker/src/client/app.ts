@@ -4,14 +4,14 @@
   function hidePageLoader() {
     const el = document.getElementById('ox-page-loader') || document.getElementById('ox-loader');
     if (el && !el.classList.contains('done')) {
-      el.classList.add('done');
+      el.classList.add('leaving'); setTimeout(() => { el.classList.add('done'); }, 180);
       setTimeout(() => { try { el.remove(); } catch (_) {} }, 260);
     }
   }
   global.hidePageLoader = hidePageLoader;
   setTimeout(hidePageLoader, 1600);
 
-  const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const ICONS = {
     success: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline class="ox-swal-draw" points="20 6 9 17 4 12"/></svg>',
     warn: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
@@ -76,7 +76,7 @@
   const PAGE = (document.body && document.body.dataset.page) || 'home';
   const RTL_RE = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
   const isRtl = (t) => RTL_RE.test(t || '');
-  const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const fmtBytes = (b) => (!b || b <= 0 ? '' : (b / (1024 * 1024)).toFixed(1) + ' MB');
 
   const SVG = {

@@ -2,7 +2,7 @@
 // @ts-nocheck
 (function (global) {
   'use strict';
-  const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const ICONS = {
     success: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline class="ox-swal-draw" points="20 6 9 17 4 12"/></svg>',
     warn: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
@@ -66,7 +66,7 @@
 
   const RTL_RE = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
   const isRtl = (t) => RTL_RE.test(t || '');
-  const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const fmtDate = (ts) => (ts ? new Date(ts * 1000).toLocaleString() : '');
   const fmtBytes = (b) => (!b || b <= 0 ? '' : (b / (1024 * 1024)).toFixed(1) + ' MB');
 
@@ -400,6 +400,7 @@
             <div class="kpi-card"><div><div class="kpi-val" id="trf-blocked">—</div><div class="kpi-lbl">Blocked IPs</div></div></div>
           </div>
 
+          <div style="margin-bottom:10px"><input id="trf-search" type="search" placeholder="Filter by IP, country, path, or User-Agent..." style="width:100%;padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--subtle);color:var(--text);font-size:12.5px"></div>
           <form id="traffic-block-form" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">
             <input id="trf-manual-ip" type="text" placeholder="Enter IP to block (e.g. 1.2.3.4)" style="flex:1;min-width:180px;padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--subtle);color:var(--text);font-family:monospace;font-size:12.5px">
             <input id="trf-manual-reason" type="text" placeholder="Reason (optional)" style="flex:1;min-width:160px;padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--subtle);color:var(--text);font-size:12.5px">
@@ -1027,7 +1028,7 @@
       if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
       if (autoOn) {
         autoTimer = setInterval(function () {
-          if (document.getElementById('ox-traffic-tbody')) fetchTraffic(false);
+          if (!document.hidden && document.getElementById('ox-traffic-tbody')) fetchTraffic(false);
         }, 10000);
       }
       notify(autoOn ? 'Auto-refresh enabled (10s)' : 'Auto-refresh paused', 'info');
@@ -1036,6 +1037,8 @@
 
     if (el.id === 'btn-traffic-clear') {
       ev.preventDefault();
+      var okClr = window.OxAlert && window.OxAlert.confirm ? await window.OxAlert.confirm({ type: 'warn', title: 'Clear traffic stats?', text: 'This resets all recorded IP hit counters in D1.', confirmText: 'Clear' }) : confirm('Clear traffic stats?');
+      if (!okClr) return;
       try {
         await reqJson('/api/admin/traffic/clear', { method: 'POST' });
         notify('Traffic stats cleared', 'success');
@@ -1086,6 +1089,16 @@
     } catch (err) { notify(err.message || 'Failed to block IP', 'danger'); }
   }, true);
 
+    document.addEventListener('input', function (ev) {
+    if (!ev.target || ev.target.id !== 'trf-search') return;
+    var q = String(ev.target.value || '').trim().toLowerCase();
+    var tb = document.getElementById('ox-traffic-tbody');
+    if (!tb) return;
+    tb.querySelectorAll('tr').forEach(function (tr) {
+      tr.style.display = (!q || (tr.textContent || '').toLowerCase().indexOf(q) !== -1) ? '' : 'none';
+    });
+  });
+
   // Auto-hydrate whenever #ox-traffic-tbody appears or is re-rendered
   function checkAndHydrate() {
     var tbody = document.getElementById('ox-traffic-tbody');
@@ -1100,5 +1113,5 @@
     if (document.body) mo.observe(document.body, { childList: true, subtree: true });
     checkAndHydrate();
   });
-  setInterval(checkAndHydrate, 700);
+  setTimeout(checkAndHydrate, 150);
 })();

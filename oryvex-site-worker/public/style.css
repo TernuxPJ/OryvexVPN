@@ -2681,3 +2681,23 @@ body.ox-page-entered > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-s
 @font-face { font-family: "Vazirmatn"; src: url("/assets/fonts/Vazirmatn-SemiBold.woff2") format("woff2"), url("/assets/fonts/Vazirmatn-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
 @font-face { font-family: "Vazirmatn"; src: url("/assets/fonts/Vazirmatn-Bold.woff2") format("woff2"), url("/assets/fonts/Vazirmatn-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
 .ox-bidi, [dir="auto"], .notice-banner, .notice-body, .changelog-body, input, textarea { unicode-bidi: plaintext; }
+
+/* === Forensic Polish: RTL, Tabular Nums, Reduced Motion, Touch Targets === */
+:lang(fa), :lang(ar), [dir="rtl"], [dir="rtl"] * {
+  letter-spacing: 0 !important;
+  text-transform: none;
+}
+.mono, .kpi-val, [data-count], td.mono {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 640px) {
+  .btn, .pill-tab, .adm-nav-btn, .ox-route-chip { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
