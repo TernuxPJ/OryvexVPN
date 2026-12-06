@@ -398,11 +398,25 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          choco install -y nasm --no-progress
-          $nasmDir = "C:\Program Files\NASM"
-          if (Test-Path $nasmDir) {
-            Add-Content -Path $env:GITHUB_PATH -Value $nasmDir
-            $env:PATH = "$nasmDir;$env:PATH"
+          $nasmRoot = Join-Path $env:TEMP "nasm-win64"
+          $nasmZip = Join-Path $env:TEMP "nasm-2.16.03-win64.zip"
+          try {
+            Invoke-WebRequest -UseBasicParsing -Uri "https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/win64/nasm-2.16.03-win64.zip" -OutFile $nasmZip
+            if (Test-Path $nasmRoot) { Remove-Item -Recurse -Force $nasmRoot }
+            Expand-Archive -Force $nasmZip $nasmRoot
+            $nasmExe = Get-ChildItem -Path $nasmRoot -Recurse -Filter "nasm.exe" | Select-Object -First 1
+            if ($nasmExe) {
+              $nasmDir = $nasmExe.DirectoryName
+              Add-Content -Path $env:GITHUB_PATH -Value $nasmDir
+              $env:PATH = "$nasmDir;$env:PATH"
+            }
+          } catch {
+            Write-Warning "Direct nasm.us download failed ($_); falling back to choco"
+            choco install -y nasm --no-progress
+            if (Test-Path "C:\Program Files\NASM") {
+              Add-Content -Path $env:GITHUB_PATH -Value "C:\Program Files\NASM"
+              $env:PATH = "C:\Program Files\NASM;$env:PATH"
+            }
           }
           nasm -v
 
