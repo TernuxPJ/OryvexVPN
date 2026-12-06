@@ -1433,8 +1433,8 @@ mod with_tor {
         let upper = cc.to_uppercase();
         let targets = exit_target_ips();
         let has_targets = !targets.is_empty();
-        let waves: usize = if has_targets { 3 } else { 1 };
-        let per_wave: usize = if has_targets { 10 } else { BEST_PROBES };
+        let waves: usize = if has_targets { 6 } else { 1 };
+        let per_wave: usize = if has_targets { 12 } else { BEST_PROBES };
 
         let mut answered = 0usize;
         let mut slowest = Duration::ZERO;

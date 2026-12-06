@@ -17,6 +17,13 @@ String canonCityKey(String raw) {
     'nyc': 'new york',
     'manhattan': 'new york',
     'brooklyn': 'new york',
+    'queens': 'new york',
+    'secaucus': 'new york',
+    'jersey city': 'new york',
+    'newark': 'new york',
+    'north bergen': 'new york',
+    'manhattan': 'new york',
+    'brooklyn': 'new york',
     'frankfurt am main': 'frankfurt',
     'washington, d.c.': 'washington',
     'washington dc': 'washington',
@@ -215,6 +222,7 @@ String formatBandwidth(int bytesPerSecond) {
 /// and the app keeps the last one it saw. Before that, a bundled list of long-standing exit
 /// countries stands in.
 class TorExitDirectory {
+  static List<String> excludedIps = <String>[];
   const TorExitDirectory({required this.updated, required this.source, required this.countries});
 
   /// When the core fetched it; null for the bundled list.
@@ -254,6 +262,9 @@ class TorExitDirectory {
       if (j is! Map) return null;
       final list = j['countries'];
       if (list is! List) return null;
+      if (decoded is Map && decoded['excluded_ips'] is List) {
+        excludedIps = (decoded['excluded_ips'] as List).map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
+      }
       final countries = <TorExitCountry>[];
       final seen = <String>{};
       final sourceStr = j['source'];

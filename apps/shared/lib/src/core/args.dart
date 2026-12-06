@@ -1,3 +1,4 @@
+import 'tor_exits.dart';
 import 'settings.dart';
 
 bool usesMasqueCarrier(String protocol) =>
