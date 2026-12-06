@@ -1,7 +1,7 @@
 name: oryvexcore
 description: "OryvexVPN for desktop: the blue and black app around the OryvexCore core."
 publish_to: 'none'
-version: 3.0.31+3003101
+version: 3.0.32+3003201
 
 environment:
   sdk: '>=3.8.0 <4.0.0'
