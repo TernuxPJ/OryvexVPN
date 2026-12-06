@@ -337,9 +337,6 @@ try {
 
   Future<void> _startSerialized(CoreSettings settings, int run) async {
     if (Platform.isWindows && _current == null) await _reclaimStaleOryvexProcesses();
-    await _stopAstralSession(emitExit: false);
-    await _stopCbypassSession(emitExit: false);
-    await _stopVpngateSession(emitExit: false);
     if (settings.xrayOnly) {
       final old = _current;
       if (old != null && old.alive) await _stopSession(old);
@@ -498,9 +495,6 @@ try {
 
   @override
   Future<void> stop() async {
-    await _stopAstralSession();
-    await _stopCbypassSession();
-    await _stopVpngateSession();
     try {
       if (_dnsRun != 0) {
         await _stopDnsSession(emitExit: true);
@@ -554,19 +548,6 @@ try {
       } catch (_) {}
     }
     await Future<void>.delayed(const Duration(milliseconds: 250));
-  }
-
-  Future<void> _killProcessTree(Process? proc) async {
-    if (proc == null) return;
-    final pid = proc.pid;
-    if (Platform.isWindows) {
-      try {
-        await Process.run('taskkill', ['/PID', '$pid', '/T', '/F'], runInShell: false);
-      } catch (_) {}
-    }
-    try {
-      proc.kill(ProcessSignal.sigkill);
-    } catch (_) {}
   }
 
   Future<void> _startXraySession(CoreSettings settings, int run) async {
