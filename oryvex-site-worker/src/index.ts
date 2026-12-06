@@ -965,6 +965,34 @@ async function recordTrafficHit(request: Request, env: Env, path: string): Promi
   }
 }
 
+
+async function publishStaticSnapshots(env: Env): Promise<{ published: number; r2Bound: boolean }> {
+  if (!env.SNAPSHOTS) return { published: 0, r2Bound: false };
+  let published = 0;
+  try {
+    const cfg = await readSiteConfig(env);
+    const putTxt = async (key: string, body: string) => {
+      await env.SNAPSHOTS!.put(key, body, { httpMetadata: { contentType: 'text/plain; charset=utf-8', cacheControl: 'public, max-age=300' } });
+      published++;
+    };
+    for (const nType of ['info', 'success', 'warn', 'error']) {
+      const matching = (cfg.notices || []).filter((n: any) => n.type === nType);
+      const body = matching.length ? matching.map((n: any, i: number) => `${i + 1}.\n${String(n.title || '').replace(/:/g, ' -')} : ${n.body || ''}`.trim()).join('\n\n') + '\n' : '';
+      await putTxt(`notice/${nType}.txt`, body);
+    }
+    const active = cfg.settings.maintenance_enabled === '1';
+    const mTitle = cfg.settings.maintenance_title || 'Scheduled Maintenance';
+    const mMsg = cfg.settings.maintenance_message || 'We are upgrading our infrastructure and will be back shortly.';
+    await putTxt('maintenance/maintenance.txt', `status: ${active ? 'on' : 'off'}\n\n${mTitle.replace(/:+$/, '')}:\n${mMsg}\n`);
+    const entries = await readChangelogs(env);
+    const chgBody = entries.length ? entries.map((e: any) => `[v${e.version}]${e.date ? ' ' + e.date : ''}\n${(e.items || []).map((it: any) => `${it.prefix} ${it.text}`).join('\n')}`).join('\n\n') + '\n' : '';
+    await putTxt('changelogs/changelog.txt', chgBody);
+  } catch (e) {
+    console.error('[r2:snapshots]', e);
+  }
+  return { published, r2Bound: true };
+}
+
 // --- Admin API Router (/api/admin/*) ---
 async function handleAdminApi(request: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/admin/me') {
@@ -1284,6 +1312,11 @@ async function handleAdminApi(request: Request, env: Env, path: string): Promise
     await env.DB.prepare('DELETE FROM traffic_ip_stats').run();
     await logAudit(env, 'clear_traffic', 'Cleared traffic IP stats');
     return jsonResponse({ ok: true }, 200, 0);
+  }
+
+  if (path === '/api/admin/snapshots/sync' && request.method === 'POST') {
+    const res = await publishStaticSnapshots(env);
+    return jsonResponse({ ok: true, ...res }, 200, 0);
   }
 
   return jsonResponse({ ok: false, error: 'Unknown admin endpoint.' }, 404, 0);

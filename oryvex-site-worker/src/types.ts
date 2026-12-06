@@ -1,6 +1,7 @@
 export interface Env {
   ASSETS?: { fetch(request: Request): Promise<Response> };
   DB?: D1Database;
+  SNAPSHOTS?: { put(key: string, value: string, opts?: Record<string, unknown>): Promise<unknown> };
   GITHUB_TOKEN?: string;
   GITHUB_REPO?: string;
   GITHUB_BRANCH?: string;

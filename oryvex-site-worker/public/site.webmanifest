@@ -4,8 +4,8 @@
   "description": "High-speed multi-route VPN for Windows 10/11 and Android 7.0+ with WireGuard, HTTP/3 MASQUE, MASQUE\u00b2, Gool, Fox, and zero-hop DPI Bypass.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#06080C",
-  "theme_color": "#06080C",
+  "background_color": "#04060A",
+  "theme_color": "#04060A",
   "icons": [
     {
       "src": "/assets/icons/icon-192.png",
