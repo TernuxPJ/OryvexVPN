@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OryvexVPN — Multi-Protocol Privacy & Zero-Hop DPI Bypass</title>
+  <meta name="description" content="Nine resilient connection engines—WireGuard, HTTP/3 MASQUE, MASQUE², Gool, Fox, Towix Core, Xray, and Zero-Hop DPI Bypass v2—in one fast, open, zero-log client for Windows and Android." />
+  <meta name="theme-color" content="#050608" />
+  <meta property="og:title" content="OryvexVPN — Multi-Protocol Privacy & DPI Bypass" />
+  <meta property="og:description" content="Nine resilient connection engines engineered for strict networks. Zero logs, instant OS installers." />
+  <meta property="og:image" content="/assets/icons/og-default.png" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" href="/assets/icons/icon-192.png" sizes="192x192" />
+  <link rel="apple-touch-icon" href="/assets/icons/icon-180.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div id="ox-maint-bar" class="maint-bar" hidden></div>
+  <div id="ox-notice-bar" class="notice-bar" hidden></div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="/" class="brand" data-nav="/">
+        <img src="/assets/icons/icon-192.png" alt="" class="brand-mark" width="26" height="26" />
+        <span class="brand-name">OryvexVPN</span>
+        <span id="ox-ver-pill" class="mono-pill">v—</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="/" data-nav="/">Overview</a>
+        <a href="/downloads" data-nav="/downloads">Downloads</a>
+        <a href="/protocols" data-nav="/protocols">Protocols</a>
+        <a href="/locations" data-nav="/locations">Locations</a>
+        <a href="/bypass" data-nav="/bypass">Bypass</a>
+        <a href="/changelog" data-nav="/changelog">Changelog</a>
+        <a href="/status" data-nav="/status">Status</a>
+      </nav>
+
+      <div class="topbar-actions">
+        <a id="ox-nav-dl" href="/downloads" data-nav="/downloads" class="btn btn-primary btn-sm">Download</a>
+        <button id="ox-menu-btn" class="icon-btn mobile-only" type="button" aria-label="Toggle menu" aria-expanded="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="ox-mobile-nav" class="mobile-drawer" hidden>
+      <a href="/" data-nav="/">Overview</a>
+      <a href="/downloads" data-nav="/downloads">Downloads</a>
+      <a href="/protocols" data-nav="/protocols">Protocols</a>
+      <a href="/locations" data-nav="/locations">Locations</a>
+      <a href="/bypass" data-nav="/bypass">Bypass</a>
+      <a href="/changelog" data-nav="/changelog">Changelog</a>
+      <a href="/status" data-nav="/status">Status</a>
+      <a href="/privacy" data-nav="/privacy">Privacy</a>
+    </div>
+  </header>
+
+  <main id="ox-view" class="main-shell" tabindex="-1"></main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <div class="brand">
+          <img src="/assets/icons/icon-192.png" alt="" class="brand-mark" width="22" height="22" />
+          <span class="brand-name">OryvexVPN</span>
+        </div>
+        <p class="muted small">Multi-protocol privacy engine and zero-hop DPI bypass for Windows &amp; Android. No accounts, no tracking, no telemetry.</p>
+      </div>
+      <div class="footer-cols">
+        <div>
+          <div class="footer-head">Product</div>
+          <a href="/downloads" data-nav="/downloads">Downloads</a>
+          <a href="/protocols" data-nav="/protocols">9 Protocols</a>
+          <a href="/locations" data-nav="/locations">Towix Locations</a>
+          <a href="/bypass" data-nav="/bypass">Bypass List</a>
+        </div>
+        <div>
+          <div class="footer-head">Transparency</div>
+          <a href="/changelog" data-nav="/changelog">Changelog</a>
+          <a href="/status" data-nav="/status">Edge Status</a>
+          <a href="/privacy" data-nav="/privacy">Zero-Log Privacy</a>
+          <a href="https://myip.oryvex.top" target="_blank" rel="noopener">MyIP Check</a>
+        </div>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <span class="muted mono tiny">&copy; <span id="ox-year">2026</span> OryvexVPN · Swiss-Obsidian Edge v2</span>
+      <span id="ox-footer-edge" class="muted mono tiny">Edge-Cached SPA · Zero Tracking</span>
+    </div>
+  </footer>
+
+  <dialog id="ox-dialog" class="ox-dialog">
+    <div class="dialog-head">
+      <strong id="ox-dialog-title">Notice</strong>
+      <button id="ox-dialog-close" type="button" class="icon-btn" aria-label="Close">&times;</button>
+    </div>
+    <div id="ox-dialog-body" class="dialog-body"></div>
+  </dialog>
+
+  <div id="ox-toast-stack" class="toast-stack" aria-live="polite"></div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
