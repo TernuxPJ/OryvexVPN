@@ -224,7 +224,7 @@ jobs:
           workspaces: oryvexcore -> target
           key: ci-core-ubuntu-latest
 
-      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+      - uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # latest
 
       - name: Run Rust core unit tests
         working-directory: oryvexcore
@@ -391,7 +391,7 @@ jobs:
           workspaces: oryvexcore -> target
           key: ci-tor-android-ubuntu-latest
 
-      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+      - uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # latest
 
       - name: Test Rust Tor/Towix core (features tor,tor-exit-country) & live pre-bootstrap cache
         working-directory: oryvexcore
@@ -423,7 +423,7 @@ jobs:
           workspaces: oryvexcore -> target
           key: ci-tor-windows-2022
 
-      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+      - uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # latest
 
       - name: Install NASM for BoringSSL assembly on Windows
         shell: pwsh

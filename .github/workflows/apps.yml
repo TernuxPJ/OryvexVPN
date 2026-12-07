@@ -65,7 +65,7 @@ jobs:
           workspaces: oryvexcore -> target
           key: android-${{ matrix.abi }}
 
-      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+      - uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # latest
 
       - name: Install Android NDK
         id: ndk
@@ -190,7 +190,7 @@ jobs:
           workspaces: oryvexcore -> target
           key: towix-prebootstrap-linux
 
-      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+      - uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # latest
 
       - name: Build oryvexcore (Linux)
         run: bash scripts/build-core.sh cargo build --release
@@ -482,7 +482,7 @@ jobs:
           # The Go tools are downloaded by the build scripts, not managed by a root go.mod.
           cache: false
 
-      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+      - uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # latest
 
       - uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1
 
