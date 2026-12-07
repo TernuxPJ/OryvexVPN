@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>500 Internal Server Error — OryvexVPN</title>
+<meta name="robots" content="noindex,follow">
+<meta name="theme-color" content="#04060A">
+<link rel="icon" type="image/png" href="/assets/icons/icon-192.png">
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Geist-Regular.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Geist-Bold.woff2" crossorigin>
+<style>
+@font-face { font-family: "Inter"; src: url("/assets/fonts/Geist-Regular.woff2") format("woff2"), url("/assets/fonts/Inter-Regular.woff2") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/assets/fonts/Inter-Medium.woff2") format("woff2"), url("/assets/fonts/Inter-Medium.woff2") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/assets/fonts/Geist-SemiBold.woff2") format("woff2"), url("/assets/fonts/Inter-SemiBold.woff2") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/assets/fonts/Inter-Bold.woff2") format("woff2"), url("/assets/fonts/Inter-Bold.woff2") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/assets/fonts/GeistMono-Regular.woff2") format("woff2"), url("/assets/fonts/JetBrainsMono-Regular.woff2") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/assets/fonts/JetBrainsMono-Medium.woff2") format("woff2"), url("/assets/fonts/JetBrainsMono-Medium.woff2") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/assets/fonts/JetBrainsMono-Bold.woff2") format("woff2"), url("/assets/fonts/JetBrainsMono-Bold.woff2") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-Regular.woff2") format("woff2"), url("/assets/fonts/Geist-Regular.woff2") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-Medium.woff2") format("woff2"), url("/assets/fonts/Geist-Medium.woff2") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-SemiBold.woff2") format("woff2"), url("/assets/fonts/Geist-SemiBold.woff2") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-Bold.woff2") format("woff2"), url("/assets/fonts/Geist-Bold.woff2") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/Geist-Bold.woff2") format("woff2"), url("/assets/fonts/Geist-Bold.woff2") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/InterDisplay-ExtraBold.woff2") format("woff2"), url("/assets/fonts/InterDisplay-ExtraBold.woff2") format("truetype"); font-weight: 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/assets/fonts/GeistMono-Regular.woff2") format("woff2"), url("/assets/fonts/GeistMono-Regular.woff2") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/assets/fonts/GeistMono-Medium.woff2") format("woff2"), url("/assets/fonts/GeistMono-Medium.woff2") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/assets/fonts/GeistMono-SemiBold.woff2") format("woff2"), url("/assets/fonts/GeistMono-SemiBold.woff2") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "NotoSansArabic"; src: url("/assets/fonts/NotoSansArabic-Regular.woff2") format("woff2"), url("/assets/fonts/NotoSansArabic-Regular.woff2") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+@font-face { font-family: "NotoSansArabic"; src: url("/assets/fonts/NotoSansArabic-Bold.woff2") format("woff2"), url("/assets/fonts/NotoSansArabic-Bold.woff2") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+:root{--bg:#04060A;--card:#0A0E16;--subtle:#12151c;--border:#1B2435;--border-hi:#2B3952;--text:#F8FAFC;--muted:#94A3B8;--accent:#378eff;--accent-hover:#3B8FFF}
+[data-theme="dark"]{--bg:#F8FAFC;--card:#FFFFFF;--subtle:#F1F5F9;--border:#E2E8F0;--border-hi:#CBD5E1;--text:#090E1A;--muted:#475569;--accent:#378eff;--accent-hover:#0055D4}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background-color:var(--bg);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='1.5' cy='1.5' r='1' fill='%233B8FFF' fill-opacity='0.14'/%3E%3C/svg%3E");background-size:24px 24px;color:var(--text);font-family:"Geist","NotoSansArabic",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+@keyframes errIn{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+.err-card{width:100%;max-width:540px;background:var(--card);border:1px solid var(--border-hi);border-radius:26px;padding:40px 34px;text-align:center;animation:errIn .3s cubic-bezier(.22,1,.36,1) both}
+.brand{font-family:"Geist","Geist","NotoSansArabic",sans-serif;letter-spacing:-0.02em;display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:var(--text);font-weight:800;font-size:16px;margin-bottom:24px}
+.brand img{width:32px;height:32px;border-radius:10px}
+.code-pill{font-family:"Geist Mono",ui-monospace,monospace;display:inline-block;padding:6px 16px;border-radius:999px;background:rgba(239, 68, 68, 0.13);border:1px solid #EF4444;color:#EF4444;font-size:12.5px;font-weight:700;letter-spacing:.06em;margin-bottom:16px}
+h1{font-family:"Geist","Geist","NotoSansArabic",sans-serif;margin:0 0 12px;font-size:clamp(28px,4.5vw,36px);letter-spacing:-.035em;line-height:1.12}
+p{margin:0 0 28px;font-size:15px;line-height:1.65;color:var(--muted)}
+.actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 24px;border-radius:999px;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer;border:1px solid var(--border-hi);background:var(--subtle);color:var(--text);transition:background-color .16s ease,border-color .16s ease,transform .14s ease}
+.btn:hover{border-color:var(--accent);transform:translateY(-1px)}
+.btn:active{transform:scale(.975)}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn-primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+.links{margin-top:28px;padding-top:20px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:center;gap:16px;font-size:13px;font-weight:500}
+.links a{color:var(--muted);text-decoration:none;transition:color .14s ease}
+.links a:hover{color:var(--text)}
+
+/* Flat matte system: zero neon, zero shadows, crisp borders only */
+*, *::before, *::after { box-shadow: none; text-shadow: none; }
+body { background-image: none !important; }
+.btn.is-busy, button:disabled { opacity: 0.72; cursor: wait; }
+.ox-spinner-sm { width: 15px; height: 15px; border-radius: 999px; border: 2px solid currentColor; border-top-color: transparent; display: inline-block; vertical-align: middle; animation: oxSpin 0.65s linear infinite; flex-shrink: 0; }
+@keyframes oxSpin { to { transform: rotate(360deg); } }
+
+
+/* === OryvexVPN v62 — Real Black & Blue + Complete IN/OUT Animations === */
+:root, html, body {
+  --bg: #000000 !important;
+  --surface: #05080f !important;
+  --surface-2: #0a0f1c !important;
+  --surface-3: #10182b !important;
+  --nav-bg: rgba(0, 0, 0, 0.92) !important;
+  --line: #15223b !important;
+  --line-hi: #2563eb !important;
+  --accent: #0a6cff !important;
+  --accent-hi: #2563eb !important;
+  --accent-hover: #2563eb !important;
+  --link: #3b82f6 !important;
+  --accent-wash: rgba(10, 108, 255, 0.16) !important;
+  --accent-line: rgba(37, 99, 235, 0.48) !important;
+  --shadow-card: none !important;
+  --shadow-hover: none !important;
+  --shadow-pop: none !important;
+  --shadow-btn: none !important;
+  color-scheme: dark !important;
+}
+html, body {
+  background-color: #000000 !important;
+  color: #f4f6fa !important;
+}
+*, *::before, *::after {
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+.ox-nav-shell, .ox-floating-nav {
+  background: rgba(0, 0, 0, 0.92) !important;
+  border-color: #15223b !important;
+}
+.ox-sec-alt {
+  background: #04070d !important;
+  border-top: 1px solid #15223b !important;
+  border-bottom: 1px solid #15223b !important;
+}
+.ox-bento-card, .ox-kpi-strip, .ox-proto-card, .ox-dl-card, .ox-card,
+.ox-table-wrap, .ox-solar-stage, .ox-swal-box, .ox-toast-item {
+  background: #05080f !important;
+  border: 1px solid #15223b !important;
+}
+.ox-bento-card:hover, .ox-proto-card:hover, .ox-dl-card:hover, .ox-card:hover {
+  border-color: #2563eb !important;
+  background: #080d18 !important;
+}
+.ox-btn-primary {
+  background: #0a6cff !important;
+  border: 1px solid #2563eb !important;
+  color: #ffffff !important;
+}
+.ox-btn-primary:hover {
+  background: #2563eb !important;
+  border-color: #3b82f6 !important;
+}
+.ox-swal-backdrop {
+  background: rgba(0, 0, 0, 0.78) !important;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+.ox-swal-backdrop[data-phase="out"] {
+  opacity: 0 !important;
+  transition: opacity 180ms cubic-bezier(0.4, 0, 1, 1) !important;
+}
+.ox-swal-box {
+  transition: opacity 240ms cubic-bezier(0.16, 1, 0.3, 1), transform 260ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+.ox-swal-box[data-phase="in"] { opacity: 1 !important; transform: translateY(0) scale(1) !important; }
+.ox-swal-box[data-phase="out"] {
+  opacity: 0 !important;
+  transform: translateY(8px) scale(0.94) !important;
+  transition: opacity 180ms cubic-bezier(0.4, 0, 1, 1), transform 190ms cubic-bezier(0.4, 0, 1, 1) !important;
+}
+@keyframes oxPageFadeInV62 {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+body > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-swal-backdrop):not(.ox-toast-stack) {
+  animation: oxPageFadeInV62 340ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 240ms cubic-bezier(0.4, 0, 1, 1), transform 240ms cubic-bezier(0.4, 0, 1, 1);
+}
+body.ox-page-entered > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-swal-backdrop):not(.ox-toast-stack) {
+  animation: none;
+  opacity: 1;
+  transform: translateY(0);
+}
+body.ox-page-leaving > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-swal-backdrop):not(.ox-toast-stack) {
+  animation: none !important;
+  opacity: 0 !important;
+  transform: translateY(-6px) !important;
+  pointer-events: none;
+  transition: opacity 210ms cubic-bezier(0.4, 0, 1, 1) !important, transform 210ms cubic-bezier(0.4, 0, 1, 1) !important;
+}
+.ox-toast-item {
+  opacity: 0;
+  transform: translateY(12px) scale(0.95);
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1), transform 240ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+.ox-toast-item[data-phase="in"] { opacity: 1 !important; transform: translateY(0) scale(1) !important; }
+.ox-toast-item[data-phase="out"] {
+  opacity: 0 !important;
+  transform: translateX(16px) scale(0.94) !important;
+  transition: opacity 170ms cubic-bezier(0.4, 0, 1, 1), transform 190ms cubic-bezier(0.4, 0, 1, 1) !important;
+}
+.ox-reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 400ms cubic-bezier(0.16, 1, 0.3, 1), transform 440ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ox-reveal.in-view { opacity: 1; transform: translateY(0); }
+#ox-page-loader { background: #000000 !important; }
+#ox-page-loader .ox-ld-ring-bg { stroke: #15223b !important; }
+#theme-btn, .theme-switch, [data-theme-toggle] { display: none !important; }
+/* === End OryvexVPN v62 === */
+
+
+/* === OryvexVPN v66 — Flagship Modern Black & Blue + Bottom-Right Side Toasts === */
+.ox-sec-hero, .ox-sec-subhero {
+  background-color: #000000 !important;
+  background-image:
+    radial-gradient(ellipse 72% 48% at 50% 0%, rgba(10, 108, 255, 0.14) 0%, rgba(0, 0, 0, 0) 70%),
+    linear-gradient(to right, rgba(21, 34, 59, 0.34) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(21, 34, 59, 0.34) 1px, transparent 1px) !important;
+  background-size: 100% 100%, 52px 52px, 52px 52px !important;
+}
+.ox-bento-card, .ox-kpi-strip, .ox-proto-card, .ox-dl-card, .ox-card, .ox-table-wrap, .ox-solar-stage {
+  background: linear-gradient(180deg, rgba(10, 108, 255, 0.09) 0%, #05080f 36%, #04060b 100%) !important;
+  border: 1px solid #162440 !important;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 220ms cubic-bezier(0.16, 1, 0.3, 1), background 200ms ease !important;
+}
+.ox-bento-card:hover, .ox-proto-card:hover, .ox-dl-card:hover, .ox-card:hover {
+  border-color: #2563eb !important;
+  transform: translateY(-2px);
+}
+.ox-btn-primary {
+  background: linear-gradient(180deg, #1d7dff 0%, #0a6cff 100%) !important;
+  border: 1px solid #3b82f6 !important;
+  color: #ffffff !important;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms ease, filter 160ms ease !important;
+}
+.ox-btn-primary:hover {
+  transform: translateY(-1px);
+  border-color: #60a5fa !important;
+}
+.ox-toast-stack {
+  top: auto !important;
+  bottom: 22px !important;
+  inset-inline-end: 22px !important;
+}
+.ox-toast-item {
+  opacity: 0;
+  transform: translateX(28px) translateY(8px) scale(0.95) !important;
+  background: linear-gradient(180deg, #0b1426 0%, #05080f 100%) !important;
+  border: 1px solid #1b2f57 !important;
+}
+.ox-toast-item[data-phase="in"] {
+  opacity: 1 !important;
+  transform: translateX(0) translateY(0) scale(1) !important;
+}
+.ox-toast-item[data-phase="out"] {
+  opacity: 0 !important;
+  transform: translateX(28px) translateY(4px) scale(0.94) !important;
+}
+/* === End OryvexVPN v66 === */
+</style>
+<script>try{if(localStorage.getItem('oryvex-site-theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(_){}</script>
+<style id="ox-alert-v45-css">
+</style>
+<style id="ox-page-fx-v49">
+/* === Page Fade-In / Fade-Out & Uniform Compact Toasts (v49 SweetAlert-Safe) === */
+@keyframes oxPageFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+body > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-swal-backdrop):not(.ox-toast-stack) {
+  animation: oxPageFadeIn 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+body.ox-page-entered > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-swal-backdrop):not(.ox-toast-stack) {
+  animation: none;
+  opacity: 1;
+}
+body.ox-page-leaving > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-swal-backdrop):not(.ox-toast-stack) {
+  animation: none !important;
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: opacity 480ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+#ox-react-alert-root,
+.ox-swal-backdrop,
+.ox-toast-stack {
+  animation: none !important;
+}
+#ox-page-loader {
+  transition: opacity 460ms cubic-bezier(0.22, 1, 0.36, 1), visibility 460ms ease !important;
+}
+#ox-page-loader.ox-loader-hidden {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+.ox-toast-stack {
+  width: min(352px, calc(100vw - 28px)) !important;
+}
+.ox-toast-item {
+  min-height: 46px;
+  padding: 10px 12px 13px !important;
+  gap: 10px !important;
+  border-radius: 12px !important;
+}
+.ox-toast-msg {
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.4 !important;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* === End Page Fade-In / Fade-Out (v49) === */
+</style>
+<style id="ox-light-v51">
+/* === OryvexVPN v51 — Complete Light Theme (Toasts, SweetAlert, Page Loader) + Clean Exit Fix === */
+/* Eliminate any 2px border sliver while a toast collapses out */
+.ox-toast-wrap {
+  opacity: 1;
+  transition:
+    grid-template-rows 210ms cubic-bezier(0.16, 1, 0.3, 1),
+    margin-top 210ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 180ms ease;
+}
+.ox-toast-wrap[data-phase="out"] {
+  opacity: 0 !important;
+  grid-template-rows: 0fr !important;
+  margin-top: 0 !important;
+}
+
+/* Light Theme — SweetAlert Backdrop & Modal */
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-backdrop {
+  background: rgba(15, 23, 42, 0.42) !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-box {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-title {
+  color: #0f172a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-text {
+  color: #475569 !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-close {
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  color: #64748b !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-close:hover {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-ring-success {
+  background: #ecfdf5 !important; border-color: #a7f3d0 !important; color: #16a34a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-ring-warn {
+  background: #fffbeb !important; border-color: #fde68a !important; color: #d97706 !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-ring-danger {
+  background: #fef2f2 !important; border-color: #fecaca !important; color: #dc2626 !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-ring-info {
+  background: #eff6ff !important; border-color: #bfdbfe !important; color: #2563eb !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-actions {
+  background: #f8fafc !important;
+  border-top-color: #e2e8f0 !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-btn-cancel {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #334155 !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-btn-cancel:hover {
+  background: #f1f5f9 !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+}
+
+/* Light Theme — Toasts */
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-item {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-success { border-color: #86efac !important; }
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-warn    { border-color: #fcd34d !important; }
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-danger  { border-color: #fca5a5 !important; }
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-info    { border-color: #93c5fd !important; }
+
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-icon-success {
+  background: #ecfdf5 !important; border-color: #a7f3d0 !important; color: #16a34a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-icon-warn {
+  background: #fffbeb !important; border-color: #fde68a !important; color: #d97706 !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-icon-danger {
+  background: #fef2f2 !important; border-color: #fecaca !important; color: #dc2626 !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-icon-info {
+  background: #eff6ff !important; border-color: #bfdbfe !important; color: #2563eb !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-msg {
+  color: #0f172a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-x {
+  color: #64748b !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-x:hover {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-prog-track {
+  background: #e2e8f0 !important;
+}
+
+/* Light Theme — Page Loader */
+:is(html.light, body.light, [data-theme="dark"]) #ox-page-loader {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) #ox-page-loader .ox-ld-title {
+  color: #0f172a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) #ox-page-loader .ox-ld-sub {
+  color: #64748b !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) #ox-page-loader .ox-ld-track {
+  background: #e2e8f0 !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) #ox-page-loader .ox-ld-ring-bg {
+  stroke: #e2e8f0 !important;
+}
+/* === End OryvexVPN v51 Light Theme === */
+
+
+/* === OryvexVPN v91 Better Page Fade-In (No Page Fade-Out) + SweetAlert IN/OUT + Font Lock === */
+html, body, button, input, select, textarea, h1, h2, h3, h4, h5, h6, p, span, a, div, li, td, th, label {
+  font-family: "Geist", "Vazirmatn", "VexoArabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+code, pre, kbd, samp, .font-mono, .ox-mono {
+  font-family: "Geist Mono", "Vazirmatn", "VexoArabic", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+}
+
+@keyframes oxPageFadeInV91 {
+  0%   { opacity: 0; transform: scale(0.986); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes oxScaleFadeInV91 {
+  0%   { opacity: 0; transform: scale(0.975); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes oxScaleFadeOutV91 {
+  0%   { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.975); }
+}
+@keyframes oxSwalBgInV91 {
+  0%   { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes oxSwalBgOutV91 {
+  0%   { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes oxSwalBoxInV91 {
+  0%   { opacity: 0; transform: scale(0.90); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes oxSwalBoxOutV91 {
+  0%   { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.90); }
+}
+@keyframes oxToastInV91 {
+  0%   { opacity: 0; transform: scale(0.92); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes oxToastOutV91 {
+  0%   { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.90); }
+}
+
+/* Rich Silky Page Fade-In ONLY (Page Fade-Out removed completely) */
+body > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-swal-backdrop):not(.ox-toast-stack) {
+  animation: oxPageFadeInV91 720ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  transition: none !important;
+  will-change: opacity, transform;
+}
+body.ox-page-entered > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-swal-backdrop):not(.ox-toast-stack) {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: scale(1) !important;
+  will-change: auto;
+}
+
+/* Smooth Initial Page Loader Fade-Out */
+#ox-page-loader,
+.ox-loader-overlay {
+  transition:
+    opacity 540ms cubic-bezier(0.22, 1, 0.36, 1) !important,
+    visibility 540ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+#ox-page-loader.ox-loader-hidden,
+.ox-loader-overlay.leaving {
+  animation: oxSwalBgOutV91 540ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+  pointer-events: none !important;
+}
+
+/* Pure FadeIn + ScaleIn for Scroll Reveals, Hero Cascade & Stagger */
+.ox-reveal {
+  opacity: 0;
+  filter: none !important;
+  transform: scale(0.972) !important;
+  transition:
+    opacity 760ms cubic-bezier(0.22, 1, 0.36, 1) !important,
+    transform 760ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  will-change: opacity, transform;
+}
+.ox-reveal.in-view {
+  opacity: 1 !important;
+  transform: scale(1) !important;
+}
+.ox-reveal-3d,
+.ox-hero-solar-center,
+.ox-tele-bar-v21 {
+  opacity: 1 !important;
+  filter: none !important;
+  animation: oxScaleFadeInV91 720ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+.anim-scale-in, .anim-slide-in, .ox-hero-cascade > *, .ox-stagger > * {
+  animation-name: oxScaleFadeInV91 !important;
+}
+.anim-scale-out, .anim-slide-out {
+  animation-name: oxScaleFadeOutV91 !important;
+}
+
+/* Pure ColorIn/ColorOut + ScaleIn/ScaleOut on Cards, Buttons & Links */
+.ox-bento-card, .ox-kpi-strip, .ox-proto-card, .ox-dl-card, .ox-card, .ox-table-wrap, .ox-solar-stage {
+  transition:
+    border-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.ox-bento-card:hover, .ox-proto-card:hover, .ox-dl-card:hover, .ox-card:hover {
+  transform: scale(1.012) !important;
+}
+.ox-btn-primary, .ox-btn-ghost, .ox-nav-link, .ox-route-chip {
+  transition:
+    background-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.ox-btn-primary:hover { transform: scale(1.018) !important; }
+.ox-btn-primary:active { transform: scale(0.985) !important; }
+
+/* Drawer Pure Fade + Scale IN & OUT */
+.ox-drawer-backdrop { animation: oxSwalBgInV91 400ms cubic-bezier(0.22, 1, 0.36, 1) both !important; }
+.ox-drawer-backdrop.leaving { animation: oxSwalBgOutV91 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important; pointer-events: none !important; }
+.ox-drawer-panel,
+[dir="rtl"] .ox-drawer-panel { animation: oxScaleFadeInV91 400ms cubic-bezier(0.22, 1, 0.36, 1) both !important; }
+.ox-drawer-backdrop.leaving .ox-drawer-panel,
+[dir="rtl"] .ox-drawer-backdrop.leaving .ox-drawer-panel { animation: oxScaleFadeOutV91 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important; }
+
+/* FAQ Accordion */
+.ox-faq-panel {
+  transition:
+    grid-template-rows 440ms cubic-bezier(0.22, 1, 0.36, 1) !important,
+    opacity 440ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* SweetAlert Modal — Silky IN + Guaranteed OUT */
+.ox-swal-backdrop {
+  opacity: 0;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.82) !important;
+  animation: none !important;
+  transition: none !important;
+}
+.ox-swal-backdrop[data-phase="in"] {
+  pointer-events: auto !important;
+  animation: oxSwalBgInV91 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+.ox-swal-backdrop[data-phase="out"] {
+  pointer-events: none !important;
+  animation: oxSwalBgOutV91 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+.ox-swal-box {
+  opacity: 0;
+  transform: scale(0.90);
+  animation: none !important;
+  transition: none !important;
+  will-change: opacity, transform;
+}
+.ox-swal-backdrop[data-phase="in"] .ox-swal-box,
+.ox-swal-box[data-phase="in"] {
+  animation: oxSwalBoxInV91 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+.ox-swal-backdrop[data-phase="out"] .ox-swal-box,
+.ox-swal-box[data-phase="out"] {
+  animation: oxSwalBoxOutV91 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+
+/* SweetAlert Toasts — Silky IN + Guaranteed OUT */
+.ox-toast-wrap {
+  opacity: 0;
+  grid-template-rows: 0fr;
+  margin-top: 0;
+  transition:
+    grid-template-rows 340ms cubic-bezier(0.22, 1, 0.36, 1) !important,
+    margin-top 340ms cubic-bezier(0.22, 1, 0.36, 1) !important,
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.ox-toast-wrap[data-phase="in"] {
+  opacity: 1 !important;
+  grid-template-rows: 1fr !important;
+  margin-top: 10px !important;
+}
+.ox-toast-wrap[data-phase="out"] {
+  opacity: 0 !important;
+  grid-template-rows: 0fr !important;
+  margin-top: 0 !important;
+  transition:
+    grid-template-rows 380ms cubic-bezier(0.22, 1, 0.36, 1) !important,
+    margin-top 380ms cubic-bezier(0.22, 1, 0.36, 1) !important,
+    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.ox-toast-item {
+  opacity: 0;
+  transform: scale(0.92);
+  animation: none !important;
+  transition: none !important;
+  will-change: opacity, transform;
+}
+.ox-toast-item[data-phase="in"] {
+  animation: oxToastInV91 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+.ox-toast-item[data-phase="out"] {
+  pointer-events: none !important;
+  animation: oxToastOutV91 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+/* === End OryvexVPN v91 === */
+
+</style>
+</head>
+<body>
+<main class="err-card" role="main">
+  <a class="brand" href="/"><img src="/assets/icons/icon-256.png" alt="" aria-hidden="true"><span>OryvexVPN</span></a><br>
+  <span class="code-pill">HTTP 500</span>
+  <h1>Something went wrong</h1>
+  <p>Our edge server hit an unexpected error while processing your request. Please refresh the page or check live service health below.</p>
+  <div class="actions"><a class="btn btn-primary" href="/">Back to Home</a><a class="btn" href="/status">Check System Status</a></div>
+  <nav class="links" aria-label="Quick links">
+    <a href="/downloads">Downloads</a>
+    <a href="/protocols">Protocols</a>
+    <a href="/locations">Locations</a>
+    <a href="/bypass">Bypass List</a>
+    <a href="/status">Status</a>
+  </nav>
+</main>
+</body>
+</html>
