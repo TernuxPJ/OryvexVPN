@@ -1,0 +1,49 @@
+name = "oryvex-vpn-site"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+workers_dev = false
+preview_urls = false
+
+routes = [
+  { pattern = "oryvex.top/*", zone_name = "oryvex.top" },
+  { pattern = "www.oryvex.top/*", zone_name = "oryvex.top" },
+  { pattern = "admin.oryvex.top/*", zone_name = "oryvex.top" },
+  { pattern = "myip.oryvex.top/*", zone_name = "oryvex.top" }
+]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+# Keep "/*" so oryvex.top, myip.oryvex.top, and admin.oryvex.top all route natively through the Worker,
+# while negative rules serve all 379 static files (fonts, flags, planets, icons, CSS, JS) FREE with 0 Worker requests!
+run_worker_first = [
+  "/",
+  "/downloads",
+  "/protocols",
+  "/locations",
+  "/bypass",
+  "/changelog",
+  "/privacy",
+  "/status",
+  "/api/*",
+  "/notice/*",
+  "/changelogs/*",
+  "/maintenance/*",
+  "/bypasslist/*",
+  "/download/*",
+  "/admin",
+  "/admin/*",
+  "/fox-relay-worker.js",
+  "/towix-relay-worker.js",
+]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "oryvex_site_db"
+database_id = "10986194-cb4f-4d9d-a474-3f79867925e9"
+
+[vars]
+GITHUB_REPO = "TernuxPJ/OryvexVPN"
+GITHUB_BRANCH = "main"
+SITE_DOMAIN = "oryvex.top"
+ADMIN_DOMAIN = "admin.oryvex.top"

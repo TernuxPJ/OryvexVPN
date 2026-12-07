@@ -1,0 +1,916 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Changelogs — OryvexVPN Admin</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#04060A">
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/icon-180.png">
+  <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Geist-Regular.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Geist-SemiBold.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Vazirmatn-Regular.woff2" crossorigin>
+  <link rel="stylesheet" href="/admin.css?v=20261207v1">
+  <script>try{if(localStorage.getItem('oryvex-site-theme')==='light')document.documentElement.classList.add('light');}catch(_){}</script>
+<style id="ox-alert-v45-css">
+/* === OxAlert v45 — Real React 18 TSX Flat Matte UI & Smooth IN/OUT Animations === */
+.ox-swal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99998;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(6, 8, 13, 0.80);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  font-family: "Geist", "Vazirmatn", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
+}
+.ox-swal-backdrop[data-phase="in"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+.ox-swal-backdrop[data-phase="out"] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 190ms cubic-bezier(0.4, 0, 1, 1);
+}
+.ox-swal-box {
+  position: relative;
+  width: 100%;
+  max-width: 424px;
+  background: #11151d;
+  border: 1px solid #263042;
+  border-radius: 16px;
+  padding: 24px 22px 20px;
+  overflow: hidden;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  transform: translateY(16px) scale(0.94);
+  opacity: 0;
+  transition:
+    transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ox-swal-backdrop[data-phase="in"] .ox-swal-box {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+}
+.ox-swal-backdrop[data-phase="out"] .ox-swal-box {
+  transform: translateY(10px) scale(0.95);
+  opacity: 0;
+  transition:
+    transform 190ms cubic-bezier(0.4, 0, 1, 1),
+    opacity 170ms cubic-bezier(0.4, 0, 1, 1);
+}
+.ox-swal-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: #3b82f6;
+}
+.ox-swal-bar-success { background: #22c55e; }
+.ox-swal-bar-warn    { background: #f59e0b; }
+.ox-swal-bar-danger  { background: #ef4444; }
+.ox-swal-bar-info    { background: #3b82f6; }
+
+.ox-swal-close {
+  position: absolute;
+  top: 14px;
+  inset-inline-end: 14px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid #232b3a;
+  background: #161b25;
+  color: #8b97ad;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: none !important;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.ox-swal-close:hover {
+  background: #1d2433;
+  border-color: #334059;
+  color: #eef2f8;
+}
+.ox-swal-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding-inline-end: 28px;
+}
+.ox-swal-ring {
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #263042;
+  background: #161c28;
+  color: #60a5fa;
+  transform: scale(0.84);
+  opacity: 0;
+  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1) 40ms, opacity 220ms ease 40ms;
+}
+.ox-swal-backdrop[data-phase="in"] .ox-swal-ring {
+  transform: scale(1);
+  opacity: 1;
+}
+.ox-swal-ring-success { background: #0f2119; border-color: #1d4d35; color: #34d399; }
+.ox-swal-ring-warn    { background: #231b0e; border-color: #543e16; color: #fbbf24; }
+.ox-swal-ring-danger  { background: #241216; border-color: #5a222b; color: #f87171; }
+.ox-swal-ring-info    { background: #101c2e; border-color: #21406e; color: #60a5fa; }
+
+/* Guaranteed-visible SVG stroke-draw for BOTH modals and toasts */
+.ox-status-svg {
+  display: block;
+  overflow: visible;
+}
+.ox-icon-draw {
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  transition: stroke-dashoffset 280ms cubic-bezier(0.22, 1, 0.36, 1) 70ms;
+}
+.ox-icon-draw-delay {
+  transition-delay: 130ms;
+}
+.ox-icon-draw.ox-icon-drawn,
+.ox-swal-backdrop[data-phase="in"] .ox-icon-draw,
+.ox-toast-item[data-phase="in"] .ox-icon-draw {
+  stroke-dashoffset: 0 !important;
+}
+
+.ox-swal-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ox-swal-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #f3f6fb;
+  letter-spacing: -0.01em;
+}
+.ox-swal-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #9ba7bc;
+  word-break: break-word;
+}
+.ox-swal-actions {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid #1e2533;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.ox-swal-btn {
+  min-height: 38px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  border: 1px solid transparent;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+.ox-swal-btn:active {
+  transform: scale(0.98);
+}
+.ox-swal-btn-cancel {
+  background: #171d29;
+  border-color: #283245;
+  color: #c7d0e0;
+}
+.ox-swal-btn-cancel:hover {
+  background: #1f2737;
+  border-color: #36435c;
+  color: #ffffff;
+}
+.ox-swal-btn-confirm {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+.ox-swal-btn-confirm:hover {
+  background: #1d4ed8;
+}
+.ox-swal-btn-danger {
+  background: #dc2626;
+  border-color: #ef4444;
+  color: #ffffff;
+}
+.ox-swal-btn-danger:hover {
+  background: #b91c1c;
+}
+
+/* Multi-Toast Stack — Smooth IN, Hover-Pause Countdown, Smooth Collapse OUT */
+.ox-toast-stack {
+  position: fixed;
+  bottom: 22px;
+  inset-inline-end: 22px;
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  width: min(368px, calc(100vw - 28px));
+  pointer-events: none;
+  font-family: "Geist", "Vazirmatn", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
+}
+.ox-toast-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-top: 0;
+  transition:
+    grid-template-rows 210ms cubic-bezier(0.16, 1, 0.3, 1),
+    margin-top 210ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ox-toast-wrap[data-phase="in"] {
+  grid-template-rows: 1fr;
+  margin-top: 10px;
+}
+.ox-toast-wrap[data-phase="out"] {
+  grid-template-rows: 0fr;
+  margin-top: 0;
+  transition:
+    grid-template-rows 200ms cubic-bezier(0.4, 0, 1, 1),
+    margin-top 200ms cubic-bezier(0.4, 0, 1, 1);
+}
+.ox-toast-clip {
+  overflow: hidden;
+  min-height: 0;
+}
+.ox-toast-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 12px 15px;
+  border-radius: 12px;
+  background: #11151d;
+  border: 1px solid #263042;
+  color: #eef2f8;
+  overflow: hidden;
+  pointer-events: auto;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  opacity: 0;
+  transform: translateY(14px) scale(0.95);
+  transition:
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ox-toast-item[data-phase="in"] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.ox-toast-item[data-phase="out"] {
+  opacity: 0;
+  transform: translateX(18px) scale(0.95);
+  pointer-events: none;
+  transition:
+    transform 190ms cubic-bezier(0.4, 0, 1, 1),
+    opacity 170ms cubic-bezier(0.4, 0, 1, 1);
+}
+[dir="rtl"] .ox-toast-item[data-phase="out"] {
+  transform: translateX(-18px) scale(0.95);
+}
+.ox-toast-success { border-color: #1f4d36; }
+.ox-toast-warn    { border-color: #543e16; }
+.ox-toast-danger  { border-color: #5a222b; }
+.ox-toast-info    { border-color: #21406e; }
+
+.ox-toast-icon {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #263042;
+  background: #161c28;
+  color: #60a5fa;
+}
+.ox-toast-icon-success { background: #0f2119; border-color: #1d4d35; color: #34d399; }
+.ox-toast-icon-warn    { background: #231b0e; border-color: #543e16; color: #fbbf24; }
+.ox-toast-icon-danger  { background: #241216; border-color: #5a222b; color: #f87171; }
+.ox-toast-icon-info    { background: #101c2e; border-color: #21406e; color: #60a5fa; }
+
+.ox-toast-msg {
+  flex: 1 1 auto;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #edf2f8;
+  min-width: 0;
+  word-break: break-word;
+}
+.ox-toast-x {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #7c89a1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: none !important;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.ox-toast-x:hover {
+  background: #1c2331;
+  color: #eef2f8;
+}
+.ox-toast-prog-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: #1c2331;
+}
+.ox-toast-prog-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transform: scaleX(1);
+}
+[dir="rtl"] .ox-toast-prog-fill {
+  transform-origin: right center;
+}
+.ox-toast-prog-success { background: #22c55e; }
+.ox-toast-prog-warn    { background: #f59e0b; }
+.ox-toast-prog-danger  { background: #ef4444; }
+.ox-toast-prog-info    { background: #3b82f6; }
+
+@media (max-width: 560px) {
+  .ox-swal-backdrop {
+    align-items: flex-end;
+    padding: 12px;
+  }
+  .ox-swal-box {
+    max-width: 100%;
+    border-radius: 16px;
+    transform: translateY(24px) scale(0.98);
+  }
+  .ox-swal-backdrop[data-phase="out"] .ox-swal-box {
+    transform: translateY(20px) scale(0.98);
+  }
+  .ox-toast-stack {
+    bottom: 14px;
+    inset-inline-end: 14px;
+    inset-inline-start: 14px;
+    width: auto;
+  }
+}
+/* === End OxAlert v45 === */
+</style>
+<style id="ox-alert-v48">
+/* === OxAlert v48 — Balanced Flat Matte Modal Layout & Alignment Fix === */
+.ox-swal-box {
+  max-width: 444px !important;
+  padding: 0 !important;
+  background: #0f131b !important;
+  border: 1px solid #242d3e !important;
+  border-radius: 16px !important;
+  text-align: start !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+.ox-swal-bar {
+  height: 3px !important;
+}
+.ox-swal-close {
+  top: 16px !important;
+  inset-inline-end: 16px !important;
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 8px !important;
+  border: 1px solid #232c3d !important;
+  background: #151a25 !important;
+  color: #8895ad !important;
+}
+.ox-swal-close:hover {
+  background: #1c2434 !important;
+  border-color: #32405a !important;
+  color: #f3f6fb !important;
+}
+.ox-swal-head {
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  gap: 14px !important;
+  padding: 22px 22px 20px !important;
+  padding-inline-end: 54px !important;
+  text-align: start !important;
+}
+.ox-swal-ring {
+  flex: 0 0 42px !important;
+  width: 42px !important;
+  height: 42px !important;
+  border-radius: 11px !important;
+  margin-top: 1px;
+}
+.ox-swal-copy {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  text-align: start !important;
+}
+.ox-swal-title {
+  margin: 0 0 5px !important;
+  font-size: 15.5px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  color: #f3f6fb !important;
+  text-align: start !important;
+  letter-spacing: -0.01em !important;
+}
+.ox-swal-text {
+  margin: 0 !important;
+  font-size: 13.5px !important;
+  line-height: 1.58 !important;
+  color: #9aa6bc !important;
+  text-align: start !important;
+}
+.ox-swal-actions {
+  margin-top: 0 !important;
+  padding: 13px 22px !important;
+  background: #0b0e15 !important;
+  border-top: 1px solid #1d2534 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 10px !important;
+}
+.ox-swal-btn {
+  min-height: 36px !important;
+  padding: 0 18px !important;
+  border-radius: 9px !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.005em !important;
+}
+.ox-swal-btn-cancel {
+  background: #151b27 !important;
+  border-color: #283246 !important;
+  color: #c7d0e0 !important;
+}
+.ox-swal-btn-cancel:hover {
+  background: #1d2536 !important;
+  border-color: #384661 !important;
+  color: #ffffff !important;
+}
+.ox-swal-btn-confirm,
+.ox-swal-btn-info {
+  background: #2563eb !important;
+  border-color: #3b82f6 !important;
+  color: #ffffff !important;
+}
+.ox-swal-btn-confirm:hover,
+.ox-swal-btn-info:hover {
+  background: #1d4ed8 !important;
+}
+.ox-swal-btn-success {
+  background: #16a34a !important;
+  border-color: #22c55e !important;
+  color: #ffffff !important;
+}
+.ox-swal-btn-success:hover {
+  background: #15803d !important;
+}
+.ox-swal-btn-warn {
+  background: #d97706 !important;
+  border-color: #f59e0b !important;
+  color: #ffffff !important;
+}
+.ox-swal-btn-warn:hover {
+  background: #b45309 !important;
+}
+.ox-swal-btn-danger {
+  background: #dc2626 !important;
+  border-color: #ef4444 !important;
+  color: #ffffff !important;
+}
+.ox-swal-btn-danger:hover {
+  background: #b91c1c !important;
+}
+/* === End OxAlert v48 === */
+</style>
+<style id="ox-page-fx-v49">
+/* === Page Fade-In / Fade-Out & Uniform Compact Toasts (v49 SweetAlert-Safe) === */
+@keyframes oxPageFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+body > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-swal-backdrop):not(.ox-toast-stack) {
+  animation: oxPageFadeIn 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+body.ox-page-entered > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-swal-backdrop):not(.ox-toast-stack) {
+  animation: none;
+  opacity: 1;
+}
+body.ox-page-leaving > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-swal-backdrop):not(.ox-toast-stack) {
+  animation: none !important;
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: opacity 480ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+#ox-react-alert-root,
+.ox-swal-backdrop,
+.ox-toast-stack {
+  animation: none !important;
+}
+#ox-page-loader {
+  transition: opacity 460ms cubic-bezier(0.22, 1, 0.36, 1), visibility 460ms ease !important;
+}
+#ox-page-loader.ox-loader-hidden {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+.ox-toast-stack {
+  width: min(352px, calc(100vw - 28px)) !important;
+}
+.ox-toast-item {
+  min-height: 46px;
+  padding: 10px 12px 13px !important;
+  gap: 10px !important;
+  border-radius: 12px !important;
+}
+.ox-toast-msg {
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.4 !important;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* === End Page Fade-In / Fade-Out (v49) === */
+</style>
+<style id="ox-light-v51">
+/* === OryvexVPN v51 — Complete Light Theme (Toasts, SweetAlert, Page Loader) + Clean Exit Fix === */
+/* Eliminate any 2px border sliver while a toast collapses out */
+.ox-toast-wrap {
+  opacity: 1;
+  transition:
+    grid-template-rows 210ms cubic-bezier(0.16, 1, 0.3, 1),
+    margin-top 210ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 180ms ease;
+}
+.ox-toast-wrap[data-phase="out"] {
+  opacity: 0 !important;
+  grid-template-rows: 0fr !important;
+  margin-top: 0 !important;
+}
+
+/* Light Theme — SweetAlert Backdrop & Modal */
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-backdrop {
+  background: rgba(15, 23, 42, 0.42) !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-box {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-title {
+  color: #0f172a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-text {
+  color: #475569 !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-close {
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  color: #64748b !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-close:hover {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-ring-success {
+  background: #ecfdf5 !important; border-color: #a7f3d0 !important; color: #16a34a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-ring-warn {
+  background: #fffbeb !important; border-color: #fde68a !important; color: #d97706 !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-ring-danger {
+  background: #fef2f2 !important; border-color: #fecaca !important; color: #dc2626 !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-ring-info {
+  background: #eff6ff !important; border-color: #bfdbfe !important; color: #2563eb !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-actions {
+  background: #f8fafc !important;
+  border-top-color: #e2e8f0 !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-btn-cancel {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #334155 !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-swal-btn-cancel:hover {
+  background: #f1f5f9 !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+}
+
+/* Light Theme — Toasts */
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-item {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-success { border-color: #86efac !important; }
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-warn    { border-color: #fcd34d !important; }
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-danger  { border-color: #fca5a5 !important; }
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-info    { border-color: #93c5fd !important; }
+
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-icon-success {
+  background: #ecfdf5 !important; border-color: #a7f3d0 !important; color: #16a34a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-icon-warn {
+  background: #fffbeb !important; border-color: #fde68a !important; color: #d97706 !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-icon-danger {
+  background: #fef2f2 !important; border-color: #fecaca !important; color: #dc2626 !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-icon-info {
+  background: #eff6ff !important; border-color: #bfdbfe !important; color: #2563eb !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-msg {
+  color: #0f172a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-x {
+  color: #64748b !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-x:hover {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) .ox-toast-prog-track {
+  background: #e2e8f0 !important;
+}
+
+/* Light Theme — Page Loader */
+:is(html.light, body.light, [data-theme="dark"]) #ox-page-loader {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) #ox-page-loader .ox-ld-title {
+  color: #0f172a !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) #ox-page-loader .ox-ld-sub {
+  color: #64748b !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) #ox-page-loader .ox-ld-track {
+  background: #e2e8f0 !important;
+}
+:is(html.light, body.light, [data-theme="dark"]) #ox-page-loader .ox-ld-ring-bg {
+  stroke: #e2e8f0 !important;
+}
+/* === End OryvexVPN v51 Light Theme === */
+
+
+/* === OryvexVPN v91 Better Page Fade-In (No Page Fade-Out) + SweetAlert IN/OUT + Font Lock === */
+html, body, button, input, select, textarea, h1, h2, h3, h4, h5, h6, p, span, a, div, li, td, th, label {
+  font-family: "Geist", "Vazirmatn", "VexoArabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+code, pre, kbd, samp, .font-mono, .ox-mono {
+  font-family: "Geist Mono", "Vazirmatn", "VexoArabic", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+}
+
+@keyframes oxPageFadeInV91 {
+  0%   { opacity: 0; transform: scale(0.986); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes oxScaleFadeInV91 {
+  0%   { opacity: 0; transform: scale(0.975); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes oxScaleFadeOutV91 {
+  0%   { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.975); }
+}
+@keyframes oxSwalBgInV91 {
+  0%   { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes oxSwalBgOutV91 {
+  0%   { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes oxSwalBoxInV91 {
+  0%   { opacity: 0; transform: scale(0.90); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes oxSwalBoxOutV91 {
+  0%   { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.90); }
+}
+@keyframes oxToastInV91 {
+  0%   { opacity: 0; transform: scale(0.92); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes oxToastOutV91 {
+  0%   { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.90); }
+}
+
+/* Rich Silky Page Fade-In ONLY (Page Fade-Out removed completely) */
+body > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-swal-backdrop):not(.ox-toast-stack) {
+  animation: oxPageFadeInV91 720ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  transition: none !important;
+  will-change: opacity, transform;
+}
+body.ox-page-entered > :not(#ox-page-loader):not(#ox-react-alert-root):not(.ox-swal-backdrop):not(.ox-toast-stack) {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: scale(1) !important;
+  will-change: auto;
+}
+
+/* Smooth Initial Page Loader Fade-Out */
+#ox-page-loader,
+.ox-loader-overlay {
+  transition:
+    opacity 540ms cubic-bezier(0.22, 1, 0.36, 1) !important,
+    visibility 540ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+#ox-page-loader.ox-loader-hidden,
+.ox-loader-overlay.leaving {
+  animation: oxSwalBgOutV91 540ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+  pointer-events: none !important;
+}
+
+/* Pure FadeIn + ScaleIn for Scroll Reveals, Hero Cascade & Stagger */
+.ox-reveal {
+  opacity: 0;
+  filter: none !important;
+  transform: scale(0.972) !important;
+  transition:
+    opacity 760ms cubic-bezier(0.22, 1, 0.36, 1) !important,
+    transform 760ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  will-change: opacity, transform;
+}
+.ox-reveal.in-view {
+  opacity: 1 !important;
+  transform: scale(1) !important;
+}
+.ox-reveal-3d,
+.ox-hero-solar-center,
+.ox-tele-bar-v21 {
+  opacity: 1 !important;
+  filter: none !important;
+  animation: oxScaleFadeInV91 720ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+.anim-scale-in, .anim-slide-in, .ox-hero-cascade > *, .ox-stagger > * {
+  animation-name: oxScaleFadeInV91 !important;
+}
+.anim-scale-out, .anim-slide-out {
+  animation-name: oxScaleFadeOutV91 !important;
+}
+
+/* Pure ColorIn/ColorOut + ScaleIn/ScaleOut on Cards, Buttons & Links */
+.ox-bento-card, .ox-kpi-strip, .ox-proto-card, .ox-dl-card, .ox-card, .ox-table-wrap, .ox-solar-stage {
+  transition:
+    border-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.ox-bento-card:hover, .ox-proto-card:hover, .ox-dl-card:hover, .ox-card:hover {
+  transform: scale(1.012) !important;
+}
+.ox-btn-primary, .ox-btn-ghost, .ox-nav-link, .ox-route-chip {
+  transition:
+    background-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.ox-btn-primary:hover { transform: scale(1.018) !important; }
+.ox-btn-primary:active { transform: scale(0.985) !important; }
+
+/* Drawer Pure Fade + Scale IN & OUT */
+.ox-drawer-backdrop { animation: oxSwalBgInV91 400ms cubic-bezier(0.22, 1, 0.36, 1) both !important; }
+.ox-drawer-backdrop.leaving { animation: oxSwalBgOutV91 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important; pointer-events: none !important; }
+.ox-drawer-panel,
+[dir="rtl"] .ox-drawer-panel { animation: oxScaleFadeInV91 400ms cubic-bezier(0.22, 1, 0.36, 1) both !important; }
+.ox-drawer-backdrop.leaving .ox-drawer-panel,
+[dir="rtl"] .ox-drawer-backdrop.leaving .ox-drawer-panel { animation: oxScaleFadeOutV91 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important; }
+
+/* FAQ Accordion */
+.ox-faq-panel {
+  transition:
+    grid-template-rows 440ms cubic-bezier(0.22, 1, 0.36, 1) !important,
+    opacity 440ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* SweetAlert Modal — Silky IN + Guaranteed OUT */
+.ox-swal-backdrop {
+  opacity: 0;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.82) !important;
+  animation: none !important;
+  transition: none !important;
+}
+.ox-swal-backdrop[data-phase="in"] {
+  pointer-events: auto !important;
+  animation: oxSwalBgInV91 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+.ox-swal-backdrop[data-phase="out"] {
+  pointer-events: none !important;
+  animation: oxSwalBgOutV91 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+.ox-swal-box {
+  opacity: 0;
+  transform: scale(0.90);
+  animation: none !important;
+  transition: none !important;
+  will-change: opacity, transform;
+}
+.ox-swal-backdrop[data-phase="in"] .ox-swal-box,
+.ox-swal-box[data-phase="in"] {
+  animation: oxSwalBoxInV91 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+.ox-swal-backdrop[data-phase="out"] .ox-swal-box,
+.ox-swal-box[data-phase="out"] {
+  animation: oxSwalBoxOutV91 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+
+/* SweetAlert Toasts — Silky IN + Guaranteed OUT */
+.ox-toast-wrap {
+  opacity: 0;
+  grid-template-rows: 0fr;
+  margin-top: 0;
+  transition:
+    grid-template-rows 340ms cubic-bezier(0.22, 1, 0.36, 1) !important,
+    margin-top 340ms cubic-bezier(0.22, 1, 0.36, 1) !important,
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.ox-toast-wrap[data-phase="in"] {
+  opacity: 1 !important;
+  grid-template-rows: 1fr !important;
+  margin-top: 10px !important;
+}
+.ox-toast-wrap[data-phase="out"] {
+  opacity: 0 !important;
+  grid-template-rows: 0fr !important;
+  margin-top: 0 !important;
+  transition:
+    grid-template-rows 380ms cubic-bezier(0.22, 1, 0.36, 1) !important,
+    margin-top 380ms cubic-bezier(0.22, 1, 0.36, 1) !important,
+    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.ox-toast-item {
+  opacity: 0;
+  transform: scale(0.92);
+  animation: none !important;
+  transition: none !important;
+  will-change: opacity, transform;
+}
+.ox-toast-item[data-phase="in"] {
+  animation: oxToastInV91 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+.ox-toast-item[data-phase="out"] {
+  pointer-events: none !important;
+  animation: oxToastOutV91 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+/* === End OryvexVPN v91 === */
+
+</style>
+</head>
+<body data-admin-page="changelogs">
+<div id="ox-page-loader" class="ox-loader-overlay" aria-label="Loading"><div class="ox-loader-box"><div class="ox-loader-mark"><svg class="ox-loader-ring" viewBox="0 0 68 68" fill="none" aria-hidden="true"><circle cx="34" cy="34" r="31" stroke="currentColor" stroke-opacity="0.12" stroke-width="2"/><path d="M34 3 A31 31 0 0 1 65 34" stroke="var(--accent, #378eff)" stroke-width="2.4" stroke-linecap="round"/></svg><img class="ox-loader-logo" src="/assets/icons/icon-192.png" alt="OryvexVPN"></div><div class="ox-loader-text"><span class="ox-loader-title">OryvexVPN</span><span class="ox-loader-sub">Admin Console</span></div><div class="ox-loader-bar" aria-hidden="true"></div></div></div>
+  <div id="admin-root"></div>
+  <script defer src="/ox-alert-react.js?v=20261206v2"></script>
+  <script defer src="/admin.js?v=20261206v2"></script>
+</body>
+</html>
