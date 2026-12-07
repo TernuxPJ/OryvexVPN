@@ -1,0 +1,101 @@
+name: Sync Towix Exit Cities
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-towix-exits
+  cancel-in-progress: false
+
+jobs:
+  sync-exits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout OryvexVPN (Main Repo)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+
+      - name: Scan, Diversify & Verify Towix Exit Regions & Cities
+        run: |
+          PREV_RELAYS=$(python3 -c "import json; print(json.load(open('mirror/tor-exits-cities.json')).get('total_relays', 0))" || echo 0)
+          python3 tools/sync_towix_exits.py \
+            --out mirror/tor-exits-cities.json \
+            --existing mirror/tor-exits-cities.json \
+            --verify
+          python3 - <<PY
+          import json, sys
+          prev = int("${PREV_RELAYS}")
+          cur = int(json.load(open("mirror/tor-exits-cities.json")).get("total_relays", 0))
+          if prev > 0 and cur < int(prev * 0.7):
+              print(f"::error::Towix relay count dropped by >30% ({prev} -> {cur}); aborting sync.")
+              sys.exit(1)
+          print(f"[OK] Relay count check passed: {prev} -> {cur}")
+          PY
+
+      - name: Commit & Push to Main Repo (OryvexVPN)
+        run: |
+          git config user.name "oryvexofficial"
+          git config user.email "oryvex_official@proton.me"
+          git add mirror/tor-exits-cities.json
+          if git diff --cached --quiet; then
+            echo "No changes in main repo."
+            exit 0
+          fi
+          git commit -m "chore(towix): sync verified exit regions & cities directory [skip release]"
+          for attempt in 1 2 3 4; do
+            git fetch origin main
+            git rebase -X theirs origin/main || { git rebase --abort || true; }
+            if git push origin HEAD:main; then
+              echo "Main repo push succeeded on attempt ${attempt}."
+              exit 0
+            fi
+            echo "Push race on attempt ${attempt}, retrying in 3s..."
+            sleep 3
+          done
+          echo "Failed to push to main repo after 4 attempts."
+          exit 1
+
+      - name: Sync to Public Mirror Repo (OryvexVirtualVP)
+        env:
+          MIRROR_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN }}
+        run: |
+          if [ -z "${MIRROR_TOKEN:-}" ]; then
+            echo "MIRROR_GITHUB_TOKEN secret is not set; skipping mirror sync."
+            exit 0
+          fi
+          git clone --depth=1 "https://x-access-token:${MIRROR_TOKEN}@github.com/TernuxPJ/OryvexVirtualVP.git" /tmp/mirror_repo
+          mkdir -p /tmp/mirror_repo/mirror
+          cp mirror/tor-exits-cities.json /tmp/mirror_repo/mirror/tor-exits-cities.json
+          cd /tmp/mirror_repo
+          git config user.name "oryvexofficial"
+          git config user.email "oryvex_official@proton.me"
+          git add mirror/tor-exits-cities.json
+          if git diff --cached --quiet; then
+            echo "No changes in mirror repo."
+            exit 0
+          fi
+          git commit -m "chore(mirror): sync verified towix exit regions & cities directory"
+          for attempt in 1 2 3 4; do
+            git fetch origin main
+            git rebase -X theirs origin/main || { git rebase --abort || true; }
+            if git push origin HEAD:main; then
+              echo "Mirror repo push succeeded on attempt ${attempt}."
+              exit 0
+            fi
+            echo "Mirror push race on attempt ${attempt}, retrying in 3s..."
+            sleep 3
+          done
+          echo "Failed to push to mirror repo after 4 attempts."
+          exit 1

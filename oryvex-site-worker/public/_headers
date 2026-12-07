@@ -1,0 +1,33 @@
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=(), camera=(), microphone=()
+
+/assets/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *
+
+/assets/icons/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+
+/assets/services/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+
+/assets/protocols/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+
+/app.js
+  Cache-Control: public, max-age=300, s-maxage=3600, stale-while-revalidate=86400
+
+/style.css
+  Cache-Control: public, max-age=300, s-maxage=3600, stale-while-revalidate=86400
+
+/admin.js
+  Cache-Control: public, max-age=300, stale-while-revalidate=3600
+
+/admin.css
+  Cache-Control: public, max-age=300, stale-while-revalidate=3600
+
+/admin/*
+  X-Robots-Tag: noindex, nofollow
