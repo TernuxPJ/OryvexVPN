@@ -1804,14 +1804,16 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil(p: Pr
     if (path === '/api/site-config') return jsonResponse(await readSiteConfig(env), 200, 0);
     if (path === '/api/release') {
       return withEdgeCache(request, ctx, { maxAge: 300, sMaxAge: 600, swr: 3600 }, async () => {
-      const sys = await readSystemConfig(env);
-      const rel = await signReleaseAssets(env, buildReleasePayload(env, await fetchLatestRelease(env, sys), sys));
-      const olderReleases = await fetchOlderReleases(env, rel.tag || '', sys);
-      return jsonResponse({ ...rel, olderReleases }, 200, (rel.ok && rel.assets.length > 0) ? 60 : 0);
+        const sys = await readSystemConfig(env);
+        const rel = await signReleaseAssets(env, buildReleasePayload(env, await fetchLatestRelease(env, sys), sys));
+        const olderReleases = await fetchOlderReleases(env, rel.tag || '', sys);
+        return jsonResponse({ ...rel, olderReleases }, 200, (rel.ok && rel.assets.length > 0) ? 60 : 0);
+      });
     }
     if (path === '/api/notices') {
-      const cfg = await readSiteConfig(env);
-      return jsonResponse({ ok: true, notices: cfg.notices }, 200, 15);
+      return withEdgeCache(request, ctx, { maxAge: 60, sMaxAge: 300, swr: 900 }, async () => {
+        const cfg = await readSiteConfig(env);
+        return jsonResponse({ ok: true, notices: cfg.notices }, 200, 60);
       });
     }
     if (path === '/api/bypasslist') {
