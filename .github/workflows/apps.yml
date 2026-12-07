@@ -614,7 +614,7 @@ jobs:
           path: apps/desktop-src/core-bundle/towix-cache
 
       - name: Set up NuGet for WebView2
-        uses: NuGet/setup-nuget@d105a947828025cd7a980103c35ba2bfae586d0f # v2
+        uses: NuGet/setup-nuget@b26b823c478ee115be5c9403e62c90b0bf943843 # v3.1.0
 
       - name: Bootstrap Flutter project
         shell: pwsh
