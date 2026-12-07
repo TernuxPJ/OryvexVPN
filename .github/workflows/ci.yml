@@ -1,0 +1,513 @@
+name: ci
+
+# Complete Cross-Platform CI/CD Verification Suite (Every Section):
+#   1. Repo, Keystore, Kotlin KDoc, Tor-Removal, 8 Icons, Site Mirror Parity, UI Black&Blue/Zero-Shadow Audit, Worker/D1 & Workflow Pins
+#   2. Rust oryvexcore & C oryvex-bypass Tests
+#   3. Go Fox Core (go vet + race-checked unit tests)
+#   4. Flutter Shared (strict --fatal-infos --fatal-warnings), Android & Desktop Analyze + Unit Tests
+#   5. Windows PowerShell & NSIS Installer Live Compile Verification
+
+on:
+  push:
+    branches: [main, master]
+    paths-ignore:
+      - "docs/**"
+      - "branding/**"
+      - "**.md"
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.32.8"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  repo-and-worker-checks:
+    name: Repo, Icons, Detection, Worker & D1 Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Shell script syntax
+        run: |
+          set -euo pipefail
+          for f in \
+            oryvexcore/scripts/*.sh \
+            oryvexcore/bypass/*.sh \
+            apps/android-src/tool/*.sh \
+            apps/desktop-src/tool/*.sh \
+            tools/*.sh; do
+            bash -n "$f"
+          done
+
+      - name: Verify Android consistent keystore & in-place upgrade signing
+        run: |
+          set -euo pipefail
+          keytool -list -keystore apps/android-src/android/app/oryvex-default.jks \
+            -storepass "oryvex-consistent-key" -alias oryvex >/dev/null
+          grep -q "enableV1Signing = true" apps/android-src/android/app/build.gradle.kts
+          grep -q "enableV2Signing = true" apps/android-src/android/app/build.gradle.kts
+          grep -q "enableV3Signing = true" apps/android-src/android/app/build.gradle.kts
+
+      - name: Verify private repo hygiene, Kotlin KDoc, UI Black&Blue/Animations, Icons, Site Parity & Workflow Pins
+        run: |
+          set -euo pipefail
+          for d in changelogs bypasslist maintenance notice; do
+            test ! -e "$d" || { echo "::error::Public data folder $d should not exist in private repo"; exit 1; }
+          done
+          if grep -rnE "raw\.githubusercontent\.com|api\.github\.com|cdn\.jsdelivr\.net" apps/shared/lib/ | grep -v "OryvexVirtualVP"; then
+            echo "::error::Found leftover GitHub raw/API URL in apps/shared/lib/"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import pathlib, re, yaml
+          from collections import defaultdict
+
+          # Verify Tor removed from active routes
+          assert "'tor': 'Tor'" not in pathlib.Path("apps/shared/lib/src/core/settings.dart").read_text("utf-8")
+          assert "id: 'tor'" not in pathlib.Path("oryvex-site-worker/public/app.js").read_text("utf-8")
+
+          # Verify GitHub Pages site/ folder is removed and all 9 active protocol icons match app <-> worker
+          assert not pathlib.Path("site").exists(), "Legacy GitHub Pages site/ folder should be deleted"
+          icons = ["auto.svg", "wg.svg", "masque.svg", "mim.svg", "gool.svg", "bypass.svg", "fox.svg", "towix.svg", "xray.svg"]
+          for ic in icons:
+              a = (pathlib.Path("apps/shared/assets/protocols") / ic).read_bytes()
+              c = (pathlib.Path("oryvex-site-worker/public/assets/protocols") / ic).read_bytes()
+              assert a == c and len(a) > 200, f"Icon mismatch or empty: {ic}"
+
+          # Verify UI Real Black & Blue + zero BoxShadow + zero raw showDialog
+          for dart in sorted(pathlib.Path("apps/shared/lib/src/ui").rglob("*.dart")):
+              txt = dart.read_text("utf-8")
+              assert "BoxShadow(" not in txt, f"Found BoxShadow( in {dart}"
+              assert "0xFF6D4AFF" not in txt.upper(), f"Found purple 0xFF6D4AFF in {dart}"
+              assert not re.search(r"\bshowDialog<", txt), f"Found raw showDialog in {dart}; use showOxDialog"
+
+          # Verify Kotlin files have no unclosed nested /* comments inside KDoc
+          for kt in sorted(pathlib.Path("apps/android-src/android").rglob("*.kt")):
+              txt = kt.read_text("utf-8")
+              depth = 0
+              i = 0
+              while i < len(txt) - 1:
+                  if txt[i:i+2] == "/*":
+                      depth += 1
+                      i += 2
+                  elif txt[i:i+2] == "*/":
+                      depth -= 1
+                      assert depth >= 0, f"Unmatched */ in {kt}"
+                      i += 2
+                  else:
+                      i += 1
+              assert depth == 0, f"Unclosed /* comment (depth={depth}) in {kt}"
+
+          # Verify all workflow YAML files parse and action pins are consistent
+          refs = defaultdict(set)
+          for yml in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
+              txt = yml.read_text("utf-8")
+              yaml.safe_load(txt)
+              for m in re.finditer(r"uses:\s*([^\s#]+)", txt):
+                  if "@" in m.group(1):
+                      repo, ver = m.group(1).split("@", 1)
+                      refs[repo].add(ver)
+          bad = {k: sorted(v) for k, v in refs.items() if len(v) > 1}
+          assert not bad, f"Inconsistent workflow action pins: {bad}"
+          print("Hygiene, Kotlin KDoc, UI Black&Blue, Site Parity, 8 icons, and all workflow pins PASSED!")
+          PY
+
+      - name: Python and Node tests
+        run: |
+          python3 -m unittest discover -s tools/tests -p "test_*.py" -v
+          python3 -m unittest discover -s oryvexcore/scripts/tests -p "test_*.py" -v
+          node tools/tests/test_fox_webchannel.js
+          node tools/tests/test_cloudflare_worker.mjs
+
+      - name: Test website Windows & Android platform detection
+        run: |
+          node -e '
+          const fs = require("fs");
+          const code = fs.readFileSync("oryvex-site-worker/public/app.js", "utf8");
+          const m = code.match(/function detectOS\(\) \{[\s\S]*?\n  \}/);
+          if (!m) { console.error("detectOS() not found in app.js"); process.exit(1); }
+          const fn = new Function("navigator", m[0] + "\nreturn detectOS();");
+          const cases = [
+            ["Windows 11 x64", { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }, "windows"],
+            ["Android 14 ARM64", { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8)" }, "android"],
+            ["Linux x64", { userAgent: "Mozilla/5.0 (X11; Linux x86_64)" }, "linux"],
+          ];
+          for (const [name, nav, want] of cases) {
+            const res = fn(nav);
+            if (res !== want) {
+              console.error("FAIL:", name, "got", res, "want", want);
+              process.exit(1);
+            }
+            console.log("PASS:", name, "->", res);
+          }
+          '
+
+      - name: Audit oryvex-site-worker (JS, D1 schema.sql, Swiss-Obsidian SPA CSS, HTML, wrangler.toml)
+        run: |
+          set -euo pipefail
+          node --check oryvex-site-worker/public/app.js
+          node --check oryvex-site-worker/public/admin.js
+          node --check fox-relay/worker.js && node --check towix-relay/worker.js
+          python3 - <<'PY'
+          import pathlib, re, sqlite3
+
+          w = pathlib.Path("oryvex-site-worker")
+          toml = (w / "wrangler.toml").read_text("utf-8")
+          assert toml.index("routes =") < toml.index("[assets]"), "routes must be above [assets]"
+          assert "run_worker_first =" in toml, "run_worker_first missing"
+
+          css = (w / "public/style.css").read_text("utf-8")
+          assert ".woff2" in css, "Bundled .woff2 fonts missing in public/style.css"
+          assert not (w / "public/ox-alert-react.js").exists(), "Legacy 149KB ox-alert-react.js should remain removed"
+          for jsf in ["app.js", "admin.js"]:
+              assert "while (root.children.length >= 4)" not in (w / "public" / jsf).read_text("utf-8"), f"Infinite toast loop in {jsf}"
+
+          # Validate D1 schema.sql double-run idempotency
+          sql = (w / "schema.sql").read_text("utf-8")
+          con = sqlite3.connect(":memory:")
+          con.executescript(sql)
+          con.executescript(sql)
+          assert con.execute("SELECT COUNT(*) FROM bypass_services").fetchone()[0] >= 100
+          assert con.execute("SELECT COUNT(*) FROM changelogs").fetchone()[0] >= 2
+
+          # Validate shared admin.css, SPA shell, error pages, and admin HTML pages
+          admin_css = (w / "public/admin.css").read_text("utf-8")
+          assert len(admin_css) > 1000, "public/admin.css unexpectedly small"
+          for p in ["index.html", "404.html", "500.html", "503.html"]:
+              h = (w / "public" / p).read_text("utf-8")
+              assert "oryvex" in h.lower(), f"Brand missing in public/{p}"
+              assert not re.search(r"@gmail\.com|mailto:", h, re.I), f"Email found in public/{p}"
+          adm = ["index.html", "texts.html", "creator.html", "notices.html", "changelogs.html", "bypass.html", "faqs.html", "downloads.html", "settings.html", "login.html"]
+          for p in adm:
+              h = (w / "public/admin" / p).read_text("utf-8")
+              assert 'href="/admin.css' in h, f"Missing shared admin.css link in public/admin/{p}"
+              assert "ox-admin-header" not in h, f"Duplicate static admin header found in public/admin/{p}"
+              assert "oryvex" in h.lower(), f"Brand missing in public/admin/{p}"
+          print("oryvex-site-worker full audit PASSED (SPA shell + 10 admin HTML + shared admin.css + D1 + wrangler.toml)!")
+          PY
+
+  rust-and-bypass-tests:
+    name: Rust Core & C Bypass (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: oryvexcore -> target
+          key: ci-core-ubuntu-latest
+
+      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+
+      - name: Run Rust core unit tests
+        working-directory: oryvexcore
+        run: cargo test --lib
+
+      - name: Build C bypass engine (Linux native)
+        run: bash oryvexcore/bypass/build.sh native /tmp/bypass-linux
+
+  go-fox-and-lite-tests:
+    name: Go Fox Core
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: fox/core/go.mod
+          cache-dependency-path: fox/core/go.sum
+
+      - name: Vet & test Fox core (race detector enabled)
+        working-directory: fox/core
+        run: |
+          go vet ./...
+          go test -race ./...
+
+  flutter-shared-and-android:
+    name: Flutter Shared, Android & Desktop Analyze + Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Strict analyze & test apps/shared (zero warnings, zero infos)
+        working-directory: apps/shared
+        run: |
+          flutter pub get
+          flutter analyze --fatal-infos --fatal-warnings
+          flutter test
+
+      - name: Analyze & test apps/android-src
+        working-directory: apps/android-src
+        run: |
+          bash tool/bootstrap.sh
+          flutter analyze --no-fatal-infos
+          flutter test
+
+      - name: Analyze & test apps/desktop-src
+        working-directory: apps/desktop-src
+        run: |
+          bash tool/bootstrap.sh
+          flutter analyze --no-fatal-infos
+          flutter test
+
+  windows-installer-check:
+    name: Windows PowerShell & Inno Setup 6 Live Compile Check
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Validate PowerShell installer scripts
+        shell: pwsh
+        run: |
+          $scripts = @(
+            "installer/windows/build-installer.ps1",
+            "installer/windows/sign-release.ps1"
+          )
+          foreach ($s in $scripts) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $s), [ref]$null, [ref]$errors) | Out-Null
+            if ($errors -and $errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error "$s : $($_.Message)" }
+              exit 1
+            }
+            Write-Host "OK: $s"
+          }
+
+      - name: Live-compile Modern Inno Setup 6 installer (OryvexVPN.iss)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $src = Join-Path $env:TEMP "oryvex-inno-ci-src"
+          $out = Join-Path $env:TEMP "oryvex-inno-ci-out"
+          if (Test-Path $src) { Remove-Item -Recurse -Force $src }
+          if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+          New-Item -ItemType Directory -Force -Path (Join-Path $src "core") | Out-Null
+          Set-Content -Path (Join-Path $src "OryvexVPN.exe") -Value "ci-stub"
+          foreach ($b in @("oryvexcore.exe", "xray.exe")) {
+            Set-Content -Path (Join-Path $src "core\$b") -Value "ci-stub"
+          }
+          & .\installer\windows\build-installer.ps1 -Source $src -Version "3.9.9" -OutDir $out
+          $exe = Join-Path $out "OryvexVPN-Setup-3.9.9-x64.exe"
+          if (-not (Test-Path $exe)) { throw "Inno Setup installer was not created: $exe" }
+          $len = (Get-Item $exe).Length
+          Write-Host "[OK] Live Inno Setup 6 installer compiled cleanly: $exe ($len bytes)"
+          if ($len -lt 200000) { throw "Installer unexpectedly small ($len bytes)" }
+
+
+  xray-download-verification:
+    name: Verify Windows & Android Xray-core Downloads
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Verify Xray-core v25.3.6 downloads (Windows x64, Android arm64-v8a, Android armeabi-v7a)
+        run: |
+          set -euo pipefail
+          XRAY_VER="v25.3.6"
+          mkdir -p /tmp/xray-test/win64 /tmp/xray-test/arm64 /tmp/xray-test/arm32
+
+          echo "=== [1/3] Windows x64 (Xray-windows-64.zip) ==="
+          curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-windows-64.zip" -o /tmp/xray-test/win64.zip
+          unzip -o -j /tmp/xray-test/win64.zip xray.exe geoip.dat geosite.dat -d /tmp/xray-test/win64
+          test -s /tmp/xray-test/win64/xray.exe
+          test -s /tmp/xray-test/win64/geoip.dat
+          test -s /tmp/xray-test/win64/geosite.dat
+          file /tmp/xray-test/win64/xray.exe
+
+          echo "=== [2/3] Android arm64-v8a (Xray-android-arm64-v8a.zip) ==="
+          curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-android-arm64-v8a.zip" -o /tmp/xray-test/arm64.zip
+          unzip -o -j /tmp/xray-test/arm64.zip xray -d /tmp/xray-test/arm64
+          test -s /tmp/xray-test/arm64/xray
+          file /tmp/xray-test/arm64/xray
+
+          echo "=== [3/3] Android armeabi-v7a (arm32-v7a with linux fallback) ==="
+          if ! curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-android-arm32-v7a.zip" -o /tmp/xray-test/arm32.zip; then
+            curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-linux-arm32-v7a.zip" -o /tmp/xray-test/arm32.zip
+          fi
+          unzip -o -j /tmp/xray-test/arm32.zip xray -d /tmp/xray-test/arm32
+          test -s /tmp/xray-test/arm32/xray
+          file /tmp/xray-test/arm32/xray
+
+          sha256sum /tmp/xray-test/win64/xray.exe /tmp/xray-test/arm64/xray /tmp/xray-test/arm32/xray
+          echo "[OK] All 3 Xray-core download packages verified!"
+
+  tor-towix-android-ci-test:
+    name: Tor / Towix Core Live Pre-Bootstrap & Android Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: oryvexcore -> target
+          key: ci-tor-android-ubuntu-latest
+
+      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+
+      - name: Test Rust Tor/Towix core (features tor,tor-exit-country) & live pre-bootstrap cache
+        working-directory: oryvexcore
+        run: |
+          set -euo pipefail
+          cargo test --lib --features tor,tor-exit-country
+          cargo build --release --features tor,tor-exit-country
+          mkdir -p /tmp/towix-android-seed
+          timeout 150 ./target/release/oryvexcore --towix-seed-cache /tmp/towix-android-seed
+          TOTAL_BYTES=$(du -sb /tmp/towix-android-seed | awk '{print $1}')
+          echo "Seeded Towix consensus cache size: ${TOTAL_BYTES} bytes"
+          test "${TOTAL_BYTES}" -ge 262144
+          ls -lh /tmp/towix-android-seed
+          echo "[OK] Tor/Towix consensus pre-bootstrap verified for Android bundling!"
+
+  tor-towix-windows-ci-test:
+    name: Tor / Towix Core Live Test (Windows)
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: oryvexcore -> target
+          key: ci-tor-windows-2022
+
+      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+
+      - name: Install NASM for BoringSSL assembly on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $nasmRoot = Join-Path $env:TEMP "nasm-win64"
+          $nasmZip = Join-Path $env:TEMP "nasm-2.16.03-win64.zip"
+          try {
+            Invoke-WebRequest -UseBasicParsing -Uri "https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/win64/nasm-2.16.03-win64.zip" -OutFile $nasmZip
+            if (Test-Path $nasmRoot) { Remove-Item -Recurse -Force $nasmRoot }
+            Expand-Archive -Force $nasmZip $nasmRoot
+            $nasmExe = Get-ChildItem -Path $nasmRoot -Recurse -Filter "nasm.exe" | Select-Object -First 1
+            if ($nasmExe) {
+              $nasmDir = $nasmExe.DirectoryName
+              Add-Content -Path $env:GITHUB_PATH -Value $nasmDir
+              $env:PATH = "$nasmDir;$env:PATH"
+            }
+          } catch {
+            Write-Warning "Direct nasm.us download failed ($_); falling back to choco"
+            choco install -y nasm --no-progress
+            if (Test-Path "C:\Program Files\NASM") {
+              Add-Content -Path $env:GITHUB_PATH -Value "C:\Program Files\NASM"
+              $env:PATH = "C:\Program Files\NASM;$env:PATH"
+            }
+          }
+          nasm -v
+
+      - name: Build & test Tor/Towix core + live Windows consensus pre-bootstrap
+        working-directory: oryvexcore
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          cargo test --lib --features tor,tor-exit-country
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed with exit code $LASTEXITCODE" }
+          cargo build --release --features tor,tor-exit-country
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed with exit code $LASTEXITCODE" }
+          $seedDir = Join-Path $env:TEMP "oryvex-towix-win-seed"
+          if (Test-Path $seedDir) { Remove-Item -Recurse -Force $seedDir }
+          New-Item -ItemType Directory -Force -Path $seedDir | Out-Null
+          $proc = Start-Process -FilePath ".\target\release\oryvexcore.exe" -ArgumentList "--towix-seed-cache", $seedDir -NoNewWindow -PassThru
+          if (-not $proc.WaitForExit(150000)) {
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            throw "Windows Towix pre-bootstrap timed out after 150s"
+          }
+          if ($proc.ExitCode -ne 0) {
+            throw "oryvexcore.exe --towix-seed-cache exited with code $($proc.ExitCode)"
+          }
+          $totalBytes = (Get-ChildItem -Path $seedDir -Recurse -File | Measure-Object -Property Length -Sum).Sum
+          Write-Host "Windows Towix consensus cache size: $totalBytes bytes"
+          if ($totalBytes -lt 262144) {
+            throw "Windows Towix cache too small ($totalBytes bytes < 256 KB)"
+          }
+          Get-ChildItem -Path $seedDir
+          Write-Host "[OK] Tor/Towix core verified cleanly on Windows!"
+
+  verify-all-connections:
+    name: Verify All 9 Connections, Zero-Dallas Towix & Site Worker (E2E)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Verify all 9 protocol icons, Zero-Dallas Towix mirror & Rust --tor-exclude-ips
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          protos = ["auto", "wg", "masque", "mim", "gool", "bypass", "fox", "towix", "xray"]
+          for p in protos:
+              assert Path(f"apps/shared/assets/protocols/{p}.svg").is_file(), f"Missing app icon {p}.svg"
+              assert Path(f"oryvex-site-worker/public/assets/protocols/{p}.svg").is_file(), f"Missing site icon {p}.svg"
+          for removed in ("astral", "cbypass", "vpngate"):
+              assert not Path(f"apps/shared/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in app"
+              assert not Path(f"oryvex-site-worker/public/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in site"
+          towix = json.loads(Path("mirror/tor-exits-cities.json").read_text(encoding="utf-8"))
+          assert len(towix.get("countries", [])) >= 20, "Towix exit directory too small"
+          assert "dallas" not in json.dumps(towix).lower(), "Dallas leaked in tor-exits-cities.json"
+          cli_rs = Path("oryvexcore/src/cli.rs").read_text(encoding="utf-8")
+          assert "--tor-exclude-ips" in cli_rs, "Missing --tor-exclude-ips in cli.rs"
+          print(f"[OK] 9 protocol icons + Zero-Dallas Towix ({len(towix['countries'])} countries) + Rust --tor-exclude-ips verified!")
+          PY
+      - name: Verify oryvex-site-worker (JS syntax, TypeScript typecheck & static snapshots)
+        working-directory: oryvex-site-worker
+        run: |
+          node --check public/admin.js
+          node --check public/app.js
+          test -f public/maintenance/maintenance.txt
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          echo "[OK] oryvex-site-worker typecheck & static snapshots verified!"

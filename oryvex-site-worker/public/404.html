@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>404 — Page Not Found · OryvexVPN</title>
+<meta name="robots" content="noindex,follow">
+<meta name="theme-color" content="#04060A">
+<link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/icon-180.png">
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Geist-Regular.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Geist-SemiBold.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/GeistMono-Regular.woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=20261206v2">
+<script>
+(function(){
+  try {
+    var t = localStorage.getItem('oryvex-site-theme') || 'dark';
+    if (t === 'light') document.documentElement.setAttribute('data-theme', 'light');
+  } catch (e) {}
+})();
+</script>
+<style>
+  .ox-404-main { max-width: 720px; margin: 0 auto; padding: 9rem 1.25rem 6rem; width: 100%; }
+  .ox-404-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 3rem 2rem;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .ox-404-card::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent-hover), transparent);
+  }
+  .ox-404-code {
+    font-family: var(--font-mono);
+    font-size: clamp(4rem, 11vw, 6.5rem);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.05em;
+    color: var(--accent-hover);
+  }
+  .ox-404-drawer {
+    position: fixed; inset: 0; z-index: 80;
+    background: rgba(5, 7, 11, 0.72);
+    backdrop-filter: blur(8px);
+    display: none; align-items: flex-start; justify-content: flex-end;
+    padding: 1rem;
+  }
+  .ox-404-drawer.open { display: flex; }
+  .ox-404-drawer-panel {
+    width: min(300px, 100%);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 1.15rem;
+  }
+</style>
+</head>
+<body class="bg-bg text-main min-h-screen flex flex-col">
+
+<!-- Exact Main-Page Floating Header -->
+<header class="ox-floating-nav">
+  <div class="w-full flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <a href="/" class="whitespace-nowrap shrink-0 inline-flex items-center gap-2.5 font-extrabold text-base tracking-tight text-main">
+        <img width="30" height="30" class="rounded-xl shrink-0" src="/assets/icons/icon-256.png" alt="OryvexVPN">
+        <span>OryvexVPN</span>
+      </a>
+    </div>
+
+    <nav aria-label="Primary Navigation" class="ox-nav-pills">
+      <a href="/" class="ox-nav-link">Home</a>
+      <a href="/downloads" class="ox-nav-link">Downloads</a>
+      <a href="/protocols" class="ox-nav-link">Protocols</a>
+      <a href="/locations" class="ox-nav-link">Locations</a>
+      <a href="/bypass" class="ox-nav-link">Bypass List</a>
+      <a href="/changelog" class="ox-nav-link">Changelog</a>
+      <a href="https://myip.oryvex.top" class="ox-nav-link">MyIP</a>
+    </nav>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <a href="/status" id="header-status-pill" aria-label="System Status" class="whitespace-nowrap shrink-0 inline-flex items-center gap-2 h-9 px-3 rounded-full border border-line bg-surface hover:border-accent text-xs font-semibold text-main transition">
+        <span data-sdot class="ox-dot-live"></span>
+        <span data-stxt class="hidden sm:inline">Operational</span>
+      </a>
+      <a href="/downloads" class="whitespace-nowrap shrink-0 hidden sm:inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-full bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Download</span>
+      </a>
+      <button type="button" id="menu-btn" aria-label="Open navigation menu" aria-expanded="false" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-full border border-line bg-surface text-main">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div id="mobile-drawer" class="ox-404-drawer" aria-hidden="true">
+  <div class="ox-404-drawer-panel">
+    <div class="flex items-center justify-between mb-3">
+      <span class="font-bold text-sm text-main">Navigation</span>
+      <button type="button" id="drawer-close" class="w-8 h-8 rounded-full border border-line bg-surface-2 text-main inline-flex items-center justify-center">✕</button>
+    </div>
+    <nav class="flex flex-col gap-1">
+      <a href="/" class="flex items-center h-10 px-4 rounded-full text-sm font-semibold text-main hover:bg-surface-2">Home</a>
+      <a href="/downloads" class="flex items-center h-10 px-4 rounded-full text-sm font-semibold text-main hover:bg-surface-2">Downloads</a>
+      <a href="/protocols" class="flex items-center h-10 px-4 rounded-full text-sm font-semibold text-main hover:bg-surface-2">Protocols</a>
+      <a href="/locations" class="flex items-center h-10 px-4 rounded-full text-sm font-semibold text-main hover:bg-surface-2">Locations</a>
+      <a href="/bypass" class="flex items-center h-10 px-4 rounded-full text-sm font-semibold text-main hover:bg-surface-2">Bypass List</a>
+      <a href="/changelog" class="flex items-center h-10 px-4 rounded-full text-sm font-semibold text-main hover:bg-surface-2">Changelog</a>
+      <a href="https://myip.oryvex.top" class="flex items-center h-10 px-4 rounded-full text-sm font-semibold text-main hover:bg-surface-2">MyIP</a>
+      <a href="/status" class="flex items-center h-10 px-4 rounded-full text-sm font-semibold text-main hover:bg-surface-2">Status</a>
+    </nav>
+  </div>
+</div>
+
+<main class="ox-404-main flex-1 flex items-center justify-center">
+  <section class="ox-404-card w-full">
+    <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full border border-accent bg-accent-wash font-mono text-xs font-semibold text-accent mb-5">
+      ERROR 404
+    </div>
+    <div class="ox-404-code">404</div>
+    <h1 class="text-2xl sm:text-3xl font-bold text-main mt-4 tracking-tight">Page Not Found</h1>
+    <p class="text-sm text-muted mt-3 max-w-md mx-auto leading-relaxed">
+      The page you requested does not exist or may have moved. Choose a destination below to continue exploring OryvexVPN.
+    </p>
+    <div class="flex flex-wrap items-center justify-center gap-3 mt-7">
+      <a href="/" class="inline-flex items-center justify-center h-10 px-5 rounded-full bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition">Back to Home</a>
+      <a href="/downloads" class="inline-flex items-center justify-center h-10 px-5 rounded-full border border-line bg-surface-2 hover:border-accent text-main text-xs font-semibold transition">Downloads</a>
+      <a href="https://myip.oryvex.top" class="inline-flex items-center justify-center h-10 px-5 rounded-full border border-line bg-surface-2 hover:border-accent text-main text-xs font-semibold transition">MyIP</a>
+    </div>
+  </section>
+</main>
+
+<!-- Exact Main-Page Footer -->
+<footer class="border-t border-line bg-surface mt-auto">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-14">
+    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 pb-10 border-b border-line">
+      <div>
+        <a href="/" class="inline-flex items-center gap-2.5 font-extrabold text-base text-main">
+          <img width="28" height="28" class="rounded-xl" src="/assets/icons/icon-256.png" alt="OryvexVPN">
+          <span>OryvexVPN</span>
+        </a>
+        <p class="text-xs text-muted mt-3 leading-relaxed">Private multi-route VPN for Windows 10/11 and Android 7.0+.</p>
+        <div class="flex flex-wrap gap-1.5 mt-4">
+          <span class="px-2.5 py-1 rounded-full border border-line bg-surface-2 font-mono text-xs text-muted">Windows x64</span>
+          <span class="px-2.5 py-1 rounded-full border border-line bg-surface-2 font-mono text-xs text-muted">Android 7.0+</span>
+        </div>
+      </div>
+      <div>
+        <div class="text-xs font-bold uppercase tracking-wider text-soft mb-3">Platform</div>
+        <ul class="space-y-2 text-sm text-muted">
+          <li><a href="/" class="hover:text-main transition">Home</a></li>
+          <li><a href="/downloads" class="hover:text-main transition">Downloads</a></li>
+          <li><a href="/protocols" class="hover:text-main transition">Protocols</a></li>
+          <li><a href="/locations" class="hover:text-main transition">Locations</a></li>
+        </ul>
+      </div>
+      <div>
+        <div class="text-xs font-bold uppercase tracking-wider text-soft mb-3">Resources</div>
+        <ul class="space-y-2 text-sm text-muted">
+          <li><a href="/bypass" class="hover:text-main transition">Bypass List</a></li>
+          <li><a href="/changelog" class="hover:text-main transition">Changelog</a></li>
+          <li><a href="https://myip.oryvex.top" class="hover:text-main transition">MyIP</a></li>
+          <li><a href="/status" class="hover:text-main transition">Status</a></li>
+          <li><a href="/privacy" class="hover:text-main transition">Privacy Policy</a></li>
+        </ul>
+      </div>
+      <div>
+        <div class="text-xs font-bold uppercase tracking-wider text-soft mb-3">Direct Builds</div>
+        <ul class="space-y-2 text-sm text-muted">
+          <li><a href="https://oryvex.top/download/latest/windows-installer" class="hover:text-main transition">Windows Installer (.exe)</a></li>
+          <li><a href="https://oryvex.top/download/latest/windows-portable" class="hover:text-main transition">Windows Portable (.zip)</a></li>
+          <li><a href="https://oryvex.top/download/latest/android-arm64" class="hover:text-main transition">Android ARM64 (.apk)</a></li>
+          <li><a href="https://oryvex.top/download/latest/android-universal" class="hover:text-main transition">Android Universal (.apk)</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <span class="font-mono text-xs text-muted">OryvexVPN · Created by <strong class="text-main">Muvixo</strong></span>
+      <div class="flex flex-wrap items-center gap-3">
+        <a href="https://myip.oryvex.top" class="inline-flex items-center gap-2 h-9 px-3.5 rounded-full border border-line bg-surface-2 text-xs font-semibold text-main hover:border-accent transition">MyIP</a>
+        <a href="/status" id="footer-status-pill" class="inline-flex items-center gap-2 h-9 px-3.5 rounded-full border border-line bg-surface-2 text-xs font-semibold text-main hover:border-accent transition">
+          <span data-sdot class="ox-dot-live"></span>
+          <span data-stxt>All systems operational</span>
+        </a>
+        <a href="/downloads" class="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-full bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Get OryvexVPN</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script>
+var menuBtn = document.getElementById('menu-btn');
+var drawer = document.getElementById('mobile-drawer');
+var drawerClose = document.getElementById('drawer-close');
+if (menuBtn && drawer) menuBtn.addEventListener('click', function() { drawer.classList.add('open'); });
+if (drawerClose && drawer) drawerClose.addEventListener('click', function() { drawer.classList.remove('open'); });
+if (drawer) drawer.addEventListener('click', function(e) { if (e.target === drawer) drawer.classList.remove('open'); });
+</script>
+</body>
+</html>
