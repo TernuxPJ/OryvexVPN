@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>Protocols — 9 Adaptive Routing Engines · OryvexVPN</title>
+  <meta name="description" content="Explore all 9 OryvexVPN engines: Auto, WireGuard, MASQUE, MASQUE², Gool, DPI Bypass v2, Fox, Towix Core, and Xray.">
+  <link rel="canonical" href="https://oryvex.top/protocols/">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14121d" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="OryvexVPN">
+  <meta property="og:title" content="Protocols — 9 Adaptive Routing Engines · OryvexVPN">
+  <meta property="og:description" content="Explore all 9 OryvexVPN engines: Auto, WireGuard, MASQUE, MASQUE², Gool, DPI Bypass v2, Fox, Towix Core, and Xray.">
+  <meta property="og:url" content="https://oryvex.top/protocols/">
+  <meta property="og:image" content="https://oryvex.top/assets/icons/og-default.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Protocols — 9 Adaptive Routing Engines · OryvexVPN">
+  <meta name="twitter:description" content="Explore all 9 OryvexVPN engines: Auto, WireGuard, MASQUE, MASQUE², Gool, DPI Bypass v2, Fox, Towix Core, and Xray.">
+  <meta name="twitter:image" content="https://oryvex.top/assets/icons/og-default.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/icon-180.png">
+  <link rel="alternate" type="application/atom+xml" title="OryvexVPN Changelog" href="/api/changelog.xml">
+  <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Inter-Regular.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/InterDisplay-Bold.woff2" crossorigin>
+  <script src="/theme-init.js"></script>
+  <link rel="stylesheet" href="/assets/css/site.5dc187e948.css">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"OryvexVPN","url":"https://oryvex.top","logo":"https://oryvex.top/assets/icons/icon-512.png","sameAs":["https://github.com/TernuxPJ/OryvexVPN"]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"OryvexVPN","url":"https://oryvex.top"}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://oryvex.top/"},{"@type":"ListItem","position":2,"name":"Protocols","item":"https://oryvex.top/protocols/"}]}</script>
+</head>
+<body>
+  
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div id="ox-bar-slot" class="bar-slot"></div>
+  <div id="ox-top-sentinel" aria-hidden="true"></div>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div class="header-brand">
+        <a class="brand-link" href="/">
+          <img class="brand-mark" src="/assets/icons/icon-192.png" alt="OryvexVPN" width="28" height="28">
+          <span>Oryvex<span class="brand-vpn">VPN</span></span>
+        </a>
+        <span class="ver-badge" data-live-version>…</span>
+      </div>
+      <nav class="desktop-nav" aria-label="Primary">
+        <div class="nav-drop" data-open="false">
+          <button type="button" class="nav-trigger" aria-expanded="false" aria-haspopup="true">Product <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <div class="nav-menu">
+            <a href="/protocols/" aria-current="page"><strong>Protocols</strong><small>9 adaptive routing engines</small></a>
+            <a href="/locations/"><strong>Locations</strong><small>Towix exit countries &amp; cities</small></a>
+            <a href="/bypass/"><strong>Bypass List</strong><small>Per-engine service compatibility</small></a>
+          </div>
+        </div>
+        <a class="nav-link" href="/downloads/">Downloads</a>
+        <a class="nav-link" href="/changelog/">Changelog</a>
+        <a class="nav-link" href="/status/">Status</a>
+        <div class="nav-drop" data-open="false">
+          <button type="button" class="nav-trigger" aria-expanded="false" aria-haspopup="true">More <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <div class="nav-menu">
+            <a href="/about/"><strong>About</strong><small>Architecture &amp; principles</small></a>
+            <a href="/faq/"><strong>FAQ</strong><small>Common questions</small></a>
+            <a href="/privacy/"><strong>Privacy</strong><small>Data &amp; retention policy</small></a>
+            <a href="https://myip.oryvex.top" rel="noopener noreferrer"><strong>MyIP Diagnostic</strong><small>Check exit IP &amp; ASN</small></a>
+          </div>
+        </div>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="ox-theme-btn" aria-label="Toggle color theme"><svg class="ic-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><svg class="ic-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+        <a class="btn btn-primary btn-sm header-dl" href="/downloads/">Get Oryvex VPN</a>
+        <button type="button" class="icon-btn menu-btn" id="ox-menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="ox-drawer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      </div>
+    </div>
+  </header>
+  <div id="ox-drawer-backdrop" class="drawer-backdrop" data-open="false"></div>
+  <nav id="ox-drawer" class="mobile-drawer" data-open="false" aria-label="Mobile navigation">
+    <div class="drawer-head">
+      <span class="brand-link"><img class="brand-mark" src="/assets/icons/icon-192.png" alt="" width="24" height="24"><span>OryvexVPN</span></span>
+      <button type="button" class="icon-btn" id="ox-drawer-close" aria-label="Close menu">×</button>
+    </div>
+    <div class="drawer-group">
+      <span class="drawer-group-title">Product</span>
+      <a class="drawer-link" href="/">Home</a>
+      <a class="drawer-link" href="/downloads/">Downloads</a>
+      <a class="drawer-link" href="/protocols/" aria-current="page">Protocols (9)</a>
+      <a class="drawer-link" href="/locations/">Locations</a>
+      <a class="drawer-link" href="/bypass/">Bypass List</a>
+    </div>
+    <div class="drawer-group">
+      <span class="drawer-group-title">Transparency &amp; Info</span>
+      <a class="drawer-link" href="/changelog/">Changelog</a>
+      <a class="drawer-link" href="/status/">System Status</a>
+      <a class="drawer-link" href="/faq/">FAQ</a>
+      <a class="drawer-link" href="/about/">About</a>
+      <a class="drawer-link" href="/privacy/">Privacy Policy</a>
+      <a class="drawer-link" href="https://myip.oryvex.top" rel="noopener noreferrer">MyIP Diagnostic</a>
+    </div>
+  </nav>
+  <main id="main-content">
+    <nav class="wrap breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li aria-current="page">Protocols</li></ol></nav>
+    
+    <section class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="t-cap">Routing Engines</span>
+          <h1 class="t-h1">All 9 OryvexVPN Protocols</h1>
+          <p class="t-lead">Ratings are qualitative indicators of typical behavior — not synthetic benchmarks. Open any protocol for its traffic flow diagram, strengths, limits, and recommended settings.</p>
+        </div>
+        <div class="field-wrap">
+          <label class="field-label" for="proto-filter">Filter protocols</label>
+          <input id="proto-filter" class="field-input" type="search" placeholder="Search by name, transport, or use case..." data-filter-input="[data-proto-card]" data-filter-empty="proto-empty">
+        </div>
+        <div class="grid-3">
+      <a class="card card-link" href="/protocols/auto/" data-proto-card data-search="Auto Adaptive Adaptive Smart multi-engine race and automatic failover Probes WireGuard, MASQUE, MASQUE², and Gool in parallel and locks onto the fastest reachable route for your current network.">
+        <div class="proto-head">
+          <img class="proto-icon" src="/assets/protocols/auto.svg" alt="" width="38" height="38" loading="lazy">
+          <div>
+            <h2 class="t-h3">Auto</h2>
+            <span class="t-cap">Adaptive · Adaptive</span>
+          </div>
+        </div>
+        <p class="t-small">Probes WireGuard, MASQUE, MASQUE², and Gool in parallel and locks onto the fastest reachable route for your current network.</p>
+        <div class="rating-row">
+          <span class="pill">Speed: Very High</span>
+          <span class="pill pill-brand">Stealth: High</span>
+        </div>
+      </a>
+      <a class="card card-link" href="/protocols/wireguard/" data-proto-card data-search="WireGuard Tunnel Single-hop UDP Modern low-overhead UDP tunnel with endpoint scanning Uses Noise protocol cryptography with automated Cloudflare endpoint scanning and optional obfuscation headers for low-latency throughput.">
+        <div class="proto-head">
+          <img class="proto-icon" src="/assets/protocols/wg.svg" alt="" width="38" height="38" loading="lazy">
+          <div>
+            <h2 class="t-h3">WireGuard</h2>
+            <span class="t-cap">Tunnel · Single-hop UDP</span>
+          </div>
+        </div>
+        <p class="t-small">Uses Noise protocol cryptography with automated Cloudflare endpoint scanning and optional obfuscation headers for low-latency throughput.</p>
+        <div class="rating-row">
+          <span class="pill">Speed: Very High</span>
+          <span class="pill pill-brand">Stealth: Medium</span>
+        </div>
+      </a>
+      <a class="card card-link" href="/protocols/masque/" data-proto-card data-search="MASQUE Stealth HTTP/3 QUIC RFC 9298 CONNECT-UDP inside standard HTTP/3 QUIC Encapsulates tunnel traffic inside standards-compliant HTTP/3 (QUIC) TLS 1.3 streams so it blends into ordinary encrypted web traffic.">
+        <div class="proto-head">
+          <img class="proto-icon" src="/assets/protocols/masque.svg" alt="" width="38" height="38" loading="lazy">
+          <div>
+            <h2 class="t-h3">MASQUE</h2>
+            <span class="t-cap">Stealth · HTTP/3 QUIC</span>
+          </div>
+        </div>
+        <p class="t-small">Encapsulates tunnel traffic inside standards-compliant HTTP/3 (QUIC) TLS 1.3 streams so it blends into ordinary encrypted web traffic.</p>
+        <div class="rating-row">
+          <span class="pill">Speed: High</span>
+          <span class="pill pill-brand">Stealth: High</span>
+        </div>
+      </a>
+      <a class="card card-link" href="/protocols/masque2/" data-proto-card data-search="MASQUE² Stealth Double-hop H3 Nested double-hop MASQUE-in-MASQUE HTTP/3 tunnel Chains two independent MASQUE HTTP/3 hops to isolate entry and exit edges on networks with aggressive per-edge throttling.">
+        <div class="proto-head">
+          <img class="proto-icon" src="/assets/protocols/mim.svg" alt="" width="38" height="38" loading="lazy">
+          <div>
+            <h2 class="t-h3">MASQUE²</h2>
+            <span class="t-cap">Stealth · Double-hop H3</span>
+          </div>
+        </div>
+        <p class="t-small">Chains two independent MASQUE HTTP/3 hops to isolate entry and exit edges on networks with aggressive per-edge throttling.</p>
+        <div class="rating-row">
+          <span class="pill">Speed: Medium-High</span>
+          <span class="pill pill-brand">Stealth: Very High</span>
+        </div>
+      </a>
+      <a class="card card-link" href="/protocols/gool/" data-proto-card data-search="Gool Stealth Dual-edge Dual-edge chained carrier for ISP edge recovery Routes traffic through a chained dual-edge carrier architecture designed to stay reachable when single-edge routes are blackholed.">
+        <div class="proto-head">
+          <img class="proto-icon" src="/assets/protocols/gool.svg" alt="" width="38" height="38" loading="lazy">
+          <div>
+            <h2 class="t-h3">Gool</h2>
+            <span class="t-cap">Stealth · Dual-edge</span>
+          </div>
+        </div>
+        <p class="t-small">Routes traffic through a chained dual-edge carrier architecture designed to stay reachable when single-edge routes are blackholed.</p>
+        <div class="rating-row">
+          <span class="pill">Speed: High</span>
+          <span class="pill pill-brand">Stealth: Very High</span>
+        </div>
+      </a>
+      <a class="card card-link" href="/protocols/bypass/" data-proto-card data-search="DPI Bypass v2 Local DPI Local Desync Local C11 packet desynchronization without remote relay overhead Runs locally on your device using a native C11 engine with per-network learned strategies, TLS ClientHello fragmentation, Auto-TTL decoys, and encrypted DoH.">
+        <div class="proto-head">
+          <img class="proto-icon" src="/assets/protocols/bypass.svg" alt="" width="38" height="38" loading="lazy">
+          <div>
+            <h2 class="t-h3">DPI Bypass v2</h2>
+            <span class="t-cap">Local DPI · Local Desync</span>
+          </div>
+        </div>
+        <p class="t-small">Runs locally on your device using a native C11 engine with per-network learned strategies, TLS ClientHello fragmentation, Auto-TTL decoys, and encrypted DoH.</p>
+        <div class="rating-row">
+          <span class="pill">Speed: Very High</span>
+          <span class="pill pill-brand">Stealth: High</span>
+        </div>
+      </a>
+      <a class="card card-link" href="/protocols/fox/" data-proto-card data-search="Fox Bridge Relay + WG Firefox Account VPN bridge with optional personal Cloudflare Worker relay Connects through a native WireGuard-based bridge with optional personal Cloudflare Worker relay forwarding when direct ingress is restricted.">
+        <div class="proto-head">
+          <img class="proto-icon" src="/assets/protocols/fox.svg" alt="" width="38" height="38" loading="lazy">
+          <div>
+            <h2 class="t-h3">Fox</h2>
+            <span class="t-cap">Bridge · Relay + WG</span>
+          </div>
+        </div>
+        <p class="t-small">Connects through a native WireGuard-based bridge with optional personal Cloudflare Worker relay forwarding when direct ingress is restricted.</p>
+        <div class="rating-row">
+          <span class="pill">Speed: High</span>
+          <span class="pill pill-brand">Stealth: High</span>
+        </div>
+      </a>
+      <a class="card card-link" href="/protocols/towix/" data-proto-card data-search="Towix Core Onion Multi-hop Onion Obfuscated multi-hop onion routing with country &amp; city exit targeting Multi-hop encrypted onion routing with warm bridge cache, live GeoIP verification, and selectable exit countries and cities. City selection uses bounded live GeoIP probing with strict mode and clear fallback behavior when a specific city has no reachable exit.">
+        <div class="proto-head">
+          <img class="proto-icon" src="/assets/protocols/towix.svg" alt="" width="38" height="38" loading="lazy">
+          <div>
+            <h2 class="t-h3">Towix Core</h2>
+            <span class="t-cap">Onion · Multi-hop Onion</span>
+          </div>
+        </div>
+        <p class="t-small">Multi-hop encrypted onion routing with warm bridge cache, live GeoIP verification, and selectable exit countries and cities. City selection uses bounded live GeoIP probing with strict mode and clear fallback behavior when a specific city has no reachable exit.</p>
+        <div class="rating-row">
+          <span class="pill">Speed: Medium</span>
+          <span class="pill pill-brand">Stealth: Very High</span>
+        </div>
+      </a>
+      <a class="card card-link" href="/protocols/xray/" data-proto-card data-search="Xray Custom VLESS / Reality VLESS, VMess, Trojan, and Reality URI importer Import your own VLESS, VMess, Trojan, or Reality share links with built-in TLS ClientHello fragmentation, XHTTP/gRPC/WebSocket transport support, and local latency testing.">
+        <div class="proto-head">
+          <img class="proto-icon" src="/assets/protocols/xray.svg" alt="" width="38" height="38" loading="lazy">
+          <div>
+            <h2 class="t-h3">Xray</h2>
+            <span class="t-cap">Custom · VLESS / Reality</span>
+          </div>
+        </div>
+        <p class="t-small">Import your own VLESS, VMess, Trojan, or Reality share links with built-in TLS ClientHello fragmentation, XHTTP/gRPC/WebSocket transport support, and local latency testing.</p>
+        <div class="rating-row">
+          <span class="pill">Speed: High</span>
+          <span class="pill pill-brand">Stealth: Very High</span>
+        </div>
+      </a></div>
+        <p id="proto-empty" class="t-small" hidden>No protocols match your filter.</p>
+      </div>
+    </section>
+  </main>
+  
+  
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-col">
+          <a class="brand-link" href="/">
+            <img class="brand-mark" src="/assets/icons/icon-192.png" alt="OryvexVPN" width="28" height="28">
+            <span>OryvexVPN</span>
+          </a>
+          <p class="t-small" data-setting="footer_tagline" dir="auto">Open-source adaptive multi-route client for Windows and Android.</p>
+          <p class="t-cap">Release <span data-live-version>…</span><span data-live-release-date></span></p>
+        </div>
+        <div class="footer-col">
+          <h3>Product</h3>
+          <ul>
+            <li><a href="/downloads/">Downloads</a></li>
+            <li><a href="/protocols/">Protocols</a></li>
+            <li><a href="/locations/">Locations</a></li>
+            <li><a href="/bypass/">Bypass List</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Transparency</h3>
+          <ul>
+            <li><a href="/status/">System Status</a></li>
+            <li><a href="/changelog/">Changelog</a></li>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/about/">About</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Resources</h3>
+          <ul>
+            <li><a href="/faq/">FAQ</a></li>
+            <li><a href="/api/changelog.xml">Atom Feed</a></li>
+            <li><a href="https://myip.oryvex.top" rel="noopener noreferrer">MyIP Diagnostic</a></li>
+            <li><a href="https://github.com/TernuxPJ/OryvexVPN" rel="noopener noreferrer">GitHub Repository</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 OryvexVPN</span>
+        <div class="hero-cta">
+          <button type="button" id="ox-motion-btn" class="btn btn-ghost btn-sm" aria-pressed="false">Motion: Smooth</button>
+        </div>
+      </div>
+    </div>
+  </footer>
+  <div id="ox-live" class="sr-only" aria-live="polite"></div>
+  <div id="ox-toast" class="ox-toast" role="status" aria-live="polite"></div>
+  <script defer src="/assets/js/site.8255c20fa0.js"></script>
+</body>
+</html>

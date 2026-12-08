@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>OryvexVPN — Adaptive Multi-Route Privacy Client</title>
+  <meta name="description" content="Free, open-source multi-route VPN &amp; DPI circumvention client for Windows and Android with 9 adaptive engines.">
+  <link rel="canonical" href="https://oryvex.top/">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14121d" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="OryvexVPN">
+  <meta property="og:title" content="OryvexVPN — Adaptive Multi-Route Privacy Client">
+  <meta property="og:description" content="Free, open-source multi-route VPN &amp; DPI circumvention client for Windows and Android with 9 adaptive engines.">
+  <meta property="og:url" content="https://oryvex.top/">
+  <meta property="og:image" content="https://oryvex.top/assets/icons/og-default.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="OryvexVPN — Adaptive Multi-Route Privacy Client">
+  <meta name="twitter:description" content="Free, open-source multi-route VPN &amp; DPI circumvention client for Windows and Android with 9 adaptive engines.">
+  <meta name="twitter:image" content="https://oryvex.top/assets/icons/og-default.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/icon-180.png">
+  <link rel="alternate" type="application/atom+xml" title="OryvexVPN Changelog" href="/api/changelog.xml">
+  <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Inter-Regular.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/InterDisplay-Bold.woff2" crossorigin>
+  <script src="/theme-init.js"></script>
+  <link rel="stylesheet" href="/assets/css/site.5dc187e948.css">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"OryvexVPN","url":"https://oryvex.top","logo":"https://oryvex.top/assets/icons/icon-512.png","sameAs":["https://github.com/TernuxPJ/OryvexVPN"]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"OryvexVPN","url":"https://oryvex.top"}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"OryvexVPN","operatingSystem":"Windows 10, Windows 11, Android 7.0+","applicationCategory":"SecurityApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+</head>
+<body class="has-sticky-dl">
+  
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div id="ox-bar-slot" class="bar-slot"></div>
+  <div id="ox-top-sentinel" aria-hidden="true"></div>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div class="header-brand">
+        <a class="brand-link" href="/">
+          <img class="brand-mark" src="/assets/icons/icon-192.png" alt="OryvexVPN" width="28" height="28">
+          <span>Oryvex<span class="brand-vpn">VPN</span></span>
+        </a>
+        <span class="ver-badge" data-live-version>…</span>
+      </div>
+      <nav class="desktop-nav" aria-label="Primary">
+        <div class="nav-drop" data-open="false">
+          <button type="button" class="nav-trigger" aria-expanded="false" aria-haspopup="true">Product <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <div class="nav-menu">
+            <a href="/protocols/"><strong>Protocols</strong><small>9 adaptive routing engines</small></a>
+            <a href="/locations/"><strong>Locations</strong><small>Towix exit countries &amp; cities</small></a>
+            <a href="/bypass/"><strong>Bypass List</strong><small>Per-engine service compatibility</small></a>
+          </div>
+        </div>
+        <a class="nav-link" href="/downloads/">Downloads</a>
+        <a class="nav-link" href="/changelog/">Changelog</a>
+        <a class="nav-link" href="/status/">Status</a>
+        <div class="nav-drop" data-open="false">
+          <button type="button" class="nav-trigger" aria-expanded="false" aria-haspopup="true">More <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <div class="nav-menu">
+            <a href="/about/"><strong>About</strong><small>Architecture &amp; principles</small></a>
+            <a href="/faq/"><strong>FAQ</strong><small>Common questions</small></a>
+            <a href="/privacy/"><strong>Privacy</strong><small>Data &amp; retention policy</small></a>
+            <a href="https://myip.oryvex.top" rel="noopener noreferrer"><strong>MyIP Diagnostic</strong><small>Check exit IP &amp; ASN</small></a>
+          </div>
+        </div>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="ox-theme-btn" aria-label="Toggle color theme"><svg class="ic-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><svg class="ic-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+        <a class="btn btn-primary btn-sm header-dl" href="/downloads/">Get Oryvex VPN</a>
+        <button type="button" class="icon-btn menu-btn" id="ox-menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="ox-drawer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      </div>
+    </div>
+  </header>
+  <div id="ox-drawer-backdrop" class="drawer-backdrop" data-open="false"></div>
+  <nav id="ox-drawer" class="mobile-drawer" data-open="false" aria-label="Mobile navigation">
+    <div class="drawer-head">
+      <span class="brand-link"><img class="brand-mark" src="/assets/icons/icon-192.png" alt="" width="24" height="24"><span>OryvexVPN</span></span>
+      <button type="button" class="icon-btn" id="ox-drawer-close" aria-label="Close menu">×</button>
+    </div>
+    <div class="drawer-group">
+      <span class="drawer-group-title">Product</span>
+      <a class="drawer-link" href="/" aria-current="page">Home</a>
+      <a class="drawer-link" href="/downloads/">Downloads</a>
+      <a class="drawer-link" href="/protocols/">Protocols (9)</a>
+      <a class="drawer-link" href="/locations/">Locations</a>
+      <a class="drawer-link" href="/bypass/">Bypass List</a>
+    </div>
+    <div class="drawer-group">
+      <span class="drawer-group-title">Transparency &amp; Info</span>
+      <a class="drawer-link" href="/changelog/">Changelog</a>
+      <a class="drawer-link" href="/status/">System Status</a>
+      <a class="drawer-link" href="/faq/">FAQ</a>
+      <a class="drawer-link" href="/about/">About</a>
+      <a class="drawer-link" href="/privacy/">Privacy Policy</a>
+      <a class="drawer-link" href="https://myip.oryvex.top" rel="noopener noreferrer">MyIP Diagnostic</a>
+    </div>
+  </nav>
+  <main id="main-content">
+    
+    
+    <section class="pv-hero">
+      <div class="wrap">
+        <div class="pv-hero-inner">
+          <h1 class="pv-display" dir="auto"><span data-setting="hero_title">The free VPN to take control of</span> <span data-setting="hero_accent">your online world</span></h1>
+          <p class="pv-sub" data-setting="hero_subtitle" dir="auto">Join users worldwide protecting their privacy and accessing an open internet with 9 adaptive engines — 100% free and open-source.</p>
+          <div class="pv-hero-actions">
+            <a id="ox-hero-dl" class="btn btn-primary btn-lg" href="/downloads/">Get Oryvex VPN</a>
+            <a class="pv-text-cta" href="/protocols/">Explore Protocols</a>
+          </div>
+          <p id="ox-hero-os-note" class="pv-guarantee">100% Free · Open-Source · No Account Required · Release <span data-live-version>…</span></p>
+
+          <div class="pv-trust-row">
+            <div class="pv-trust-item">
+              <div class="pv-trust-seal" aria-hidden="true">SHA<br>256</div>
+              <div class="pv-trust-copy">
+                <span>Auditable &amp; verifiable</span>
+                <strong data-setting="trust_1">Open-Source Core</strong>
+              </div>
+            </div>
+            <div class="pv-trust-item">
+              <div class="pv-trust-pills" aria-hidden="true">
+                <span>WG</span>
+                <span>MASQUE</span>
+                <span class="pv-pill-accent">DPI v2</span>
+              </div>
+              <div class="pv-trust-copy">
+                <strong data-setting="trust_2">9 Adaptive Engines</strong>
+                <span>Built for hostile networks</span>
+              </div>
+            </div>
+            <div class="pv-trust-item">
+              <div class="pv-trust-seal" aria-hidden="true">0<br>LOGS</div>
+              <div class="pv-trust-copy">
+                <strong data-setting="trust_3">Zero Third-Party Trackers</strong>
+                <span>Windows &amp; Android clients</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pv-hero-stage" aria-label="OryvexVPN protected connection preview">
+          <img class="pv-hero-img" src="/assets/images/hero-showcase.webp" alt="OryvexVPN smartphone protected shield over global network map" width="1600" height="900">
+          <div class="pv-float-shield">
+            <div class="pv-float-shield-top">
+              <span>Oryvex Shield · Auto Engine</span>
+              <span class="pv-on">On ›</span>
+            </div>
+            <div class="pv-float-stats">
+              <div><strong>9</strong><span>Engines ready</span></div>
+              <div><strong id="ox-stat-countries">50+</strong><span>Exit countries</span></div>
+              <div><strong>0</strong><span>Trackers</span></div>
+            </div>
+          </div>
+          <div class="pv-float-ip">
+            <div class="pv-float-ip-badge" aria-hidden="true">VPN</div>
+            <div class="pv-float-ip-meta">
+              <strong>Protected Route</strong>
+              <span id="ox-home-exits-inline">MASQUE · HTTP/3</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pv-platforms-sec" data-reveal>
+      <div class="wrap">
+        <p class="pv-sec-eyebrow">Secure every connection</p>
+        <div class="pv-plat-row" role="group" aria-label="Supported platforms and routing engines">
+          <button type="button" class="pv-plat-btn" data-platform-btn aria-pressed="true" data-platform-desc="Native Windows 10/11 (x64) installer with WinTUN, Rust core, and C11 DPI Bypass v2.">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3V5.5zm8.6-1.3L21 3v8.5h-9.4V4.2zM3 12.6h7.5v7.1L3 18.6v-6zm8.6 0H21V21l-9.4-1.3v-7.1z"/></svg>
+            <span>Windows</span>
+          </button>
+          <button type="button" class="pv-plat-btn" data-platform-btn aria-pressed="false" data-platform-desc="Full-device Android 7.0+ VPN app with per-app split tunneling and live Towix city exits.">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.6 9.5 19.3 6.6a.5.5 0 0 0-.9-.5l-1.7 3a9.8 9.8 0 0 0-9.4 0l-1.7-3a.5.5 0 0 0-.9.5l1.7 2.9A8.5 8.5 0 0 0 3 16h18a8.5 8.5 0 0 0-3.4-6.5zM9 13.5a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm6 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg>
+            <span>Android</span>
+          </button>
+          <button type="button" class="pv-plat-btn" data-platform-btn aria-pressed="false" data-platform-desc="Probes WireGuard, MASQUE, MASQUE², and Gool in parallel and locks onto the fastest reachable route for your current network."><img src="/assets/protocols/auto.svg" alt="" width="26" height="26"><span>Auto</span></button><button type="button" class="pv-plat-btn" data-platform-btn aria-pressed="false" data-platform-desc="Uses Noise protocol cryptography with automated Cloudflare endpoint scanning and optional obfuscation headers for low-latency throughput."><img src="/assets/protocols/wg.svg" alt="" width="26" height="26"><span>WireGuard</span></button><button type="button" class="pv-plat-btn" data-platform-btn aria-pressed="false" data-platform-desc="Encapsulates tunnel traffic inside standards-compliant HTTP/3 (QUIC) TLS 1.3 streams so it blends into ordinary encrypted web traffic."><img src="/assets/protocols/masque.svg" alt="" width="26" height="26"><span>MASQUE</span></button><button type="button" class="pv-plat-btn" data-platform-btn aria-pressed="false" data-platform-desc="Chains two independent MASQUE HTTP/3 hops to isolate entry and exit edges on networks with aggressive per-edge throttling."><img src="/assets/protocols/mim.svg" alt="" width="26" height="26"><span>MASQUE²</span></button><button type="button" class="pv-plat-btn" data-platform-btn aria-pressed="false" data-platform-desc="Routes traffic through a chained dual-edge carrier architecture designed to stay reachable when single-edge routes are blackholed."><img src="/assets/protocols/gool.svg" alt="" width="26" height="26"><span>Gool</span></button><button type="button" class="pv-plat-btn" data-platform-btn aria-pressed="false" data-platform-desc="Runs locally on your device using a native C11 engine with per-network learned strategies, TLS ClientHello fragmentation, Auto-TTL decoys, and encrypted DoH."><img src="/assets/protocols/bypass.svg" alt="" width="26" height="26"><span>DPI Bypass v2</span></button><button type="button" class="pv-plat-btn" data-platform-btn aria-pressed="false" data-platform-desc="Connects through a native WireGuard-based bridge with optional personal Cloudflare Worker relay forwarding when direct ingress is restricted."><img src="/assets/protocols/fox.svg" alt="" width="26" height="26"><span>Fox</span></button><button type="button" class="pv-plat-btn" data-platform-btn aria-pressed="false" data-platform-desc="Multi-hop encrypted onion routing with warm bridge cache, live GeoIP verification, and selectable exit countries and cities. City selection uses bounded live GeoIP probing with strict mode and clear fallback behavior when a specific city has no reachable exit."><img src="/assets/protocols/towix.svg" alt="" width="26" height="26"><span>Towix Core</span></button>
+        </div>
+        <p id="ox-platform-note" class="pv-plat-note">Native Windows 10/11 (x64) installer with WinTUN, Rust core, and C11 DPI Bypass v2.</p>
+      </div>
+    </section>
+
+    <section class="section" data-reveal>
+      <div class="wrap">
+        <div class="pv-center-head">
+          <h2 class="pv-h2-serif">Expose nothing. Access everything.</h2>
+          <p class="t-lead">Shield personal information, dodge deep packet inspection, and explore the internet on your terms.</p>
+        </div>
+        <div class="pv-bento-grid">
+          <article class="pv-bento-card pv-bento-dark">
+            <img class="pv-bento-bg" src="/assets/images/feature-browse.webp" alt="Private smartphone browsing in low light" width="960" height="1280" loading="lazy">
+            <div class="pv-bento-copy">
+              <h3>Browse without being watched</h3>
+              <p>Stop trackers, ISPs, and intrusive network filters from following your every move and profiling your traffic.</p>
+            </div>
+          </article>
+          <article class="pv-bento-card pv-bento-light">
+            <img class="pv-bento-bg" src="/assets/images/feature-security.webp" alt="Translucent violet cryptographic shield" width="960" height="1280" loading="lazy">
+            <div class="pv-bento-copy">
+              <h3>Stay safe from censorship</h3>
+              <p>Switch seamlessly across 9 adaptive engines — including MASQUE HTTP/3, WireGuard, and local C11 DPI Bypass v2.</p>
+            </div>
+          </article>
+          <article class="pv-bento-card pv-bento-dark">
+            <img class="pv-bento-bg" src="/assets/images/feature-access.webp" alt="Traveler connecting securely on a laptop in an evening lounge" width="960" height="1280" loading="lazy">
+            <div class="pv-bento-copy">
+              <h3>Access the open web anywhere</h3>
+              <p>Connect through multi-city Towix exits and mirror-backed updates that keep working even when domains are throttled.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" data-reveal>
+      <div class="wrap">
+        <div class="pv-center-head">
+          <h2 class="pv-h2-serif">Why choose Oryvex VPN</h2>
+          <p class="t-lead">Engineered for privacy, resilience, and freedom online — without accounts, paywalls, or trackers.</p>
+        </div>
+        <div class="pv-why-grid">
+          <div class="pv-acc-list">
+            <div class="pv-acc-item" data-pv-acc data-open="true">
+              <button type="button" class="pv-acc-btn" aria-expanded="true">
+                <span>Private by default</span>
+                <span class="pv-acc-icon" aria-hidden="true"></span>
+              </button>
+              <div class="pv-acc-panel">
+                OryvexVPN requires zero email address, zero account registration, and embeds zero third-party analytics SDKs. Every release is open-source and verifiable via SHA-256 checksums.
+              </div>
+            </div>
+            <div class="pv-acc-item" data-pv-acc data-open="false">
+              <button type="button" class="pv-acc-btn" aria-expanded="false">
+                <span>Free and community-first</span>
+                <span class="pv-acc-icon" aria-hidden="true"></span>
+              </button>
+              <div class="pv-acc-panel">
+                Built independently to keep internet access open for everyone on Windows and Android. No subscriptions, no artificial speed caps, and transparent public changelogs.
+              </div>
+            </div>
+            <div class="pv-acc-item" data-pv-acc data-open="false">
+              <button type="button" class="pv-acc-btn" aria-expanded="false">
+                <span>Proven under pressure</span>
+                <span class="pv-acc-icon" aria-hidden="true"></span>
+              </button>
+              <div class="pv-acc-panel">
+                Instead of relying on a single easily blocked protocol, OryvexVPN races 9 specialized routing engines — from local C11 DPI desync to HTTP/3 MASQUE, WireGuard, Fox Relay, and Towix multi-city exits.
+              </div>
+            </div>
+          </div>
+          <div class="pv-why-media">
+            <img class="pv-why-img" src="/assets/images/why-privacy.webp" alt="Person working privately on a laptop in a sunlit room" width="1200" height="900" loading="lazy">
+            <div class="pv-glass-stack" aria-hidden="true">
+              <div class="pv-glass-pill">
+                <div class="pv-glass-ic">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                </div>
+                <div>
+                  <strong>9 Engines</strong>
+                  <span>Adaptive DPI Bypass</span>
+                </div>
+              </div>
+              <div class="pv-glass-pill">
+                <div class="pv-glass-ic">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m5 5 14 14"/></svg>
+                </div>
+                <div>
+                  <strong>0 Trackers</strong>
+                  <span>No accounts or logs</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" data-reveal>
+      <div class="wrap">
+        <div class="stat-strip">
+          <div class="stat-tile"><div class="stat-num" data-count-to="9">9</div><div class="t-small">Adaptive Routing Engines</div></div>
+          <div class="stat-tile"><div class="stat-num" data-live-countries-count>50+</div><div class="t-small">Towix Exit Countries</div></div>
+          <div class="stat-tile"><div id="ox-stat-cities" class="stat-num"><span class="skel skel-num" aria-label="Loading"></span></div><div class="t-small">Verified Exit Cities</div></div>
+          <div class="stat-tile"><div id="ox-stat-relays" class="stat-num"><span class="skel skel-num" aria-label="Loading"></span></div><div class="t-small">Active Exit Relays</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" data-reveal>
+      <div class="wrap">
+        <div class="section-row">
+          <div class="section-head"><span class="t-cap">Interactive Protocol Showcase</span><h2 class="t-h2">All 9 engines, built for real networks</h2></div>
+          <a class="btn btn-ghost btn-sm" href="/protocols/">Full protocol index</a>
+        </div>
+        <div class="showcase-grid">
+          <div class="showcase-nav" role="tablist" aria-label="Protocol showcase">
+            <button type="button" class="showcase-btn" role="tab" aria-selected="true" data-showcase-tab="auto"><span class="showcase-btn-main"><img src="/assets/protocols/auto.svg" alt="" width="22" height="22"><span>Auto</span></span><span class="showcase-btn-hop">Adaptive</span></button><button type="button" class="showcase-btn" role="tab" aria-selected="false" data-showcase-tab="wireguard"><span class="showcase-btn-main"><img src="/assets/protocols/wg.svg" alt="" width="22" height="22"><span>WireGuard</span></span><span class="showcase-btn-hop">Tunnel</span></button><button type="button" class="showcase-btn" role="tab" aria-selected="false" data-showcase-tab="masque"><span class="showcase-btn-main"><img src="/assets/protocols/masque.svg" alt="" width="22" height="22"><span>MASQUE</span></span><span class="showcase-btn-hop">Stealth</span></button><button type="button" class="showcase-btn" role="tab" aria-selected="false" data-showcase-tab="masque2"><span class="showcase-btn-main"><img src="/assets/protocols/mim.svg" alt="" width="22" height="22"><span>MASQUE²</span></span><span class="showcase-btn-hop">Stealth</span></button><button type="button" class="showcase-btn" role="tab" aria-selected="false" data-showcase-tab="gool"><span class="showcase-btn-main"><img src="/assets/protocols/gool.svg" alt="" width="22" height="22"><span>Gool</span></span><span class="showcase-btn-hop">Stealth</span></button><button type="button" class="showcase-btn" role="tab" aria-selected="false" data-showcase-tab="bypass"><span class="showcase-btn-main"><img src="/assets/protocols/bypass.svg" alt="" width="22" height="22"><span>DPI Bypass v2</span></span><span class="showcase-btn-hop">Local DPI</span></button><button type="button" class="showcase-btn" role="tab" aria-selected="false" data-showcase-tab="fox"><span class="showcase-btn-main"><img src="/assets/protocols/fox.svg" alt="" width="22" height="22"><span>Fox</span></span><span class="showcase-btn-hop">Bridge</span></button><button type="button" class="showcase-btn" role="tab" aria-selected="false" data-showcase-tab="towix"><span class="showcase-btn-main"><img src="/assets/protocols/towix.svg" alt="" width="22" height="22"><span>Towix Core</span></span><span class="showcase-btn-hop">Onion</span></button><button type="button" class="showcase-btn" role="tab" aria-selected="false" data-showcase-tab="xray"><span class="showcase-btn-main"><img src="/assets/protocols/xray.svg" alt="" width="22" height="22"><span>Xray</span></span><span class="showcase-btn-hop">Custom</span></button>
+          </div>
+          <div>
+            
+              <article class="showcase-panel" role="tabpanel" data-showcase-panel="auto">
+                <div class="card-top">
+                  <div class="proto-head">
+                    <img class="proto-icon" src="/assets/protocols/auto.svg" alt="" width="40" height="40">
+                    <div><h3 class="t-h2">Auto</h3><span class="t-cap">Adaptive · Adaptive</span></div>
+                  </div>
+                  <a class="btn btn-primary btn-sm" href="/protocols/auto/">Deep dive →</a>
+                </div>
+                <p class="t-lead">Probes WireGuard, MASQUE, MASQUE², and Gool in parallel and locks onto the fastest reachable route for your current network.</p>
+                <div class="flow-diagram"><svg class="flow-svg" viewBox="0 0 720 108" role="img" aria-label="Traffic flow: Device to Parallel Probe to Best Engine to Internet"><rect x="0" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="74" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Device</text><line x1="154" y1="54" x2="183" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="183,49 190,54 183,59" fill="var(--brand-ink)"/><rect x="191" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="265" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Parallel Probe</text><line x1="345" y1="54" x2="373" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="373,49 380,54 373,59" fill="var(--brand-ink)"/><rect x="381" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="455" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Best Engine</text><line x1="535" y1="54" x2="564" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="564,49 571,54 564,59" fill="var(--brand-ink)"/><rect x="572" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="646" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Internet</text></svg></div>
+                <div class="rating-row">
+                  <span class="pill">Speed: Very High</span>
+                  <span class="pill pill-brand">Detection resistance: High</span>
+                  <a class="pill" href="/bypass/auto/">Bypass compatibility →</a>
+                </div>
+              </article>
+              <article class="showcase-panel" role="tabpanel" data-showcase-panel="wireguard" hidden>
+                <div class="card-top">
+                  <div class="proto-head">
+                    <img class="proto-icon" src="/assets/protocols/wg.svg" alt="" width="40" height="40">
+                    <div><h3 class="t-h2">WireGuard</h3><span class="t-cap">Tunnel · Single-hop UDP</span></div>
+                  </div>
+                  <a class="btn btn-primary btn-sm" href="/protocols/wireguard/">Deep dive →</a>
+                </div>
+                <p class="t-lead">Uses Noise protocol cryptography with automated Cloudflare endpoint scanning and optional obfuscation headers for low-latency throughput.</p>
+                <div class="flow-diagram"><svg class="flow-svg" viewBox="0 0 720 108" role="img" aria-label="Traffic flow: Device to Noise UDP to Edge Endpoint to Internet"><rect x="0" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="74" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Device</text><line x1="154" y1="54" x2="183" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="183,49 190,54 183,59" fill="var(--brand-ink)"/><rect x="191" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="265" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Noise UDP</text><line x1="345" y1="54" x2="373" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="373,49 380,54 373,59" fill="var(--brand-ink)"/><rect x="381" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="455" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Edge Endpoint</text><line x1="535" y1="54" x2="564" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="564,49 571,54 564,59" fill="var(--brand-ink)"/><rect x="572" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="646" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Internet</text></svg></div>
+                <div class="rating-row">
+                  <span class="pill">Speed: Very High</span>
+                  <span class="pill pill-brand">Detection resistance: Medium</span>
+                  <a class="pill" href="/bypass/wireguard/">Bypass compatibility →</a>
+                </div>
+              </article>
+              <article class="showcase-panel" role="tabpanel" data-showcase-panel="masque" hidden>
+                <div class="card-top">
+                  <div class="proto-head">
+                    <img class="proto-icon" src="/assets/protocols/masque.svg" alt="" width="40" height="40">
+                    <div><h3 class="t-h2">MASQUE</h3><span class="t-cap">Stealth · HTTP/3 QUIC</span></div>
+                  </div>
+                  <a class="btn btn-primary btn-sm" href="/protocols/masque/">Deep dive →</a>
+                </div>
+                <p class="t-lead">Encapsulates tunnel traffic inside standards-compliant HTTP/3 (QUIC) TLS 1.3 streams so it blends into ordinary encrypted web traffic.</p>
+                <div class="flow-diagram"><svg class="flow-svg" viewBox="0 0 720 108" role="img" aria-label="Traffic flow: Device to HTTP/3 TLS 1.3 to MASQUE Edge to Internet"><rect x="0" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="74" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Device</text><line x1="154" y1="54" x2="183" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="183,49 190,54 183,59" fill="var(--brand-ink)"/><rect x="191" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="265" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">HTTP/3 TLS 1.3</text><line x1="345" y1="54" x2="373" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="373,49 380,54 373,59" fill="var(--brand-ink)"/><rect x="381" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="455" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">MASQUE Edge</text><line x1="535" y1="54" x2="564" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="564,49 571,54 564,59" fill="var(--brand-ink)"/><rect x="572" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="646" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Internet</text></svg></div>
+                <div class="rating-row">
+                  <span class="pill">Speed: High</span>
+                  <span class="pill pill-brand">Detection resistance: High</span>
+                  <a class="pill" href="/bypass/masque/">Bypass compatibility →</a>
+                </div>
+              </article>
+              <article class="showcase-panel" role="tabpanel" data-showcase-panel="masque2" hidden>
+                <div class="card-top">
+                  <div class="proto-head">
+                    <img class="proto-icon" src="/assets/protocols/mim.svg" alt="" width="40" height="40">
+                    <div><h3 class="t-h2">MASQUE²</h3><span class="t-cap">Stealth · Double-hop H3</span></div>
+                  </div>
+                  <a class="btn btn-primary btn-sm" href="/protocols/masque2/">Deep dive →</a>
+                </div>
+                <p class="t-lead">Chains two independent MASQUE HTTP/3 hops to isolate entry and exit edges on networks with aggressive per-edge throttling.</p>
+                <div class="flow-diagram"><svg class="flow-svg" viewBox="0 0 720 108" role="img" aria-label="Traffic flow: Device to Outer H3 Hop to Inner H3 Hop to Internet"><rect x="0" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="74" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Device</text><line x1="154" y1="54" x2="183" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="183,49 190,54 183,59" fill="var(--brand-ink)"/><rect x="191" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="265" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Outer H3 Hop</text><line x1="345" y1="54" x2="373" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="373,49 380,54 373,59" fill="var(--brand-ink)"/><rect x="381" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="455" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Inner H3 Hop</text><line x1="535" y1="54" x2="564" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="564,49 571,54 564,59" fill="var(--brand-ink)"/><rect x="572" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="646" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Internet</text></svg></div>
+                <div class="rating-row">
+                  <span class="pill">Speed: Medium-High</span>
+                  <span class="pill pill-brand">Detection resistance: Very High</span>
+                  <a class="pill" href="/bypass/masque2/">Bypass compatibility →</a>
+                </div>
+              </article>
+              <article class="showcase-panel" role="tabpanel" data-showcase-panel="gool" hidden>
+                <div class="card-top">
+                  <div class="proto-head">
+                    <img class="proto-icon" src="/assets/protocols/gool.svg" alt="" width="40" height="40">
+                    <div><h3 class="t-h2">Gool</h3><span class="t-cap">Stealth · Dual-edge</span></div>
+                  </div>
+                  <a class="btn btn-primary btn-sm" href="/protocols/gool/">Deep dive →</a>
+                </div>
+                <p class="t-lead">Routes traffic through a chained dual-edge carrier architecture designed to stay reachable when single-edge routes are blackholed.</p>
+                <div class="flow-diagram"><svg class="flow-svg" viewBox="0 0 720 108" role="img" aria-label="Traffic flow: Device to Ingress Edge to Carrier Hop to Internet"><rect x="0" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="74" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Device</text><line x1="154" y1="54" x2="183" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="183,49 190,54 183,59" fill="var(--brand-ink)"/><rect x="191" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="265" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Ingress Edge</text><line x1="345" y1="54" x2="373" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="373,49 380,54 373,59" fill="var(--brand-ink)"/><rect x="381" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="455" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Carrier Hop</text><line x1="535" y1="54" x2="564" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="564,49 571,54 564,59" fill="var(--brand-ink)"/><rect x="572" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="646" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Internet</text></svg></div>
+                <div class="rating-row">
+                  <span class="pill">Speed: High</span>
+                  <span class="pill pill-brand">Detection resistance: Very High</span>
+                  <a class="pill" href="/bypass/gool/">Bypass compatibility →</a>
+                </div>
+              </article>
+              <article class="showcase-panel" role="tabpanel" data-showcase-panel="bypass" hidden>
+                <div class="card-top">
+                  <div class="proto-head">
+                    <img class="proto-icon" src="/assets/protocols/bypass.svg" alt="" width="40" height="40">
+                    <div><h3 class="t-h2">DPI Bypass v2</h3><span class="t-cap">Local DPI · Local Desync</span></div>
+                  </div>
+                  <a class="btn btn-primary btn-sm" href="/protocols/bypass/">Deep dive →</a>
+                </div>
+                <p class="t-lead">Runs locally on your device using a native C11 engine with per-network learned strategies, TLS ClientHello fragmentation, Auto-TTL decoys, and encrypted DoH.</p>
+                <div class="flow-diagram"><svg class="flow-svg" viewBox="0 0 720 108" role="img" aria-label="Traffic flow: Device to Local C11 Desync to Encrypted DoH to Direct Destination"><rect x="0" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="74" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Device</text><line x1="154" y1="54" x2="183" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="183,49 190,54 183,59" fill="var(--brand-ink)"/><rect x="191" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="265" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Local C11 Desync</text><line x1="345" y1="54" x2="373" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="373,49 380,54 373,59" fill="var(--brand-ink)"/><rect x="381" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="455" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Encrypted DoH</text><line x1="535" y1="54" x2="564" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="564,49 571,54 564,59" fill="var(--brand-ink)"/><rect x="572" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="646" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Direct Destination</text></svg></div>
+                <div class="rating-row">
+                  <span class="pill">Speed: Very High</span>
+                  <span class="pill pill-brand">Detection resistance: High</span>
+                  <a class="pill" href="/bypass/bypass/">Bypass compatibility →</a>
+                </div>
+              </article>
+              <article class="showcase-panel" role="tabpanel" data-showcase-panel="fox" hidden>
+                <div class="card-top">
+                  <div class="proto-head">
+                    <img class="proto-icon" src="/assets/protocols/fox.svg" alt="" width="40" height="40">
+                    <div><h3 class="t-h2">Fox</h3><span class="t-cap">Bridge · Relay + WG</span></div>
+                  </div>
+                  <a class="btn btn-primary btn-sm" href="/protocols/fox/">Deep dive →</a>
+                </div>
+                <p class="t-lead">Connects through a native WireGuard-based bridge with optional personal Cloudflare Worker relay forwarding when direct ingress is restricted.</p>
+                <div class="flow-diagram"><svg class="flow-svg" viewBox="0 0 720 108" role="img" aria-label="Traffic flow: Device to Optional CF Relay to WireGuard Bridge to Internet"><rect x="0" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="74" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Device</text><line x1="154" y1="54" x2="183" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="183,49 190,54 183,59" fill="var(--brand-ink)"/><rect x="191" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="265" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Optional CF Relay</text><line x1="345" y1="54" x2="373" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="373,49 380,54 373,59" fill="var(--brand-ink)"/><rect x="381" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="455" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">WireGuard Bridge</text><line x1="535" y1="54" x2="564" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="564,49 571,54 564,59" fill="var(--brand-ink)"/><rect x="572" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="646" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Internet</text></svg></div>
+                <div class="rating-row">
+                  <span class="pill">Speed: High</span>
+                  <span class="pill pill-brand">Detection resistance: High</span>
+                  <a class="pill" href="/bypass/fox/">Bypass compatibility →</a>
+                </div>
+              </article>
+              <article class="showcase-panel" role="tabpanel" data-showcase-panel="towix" hidden>
+                <div class="card-top">
+                  <div class="proto-head">
+                    <img class="proto-icon" src="/assets/protocols/towix.svg" alt="" width="40" height="40">
+                    <div><h3 class="t-h2">Towix Core</h3><span class="t-cap">Onion · Multi-hop Onion</span></div>
+                  </div>
+                  <a class="btn btn-primary btn-sm" href="/protocols/towix/">Deep dive →</a>
+                </div>
+                <p class="t-lead">Multi-hop encrypted onion routing with warm bridge cache, live GeoIP verification, and selectable exit countries and cities. City selection uses bounded live GeoIP probing with strict mode and clear fallback behavior when a specific city has no reachable exit.</p>
+                <div class="flow-diagram"><svg class="flow-svg" viewBox="0 0 720 108" role="img" aria-label="Traffic flow: Device to Obfuscated Bridge to Middle Relay to Exit Country/City"><rect x="0" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="74" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Device</text><line x1="154" y1="54" x2="183" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="183,49 190,54 183,59" fill="var(--brand-ink)"/><rect x="191" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="265" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Obfuscated Bridge</text><line x1="345" y1="54" x2="373" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="373,49 380,54 373,59" fill="var(--brand-ink)"/><rect x="381" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="455" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Middle Relay</text><line x1="535" y1="54" x2="564" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="564,49 571,54 564,59" fill="var(--brand-ink)"/><rect x="572" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="646" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Exit Country/City</text></svg></div>
+                <div class="rating-row">
+                  <span class="pill">Speed: Medium</span>
+                  <span class="pill pill-brand">Detection resistance: Very High</span>
+                  <a class="pill" href="/bypass/towix/">Bypass compatibility →</a>
+                </div>
+              </article>
+              <article class="showcase-panel" role="tabpanel" data-showcase-panel="xray" hidden>
+                <div class="card-top">
+                  <div class="proto-head">
+                    <img class="proto-icon" src="/assets/protocols/xray.svg" alt="" width="40" height="40">
+                    <div><h3 class="t-h2">Xray</h3><span class="t-cap">Custom · VLESS / Reality</span></div>
+                  </div>
+                  <a class="btn btn-primary btn-sm" href="/protocols/xray/">Deep dive →</a>
+                </div>
+                <p class="t-lead">Import your own VLESS, VMess, Trojan, or Reality share links with built-in TLS ClientHello fragmentation, XHTTP/gRPC/WebSocket transport support, and local latency testing.</p>
+                <div class="flow-diagram"><svg class="flow-svg" viewBox="0 0 720 108" role="img" aria-label="Traffic flow: Device to TLS Fragment / Reality to Your Xray Server to Internet"><rect x="0" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="74" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Device</text><line x1="154" y1="54" x2="183" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="183,49 190,54 183,59" fill="var(--brand-ink)"/><rect x="191" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="265" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">TLS Fragment / Reality</text><line x1="345" y1="54" x2="373" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="373,49 380,54 373,59" fill="var(--brand-ink)"/><rect x="381" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="455" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Your Xray Server</text><line x1="535" y1="54" x2="564" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="564,49 571,54 564,59" fill="var(--brand-ink)"/><rect x="572" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="646" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Internet</text></svg></div>
+                <div class="rating-row">
+                  <span class="pill">Speed: High</span>
+                  <span class="pill pill-brand">Detection resistance: Very High</span>
+                  <a class="pill" href="/bypass/xray/">Bypass compatibility →</a>
+                </div>
+              </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" data-reveal>
+      <div class="wrap">
+        <div class="section-row">
+          <div class="section-head">
+            <span class="t-cap">Towix Global Reach</span>
+            <h2 class="t-h2">Explore <span data-live-countries-count>live</span> Towix exit countries</h2>
+            <p class="t-small">Real-time exit directory hydrated directly from the OryvexVPN API.</p>
+          </div>
+          <a class="btn btn-ghost btn-sm" href="/locations/">All countries</a>
+        </div>
+        
+    <div class="map-shell" data-reveal>
+      <div class="map-toolbar">
+        <div class="map-regions" role="group" aria-label="Zoom map region">
+          <button type="button" class="map-reg-btn" data-map-region="all" aria-pressed="true">All (<span id="ox-map-all-count">…</span>)</button>
+          <button type="button" class="map-reg-btn" data-map-region="americas" aria-pressed="false">Americas</button>
+          <button type="button" class="map-reg-btn" data-map-region="europe" aria-pressed="false">Europe</button>
+          <button type="button" class="map-reg-btn" data-map-region="asia" aria-pressed="false">Asia-Pacific</button>
+          <button type="button" class="map-reg-btn" data-map-region="africa" aria-pressed="false">Africa</button>
+        </div>
+        <span class="t-cap">Marker size scales with live relay count</span>
+      </div>
+      <div class="map-canvas">
+        <svg class="map-svg" viewBox="0 0 1000 500" role="img" aria-label="Interactive Towix exit country map">
+          <g id="ox-map-group" class="map-group">
+            <path class="map-land" d="M62 88 L128 62 L212 58 L272 78 L314 114 L292 152 L254 176 L236 206 L216 218 L194 202 L162 178 L126 142 L84 122 Z"/>
+            <path class="map-land" d="M332 34 L394 28 L412 66 L372 94 L338 78 Z"/>
+            <path class="map-land" d="M254 242 L310 248 L358 292 L352 348 L318 408 L292 444 L274 428 L266 364 L248 302 Z"/>
+            <path class="map-land" d="M462 132 L476 116 L496 112 L528 96 L568 106 L584 134 L562 156 L532 162 L506 168 L482 158 L466 154 Z"/>
+            <path class="map-land" d="M506 54 L548 48 L566 84 L544 102 L512 96 Z"/>
+            <path class="map-land" d="M466 102 L482 98 L486 118 L468 122 Z"/>
+            <path class="map-land" d="M462 184 L526 176 L576 196 L604 236 L588 292 L568 354 L536 394 L508 382 L494 316 L464 268 L452 222 Z"/>
+            <path class="map-land" d="M576 62 L696 52 L826 68 L902 96 L878 148 L842 188 L792 224 L748 258 L718 228 L692 242 L668 202 L626 216 L592 186 L576 156 L562 118 Z"/>
+            <path class="map-land" d="M866 138 L886 128 L894 156 L874 168 Z"/>
+            <path class="map-land" d="M788 308 L866 302 L904 336 L894 388 L832 396 L786 366 Z"/>
+            <path class="map-land" d="M926 392 L944 384 L950 412 L932 420 Z"/>
+            <g id="ox-map-dots"></g>
+          </g>
+        </svg>
+      </div>
+      <div class="map-tooltip">
+        <div>
+          <strong id="ox-map-name">Loading live Towix exits…</strong>
+          <span id="ox-map-meta" class="t-small"></span>
+        </div>
+        <a id="ox-map-link" class="btn btn-secondary btn-sm" href="/locations/">Browse directory →</a>
+      </div>
+    </div>
+      </div>
+    </section>
+
+    <section class="section" data-reveal>
+      <div class="wrap">
+        <div class="section-head">
+          <span class="t-cap">Honest Comparison</span>
+          <h2 class="t-h2">How OryvexVPN compares on verifiable architecture</h2>
+        </div>
+        <div class="card">
+          <table class="data-table">
+            <thead><tr><th>Capability</th><th class="cmp-col-hi">OryvexVPN</th><th>Typical Single-Protocol VPN</th></tr></thead>
+            <tbody>
+              <tr><td data-label="Capability">Adaptive Multi-Engine Switching</td><td data-label="OryvexVPN" class="cmp-yes cmp-col-hi">✓ 9 built-in engines</td><td data-label="Typical VPN" class="cmp-no">1–2 protocols</td></tr>
+              <tr><td data-label="Capability">Local C11 DPI Bypass (No Remote Hop)</td><td data-label="OryvexVPN" class="cmp-yes cmp-col-hi">✓ Built-in DPI Bypass v2</td><td data-label="Typical VPN" class="cmp-no">Not included</td></tr>
+              <tr><td data-label="Capability">Account / Email Required</td><td data-label="OryvexVPN" class="cmp-yes cmp-col-hi">✓ Zero account required</td><td data-label="Typical VPN" class="cmp-no">Email &amp; subscription required</td></tr>
+              <tr><td data-label="Capability">Mirror-Backed Updates</td><td data-label="OryvexVPN" class="cmp-yes cmp-col-hi">✓ Automatic GitHub mirror failover</td><td data-label="Typical VPN" class="cmp-no">Single domain only</td></tr>
+              <tr><td data-label="Capability">Verifiable SHA-256 Releases</td><td data-label="OryvexVPN" class="cmp-yes cmp-col-hi">✓ Open-source + checksums</td><td data-label="Typical VPN" class="cmp-no">Closed-source binaries</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" data-show="show_steps" data-reveal>
+      <div class="wrap">
+        <div class="section-head"><span class="t-cap">How it works</span><h2 class="t-h2">Connect in three clear steps</h2></div>
+        <div class="grid-3">
+          <article class="card"><span class="step-num">1</span><h3 class="t-h3">Install verified build</h3><p class="t-small">Download the Windows x64 installer or Android APK and verify its SHA-256 checksum.</p></article>
+          <article class="card"><span class="step-num">2</span><h3 class="t-h3">Pick Auto or a specialized engine</h3><p class="t-small">Use Auto for parallel route racing, DPI Bypass v2 for local desync, or Towix Core for country &amp; city exits.</p></article>
+          <article class="card"><span class="step-num">3</span><h3 class="t-h3">Stay connected across blocks</h3><p class="t-small">Switch engines in one click when network conditions change, with live diagnostic logs built in.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" data-show="show_about" data-reveal>
+      <div class="wrap">
+        <div class="section-head"><span class="t-cap">Architecture</span><h2 class="t-h2" data-setting="about_title" dir="auto">Engineered for hostile networks</h2></div>
+        <div class="grid-3">
+          <article class="card card-tilt" data-tilt><h3 class="t-h3" data-setting="about_card1_title" dir="auto">Multi-Engine Resilience</h3><p class="t-small" data-setting="about_card1_body" dir="auto">Instead of betting on one transport, OryvexVPN ships 9 engines ranging from local C11 DPI desync to HTTP/3 MASQUE and onion routing.</p></article>
+          <article class="card card-tilt" data-tilt><h3 class="t-h3" data-setting="about_card2_title" dir="auto">Mirror-Backed Delivery</h3><p class="t-small" data-setting="about_card2_body" dir="auto">Updates, notices, and exit directories fail over automatically to public mirrors if the primary domain is blocked or throttled.</p></article>
+          <article class="card card-tilt" data-tilt><h3 class="t-h3" data-setting="about_card3_title" dir="auto">Verifiable &amp; Open</h3><p class="t-small" data-setting="about_card3_body" dir="auto">Every release publishes SHA-256 checksums, transparent changelogs, and zero third-party analytics SDKs.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" data-show="show_marquee" aria-label="Supported services">
+      <div class="wrap">
+        <div class="section-row">
+          <div class="section-head"><span class="t-cap">Compatibility</span><h2 class="t-h2">Tested across everyday services</h2></div>
+          <a class="btn btn-ghost btn-sm" href="/bypass/">View full bypass list</a>
+        </div>
+      </div>
+      <div class="marquee-wrap">
+        <div id="ox-home-marquee-track" class="marquee-track" data-live-marquee>
+          <span class="svc-chip"><span class="skel skel-pill" aria-label="Loading"></span></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" data-show="show_creator" data-reveal>
+      <div class="wrap">
+        <div class="card">
+          <span class="t-cap">Creator</span>
+          <h2 class="t-h2" data-setting="creator_name" dir="auto">Built by Muvixo</h2>
+          <p class="t-lead" data-setting="creator_bio" dir="auto">Independent privacy engineering focused on reliable, inspectable tools for users behind restrictive firewalls.</p>
+          <div><a class="btn btn-secondary btn-sm" href="/about/">Read the story</a></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" data-show="show_faq" data-reveal>
+      <div class="wrap">
+        <div class="section-row">
+          <div class="section-head"><span class="t-cap">FAQ</span><h2 class="t-h2">Common questions</h2></div>
+          <a class="btn btn-ghost btn-sm" href="/faq/">All FAQs</a>
+        </div>
+        <div id="ox-home-faq-list" class="faq-list" data-live-faqs-preview>
+          <div class="card"><span class="skel skel-title"></span><span class="skel skel-line-sm"></span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <div class="cta-band">
+          <div class="cta-band-copy">
+            <h2 class="t-h2" data-setting="cta_title" dir="auto">Ready to connect without friction?</h2>
+            <p class="t-lead" data-setting="cta_subtitle" dir="auto">Download the latest verified release for Windows 10/11 x64 or Android 7.0+.</p>
+          </div>
+          <div class="hero-cta">
+            <a class="btn btn-primary btn-lg" href="/downloads/">Download Now</a>
+            <a class="btn btn-ghost btn-lg" href="/status/">Check Status</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <div class="mobile-sticky-dl"><span class="t-small">OryvexVPN <strong data-live-version>…</strong></span><a class="btn btn-primary btn-sm" href="/downloads/">Download</a></div>
+  
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-col">
+          <a class="brand-link" href="/">
+            <img class="brand-mark" src="/assets/icons/icon-192.png" alt="OryvexVPN" width="28" height="28">
+            <span>OryvexVPN</span>
+          </a>
+          <p class="t-small" data-setting="footer_tagline" dir="auto">Open-source adaptive multi-route client for Windows and Android.</p>
+          <p class="t-cap">Release <span data-live-version>…</span><span data-live-release-date></span></p>
+        </div>
+        <div class="footer-col">
+          <h3>Product</h3>
+          <ul>
+            <li><a href="/downloads/">Downloads</a></li>
+            <li><a href="/protocols/">Protocols</a></li>
+            <li><a href="/locations/">Locations</a></li>
+            <li><a href="/bypass/">Bypass List</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Transparency</h3>
+          <ul>
+            <li><a href="/status/">System Status</a></li>
+            <li><a href="/changelog/">Changelog</a></li>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/about/">About</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Resources</h3>
+          <ul>
+            <li><a href="/faq/">FAQ</a></li>
+            <li><a href="/api/changelog.xml">Atom Feed</a></li>
+            <li><a href="https://myip.oryvex.top" rel="noopener noreferrer">MyIP Diagnostic</a></li>
+            <li><a href="https://github.com/TernuxPJ/OryvexVPN" rel="noopener noreferrer">GitHub Repository</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 OryvexVPN</span>
+        <div class="hero-cta">
+          <button type="button" id="ox-motion-btn" class="btn btn-ghost btn-sm" aria-pressed="false">Motion: Smooth</button>
+        </div>
+      </div>
+    </div>
+  </footer>
+  <div id="ox-live" class="sr-only" aria-live="polite"></div>
+  <div id="ox-toast" class="ox-toast" role="status" aria-live="polite"></div>
+  <script defer src="/assets/js/site.8255c20fa0.js"></script>
+</body>
+</html>
