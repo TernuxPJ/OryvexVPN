@@ -655,7 +655,7 @@ function buildHome() {
               <p>Stop trackers, ISPs, and intrusive network filters from following your every move and profiling your traffic.</p>
             </div>
           </article>
-          <article class="pv-bento-card pv-bento-light">
+          <article class="pv-bento-card pv-bento-dark">
             <img class="pv-bento-bg" src="/assets/images/feature-security.webp" alt="Translucent royal blue sapphire cryptographic shield" width="960" height="1280" loading="lazy">
             <div class="pv-bento-copy">
               <h3>Stay safe from censorship</h3>

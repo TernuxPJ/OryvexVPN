@@ -590,19 +590,10 @@ class _BestNode extends StatelessWidget {
                 ),
               ),
             if (top.length > 20) ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: () => _showAllRelaysModal(context, name, top),
-                  icon: Icon(Icons.list_rounded, size: 16, color: Ox.link),
-                  label: Text('Show all (${top.length} relays)', style: Ox.body(12.5, weight: FontWeight.w600, color: Ox.link)),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: Ox.hairline),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  ),
-                ),
+              const SizedBox(height: 6),
+              Text(
+                '+${top.length - 20} more exit relays available in $name',
+                style: Ox.body(12, color: Ox.tertiary),
               ),
             ],
           ] else

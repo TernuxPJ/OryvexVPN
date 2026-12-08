@@ -1755,12 +1755,15 @@ html.dark .pv-hero-stage {
   object-fit: cover;
   z-index: 0;
 }
-.pv-bento-dark::after {
+.pv-bento-card { background: #08080A; }
+.pv-bento-dark::after,
+.pv-bento-light::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(12, 10, 22, 0.82) 0%, rgba(12, 10, 22, 0.35) 52%, rgba(12, 10, 22, 0.12) 100%);
+  background: linear-gradient(180deg, rgba(8, 8, 10, 0.90) 0%, rgba(8, 8, 10, 0.55) 36%, rgba(8, 8, 10, 0.04) 64%, rgba(8, 8, 10, 0.18) 100%);
   z-index: 1;
+  pointer-events: none;
 }
 .pv-bento-copy {
   position: relative;
@@ -1780,16 +1783,16 @@ html.dark .pv-hero-stage {
   margin: 0;
 }
 .pv-bento-light {
-  background: #eef2ff;
+  background: #08080A;
 }
 .pv-bento-light .pv-bento-copy h3 {
-  color: var(--ink);
+  color: #ffffff;
   font-size: 1.25rem;
   font-weight: 600;
   margin: 0 0 10px;
 }
 .pv-bento-light .pv-bento-copy p {
-  color: #4b5563;
+  color: rgba(255, 255, 255, 0.86);
   font-size: 0.94rem;
   line-height: 1.55;
   margin: 0;
