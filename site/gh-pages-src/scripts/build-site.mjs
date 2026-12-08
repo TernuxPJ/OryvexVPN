@@ -77,6 +77,7 @@ const jsHref = `/assets/js/site.${jsHash}.js`;
 const myipRawJs = fs.readFileSync(path.join(SRC, 'js', 'myip-page.js'), 'utf8');
 const myipJsHash = shortHash(myipRawJs);
 const myipJsHref = `/assets/js/myip.${myipJsHash}.js`;
+const themeInitHash = shortHash(fs.readFileSync(path.join(PUB, 'theme-init.js'), 'utf8'));
 
 const BUILD_DATE = new Date().toISOString().slice(0, 10);
 const LIVE_VER = '…';
@@ -227,9 +228,7 @@ function renderFooter() {
       </div>
       <div class="footer-bottom">
         <span>© ${BUILD_DATE.slice(0, 4)} OryvexVPN</span>
-        <div class="hero-cta">
-          <button type="button" id="ox-motion-btn" class="btn btn-ghost btn-sm" aria-pressed="false">Motion: Smooth</button>
-        </div>
+
       </div>
     </div>
   </footer>`;
@@ -306,7 +305,7 @@ function renderLayout({ title, description, urlPath, bodyHtml, breadcrumbs = nul
   <link rel="alternate" type="application/atom+xml" title="OryvexVPN Changelog" href="/api/changelog.xml">
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Inter-Regular.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/InterDisplay-Bold.woff2" crossorigin>
-  <script src="/theme-init.js"></script>
+  <script src="/theme-init.js?v=${themeInitHash}"></script>
   <link rel="stylesheet" href="${cssHref}">
   ${ldScript}
 </head>

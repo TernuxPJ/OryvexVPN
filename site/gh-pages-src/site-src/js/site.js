@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const THEME_KEY = 'oryvex-site-theme';
+  const THEME_KEY = 'oryvex-site-theme-v2';
   const BOOT_CACHE_KEY = 'oryvex-boot-v5';
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -978,23 +978,6 @@
       }
     } catch {}
 
-    const mBtn = document.getElementById('ox-motion-btn');
-    const syncMotionLabel = () => {
-      if (!mBtn) return;
-      const red = document.documentElement.getAttribute('data-motion') === 'reduced';
-      mBtn.textContent = red ? 'Motion: Reduced' : 'Motion: Smooth';
-      mBtn.setAttribute('aria-pressed', String(red));
-    };
-    syncMotionLabel();
-    mBtn?.addEventListener('click', () => {
-      const next = document.documentElement.getAttribute('data-motion') === 'reduced' ? 'smooth' : 'reduced';
-      if (next === 'reduced') document.documentElement.setAttribute('data-motion', 'reduced');
-      else document.documentElement.removeAttribute('data-motion');
-      try { localStorage.setItem('oryvex-motion', next); } catch {}
-      syncMotionLabel();
-      announce(next === 'reduced' ? 'Reduced motion enabled' : 'Smooth motion enabled');
-    });
-
     const header = document.querySelector('.site-header');
     const sentinel = document.getElementById('ox-top-sentinel');
     if (header && sentinel && 'IntersectionObserver' in window) {
@@ -1143,6 +1126,37 @@
     });
   }
 
+  // 15. Smooth App-Style Page Transitions & Progress Bar
+  function initSmoothTransitions() {
+    if (isReducedMotion()) return;
+    let bar = document.getElementById('ox-nav-progress');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'ox-nav-progress';
+      bar.className = 'ox-nav-progress';
+      bar.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(bar);
+    }
+    window.addEventListener('pageshow', () => {
+      document.documentElement.classList.remove('ox-leaving');
+      bar.removeAttribute('data-active');
+    });
+    document.addEventListener('click', (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target.closest('a[href]');
+      if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+      let u;
+      try { u = new URL(a.href, location.href); } catch { return; }
+      if (u.origin !== location.origin) return;
+      if (u.pathname === location.pathname && u.search === location.search) return;
+      if (u.pathname.startsWith('/download/') || u.pathname.startsWith('/api/')) return;
+      e.preventDefault();
+      bar.setAttribute('data-active', 'true');
+      document.documentElement.classList.add('ox-leaving');
+      setTimeout(() => { location.href = u.href; }, 165);
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     initTheme();
     initDrawer();
@@ -1160,5 +1174,6 @@
     initProtocolShowcase();
     initMapRegions();
     initPointerTilt();
+    initSmoothTransitions();
   });
 })();

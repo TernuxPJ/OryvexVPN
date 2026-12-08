@@ -1862,3 +1862,65 @@ html.light .pv-float-ip {
   color: var(--brand-ink);
   font-weight: 700;
 }
+
+/* === Smooth Page Transitions (App-Matched OxPageTransitionsBuilder Glide + View Transitions) === */
+@view-transition {
+  navigation: auto;
+}
+.site-header {
+  view-transition-name: site-header;
+}
+#main-content {
+  view-transition-name: main-content;
+  animation: ox-page-in 320ms var(--ease-out) both;
+  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+html.ox-leaving #main-content {
+  opacity: 0;
+  transform: translateY(8px);
+}
+@keyframes ox-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+::view-transition-old(main-content) {
+  animation: 180ms cubic-bezier(0.4, 0, 1, 1) both ox-vt-out;
+}
+::view-transition-new(main-content) {
+  animation: 280ms cubic-bezier(0.16, 1, 0.3, 1) both ox-vt-in;
+}
+@keyframes ox-vt-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-6px); }
+}
+@keyframes ox-vt-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.ox-nav-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 2.5px;
+  width: 0%;
+  background: linear-gradient(90deg, var(--brand), var(--brand-ink));
+  box-shadow: 0 0 12px rgba(var(--brand-rgb), 0.7);
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0;
+  transition: width 260ms var(--ease-out), opacity 180ms ease;
+}
+.ox-nav-progress[data-active="true"] {
+  opacity: 1;
+  width: 82%;
+}
+@media (prefers-reduced-motion: reduce) {
+  #main-content { animation: none; transition: none; }
+  html.ox-leaving #main-content { opacity: 1; transform: none; }
+}

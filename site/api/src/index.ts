@@ -2130,7 +2130,17 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil(p: Pr
           headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
         }), isAdminHost, true);
       }
-      return applySecurityHeaders(res, isAdminHost);
+      const outHeaders = new Headers(res.headers);
+      const ct = (outHeaders.get('Content-Type') || '').toLowerCase();
+      if (ct.includes('text/html') || cleanPath === '/theme-init.js') {
+        outHeaders.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+        outHeaders.set('CDN-Cache-Control', 'no-store');
+        outHeaders.set('Pragma', 'no-cache');
+        outHeaders.set('Expires', '0');
+      } else if (path.startsWith('/assets/')) {
+        outHeaders.set('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+      return applySecurityHeaders(new Response(res.body, { status: res.status, statusText: res.statusText, headers: outHeaders }), isAdminHost);
     }
 
     return new Response('Not Found', { status: 404 });
