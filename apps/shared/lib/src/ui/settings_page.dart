@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/android_backend.dart';
-import '../core/args.dart';
 import '../core/controller.dart';
 import '../core/dns_engine.dart';
 import '../core/xray_engine.dart';
