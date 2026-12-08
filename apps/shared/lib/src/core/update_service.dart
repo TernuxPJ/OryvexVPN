@@ -354,8 +354,9 @@ class UpdateService extends ChangeNotifier {
     ];
 
     final portsToTry = <int?>[if (viaTunnel) controller.settings.socksPort, null];
-    outer:
-    if (found == null) for (final (host, reqPath, hdrs) in sources) {
+    if (found == null) {
+      outer:
+      for (final (host, reqPath, hdrs) in sources) {
       final isPrimary = host == 'oryvex.top';
       for (final port in portsToTry) {
         if (_disposed) return;
@@ -394,6 +395,7 @@ class UpdateService extends ChangeNotifier {
         } on Object {
           if (isPrimary) PrimarySiteHealth.markDegraded();
           problem = 'Update service is temporarily unavailable. Please try again later.';
+        }
         }
       }
     }

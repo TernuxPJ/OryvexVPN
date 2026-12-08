@@ -86,16 +86,16 @@
     }
   }
 
-  // 1. Theme toggle (Light-first ProtonVPN default)
+  // 1. Theme toggle (App Ink Dark default, Paper Light optional)
   function initTheme() {
     const btn = document.getElementById('ox-theme-btn');
     if (!btn) return;
     btn.addEventListener('click', () => {
-      const isDark = document.documentElement.classList.toggle('dark');
-      document.documentElement.classList.toggle('light', !isDark);
-      document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
-      try { localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light'); } catch {}
-      if (window.OxAlert) window.OxAlert.announce(isDark ? 'Dark theme enabled' : 'Light theme enabled');
+      const isLight = document.documentElement.classList.toggle('light');
+      document.documentElement.classList.toggle('dark', !isLight);
+      document.documentElement.setAttribute('data-theme', isLight ? 'light' : 'dark');
+      try { localStorage.setItem(THEME_KEY, isLight ? 'light' : 'dark'); } catch {}
+      if (window.OxAlert) window.OxAlert.announce(isLight ? 'Light theme enabled' : 'Dark theme enabled');
     });
   }
 

@@ -83,24 +83,6 @@ MaintenanceState parseMaintenanceTxt(String content) {
   );
 }
 
-MaintenanceState? _parseMaintenanceJsonMap(Map<String, dynamic> m) {
-  final raw = m['maintenance'] is Map<String, dynamic> ? m['maintenance'] as Map<String, dynamic> : m;
-  if (!raw.containsKey('active') && !raw.containsKey('status')) return null;
-  final statusStr = raw['status']?.toString().trim().toLowerCase() ?? '';
-  final active = raw['active'] == true ||
-      statusStr == 'on' ||
-      statusStr == 'true' ||
-      statusStr == '1';
-  if (!active) return MaintenanceState.off;
-  final titleStr = raw['title']?.toString().trim() ?? '';
-  final msgStr = raw['message']?.toString().trim() ?? '';
-  return MaintenanceState(
-    enabled: true,
-    title: titleStr.isNotEmpty ? titleStr : 'Scheduled Maintenance',
-    message: msgStr,
-  );
-}
-
 Future<MaintenanceState?> fetchMaintenanceState({
   int? socksPort,
   bool forceRefresh = false,
