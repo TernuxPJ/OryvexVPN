@@ -1,0 +1,362 @@
+[
+  {
+    "id": "auto",
+    "name": "Auto",
+    "icon": "auto.svg",
+    "category": "Adaptive",
+    "tagline": "Smart multi-engine race and automatic failover",
+    "description": "Probes WireGuard, MASQUE, MASQUE², and Gool in parallel and locks onto the fastest reachable route for your current network.",
+    "speedRating": "Very High",
+    "stealthRating": "High",
+    "hop": "Adaptive",
+    "topology": [
+      "Device",
+      "Parallel Probe",
+      "Best Engine",
+      "Internet"
+    ],
+    "bestFor": [
+      "Daily browsing across changing Wi-Fi and mobile networks",
+      "Users who want one-click connectivity without manual tuning"
+    ],
+    "notIdealFor": [
+      "Scenarios requiring a fixed exit country or city (use Towix)",
+      "Custom private VLESS/Reality servers (use Xray)"
+    ],
+    "appSettings": [
+      "Auto-fallback order",
+      "Probe timeout window",
+      "Split-tunnel / Bypass list"
+    ],
+    "related": [
+      "wireguard",
+      "masque",
+      "gool"
+    ],
+    "faqs": [
+      {
+        "q": "Which engines does Auto race?",
+        "a": "Auto probes WireGuard, MASQUE, MASQUE², and Gool and connects using the first healthy tunnel."
+      }
+    ]
+  },
+  {
+    "id": "wireguard",
+    "name": "WireGuard",
+    "icon": "wg.svg",
+    "category": "Tunnel",
+    "tagline": "Modern low-overhead UDP tunnel with endpoint scanning",
+    "description": "Uses Noise protocol cryptography with automated Cloudflare endpoint scanning and optional obfuscation headers for low-latency throughput.",
+    "speedRating": "Very High",
+    "stealthRating": "Medium",
+    "hop": "Single-hop UDP",
+    "topology": [
+      "Device",
+      "Noise UDP",
+      "Edge Endpoint",
+      "Internet"
+    ],
+    "bestFor": [
+      "High-bandwidth streaming, video calls, and low-latency gaming",
+      "Networks that allow UDP traffic without strict port blocks"
+    ],
+    "notIdealFor": [
+      "Networks that block all UDP packets (switch to MASQUE or Gool)"
+    ],
+    "appSettings": [
+      "Endpoint scan & MTU tuning",
+      "Noise packet padding",
+      "Custom DNS / DoH"
+    ],
+    "related": [
+      "auto",
+      "masque",
+      "fox"
+    ],
+    "faqs": [
+      {
+        "q": "Why does WireGuard fail on some hotel or campus Wi-Fi?",
+        "a": "Restrictive firewalls sometimes drop outbound UDP; switch to MASQUE or Gool in that case."
+      }
+    ]
+  },
+  {
+    "id": "masque",
+    "name": "MASQUE",
+    "icon": "masque.svg",
+    "category": "Stealth",
+    "tagline": "RFC 9298 CONNECT-UDP inside standard HTTP/3 QUIC",
+    "description": "Encapsulates tunnel traffic inside standards-compliant HTTP/3 (QUIC) TLS 1.3 streams so it blends into ordinary encrypted web traffic.",
+    "speedRating": "High",
+    "stealthRating": "High",
+    "hop": "HTTP/3 QUIC",
+    "topology": [
+      "Device",
+      "HTTP/3 TLS 1.3",
+      "MASQUE Edge",
+      "Internet"
+    ],
+    "bestFor": [
+      "Bypassing UDP-throttled ISPs and corporate firewalls",
+      "Fast reconnects when switching between cellular and Wi-Fi"
+    ],
+    "notIdealFor": [
+      "Networks that completely block QUIC/UDP 443 (use Gool or Bypass)"
+    ],
+    "appSettings": [
+      "HTTP/3 congestion profile",
+      "SNI / ALPN negotiation",
+      "Endpoint selection"
+    ],
+    "related": [
+      "masque2",
+      "wireguard",
+      "gool"
+    ],
+    "faqs": [
+      {
+        "q": "How is MASQUE different from WireGuard?",
+        "a": "MASQUE runs inside standard HTTP/3 TLS 1.3, making it much harder for firewalls to distinguish from normal HTTPS traffic."
+      }
+    ]
+  },
+  {
+    "id": "masque2",
+    "name": "MASQUE²",
+    "icon": "mim.svg",
+    "category": "Stealth",
+    "tagline": "Nested double-hop MASQUE-in-MASQUE HTTP/3 tunnel",
+    "description": "Chains two independent MASQUE HTTP/3 hops to isolate entry and exit edges on networks with aggressive per-edge throttling.",
+    "speedRating": "Medium-High",
+    "stealthRating": "Very High",
+    "hop": "Double-hop H3",
+    "topology": [
+      "Device",
+      "Outer H3 Hop",
+      "Inner H3 Hop",
+      "Internet"
+    ],
+    "bestFor": [
+      "Networks where single-hop edge endpoints are throttled or inspected",
+      "Extra separation between entry edge and destination"
+    ],
+    "notIdealFor": [
+      "Competitive gaming where minimum millisecond ping matters most"
+    ],
+    "appSettings": [
+      "Dual-hop endpoint pairing",
+      "Automatic hop recovery"
+    ],
+    "related": [
+      "masque",
+      "gool",
+      "towix"
+    ],
+    "faqs": [
+      {
+        "q": "Does MASQUE² add latency?",
+        "a": "Slightly, because packets traverse two hops instead of one, in exchange for stronger resilience against edge throttling."
+      }
+    ]
+  },
+  {
+    "id": "gool",
+    "name": "Gool",
+    "icon": "gool.svg",
+    "category": "Stealth",
+    "tagline": "Dual-edge chained carrier for ISP edge recovery",
+    "description": "Routes traffic through a chained dual-edge carrier architecture designed to stay reachable when single-edge routes are blackholed.",
+    "speedRating": "High",
+    "stealthRating": "Very High",
+    "hop": "Dual-edge",
+    "topology": [
+      "Device",
+      "Ingress Edge",
+      "Carrier Hop",
+      "Internet"
+    ],
+    "bestFor": [
+      "ISPs that intermittently blackhole direct edge IPs",
+      "Sustained downloads and messaging under heavy filtering"
+    ],
+    "notIdealFor": [
+      "Local LAN access without split tunneling enabled"
+    ],
+    "appSettings": [
+      "Carrier endpoint scan",
+      "MTU & keepalive interval"
+    ],
+    "related": [
+      "masque2",
+      "auto",
+      "xray"
+    ],
+    "faqs": [
+      {
+        "q": "When should I pick Gool over Auto?",
+        "a": "Choose Gool directly if your ISP drops single-hop routes after a few minutes of traffic."
+      }
+    ]
+  },
+  {
+    "id": "bypass",
+    "name": "DPI Bypass v2",
+    "icon": "bypass.svg",
+    "category": "Local DPI",
+    "tagline": "Local C11 packet desynchronization without remote relay overhead",
+    "description": "Runs locally on your device using a native C11 engine with per-network learned strategies, TLS ClientHello fragmentation, Auto-TTL decoys, and encrypted DoH.",
+    "speedRating": "Very High",
+    "stealthRating": "High",
+    "hop": "Local Desync",
+    "topology": [
+      "Device",
+      "Local C11 Desync",
+      "Encrypted DoH",
+      "Direct Destination"
+    ],
+    "bestFor": [
+      "Maximum speed when you only need SNI/DPI unblocking without changing your IP",
+      "Low-latency access to services blocked by stateless DPI"
+    ],
+    "notIdealFor": [
+      "Hiding your IP address from websites (use WireGuard, MASQUE, or Towix instead)"
+    ],
+    "appSettings": [
+      "Auto-TTL decoy tuning",
+      "TLS fragmentation & padding",
+      "Drop QUIC toggle",
+      "Per-network strategy cache"
+    ],
+    "related": [
+      "auto",
+      "wireguard",
+      "xray"
+    ],
+    "faqs": [
+      {
+        "q": "Does DPI Bypass v2 hide my IP address?",
+        "a": "No. DPI Bypass v2 circumvents local ISP inspection directly from your device without routing through a remote exit IP."
+      }
+    ]
+  },
+  {
+    "id": "fox",
+    "name": "Fox",
+    "icon": "fox.svg",
+    "category": "Bridge",
+    "tagline": "Firefox Account VPN bridge with optional personal Cloudflare Worker relay",
+    "description": "Connects through a native WireGuard-based bridge with optional personal Cloudflare Worker relay forwarding when direct ingress is restricted.",
+    "speedRating": "High",
+    "stealthRating": "High",
+    "hop": "Relay + WG",
+    "topology": [
+      "Device",
+      "Optional CF Relay",
+      "WireGuard Bridge",
+      "Internet"
+    ],
+    "bestFor": [
+      "Users who want to deploy their own personal Cloudflare Worker relay",
+      "Reliable multi-region access with native device VPN integration"
+    ],
+    "notIdealFor": [
+      "Users who prefer zero-account instant connection (use Auto or Towix)"
+    ],
+    "appSettings": [
+      "Personal Worker relay URL",
+      "One-click relay template copy",
+      "Region selector"
+    ],
+    "related": [
+      "wireguard",
+      "xray",
+      "masque"
+    ],
+    "faqs": [
+      {
+        "q": "Is a personal Cloudflare Worker required for Fox?",
+        "a": "No, it is optional. You can deploy the provided relay script only if your ISP blocks direct bridge endpoints."
+      }
+    ]
+  },
+  {
+    "id": "towix",
+    "name": "Towix Core",
+    "icon": "towix.svg",
+    "category": "Onion",
+    "tagline": "Obfuscated multi-hop onion routing with country & city exit targeting",
+    "description": "Multi-hop encrypted onion routing with warm bridge cache, live GeoIP verification, and selectable exit countries and cities. City selection uses bounded live GeoIP probing with strict mode and clear fallback behavior when a specific city has no reachable exit.",
+    "speedRating": "Medium",
+    "stealthRating": "Very High",
+    "hop": "Multi-hop Onion",
+    "topology": [
+      "Device",
+      "Obfuscated Bridge",
+      "Middle Relay",
+      "Exit Country/City"
+    ],
+    "bestFor": [
+      "Maximum anonymity and strong censorship circumvention",
+      "Selecting a specific exit country across 51 countries"
+    ],
+    "notIdealFor": [
+      "4K streaming or latency-sensitive gaming (multi-hop onion routing trades speed for anonymity)"
+    ],
+    "appSettings": [
+      "Exit mode: Auto / Fastest / Country / City",
+      "Warm bridge cache",
+      "Live GeoIP verification log"
+    ],
+    "related": [
+      "masque2",
+      "gool",
+      "xray"
+    ],
+    "faqs": [
+      {
+        "q": "How does Towix city targeting work?",
+        "a": "Towix probes live exit circuits against GeoIP providers to match your chosen city. If no healthy exit relay in that specific city responds within the search budget, it reports the result clearly or connects to the selected country depending on your mode."
+      }
+    ]
+  },
+  {
+    "id": "xray",
+    "name": "Xray",
+    "icon": "xray.svg",
+    "category": "Custom",
+    "tagline": "VLESS, VMess, Trojan, and Reality URI importer",
+    "description": "Import your own VLESS, VMess, Trojan, or Reality share links with built-in TLS ClientHello fragmentation, XHTTP/gRPC/WebSocket transport support, and local latency testing.",
+    "speedRating": "High",
+    "stealthRating": "Very High",
+    "hop": "VLESS / Reality",
+    "topology": [
+      "Device",
+      "TLS Fragment / Reality",
+      "Your Xray Server",
+      "Internet"
+    ],
+    "bestFor": [
+      "Connecting to your own private VPS or trusted subscription links",
+      "Highly restrictive networks where Reality/XHTTP excels"
+    ],
+    "notIdealFor": [
+      "Users without an Xray server link (use Auto, MASQUE, or Towix)"
+    ],
+    "appSettings": [
+      "URI / clipboard importer",
+      "TLS ClientHello fragment tuning",
+      "Ping test & active profile switch"
+    ],
+    "related": [
+      "fox",
+      "gool",
+      "bypass"
+    ],
+    "faqs": [
+      {
+        "q": "Does OryvexVPN provide built-in Xray servers?",
+        "a": "Xray mode is designed for your own VLESS, VMess, Trojan, or Reality links. For built-in zero-config access, use Auto, MASQUE, Gool, or Towix."
+      }
+    ]
+  }
+]

@@ -1,0 +1,178 @@
+/* === OryvexVPN Swiss-Obsidian v3 — Shared Design Tokens === */
+@font-face {
+  font-family: 'InterDisplay';
+  src: url('/assets/fonts/InterDisplay-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'InterDisplay';
+  src: url('/assets/fonts/InterDisplay-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('/assets/fonts/Inter-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('/assets/fonts/Inter-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('/assets/fonts/Inter-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('/assets/fonts/Inter-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrainsMono';
+  src: url('/assets/fonts/JetBrainsMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrainsMono';
+  src: url('/assets/fonts/JetBrainsMono-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('/assets/fonts/Vazirmatn-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('/assets/fonts/Vazirmatn-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('/assets/fonts/Vazirmatn-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #050608;
+  --surface-1: #0B0D12;
+  --surface-2: #11141C;
+  --surface-3: #171B26;
+  --border: #1C202B;
+  --border-strong: #2A3142;
+  --ink: #F4F6FA;
+  --ink-2: #C5CBD8;
+  --muted: #8E96A8;
+  --brand: #2563EB;
+  --brand-hover: #1D4ED8;
+  --brand-ink: #60A5FA;
+  --brand-wash: rgba(37, 99, 235, 0.14);
+  --ok: #10B981;
+  --ok-ink: #34D399;
+  --ok-wash: rgba(16, 185, 129, 0.14);
+  --warn: #F59E0B;
+  --warn-ink: #FBBF24;
+  --warn-wash: rgba(245, 158, 11, 0.14);
+  --danger: #EF4444;
+  --danger-ink: #F87171;
+  --danger-wash: rgba(239, 68, 68, 0.14);
+  --grid-line: rgba(148, 163, 184, 0.05);
+  --hero-glow: rgba(37, 99, 235, 0.16);
+  --elev-1: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px rgba(0, 0, 0, 0.28);
+  --elev-2: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 18px 44px rgba(0, 0, 0, 0.42);
+
+  --font-display: 'InterDisplay', 'Inter', 'Vazirmatn', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', 'Vazirmatn', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrainsMono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --r-ctrl: 8px;
+  --r-card: 12px;
+  --r-hero: 20px;
+  --r-pill: 999px;
+
+  --container: 1200px;
+  --header-h: 64px;
+  --grad: var(--brand-ink);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --t-fast: 120ms;
+  --t: 220ms;
+  --t-slow: 480ms;
+  --t-hero: 900ms;
+}
+
+html.light,
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F6F8FC;
+  --surface-1: #FFFFFF;
+  --surface-2: #EEF2F8;
+  --surface-3: #E2E8F2;
+  --border: #D5DCE8;
+  --border-strong: #B6C2D6;
+  --ink: #0B1220;
+  --ink-2: #2E3A52;
+  --muted: #52607A;
+  --brand: #1D4ED8;
+  --brand-hover: #1E40AF;
+  --brand-ink: #1D4ED8;
+  --brand-wash: rgba(29, 78, 216, 0.10);
+  --ok: #059669;
+  --ok-ink: #047857;
+  --ok-wash: rgba(5, 150, 105, 0.10);
+  --warn: #D97706;
+  --warn-ink: #B45309;
+  --warn-wash: rgba(217, 119, 6, 0.11);
+  --danger: #DC2626;
+  --danger-ink: #B91C1C;
+  --danger-wash: rgba(220, 38, 38, 0.10);
+  --grid-line: rgba(15, 23, 42, 0.045);
+  --hero-glow: rgba(29, 78, 216, 0.09);
+  --elev-1: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.06);
+  --elev-2: 0 2px 6px rgba(15, 23, 42, 0.06), 0 20px 44px rgba(15, 23, 42, 0.10);
+}
+
+/* Scoped light rhythm band (e.g. comparison table inside dark theme) */
+.band-light {
+  --bg: #F6F8FC;
+  --surface-1: #FFFFFF;
+  --surface-2: #EEF2F8;
+  --surface-3: #E2E8F2;
+  --border: #D5DCE8;
+  --border-strong: #B6C2D6;
+  --ink: #0B1220;
+  --ink-2: #2E3A52;
+  --muted: #52607A;
+  --brand-ink: #1D4ED8;
+  --ok-ink: #047857;
+  --warn-ink: #B45309;
+  background: var(--bg);
+  color: var(--ink);
+  border-block: 1px solid var(--border);
+}

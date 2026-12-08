@@ -1,0 +1,1 @@
+try{var t=localStorage.getItem('oryvex-site-theme');if(!t&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches){t='light';}if(t==='light'){document.documentElement.classList.add('light');document.documentElement.setAttribute('data-theme','light');}}catch(e){}
