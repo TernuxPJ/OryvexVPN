@@ -401,8 +401,13 @@ jobs:
           set -euo pipefail
           cargo test --lib --features tor,tor-exit-country
           cargo build --release --features tor,tor-exit-country
-          mkdir -p /tmp/towix-android-seed
-          timeout 150 ./target/release/oryvexcore --towix-seed-cache /tmp/towix-android-seed
+          SEED_OK=0
+          for attempt in 1 2 3; do
+            rm -rf /tmp/towix-android-seed && mkdir -p /tmp/towix-android-seed
+            if timeout 90 ./target/release/oryvexcore --towix-seed-cache /tmp/towix-android-seed; then SEED_OK=1; break; fi
+            sleep 3
+          done
+          test "\${SEED_OK}" -eq 1
           TOTAL_BYTES=$(du -sb /tmp/towix-android-seed | awk '{print $1}')
           echo "Seeded Towix consensus cache size: ${TOTAL_BYTES} bytes"
           test "${TOTAL_BYTES}" -ge 262144
