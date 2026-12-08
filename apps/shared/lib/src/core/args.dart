@@ -101,21 +101,26 @@ List<String> buildCoreArgs(
 
   if (s.usesTorExit && s.torExit != 'auto') {
     args.addAll(['--tor-exit', s.torExit]);
-    final targetCity = s.torExitCity.trim();
-    final targetIps = s.torExitIps.trim();
-    if (targetCity.isNotEmpty) {
-      args.addAll(['--tor-exit-city', targetCity]);
-    }
-    if (s.torExitStrict || targetCity.isNotEmpty || targetIps.isNotEmpty) {
+    if (s.torExitStrict) {
       args.add('--tor-exit-strict');
     }
     final isCountry = Choices.torExitMode(s.torExit) == 'country';
-    if ((isCountry && s.torExitBest) || targetCity.isNotEmpty || targetIps.isNotEmpty) {
+    if (isCountry && s.torExitBest) {
       args.add('--tor-exit-best');
     }
-    if (targetIps.isNotEmpty) {
-      args.addAll(['--tor-exit-ips', targetIps]);
-    }
+  }
+
+  // Global whitelist (direct routing) & blocklist applied to every OryvexCore connection.
+  final directRules = <String>[
+    if (s.routeIranDirect) ...const <String>['ir', 'private'],
+    ...s.parsedRouteDirectEntries,
+  ];
+  if (directRules.isNotEmpty) {
+    args.addAll(['--route-direct', directRules.join(',')]);
+  }
+  final blockRules = s.parsedRouteBlockEntries;
+  if (blockRules.isNotEmpty) {
+    args.addAll(['--route-block', blockRules.join(',')]);
   }
 
   // On Windows, Bypass can route the system proxy directly to its local HTTP forwarder.

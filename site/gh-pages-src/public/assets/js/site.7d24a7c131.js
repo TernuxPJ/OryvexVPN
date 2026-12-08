@@ -1077,10 +1077,10 @@
 
     const show = (c) => {
       if (tipName) tipName.textContent = `${c.name} (${c.cc})`;
-      if (tipMeta) tipMeta.textContent = ` · ${c.nodes.toLocaleString()} relays · ${c.citiesCount} cities`;
+      if (tipMeta) tipMeta.textContent = ` · ${c.nodes.toLocaleString()} live exit relays`;
       if (tipLink) {
         tipLink.href = `/locations/${c.cc.toLowerCase()}/`;
-        tipLink.textContent = 'Explore cities →';
+        tipLink.textContent = 'View country →';
       }
     };
 
@@ -1151,8 +1151,8 @@
         const updated = String(data.updated_iso || data.updated_at || '').slice(0, 10) || 'Live';
         const pill = document.getElementById('ox-country-pill');
         if (pill) pill.textContent = `${String(c.cc || cc).toUpperCase()} · ${relays.toLocaleString()} Relays`;
-        const cCount = document.getElementById('ox-country-city-count');
-        if (cCount) cCount.textContent = String(cities.length);
+        const cCount = document.getElementById('ox-country-relay-count') || document.getElementById('ox-country-city-count');
+        if (cCount) cCount.textContent = Number(c.nodes || 0).toLocaleString();
         const updEl = document.getElementById('ox-country-updated');
         if (updEl) updEl.textContent = updated;
 

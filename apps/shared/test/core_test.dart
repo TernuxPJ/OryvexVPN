@@ -15,7 +15,6 @@ import 'package:oryvex_shared/src/core/settings.dart';
 import 'package:oryvex_shared/src/core/update_service.dart';
 import 'package:oryvex_shared/src/core/tor_exits.dart';
 import 'package:oryvex_shared/src/core/version.dart';
-import 'package:oryvex_shared/src/ui/widgets/tor_exit_picker.dart';
 import 'package:oryvex_shared/src/core/steps.dart';
 import 'package:oryvex_shared/src/core/win_startup.dart';
 import 'package:oryvex_shared/src/ui/theme.dart';
@@ -122,37 +121,32 @@ void main() {
     expect(none, isNot(contains('--tor-exit')));
   });
 
-  test('selecting a Towix city emits --tor-exit-city, --tor-exit-strict and --tor-exit-best', () {
+  test('Towix location mode emits country-only args without city or IP filters', () {
     final s = CoreSettings()
       ..protocol = 'towix'
       ..torExit = 'us'
       ..torExitCity = 'New York'
-      ..torExitBest = false
-      ..torExitStrict = false;
+      ..torExitIps = '147.90.235.20'
+      ..torExitBest = true
+      ..torExitStrict = true;
     final args = buildCoreArgs(s, configPath: 'x', android: false);
     expect(args, contains('--towix'));
-    expect(args, containsAllInOrder(['--tor-exit', 'us', '--tor-exit-city', 'New York']));
+    expect(args, containsAllInOrder(['--tor-exit', 'us']));
     expect(args, contains('--tor-exit-strict'));
     expect(args, contains('--tor-exit-best'));
+    expect(args, isNot(contains('--tor-exit-city')));
+    expect(args, isNot(contains('--tor-exit-ips')));
   });
 
-  test('buildTorExitIpsTarget keeps more than 42 relays and normalizes NYC aliases', () {
-    final relays = <TorExitRelay>[
-      for (var i = 1; i <= 60; i++)
-        TorExitRelay(
-          nickname: 'ny$i',
-          ip: '147.90.${234 + (i ~/ 30)}.${i % 250 + 1}',
-          city: i.isEven ? 'New York' : 'Secaucus',
-          region: 'New York',
-          bandwidth: 1000 * i,
-        ),
-    ];
-    final country = TorExitCountry(code: 'us', name: 'United States', relays: 60, top: relays);
-    final csv = buildTorExitIpsTarget(country, 'New York', '');
-    final entries = csv.split(',').where((e) => e.isNotEmpty).toList();
-    expect(entries.length, greaterThan(60));
-    expect(entries.any((e) => e == 'sub:147.90.234.'), isTrue);
-    expect(entries.any((e) => e == 'sub:147.90.235.'), isTrue);
+  test('global whitelist emits --route-direct for .ir and custom domains across connections', () {
+    final s = CoreSettings()
+      ..protocol = 'towix'
+      ..routeIranDirect = true
+      ..routeDirectList = 'digikala.com, 192.168.50.0/24'
+      ..routeBlockList = 'ads.example.com';
+    final args = buildCoreArgs(s, configPath: 'x', android: false);
+    expect(args, containsAllInOrder(['--route-direct', 'ir,private,digikala.com,192.168.50.0/24']));
+    expect(args, containsAllInOrder(['--route-block', 'ads.example.com']));
   });
 
   test('Bypass asks for no tunnel, no scan and no WARP identity', () {

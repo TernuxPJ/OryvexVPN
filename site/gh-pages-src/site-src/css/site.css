@@ -338,20 +338,39 @@ ul, ol { color: var(--ink-2); }
   border: 1px solid var(--ring-strong);
   border-radius: var(--r-card);
   box-shadow: var(--elev-2);
-  display: none;
+  display: flex;
   flex-direction: column;
   gap: 2px;
   z-index: 120;
-  animation: oxMenuIn 180ms var(--ease-out) both;
-}
-@keyframes oxMenuIn {
-  from { opacity: 0; transform: translateY(-4px) scale(0.985); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate3d(0, -6px, 0) scale(0.975);
+  transform-origin: top center;
+  transition: opacity 210ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 230ms cubic-bezier(0.22, 1, 0.36, 1),
+              visibility 0s linear 210ms;
 }
 .nav-drop[data-open="true"] .nav-menu,
-.nav-drop:focus-within .nav-menu { display: flex; }
+.nav-drop:focus-within .nav-menu {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+              visibility 0s linear 0s;
+}
 @media (hover: hover) {
-  .nav-drop:hover .nav-menu { display: flex; }
+  .nav-drop:hover .nav-menu {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translate3d(0, 0, 0) scale(1);
+    transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+                visibility 0s linear 0s;
+  }
 }
 .nav-menu a {
   display: flex;
@@ -402,16 +421,25 @@ ul, ol { color: var(--ink-2); }
 html.light .ic-sun, html[data-theme="light"] .ic-sun { display: none; }
 html.light .ic-moon, html[data-theme="light"] .ic-moon { display: inline-block; }
 
-/* Mobile Drawer */
+/* Mobile Drawer — smooth symmetric IN & OUT transitions */
 .drawer-backdrop {
   position: fixed;
   inset: 0;
   z-index: 200;
   background: rgba(4, 6, 10, 0.72);
-  backdrop-filter: blur(4px);
-  display: none;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 240ms;
 }
-.drawer-backdrop[data-open="true"] { display: block; }
+.drawer-backdrop[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+}
 .mobile-drawer {
   position: fixed;
   inset-block: 0;
@@ -421,13 +449,29 @@ html.light .ic-moon, html[data-theme="light"] .ic-moon { display: inline-block; 
   background: var(--surface-1);
   border-inline-start: 1px solid var(--ring-strong);
   padding: 16px 20px 32px;
-  display: none;
+  display: flex;
   flex-direction: column;
   gap: 18px;
   overflow-y: auto;
   box-shadow: var(--elev-2);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate3d(100%, 0, 0);
+  will-change: transform, opacity;
+  transition: transform 250ms cubic-bezier(0.4, 0, 1, 1),
+              opacity 220ms cubic-bezier(0.4, 0, 1, 1),
+              visibility 0s linear 250ms;
 }
-.mobile-drawer[data-open="true"] { display: flex; }
+.mobile-drawer[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0);
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+              visibility 0s linear 0s;
+}
 .drawer-head {
   display: flex;
   align-items: center;
@@ -1978,4 +2022,42 @@ html, body { overflow-x: clip; }
   }
   .pv-plat-btn { min-width: 0; width: 100%; padding: 12px 10px; }
   body.has-sticky-dl { padding-bottom: 84px; }
+}
+
+/* Smooth symmetric page View Transitions + Modal / Toast IN & OUT polish */
+::view-transition-old(root) {
+  animation: oxPageOut 190ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+::view-transition-new(root) {
+  animation: oxPageIn 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes oxPageOut {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(0, -6px, 0); }
+}
+@keyframes oxPageIn {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+dialog, .ox-modal {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0) scale(0.96);
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+              overlay 240ms allow-discrete,
+              display 240ms allow-discrete;
+}
+dialog[open], .ox-modal[data-open="true"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+@starting-style {
+  dialog[open], .ox-modal[data-open="true"] {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.96);
+  }
+}
+.toast {
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }

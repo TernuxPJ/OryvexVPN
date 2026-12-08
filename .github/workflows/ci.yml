@@ -512,12 +512,9 @@ jobs:
           for removed in ("astral", "cbypass", "vpngate"):
               assert not Path(f"apps/shared/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in app"
               assert not Path(f"site/api/public/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in site"
-          towix = json.loads(Path("mirror/tor-exits-cities.json").read_text(encoding="utf-8"))
-          assert len(towix.get("countries", [])) >= 20, "Towix exit directory too small"
-          assert "dallas" not in json.dumps(towix).lower(), "Dallas leaked in tor-exits-cities.json"
           cli_rs = Path("oryvexcore/src/cli.rs").read_text(encoding="utf-8")
-          assert "--tor-exclude-ips" in cli_rs, "Missing --tor-exclude-ips in cli.rs"
-          print(f"[OK] 9 protocol icons + Zero-Dallas Towix ({len(towix['countries'])} countries) + Rust --tor-exclude-ips verified!")
+          assert "--route-direct" in cli_rs, "Missing --route-direct in cli.rs"
+          print("[OK] 9 protocol icons + Rust --route-direct verified!")
           PY
       - name: Verify site/api (JS syntax, TypeScript typecheck & static snapshots)
         working-directory: site/api

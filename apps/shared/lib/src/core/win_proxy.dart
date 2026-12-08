@@ -142,7 +142,7 @@ class WinProxy {
   }
 
   /// Points the system proxy at [hostPort] (the core's HTTP proxy). Returns false on failure.
-  static bool enable(String hostPort) {
+  static bool enable(String hostPort, {List<String> extraOverrides = const <String>[]}) {
     if (!Platform.isWindows) return false;
     try {
       final backupFile = File(_backupPath);
@@ -182,9 +182,14 @@ class WinProxy {
           backupHandle.closeSync();
         }
         pendingBackup.renameSync(backupFile.path);
+        const baseOverride =
+            'localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*';
+        final cleanedExtra = extraOverrides.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+        final fullOverride = cleanedExtra.isEmpty
+            ? '$baseOverride;<local>'
+            : '$baseOverride;${cleanedExtra.join(';')};<local>';
         ok = _setString(key, 'ProxyServer', hostPort) &&
-            _setString(key, 'ProxyOverride',
-                'localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*;<local>') &&
+            _setString(key, 'ProxyOverride', fullOverride) &&
             _setDword(key, 'ProxyEnable', 1);
         _broadcast();
       } finally {

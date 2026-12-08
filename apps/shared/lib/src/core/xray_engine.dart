@@ -661,6 +661,36 @@ class XrayEngine {
   }
 
   /// Generates a complete, valid `xray-core` `config.json` string from [profile] and [settings].
+  static List<Map<String, dynamic>> _buildCustomXrayRules(List<String> entries, String outboundTag) {
+    final domains = <String>[];
+    final ips = <String>[];
+    final ipLike = RegExp(r'^[0-9a-fA-F:.]+(/[0-9]+)?$');
+    for (final raw in entries) {
+      final e = raw.trim();
+      if (e.isEmpty) continue;
+      if (e.startsWith('ip:') || e.startsWith('cidr:')) {
+        final v = e.substring(e.indexOf(':') + 1).trim();
+        if (v.isNotEmpty) ips.add(v);
+      } else if (ipLike.hasMatch(e) && (e.contains('.') || e.contains(':'))) {
+        ips.add(e);
+      } else if (e.startsWith('domain:') ||
+          e.startsWith('full:') ||
+          e.startsWith('regexp:') ||
+          e.startsWith('geosite:')) {
+        domains.add(e);
+      } else if (e.startsWith('keyword:')) {
+        domains.add(e.substring('keyword:'.length).trim());
+      } else {
+        final clean = e.replaceFirst(RegExp(r'^\*?\.?'), '');
+        if (clean.isNotEmpty) domains.add('domain:$clean');
+      }
+    }
+    return <Map<String, dynamic>>[
+      if (domains.isNotEmpty) <String, dynamic>{'type': 'field', 'domain': domains, 'outboundTag': outboundTag},
+      if (ips.isNotEmpty) <String, dynamic>{'type': 'field', 'ip': ips, 'outboundTag': outboundTag},
+    ];
+  }
+
   static String buildXrayConfig(XrayProfile profile, CoreSettings settings, {required bool android, int? apiPort}) {
     if (profile.protocol == XrayProtocol.raw && profile.rawJson.trim().isNotEmpty) {
       return profile.rawJson;
@@ -726,7 +756,7 @@ class XrayEngine {
         <String, dynamic>{'type': 'field', 'network': 'udp', 'port': '443', 'outboundTag': 'block'},
       if (settings.xrayBlockAds && !android)
         <String, dynamic>{'type': 'field', 'domain': <String>['geosite:category-ads-all'], 'outboundTag': 'block'},
-      if (settings.xrayIranDirect) ...<Map<String, dynamic>>[
+      if (settings.routeIranDirect || settings.xrayIranDirect) ...<Map<String, dynamic>>[
         <String, dynamic>{'type': 'field', 'domain': <String>['regexp:.*\\.ir\$'], 'outboundTag': 'direct'},
         <String, dynamic>{
           'type': 'field',
@@ -743,6 +773,8 @@ class XrayEngine {
           'outboundTag': 'direct',
         },
       ],
+      ..._buildCustomXrayRules(settings.parsedRouteDirectEntries, 'direct'),
+      ..._buildCustomXrayRules(settings.parsedRouteBlockEntries, 'block'),
     ];
 
     final config = <String, dynamic>{

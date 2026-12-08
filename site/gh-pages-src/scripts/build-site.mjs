@@ -123,7 +123,7 @@ function renderHeader(currentPath) {
           <button type="button" class="nav-trigger" aria-expanded="false" aria-haspopup="true">Product ${svgChevron()}</button>
           <div class="nav-menu">
             <a href="/protocols/"${curPrefix('/protocols/')}><strong>Protocols</strong><small>${protocols.length} adaptive routing engines</small></a>
-            <a href="/locations/"${curPrefix('/locations/')}><strong>Locations</strong><small>Towix exit countries &amp; cities</small></a>
+            <a href="/locations/"${curPrefix('/locations/')}><strong>Locations</strong><small>53+ Towix exit countries &amp; Auto routing</small></a>
             <a href="/bypass/"${curPrefix('/bypass/')}><strong>Bypass List</strong><small>Per-engine service compatibility</small></a>
           </div>
         </div>
@@ -625,7 +625,7 @@ function buildHome() {
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3V5.5zm8.6-1.3L21 3v8.5h-9.4V4.2zM3 12.6h7.5v7.1L3 18.6v-6zm8.6 0H21V21l-9.4-1.3v-7.1z"/></svg>
             <span>Windows</span>
           </button>
-          <button type="button" class="pv-plat-btn" data-platform-btn aria-pressed="false" data-platform-desc="Full-device Android 7.0+ VPN app with per-app split tunneling and live Towix city exits.">
+          <button type="button" class="pv-plat-btn" data-platform-btn aria-pressed="false" data-platform-desc="Full-device Android 7.0+ VPN app with per-app split tunneling, global .ir whitelisting, and Auto or country-level Towix exits.">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.6 9.5 19.3 6.6a.5.5 0 0 0-.9-.5l-1.7 3a9.8 9.8 0 0 0-9.4 0l-1.7-3a.5.5 0 0 0-.9.5l1.7 2.9A8.5 8.5 0 0 0 3 16h18a8.5 8.5 0 0 0-3.4-6.5zM9 13.5a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm6 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg>
             <span>Android</span>
           </button>
@@ -656,7 +656,7 @@ function buildHome() {
             </div>
           </article>
           <article class="pv-bento-card pv-bento-light">
-            <img class="pv-bento-bg" src="/assets/images/feature-security.webp" alt="Translucent violet cryptographic shield" width="960" height="1280" loading="lazy">
+            <img class="pv-bento-bg" src="/assets/images/feature-security.webp" alt="Translucent royal blue sapphire cryptographic shield" width="960" height="1280" loading="lazy">
             <div class="pv-bento-copy">
               <h3>Stay safe from censorship</h3>
               <p>Switch seamlessly across ${protocols.length} adaptive engines — including MASQUE HTTP/3, WireGuard, and local C11 DPI Bypass v2.</p>
@@ -666,7 +666,7 @@ function buildHome() {
             <img class="pv-bento-bg" src="/assets/images/feature-access.webp" alt="Traveler connecting securely on a laptop in an evening lounge" width="960" height="1280" loading="lazy">
             <div class="pv-bento-copy">
               <h3>Access the open web anywhere</h3>
-              <p>Connect through multi-city Towix exits and mirror-backed updates that keep working even when domains are throttled.</p>
+              <p>Connect through 53+ Towix exit countries with Auto fastest-exit selection, global .ir whitelisting, and mirror-backed updates that keep working even when domains are throttled.</p>
             </div>
           </article>
         </div>
@@ -705,12 +705,12 @@ function buildHome() {
                 <span class="pv-acc-icon" aria-hidden="true"></span>
               </button>
               <div class="pv-acc-panel">
-                Instead of relying on a single easily blocked protocol, OryvexVPN races ${protocols.length} specialized routing engines — from local C11 DPI desync to HTTP/3 MASQUE, WireGuard, Fox Relay, and Towix multi-city exits.
+                Instead of relying on a single easily blocked protocol, OryvexVPN races ${protocols.length} specialized routing engines — from local C11 DPI desync to HTTP/3 MASQUE, WireGuard, Fox Relay, Xray, and Towix Auto &amp; country exits, all with unified .ir &amp; custom domain whitelisting.
               </div>
             </div>
           </div>
           <div class="pv-why-media">
-            <img class="pv-why-img" src="/assets/images/why-privacy.webp" alt="Person working privately on a laptop in a sunlit room" width="1200" height="900" loading="lazy">
+            <img class="pv-why-img" src="/assets/images/why-privacy.webp" alt="Nine adaptive glass routing conduits converging into a royal blue optical core" width="1200" height="900" loading="lazy">
             <div class="pv-glass-stack" aria-hidden="true">
               <div class="pv-glass-pill">
                 <div class="pv-glass-ic">
@@ -741,7 +741,7 @@ function buildHome() {
         <div class="stat-strip">
           <div class="stat-tile"><div class="stat-num" data-count-to="${protocols.length}">${protocols.length}</div><div class="t-small">Adaptive Routing Engines</div></div>
           <div class="stat-tile"><div class="stat-num" data-live-countries-count>50+</div><div class="t-small">Towix Exit Countries</div></div>
-          <div class="stat-tile"><div id="ox-stat-cities" class="stat-num"><span class="skel skel-num" aria-label="Loading"></span></div><div class="t-small">Verified Exit Cities</div></div>
+          <div class="stat-tile"><div class="stat-num">0</div><div class="t-small">Logs &amp; Trackers</div></div>
           <div class="stat-tile"><div id="ox-stat-relays" class="stat-num"><span class="skel skel-num" aria-label="Loading"></span></div><div class="t-small">Active Exit Relays</div></div>
         </div>
       </div>
@@ -829,7 +829,7 @@ function buildHome() {
         <div class="section-head"><span class="t-cap">How it works</span><h2 class="t-h2">Connect in three clear steps</h2></div>
         <div class="grid-3">
           <article class="card"><span class="step-num">1</span><h3 class="t-h3">Install verified build</h3><p class="t-small">Download the Windows x64 installer or Android APK and verify its SHA-256 checksum.</p></article>
-          <article class="card"><span class="step-num">2</span><h3 class="t-h3">Pick Auto or a specialized engine</h3><p class="t-small">Use Auto for parallel route racing, DPI Bypass v2 for local desync, or Towix Core for country &amp; city exits.</p></article>
+          <article class="card"><span class="step-num">2</span><h3 class="t-h3">Pick Auto or a specialized engine</h3><p class="t-small">Use Auto for parallel route racing, DPI Bypass v2 for local desync, Towix Core for Auto or country exits, and global Whitelist for direct .ir traffic.</p></article>
           <article class="card"><span class="step-num">3</span><h3 class="t-h3">Stay connected across blocks</h3><p class="t-small">Switch engines in one click when network conditions change, with live diagnostic logs built in.</p></article>
         </div>
       </div>
@@ -946,7 +946,7 @@ function buildDownloads() {
           <article class="card">
             <span class="t-cap">Mobile</span>
             <h2 class="t-h2">Android 7.0+ (APK)</h2>
-            <p class="t-small">Full device VPN service with per-app split tunneling, live Towix city logs, and automatic mirror update checks.</p>
+            <p class="t-small">Full device VPN service with per-app split tunneling, global .ir direct routing, Towix Auto &amp; country exits, and automatic mirror update checks.</p>
             <p id="ox-dl-android-meta" class="t-small mono"><span class="skel skel-line-sm" aria-label="Loading"></span></p>
             <div class="hero-cta">
               <a id="ox-dl-android" class="btn btn-primary" href="/download/latest/android">Download Android APK</a>
@@ -1164,10 +1164,10 @@ function buildLocations() {
         <div class="section-head">
           <span id="ox-loc-summary" class="pill pill-brand"><span class="dot" aria-hidden="true"></span>Syncing live Towix exits…</span>
           <h1 class="t-h1">Towix Exit Directory</h1>
-          <p class="t-lead">Live exit countries, cities, and relay counts fetched directly from the OryvexVPN API. Updated <span id="ox-loc-updated" class="mono">—</span>.</p>
+          <p class="t-lead">Live Towix exit countries and active relay counts fetched from the OryvexVPN API with automatic mirror fallback. Updated <span id="ox-loc-updated" class="mono">—</span>.</p>
         </div>
         <div class="field-wrap">
-          <label class="field-label" for="loc-filter">Search countries or cities</label>
+          <label class="field-label" for="loc-filter">Search exit countries</label>
           <input id="loc-filter" class="field-input" type="search" placeholder="e.g. Germany, Amsterdam, Tokyo..." data-filter-input="[data-loc-card]" data-filter-empty="loc-empty">
         </div>
         <div id="ox-loc-grid" class="grid-3" data-live-locations>
@@ -1175,7 +1175,7 @@ function buildLocations() {
           <div class="card"><span class="skel skel-title"></span><span class="skel skel-line-sm"></span></div>
           <div class="card"><span class="skel skel-title"></span><span class="skel skel-line-sm"></span></div>
         </div>
-        <p id="loc-empty" class="t-small" hidden>No countries or cities match your search.</p>
+        <p id="loc-empty" class="t-small" hidden>No exit countries match your search.</p>
       </div>
     </section>`;
 
@@ -1199,19 +1199,19 @@ function buildLocations() {
           <div class="section-head">
             <span id="ox-country-pill" class="pill pill-brand mono">${esc(c.cc)} · Syncing live relays…</span>
             <h1 class="t-h1">${esc(c.name)} Towix Exits</h1>
-            <p class="t-lead">Live verified cities for ${esc(c.name)} (<span id="ox-country-city-count">—</span> cities). Updated <span id="ox-country-updated" class="mono">—</span>.</p>
+            <p class="t-lead">Live Towix Core exit availability for ${esc(c.name)} (<span id="ox-country-relay-count">—</span> active exit relays). Updated <span id="ox-country-updated" class="mono">—</span>.</p>
           </div>
           <div class="card">
-            <h2 class="t-h3">How Towix city targeting works</h2>
-            <p class="t-small">Towix Core probes live exit circuits and verifies their GeoIP city in bounded waves. If no reachable relay in a specific city responds within the search budget, strict city mode reports the failure clearly, while country mode connects to the fastest exit in ${esc(c.name)}.</p>
+            <h2 class="t-h3">How Towix Location &amp; Auto routing works</h2>
+            <p class="t-small">Towix Core probes live exit relays in ${esc(c.name)} in parallel and automatically locks onto the lowest-latency circuit. Choose Auto to let Towix pick the best global exit, or enable Strict country mode in Settings → Towix to stay strictly inside ${esc(c.name)}.</p>
           </div>
         </div>
       </section>
       <section class="section">
         <div class="wrap">
           <div class="card">
-            <h2 class="t-h2">All Cities in ${esc(c.name)}</h2>
-            <table class="data-table"><thead><tr><th>City</th><th>Status / Exits</th></tr></thead><tbody id="ox-country-cities-body"><tr><td colspan="2"><span class="skel skel-line-sm" aria-label="Loading"></span></td></tr></tbody></table>
+            <h2 class="t-h2">Exit Summary for ${esc(c.name)}</h2>
+            <table class="data-table"><thead><tr><th>Location</th><th>Active Exit Relays</th></tr></thead><tbody id="ox-country-cities-body"><tr><td colspan="2"><span class="skel skel-line-sm" aria-label="Loading"></span></td></tr></tbody></table>
           </div>
         </div>
       </section>`;
@@ -1220,7 +1220,7 @@ function buildLocations() {
       `locations/${slug}/index.html`,
       renderLayout({
         title: `${c.name} (${c.cc}) Towix Exits — OryvexVPN`,
-        description: `Live Towix Core exit cities and relays in ${c.name}.`,
+        description: `Live Towix Core exit relays and Auto routing availability in ${c.name}.`,
         urlPath: `/locations/${slug}/`,
         bodyHtml,
         breadcrumbs: [

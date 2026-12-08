@@ -334,13 +334,16 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
       barrierDismissible: true,
       barrierLabel: 'Close options',
       barrierColor: Colors.black.withValues(alpha: 0.55),
-      transitionDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 100),
+      transitionDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 240),
       pageBuilder: (context, animation, secondaryAnimation) => _CloseChoiceDialog(trayReady: _trayReady),
       transitionBuilder: (context, animation, secondaryAnimation, child) {
         final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
         return FadeTransition(
           opacity: curved,
-          child: ScaleTransition(scale: Tween<double>(begin: 0.94, end: 1).animate(curved), child: child),
+          child: SlideTransition(
+            position: Tween<Offset>(begin: const Offset(0, 0.03), end: Offset.zero).animate(curved),
+            child: ScaleTransition(scale: Tween<double>(begin: 0.95, end: 1).animate(curved), child: child),
+          ),
         );
       },
     );

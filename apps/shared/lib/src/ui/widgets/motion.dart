@@ -301,21 +301,20 @@ Future<T?> showOxDialog<T>({
     barrierDismissible: barrierDismissible,
     barrierLabel: barrierLabel,
     barrierColor: Colors.black.withValues(alpha: 0.74),
-    transitionDuration: reduce ? Duration.zero : const Duration(milliseconds: 240),
+    transitionDuration: reduce ? Duration.zero : const Duration(milliseconds: 260),
     pageBuilder: (ctx, _, __) => builder(ctx),
     transitionBuilder: (ctx, animation, secondaryAnimation, child) {
       if (reduce) return child;
-      final isReversing = animation.status == AnimationStatus.reverse;
       final curved = CurvedAnimation(
         parent: animation,
         curve: Curves.easeOutCubic,
         reverseCurve: Curves.easeInCubic,
       );
       final slide = Tween<Offset>(
-        begin: isReversing ? const Offset(0, 0.025) : const Offset(0, 0.045),
+        begin: const Offset(0, 0.03),
         end: Offset.zero,
       ).animate(curved);
-      final scale = Tween<double>(begin: 0.94, end: 1.0).animate(curved);
+      final scale = Tween<double>(begin: 0.95, end: 1.0).animate(curved);
       return FadeTransition(
         opacity: curved,
         child: SlideTransition(

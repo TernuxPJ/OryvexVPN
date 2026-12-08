@@ -24,8 +24,12 @@ import 'widgets/tor_exit_picker.dart';
 
 enum _SettingsCategory {
   all('All', 'Every setting organized by topic', Icons.grid_view_rounded),
-  general('General', 'Launch, reconnect & window behavior', Icons.widgets_outlined),
-  connection('Connection', 'Protocol, carrier, obfuscation & exits', Icons.alt_route_rounded),
+  general('General', 'Appearance, launch & window behavior', Icons.widgets_outlined),
+  whitelist('Whitelist', 'Direct .ir & custom domain/IP bypass for all connections', Icons.alt_route_rounded),
+  towix('Towix', 'Exit location, Strict mode, fastest exit & personal relay', Icons.public_rounded),
+  tunnel('Tunnel', 'WG · MASQUE · Gool protocol, carrier, scan & obfuscation', Icons.bolt_rounded),
+  bypass('DPI Bypass', 'Encrypted DNS, bypass profile, QUIC & strategy cache', Icons.shield_outlined),
+  fox('Fox', 'Fox connection & personal Cloudflare relay', Icons.cloud_outlined),
   xray('Xray', 'VLESS/VMess/Trojan routing, DoH, MTU, Mux & Fragment', Icons.hub_rounded),
   proxyVpn('Proxy & VPN', 'Local ports, Android VPN & system proxy', Icons.lan_rounded),
   advanced('Advanced', 'Peer override, tunnel DNS & logs', Icons.code_rounded),
@@ -357,24 +361,71 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         );
 
+        final whitelistSection = OxSection(
+          title: 'Global Whitelist & Direct Routing (All Connections)',
+          icon: Icons.alt_route_rounded,
+          footer: 'Applies across every connection mode (Towix, WG, MASQUE, Gool, Bypass, Fox & Xray). Reconnect to apply changes.',
+          children: [
+            SwitchRow(
+              title: 'Keep Iran domestic traffic direct (.ir & LAN)',
+              subtitle: 'Bypass the VPN for all .ir websites and private local networks across every connection.',
+              value: s.routeIranDirect,
+              onChanged: (v) => set((x) {
+                x.routeIranDirect = v;
+                x.xrayIranDirect = v;
+              }),
+            ),
+            FieldRow(
+              label: 'Whitelisted domains & IPs (direct)',
+              hint: 'digikala.com, snapp.ir, 192.168.0.0/16',
+              value: s.routeDirectList,
+              mono: true,
+              onChanged: (v) => set((x) => x.routeDirectList = v.trim()),
+            ),
+            FieldRow(
+              label: 'Blocked domains & IPs (optional)',
+              hint: 'ads.example.com, tracker.example.org',
+              value: s.routeBlockList,
+              mono: true,
+              onChanged: (v) => set((x) => x.routeBlockList = v.trim()),
+            ),
+            NavRow(
+              title: 'Reset whitelist & routing rules',
+              value: s.routeDirectList.isEmpty && s.routeBlockList.isEmpty
+                  ? (s.routeIranDirect ? '.ir direct' : 'Default')
+                  : '${s.parsedRouteDirectEntries.length + s.parsedRouteBlockEntries.length} custom',
+              icon: Icons.restart_alt_rounded,
+              onTap: () {
+                set((x) {
+                  x.routeIranDirect = true;
+                  x.xrayIranDirect = true;
+                  x.routeDirectList = '';
+                  x.routeBlockList = '';
+                });
+                OxToast.show(context, 'Global whitelist & routing rules reset.');
+              },
+            ),
+          ],
+        );
+
         final torExitSection = OxSection(
-          title: 'Towix Core & Tor Exit',
+          title: 'Towix Core & Exit Location',
           icon: Icons.public_rounded,
-          footer: 'Configure Towix exit country/city, strict matching, fastest-exit probing, and your personal Cloudflare Towix Relay.',
+          footer: 'Configure Towix exit location (Auto or Country), strict country matching, fastest-exit probing, and your personal Cloudflare Towix Relay.',
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
               child: TorExitPicker(controller: c),
             ),
             SwitchRow(
-              title: 'Strict exit country / city',
-              subtitle: 'Fail instead of falling back to another city or country if the chosen exit does not answer.',
+              title: 'Strict exit country',
+              subtitle: 'Fail instead of falling back to another country if the chosen exit country does not answer.',
               value: s.torExitStrict,
               onChanged: (v) => set((x) => x.torExitStrict = v),
             ),
             SwitchRow(
               title: 'Pick fastest exit automatically',
-              subtitle: 'Probe multiple circuits in the chosen region and select the lowest-latency exit.',
+              subtitle: 'Probe multiple circuits in the chosen country and select the lowest-latency exit.',
               value: s.torExitBest,
               onChanged: (v) => set((x) => x.torExitBest = v),
             ),
@@ -390,31 +441,6 @@ class _SettingsPageState extends State<SettingsPage> {
               value: s.towixRelayUrl,
               mono: true,
               onChanged: (v) => set((x) => x.towixRelayUrl = v.trim()),
-            ),
-            FieldRow(
-              label: 'Exit city filter (optional)',
-              hint: 'Leave empty for any city in the selected country',
-              value: s.torExitCity,
-              onChanged: (v) => set((x) {
-                x.torExitCity = v.trim();
-                if (x.torExitCity.isEmpty) {
-                  x.torExitNode = '';
-                  x.torExitIps = '';
-                }
-              }),
-            ),
-            NavRow(
-              title: 'Reset city & IP exit filters',
-              value: s.torExitCity.isEmpty ? 'Any city' : s.torExitCity,
-              icon: Icons.restart_alt_rounded,
-              onTap: () {
-                set((x) {
-                  x.torExitCity = '';
-                  x.torExitNode = '';
-                  x.torExitIps = '';
-                });
-                OxToast.show(context, 'Towix city & IP filters cleared.');
-              },
             ),
           ],
         );
@@ -808,12 +834,25 @@ class _SettingsPageState extends State<SettingsPage> {
             appearanceSection,
             generalSection,
           ],
-          if (show(_SettingsCategory.connection)) ...[
-            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.connection),
-            connectionSection,
+          if (show(_SettingsCategory.whitelist)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.whitelist),
+            whitelistSection,
+          ],
+          if (show(_SettingsCategory.towix)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.towix),
             torExitSection,
+          ],
+          if (show(_SettingsCategory.tunnel)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.tunnel),
+            connectionSection,
             tunnelEnginesSection,
+          ],
+          if (show(_SettingsCategory.bypass)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.bypass),
             bypassSection,
+          ],
+          if (show(_SettingsCategory.fox)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.fox),
             foxSection,
           ],
           if (show(_SettingsCategory.xray)) ...[

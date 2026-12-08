@@ -125,6 +125,15 @@ class CoreSettings {
   /// Epoch timestamp (ms) of the last user save so deletions never revert to older mirrors.
   int savedAtMs = 0;
 
+  /// Global whitelist: keep domestic Iranian (.ir) and LAN traffic direct across ALL connections.
+  bool routeIranDirect = true;
+
+  /// Global whitelist: comma/newline-separated domains, suffixes, IPs, or CIDRs to route direct.
+  String routeDirectList = '';
+
+  /// Global blocklist: comma/newline-separated domains, IPs, or CIDRs to block across ALL connections.
+  String routeBlockList = '';
+
   /// Xray: keep domestic Iranian (.ir) and LAN traffic direct.
   bool xrayIranDirect = true;
 
@@ -361,6 +370,9 @@ class CoreSettings {
 
   /// Resets all Xray engine tuning knobs to defaults (keeps user servers & subscriptions).
   void resetXrayDefaults() {
+    routeIranDirect = true;
+    routeDirectList = '';
+    routeBlockList = '';
     xrayIranDirect = true;
     xrayBlockAds = false;
     xrayBlockQuic = false;
@@ -382,6 +394,46 @@ class CoreSettings {
     xrayPingUrl = 'https://www.google.com/generate_204';
     xrayPingTimeoutMs = 4500;
     xrayPingConcurrency = 4;
+  }
+
+  static List<String> _splitRouteEntries(String raw) {
+    final out = <String>[];
+    for (final part in raw.split(RegExp(r'[,;\r\n]+'))) {
+      final cleaned = part.trim();
+      if (cleaned.isEmpty || cleaned.startsWith('#')) continue;
+      if (!out.contains(cleaned)) out.add(cleaned);
+    }
+    return out;
+  }
+
+  /// Parsed custom direct/whitelist entries for all connections.
+  List<String> get parsedRouteDirectEntries => _splitRouteEntries(routeDirectList);
+
+  /// Parsed custom blocklist entries for all connections.
+  List<String> get parsedRouteBlockEntries => _splitRouteEntries(routeBlockList);
+
+  /// Entries formatted for Windows WinINet `ProxyOverride` (in addition to loopback/LAN).
+  List<String> get windowsProxyOverrides {
+    final out = <String>[];
+    if (routeIranDirect) out.add('*.ir');
+    for (final entry in parsedRouteDirectEntries) {
+      var e = entry.trim();
+      if (e.contains(':')) {
+        final idx = e.indexOf(':');
+        final prefix = e.substring(0, idx).toLowerCase();
+        if (prefix == 'domain' || prefix == 'suffix' || prefix == 'full' || prefix == 'exact') {
+          e = e.substring(idx + 1).trim();
+        } else {
+          continue;
+        }
+      }
+      if (e.isEmpty || e.contains('/')) continue;
+      final clean = e.startsWith('.') ? '*$e' : (e.startsWith('*') ? e : '*.$e');
+      if (!out.contains(clean)) out.add(clean);
+      final bare = e.replaceFirst(RegExp(r'^\*?\.?'), '');
+      if (bare.isNotEmpty && !out.contains(bare)) out.add(bare);
+    }
+    return out;
   }
 
   Map<String, dynamic> toJson() => {
@@ -423,6 +475,9 @@ class CoreSettings {
         'xrayProfiles': xrayProfiles.map((e) => e.toJson()).toList(),
         'xraySubscriptions': xraySubscriptions.map((e) => e.toJson()).toList(),
         'savedAtMs': savedAtMs,
+        'routeIranDirect': routeIranDirect,
+        'routeDirectList': routeDirectList,
+        'routeBlockList': routeBlockList,
         'xrayIranDirect': xrayIranDirect,
         'xrayBlockAds': xrayBlockAds,
         'xrayBlockQuic': xrayBlockQuic,
@@ -576,6 +631,9 @@ class CoreSettings {
           .whereType<XraySubscription>()
           .toList();
     }
+    s.routeIranDirect = flag('routeIranDirect', s.routeIranDirect);
+    s.routeDirectList = str('routeDirectList', s.routeDirectList);
+    s.routeBlockList = str('routeBlockList', s.routeBlockList);
     s.xrayIranDirect = flag('xrayIranDirect', s.xrayIranDirect);
     s.xrayBlockAds = flag('xrayBlockAds', s.xrayBlockAds);
     s.xrayBlockQuic = flag('xrayBlockQuic', s.xrayBlockQuic);
@@ -856,7 +914,7 @@ class Choices {
   static bool isTorExit(String v) => v == 'auto' || v == 'fastest' || RegExp(r'^[a-z]{2}$').hasMatch(v);
 
   /// The three ways to pick a Tor exit, for the segmented control.
-  static const torExitModes = <String, String>{'auto': 'Auto', 'fastest': 'Fastest', 'country': 'Country'};
+  static const torExitModes = <String, String>{'auto': 'Auto', 'fastest': 'Fastest', 'country': 'Location'};
 
   static const torExitHints = <String, String>{
     'auto': 'Let Towix Core choose the highest-bandwidth exit automatically.',

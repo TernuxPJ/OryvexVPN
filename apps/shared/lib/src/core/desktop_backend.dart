@@ -25,11 +25,12 @@ typedef FoxProcessStarterForTesting = Future<Process> Function(
 /// old run can never touch the state of the next one (the bug behind "connect, disconnect,
 /// connect again fails until the app is restarted").
 class _Session {
-  _Session(this.run, this.proc, {this.systemProxyHostPort});
+  _Session(this.run, this.proc, {this.systemProxyHostPort, this.proxyOverrides = const <String>[]});
 
   final int run;
   final Process proc;
   final String? systemProxyHostPort;
+  final List<String> proxyOverrides;
   final exited = Completer<int?>();
   final subs = <StreamSubscription<String>>[];
   int openStreams = 2;
@@ -316,7 +317,7 @@ try {
         !s.proxyApplied &&
         !s.stopRequested &&
         line.contains('http proxy listening on $hostPort')) {
-      s.proxyApplied = WinProxy.enable(hostPort);
+      s.proxyApplied = WinProxy.enable(hostPort, extraOverrides: s.proxyOverrides);
       final proxyLine = s.proxyApplied
           ? '[gui] system proxy set to $hostPort'
           : '[gui] could not set the system proxy';
@@ -403,7 +404,7 @@ try {
     final proxyHostPort = Platform.isWindows && (settings.systemProxy || settings.directOnly)
         ? '127.0.0.1:${settings.httpPort}'
         : null;
-    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort);
+    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort, proxyOverrides: settings.windowsProxyOverrides);
     _current = s;
     _recent.clear();
     // Nothing is ever typed into the core: a closed stdin keeps it from waiting on a question.
@@ -632,7 +633,7 @@ try {
     final proxyHostPort = Platform.isWindows && settings.systemProxy
         ? '127.0.0.1:${settings.httpPort}'
         : null;
-    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort);
+    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort, proxyOverrides: settings.windowsProxyOverrides);
     _current = s;
     _recent.clear();
     unawaited(proc.stdin.close().catchError((_) {}));
