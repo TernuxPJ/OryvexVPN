@@ -365,6 +365,8 @@
   const MIRROR_BASES = [
     'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror',
     'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror',
+    'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVPN@main',
+    'https://raw.githubusercontent.com/TernuxPJ/OryvexVPN/main',
   ];
   const GH_RELEASES_API = 'https://api.github.com/repos/TernuxPJ/OryvexVPN/releases';
 
@@ -835,7 +837,7 @@
   function applyLiveChangelogs(boot) {
     const timeline = document.getElementById('ox-changelog-list');
     if (!timeline) return;
-    if (Array.isArray(boot?.changelogs)) {
+    if (Array.isArray(boot?.changelogs) && boot.changelogs.length) {
       renderChangelogEntries(timeline, boot.changelogs);
     }
   }
@@ -1769,6 +1771,7 @@
     initCopy();
     initFilters();
     hydrateBoot();
+    initLiveChangelogPage();
     initLiveBypassPage();
     initLiveExits();
     initStatusPage();
