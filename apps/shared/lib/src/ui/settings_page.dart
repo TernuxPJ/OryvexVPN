@@ -257,144 +257,189 @@ class _SettingsPageState extends State<SettingsPage> {
                 socksPort: c.state == CoreState.connected && !s.dnsOnly ? s.socksPort : null,
               ),
             ),
-            if (!s.noTunnel && (usesMasqueCarrier(s.protocol) || s.protocol == 'auto'))
-              ChoiceRow(
-                label: 'MASQUE carrier',
-                segmented: true,
-                options: Choices.transports,
-                value: s.transport,
-                hint: Choices.transportHints[s.transport],
-                onChanged: (v) => set((x) => x.transport = v),
-              ),
-            if (!s.noTunnel)
-              ChoiceRow(
-                label: 'Scan',
-                options: Choices.scans,
-                value: s.scan,
-                hint: Choices.scanHints[s.scan],
-                onChanged: (v) => set((x) => x.scan = v),
-              ),
-            if (!s.noTunnel)
-              ChoiceRow(
-                label: 'Obfuscation',
-                options: Choices.noizes,
-                value: s.noize,
-                hint: 'Try this when the default route is blocked or unreliable.',
-                onChanged: (v) => set((x) => x.noize = v),
-              ),
-            if (!s.noTunnel)
-              ChoiceRow(
-                label: 'IP version',
-                segmented: true,
-                options: Choices.ips,
-                value: s.ip,
-                onChanged: (v) => set((x) => x.ip = v),
-              ),
-            if (!s.noTunnel)
-              SwitchRow(
-                title: 'Fragment the TLS ClientHello',
-                subtitle: 'Can help when a firewall resets the TLS handshake.',
-                value: s.fragment,
-                onChanged: (v) => set((x) => x.fragment = v),
-              ),
-            if (!s.noTunnel)
-              SwitchRow(
-                title: 'Prefer the last working gateway',
-                subtitle: 'Try the most recently successful gateway first.',
-                value: s.quickReconnect,
-                onChanged: (v) => set((x) => x.quickReconnect = v),
-              ),
-            if (s.bypassOnly)
-              ChoiceRow(
-                label: 'IP version',
-                segmented: true,
-                options: Choices.ips,
-                value: s.ip,
-                onChanged: (v) => set((x) => x.ip = v),
-              ),
-            if (s.bypassOnly)
-              SwitchRow(
-                title: 'Own DNS resolver',
-                subtitle: 'Look names up through encrypted DNS, so a blocked or poisoned answer cannot send you astray.',
-                value: s.bypassDoh,
-                onChanged: (v) => set((x) => x.bypassDoh = v),
-              ),
-            if (s.bypassOnly)
-              ChoiceRow(
-                label: 'Bypass profile',
-                segmented: true,
-                options: Choices.bypassProfiles,
-                value: s.bypassProfile,
-                onChanged: (v) => set((x) => x.bypassProfile = v),
-              ),
-            if (s.bypassOnly)
-              ChoiceRow(
-                label: 'QUIC handling',
-                segmented: true,
-                options: Choices.bypassQuicModes,
-                value: s.bypassQuicMode,
-                onChanged: (v) => set((x) {
-                  x.bypassQuicMode = v;
-                  x.bypassDropQuic = v == 'drop';
-                }),
-              ),
-            if (s.bypassOnly)
-              NavRow(
-                title: 'Reset learned strategy cache',
-                value: '${c.bypassCachedStrategies} cached',
-                icon: Icons.restart_alt_rounded,
-                onTap: () async {
-                  await c.resetBypassCache();
-                  if (context.mounted) {
-                    OxToast.show(context, 'Learned Bypass strategy cache cleared.');
-                  }
-                },
-              ),
           ],
         );
 
-        final torExitSection = s.usesTorExit
-            ? OxSection(
-                title: s.towixOnly ? 'Towix Core' : 'Tor exit',
-                icon: Icons.public_rounded,
-                footer: 'Towix Core automatically probes built-in & live bridges, rotates batches on failure, and retries until connected.',
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
-                    child: TorExitPicker(controller: c),
-                  ),
-                  SwitchRow(
-                    title: 'Strict exit country',
-                    subtitle: 'Fail instead of leaving from another country if the chosen country does not answer.',
-                    value: s.torExitStrict,
-                    onChanged: (v) => set((x) => x.torExitStrict = v),
-                  ),
-                ],
-              )
-            : null;
+        final tunnelEnginesSection = OxSection(
+          title: 'Tunnel engines (WG · MASQUE · Gool)',
+          icon: Icons.tune_rounded,
+          footer: 'Applies to Auto, WireGuard, MASQUE, MASQUE², and Gool connections.',
+          children: [
+            ChoiceRow(
+              label: 'MASQUE carrier',
+              segmented: true,
+              options: Choices.transports,
+              value: s.transport,
+              hint: Choices.transportHints[s.transport],
+              onChanged: (v) => set((x) => x.transport = v),
+            ),
+            ChoiceRow(
+              label: 'Endpoint scan',
+              options: Choices.scans,
+              value: s.scan,
+              hint: Choices.scanHints[s.scan],
+              onChanged: (v) => set((x) => x.scan = v),
+            ),
+            ChoiceRow(
+              label: 'Obfuscation',
+              options: Choices.noizes,
+              value: s.noize,
+              hint: 'Try this when the default route is blocked or unreliable.',
+              onChanged: (v) => set((x) => x.noize = v),
+            ),
+            ChoiceRow(
+              label: 'IP version',
+              segmented: true,
+              options: Choices.ips,
+              value: s.ip,
+              onChanged: (v) => set((x) => x.ip = v),
+            ),
+            SwitchRow(
+              title: 'Fragment the TLS ClientHello',
+              subtitle: 'Can help when a firewall resets the TLS handshake.',
+              value: s.fragment,
+              onChanged: (v) => set((x) => x.fragment = v),
+            ),
+            SwitchRow(
+              title: 'Prefer the last working gateway',
+              subtitle: 'Try the most recently successful gateway first.',
+              value: s.quickReconnect,
+              onChanged: (v) => set((x) => x.quickReconnect = v),
+            ),
+          ],
+        );
 
-        final foxSection = s.foxOnly
-            ? OxSection(
-                title: 'Fox connection',
-                icon: Icons.public_rounded,
-                footer: 'A personal relay carries Fox control-plane requests only. It does not carry general VPN traffic.',
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-                    child: Text(
-                      'If Mozilla is blocked on your network, deploy a restricted Cloudflare Worker you control. The relay can see Fox sign-in and account requests, so use only your own Cloudflare account.',
-                      style: Ox.body(14, color: Ox.secondary),
-                    ),
-                  ),
-                  NavRow(
-                    title: 'Deploy Cloudflare relay',
-                    value: 'Cloudflare token',
-                    icon: Icons.cloud_upload_outlined,
-                    onTap: () => showCloudflareRelaySetup(context, backend: c.backend),
-                  ),
-                ],
-              )
-            : null;
+        final bypassSection = OxSection(
+          title: 'DPI Bypass',
+          icon: Icons.shield_outlined,
+          footer: 'Controls zero-hop DPI Bypass strategy, encrypted DNS, and QUIC handling.',
+          children: [
+            SwitchRow(
+              title: 'Own DNS resolver',
+              subtitle: 'Look names up through encrypted DNS, so a blocked or poisoned answer cannot send you astray.',
+              value: s.bypassDoh,
+              onChanged: (v) => set((x) => x.bypassDoh = v),
+            ),
+            ChoiceRow(
+              label: 'Bypass profile',
+              segmented: true,
+              options: Choices.bypassProfiles,
+              value: s.bypassProfile,
+              onChanged: (v) => set((x) => x.bypassProfile = v),
+            ),
+            ChoiceRow(
+              label: 'QUIC handling',
+              segmented: true,
+              options: Choices.bypassQuicModes,
+              value: s.bypassQuicMode,
+              onChanged: (v) => set((x) {
+                x.bypassQuicMode = v;
+                x.bypassDropQuic = v == 'drop';
+              }),
+            ),
+            FieldRow(
+              label: 'Custom DoH URLs (optional)',
+              hint: 'https://cloudflare-dns.com/dns-query',
+              value: s.bypassDohUrls,
+              mono: true,
+              onChanged: (v) => set((x) => x.bypassDohUrls = v.trim()),
+            ),
+            NavRow(
+              title: 'Reset learned strategy cache',
+              value: '${c.bypassCachedStrategies} cached',
+              icon: Icons.restart_alt_rounded,
+              onTap: () async {
+                await c.resetBypassCache();
+                if (context.mounted) {
+                  OxToast.show(context, 'Learned Bypass strategy cache cleared.');
+                }
+              },
+            ),
+          ],
+        );
+
+        final torExitSection = OxSection(
+          title: 'Towix Core & Tor Exit',
+          icon: Icons.public_rounded,
+          footer: 'Configure Towix exit country/city, strict matching, fastest-exit probing, and your personal Cloudflare Towix Relay.',
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
+              child: TorExitPicker(controller: c),
+            ),
+            SwitchRow(
+              title: 'Strict exit country / city',
+              subtitle: 'Fail instead of falling back to another city or country if the chosen exit does not answer.',
+              value: s.torExitStrict,
+              onChanged: (v) => set((x) => x.torExitStrict = v),
+            ),
+            SwitchRow(
+              title: 'Pick fastest exit automatically',
+              subtitle: 'Probe multiple circuits in the chosen region and select the lowest-latency exit.',
+              value: s.torExitBest,
+              onChanged: (v) => set((x) => x.torExitBest = v),
+            ),
+            SwitchRow(
+              title: 'Use personal Towix Relay',
+              subtitle: 'Route bridge discovery, WebTunnel bootstrap, and exit GeoIP through your own Cloudflare Worker.',
+              value: s.towixRelayEnabled,
+              onChanged: (v) => set((x) => x.towixRelayEnabled = v),
+            ),
+            FieldRow(
+              label: 'Towix Relay URL',
+              hint: 'https://oryvex-towix-xxxx.workers.dev/?secret=...',
+              value: s.towixRelayUrl,
+              mono: true,
+              onChanged: (v) => set((x) => x.towixRelayUrl = v.trim()),
+            ),
+            FieldRow(
+              label: 'Exit city filter (optional)',
+              hint: 'Leave empty for any city in the selected country',
+              value: s.torExitCity,
+              onChanged: (v) => set((x) {
+                x.torExitCity = v.trim();
+                if (x.torExitCity.isEmpty) {
+                  x.torExitNode = '';
+                  x.torExitIps = '';
+                }
+              }),
+            ),
+            NavRow(
+              title: 'Reset city & IP exit filters',
+              value: s.torExitCity.isEmpty ? 'Any city' : s.torExitCity,
+              icon: Icons.restart_alt_rounded,
+              onTap: () {
+                set((x) {
+                  x.torExitCity = '';
+                  x.torExitNode = '';
+                  x.torExitIps = '';
+                });
+                OxToast.show(context, 'Towix city & IP filters cleared.');
+              },
+            ),
+          ],
+        );
+
+        final foxSection = OxSection(
+          title: 'Fox Connection',
+          icon: Icons.bolt_rounded,
+          footer: 'A personal relay carries Fox control-plane requests only. It does not carry general VPN traffic.',
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+              child: Text(
+                'If Mozilla is blocked on your network, deploy a restricted Cloudflare Worker you control. The relay can see Fox sign-in and account requests, so use only your own Cloudflare account.',
+                style: Ox.body(14, color: Ox.secondary),
+              ),
+            ),
+            NavRow(
+              title: 'Deploy Cloudflare relay',
+              value: 'Cloudflare token',
+              icon: Icons.cloud_upload_outlined,
+              onTap: () => showCloudflareRelaySetup(context, backend: c.backend),
+            ),
+          ],
+        );
 
         final xrayRoutingSection = OxSection(
           title: 'Xray routing & DNS',
@@ -767,8 +812,10 @@ class _SettingsPageState extends State<SettingsPage> {
           if (show(_SettingsCategory.connection)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.connection),
             connectionSection,
-            if (torExitSection != null) torExitSection,
-            if (foxSection != null) foxSection,
+            torExitSection,
+            tunnelEnginesSection,
+            bypassSection,
+            foxSection,
           ],
           if (show(_SettingsCategory.xray)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.xray),

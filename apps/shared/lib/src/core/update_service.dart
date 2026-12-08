@@ -839,64 +839,67 @@ class UpdateService extends ChangeNotifier {
     return null;
   }
 
-  /// Launches a Windows installer via an independent, space-safe, self-deleting `.bat` helper
-  /// so the setup always opens cleanly AFTER OryvexVPN closes — even when the Windows username
-  /// contains spaces (e.g. `C:\Users\First Last\...`) or requires UAC elevation.
-  Future<bool> _launchWindowsInstaller(String rawPath) async {
+  /// Launches a Windows installer FIRST and waits until the setup process is confirmed running
+  /// on screen BEFORE OryvexVPN exits — avoiding `.bat` / `cmd.exe` race conditions, space-in-path
+  /// issues, and premature app shutdown.
+  ///
+  /// Returns `'launched'` once the installer is up, `'cancelled'` if the user declined UAC,
+  /// or `'failed'` if launching failed.
+  Future<String> _launchWindowsInstaller(String rawPath) async {
     final winPath = rawPath.replaceAll('/', '\\');
     final winDir = File(winPath).parent.path.replaceAll('/', '\\');
     final psPath = winPath.replaceAll("'", "''");
     final psDir = winDir.replaceAll("'", "''");
 
-    // Mode 1 (Primary): Independent self-deleting batch launcher in %TEMP%
+    // Mode 1 (Primary): PowerShell Start-Process (ShellExecuteEx) — handles UAC elevation and
+    // spaces in paths natively, waits for the installer process to initialize & appear, and
+    // leaves the installer running independently of OryvexVPN.
     try {
-      final batFile = File(
-        '${Directory.systemTemp.path}\\oryvex_launch_update_${DateTime.now().millisecondsSinceEpoch}.bat',
-      );
-      final batContent = '@echo off\r\n'
-          'setlocal\r\n'
-          'timeout /t 2 /nobreak >nul\r\n'
-          'taskkill /F /IM oryvexvpn.exe >nul 2>&1\r\n'
-          'timeout /t 1 /nobreak >nul\r\n'
-          'powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass '
-          '-Command "try { Unblock-File -LiteralPath \'$psPath\' -ErrorAction SilentlyContinue } catch {}" >nul 2>&1\r\n'
-          'start "" /D "$winDir" "$winPath"\r\n'
-          'if errorlevel 1 (\r\n'
-          '  powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass '
-          '-Command "try { Start-Process -FilePath \'$psPath\' -WorkingDirectory \'$psDir\' -Verb RunAs } catch { Start-Process explorer.exe \'/select,$psPath\' }"\r\n'
-          ')\r\n'
-          'del "%~f0" >nul 2>&1\r\n';
-      await batFile.writeAsString(batContent, flush: true);
-      await Process.start(
-        'cmd.exe',
-        <String>['/c', 'start', '/min', '""', batFile.path],
-        mode: ProcessStartMode.detached,
-      );
-      return true;
+      final script = "\$ErrorActionPreference = 'Stop'; "
+          "try { Unblock-File -LiteralPath '$psPath' -ErrorAction SilentlyContinue } catch {}; "
+          "\$p = Start-Process -FilePath '$psPath' -WorkingDirectory '$psDir' -PassThru; "
+          "if (\$p -and \$p.Id) { "
+          "  try { \$null = \$p.WaitForInputIdle(3000) } catch {}; "
+          "  Start-Sleep -Milliseconds 1500; "
+          "  if (-not \$p.HasExited) { Write-Output ('STARTED:' + \$p.Id) } "
+          "  else { Write-Output ('EXITED:' + \$p.ExitCode) } "
+          "}";
+      final res = await Process.run(
+        'powershell.exe',
+        <String>[
+          '-NoProfile',
+          '-NonInteractive',
+          '-WindowStyle',
+          'Hidden',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-Command',
+          script,
+        ],
+      ).timeout(const Duration(seconds: 90));
+
+      final out = (res.stdout ?? '').toString();
+      final err = (res.stderr ?? '').toString().toLowerCase();
+      if (out.contains('STARTED:')) {
+        return 'launched';
+      }
+      if (err.contains('canceled') || err.contains('cancelled') || err.contains('1223')) {
+        return 'cancelled';
+      }
     } catch (_) {}
 
-    // Mode 2 (Fallback): Direct cmd.exe ShellExecute start
+    // Mode 2 (Fallback): Launch via explorer.exe ShellExecute (independent process tree, space-safe)
     try {
       await Process.start(
-        'cmd.exe',
-        <String>['/c', 'timeout /t 2 /nobreak >nul & start "" "$winPath"'],
+        'explorer.exe',
+        <String>[winPath],
         mode: ProcessStartMode.detached,
       );
-      return true;
+      await Future<void>.delayed(const Duration(milliseconds: 2200));
+      return 'launched';
     } catch (_) {}
 
-    // Mode 3 (Fallback): Direct detached execution
-    try {
-      await Process.start(
-        winPath,
-        const <String>[],
-        workingDirectory: winDir,
-        mode: ProcessStartMode.detached,
-      );
-      return true;
-    } catch (_) {}
-
-    return false;
+    return 'failed';
   }
 
   /// Opens the downloaded installer:
@@ -955,9 +958,17 @@ class UpdateService extends ChangeNotifier {
     try {
       var launched = false;
       if (Platform.isWindows) {
-        launched = await _launchWindowsInstaller(path);
+        final outcome = await _launchWindowsInstaller(path);
+        if (outcome == 'cancelled') {
+          if (_disposed) return;
+          installNotice = 'Installer launch was cancelled. Click Open whenever you are ready to update.';
+          downloadPhase = UpdateDownloadPhase.downloaded;
+          _notify();
+          return;
+        }
+        launched = outcome == 'launched';
         if (!launched) {
-          // Mode 4 (Safe Fallback): Never close the app silently — highlight the installer in Explorer!
+          // Safe Fallback: Never close the app silently — highlight the installer in Explorer!
           await openDownloadedFolder();
           if (_disposed) return;
           installNotice = 'Opened the installer folder — double-click the setup file to finish updating.';

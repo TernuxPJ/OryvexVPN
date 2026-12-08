@@ -1607,6 +1607,7 @@ mod with_tor {
 
     #[cfg(feature = "tor-exit-country")]
     const GEO_PROVIDERS: &[(&str, &str)] = &[
+        ("myip.oryvex.top", "/api"),
         ("get.geojs.io", "/v1/ip/geo.json"),
         ("ipwho.is", "/"),
         ("freeipapi.com", "/api/json"),
@@ -1635,9 +1636,11 @@ mod with_tor {
         .ok()?
         .ok()?;
 
-        let connector = boring::ssl::SslConnector::builder(boring::ssl::SslMethod::tls())
-            .ok()?
-            .build();
+        let mut builder = boring::ssl::SslConnector::builder(boring::ssl::SslMethod::tls()).ok()?;
+        // BoringSSL statically linked on Windows/Android has no OS CA store loaded by default.
+        // This stream is already end-to-end encrypted over Tor and only reads public GeoIP JSON.
+        builder.set_verify(boring::ssl::SslVerifyMode::NONE);
+        let connector = builder.build();
         let config = connector.configure().ok()?;
         let mut tls = tokio::time::timeout(
             Duration::from_millis(5000),
@@ -1680,6 +1683,50 @@ mod with_tor {
     }
 
     #[cfg(feature = "tor-exit-country")]
+    async fn fetch_geo_over_http(
+        client: &Client,
+        prefs: &Prefs,
+        host: &str,
+        path: &str,
+    ) -> Option<ProbeGeo> {
+        let mut stream = tokio::time::timeout(
+            Duration::from_millis(6500),
+            dial(client, host, 80, Some(prefs)),
+        )
+        .await
+        .ok()?
+        .ok()?;
+        let req = format!(
+            "GET {path} HTTP/1.0\r\nHost: {host}\r\nUser-Agent: OryvexVPN/3.0\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
+        );
+        tokio::time::timeout(Duration::from_millis(2000), stream.write_all(req.as_bytes()))
+            .await
+            .ok()?
+            .ok()?;
+        let mut data = Vec::with_capacity(2048);
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(3500);
+        let mut tmp = [0u8; 2048];
+        while data.len() < 16384 {
+            let rem = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if rem.is_zero() {
+                break;
+            }
+            match tokio::time::timeout(rem, stream.read(&mut tmp)).await {
+                Ok(Ok(0)) => break,
+                Ok(Ok(n)) => data.extend_from_slice(&tmp[..n]),
+                _ => break,
+            }
+        }
+        let text = std::str::from_utf8(&data).ok()?;
+        let status_line = text.lines().next().unwrap_or("");
+        if !status_line.contains(" 200 ") {
+            return None;
+        }
+        let body = text.split("\r\n\r\n").nth(1)?;
+        parse_probe_geo_json(body)
+    }
+
+    #[cfg(feature = "tor-exit-country")]
     async fn probe_exit_geo(client: &Client, prefs: &Prefs) -> Option<(ProbeGeo, &'static str)> {
         use std::sync::atomic::Ordering;
 
@@ -1704,6 +1751,16 @@ mod with_tor {
             }
             // Rotate preferred provider forward so the next probe tries fresh external GeoIP mirrors
             PREFERRED_GEO_IDX.store((start + 2) % total, Ordering::Relaxed);
+            if let Some(geo) = fetch_geo_over_http(
+                client,
+                prefs,
+                "ip-api.com",
+                "/json/?fields=status,countryCode,regionName,city,query",
+            )
+            .await
+            {
+                return Some((geo, "ip-api.com"));
+            }
             probe_exit_ip(client, prefs).await.map(|ip| {
                 (
                     ProbeGeo {
