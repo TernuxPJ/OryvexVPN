@@ -23,6 +23,12 @@
     return `${path}${sep}_t=${Date.now()}`;
   }
 
+  const MIRROR_BASES = [
+    'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror',
+    'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror',
+  ];
+  const GH_RELEASES_API = 'https://api.github.com/repos/TernuxPJ/OryvexVPN/releases';
+
   function fetchJson(path, { bust = true, method = 'GET', body = undefined } = {}) {
     const headers = { Accept: 'application/json', 'Cache-Control': 'no-cache' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -32,6 +38,148 @@
       headers,
       body,
     });
+  }
+
+  async function readJsonStrict(res) {
+    if (!res || !res.ok) throw new Error(`HTTP ${res ? res.status : 0}`);
+    const text = await res.text();
+    const trimmed = text.trim();
+    if (!trimmed || trimmed.startsWith('<')) {
+      throw new Error('Non-JSON response');
+    }
+    return JSON.parse(trimmed);
+  }
+
+  async function fetchMirrorText(relPath) {
+    for (const base of MIRROR_BASES) {
+      try {
+        const res = await fetch(`${base}/${relPath}`, { cache: 'no-cache' });
+        if (res.ok) {
+          const txt = await res.text();
+          if (txt && !txt.trim().startsWith('<!doctype') && !txt.trim().startsWith('<html')) {
+            return txt;
+          }
+        }
+      } catch {}
+    }
+    return null;
+  }
+
+  async function fetchMirrorJson(urls) {
+    for (const u of urls) {
+      try {
+        const res = await fetch(u, { headers: { Accept: 'application/json' }, cache: 'no-cache' });
+        const data = await readJsonStrict(res);
+        if (data) return data;
+      } catch {}
+    }
+    return null;
+  }
+
+  function parseChangelogTxt(content) {
+    const entries = [];
+    let cur = null;
+    const flush = () => {
+      if (cur && cur.version && cur.items.length) entries.push(cur);
+    };
+    for (const raw of String(content || '').split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line) continue;
+      const m = line.match(/^\[([^\]]+)\](?:\s+(.*))?$/);
+      if (m) {
+        flush();
+        const rest = (m[2] || '').trim();
+        const dateMatch = rest.match(/(\d{4}-\d{2}-\d{2})/);
+        const date = dateMatch ? dateMatch[1] : '';
+        const title = rest.replace(/\d{4}-\d{2}-\d{2}/, '').replace(/^[-—–\s]+/, '').trim() || 'Release';
+        cur = { version: m[1].trim(), title, date, items: [] };
+        continue;
+      }
+      if (!cur) continue;
+      const pfx = line[0];
+      if (pfx === '+' || pfx === '*' || pfx === '-') {
+        cur.items.push({ prefix: pfx, text: line.slice(1).trim() });
+      } else {
+        cur.items.push({ prefix: '*', text: line });
+      }
+    }
+    flush();
+    return entries;
+  }
+
+  function parseBypassTxt(content) {
+    const out = [];
+    for (const raw of String(content || '').split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) continue;
+      const idx = line.indexOf(' - ');
+      if (idx > 0) {
+        out.push({ name: line.slice(0, idx).trim(), description: line.slice(idx + 3).trim() });
+      } else {
+        out.push({ name: line, description: 'Verified compatible service' });
+      }
+    }
+    return out;
+  }
+
+  function parseNoticeTxt(content) {
+    const lines = String(content || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return [];
+    const text = lines.join(' — ');
+    return [{ id: 'mirror-notice', title: 'Notice', message: text, kind: 'info' }];
+  }
+
+  async function fetchMirrorChangelogs() {
+    const txt = await fetchMirrorText('changelogs/changelog.txt');
+    const parsed = parseChangelogTxt(txt || '');
+    if (parsed.length) return parsed;
+    const gh = await fetchMirrorJson([`${GH_RELEASES_API}?per_page=15`]);
+    if (!Array.isArray(gh) || !gh.length) return [];
+    return gh.map((rel) => {
+      const bodyLines = String(rel.body || '')
+        .split(/\r?\n/)
+        .map((l) => l.trim().replace(/^[-*•]\s*/, ''))
+        .filter((l) => l && !l.startsWith('#') && !l.startsWith('**Full Changelog'));
+      const items = (bodyLines.length ? bodyLines.slice(0, 12) : ['Published on GitHub Releases.']).map((line) => {
+        const lower = line.toLowerCase();
+        const prefix = /^(add|new|feat)/.test(lower) ? '+' : /^(fix|bug|patch|resolv)/.test(lower) ? '-' : '*';
+        return { prefix, text: line };
+      });
+      return {
+        version: String(rel.tag_name || 'v1.0.0'),
+        title: String(rel.name || rel.tag_name || 'Release'),
+        date: String(rel.published_at || '').slice(0, 10),
+        items,
+      };
+    });
+  }
+
+  async function fetchMirrorRelease() {
+    const data = await fetchMirrorJson([
+      `${MIRROR_BASES[0]}/latest-release.json`,
+      `${MIRROR_BASES[1]}/latest-release.json`,
+      `${GH_RELEASES_API}/latest`,
+    ]);
+    if (!data) return null;
+    if (data.tag && Array.isArray(data.assets)) return data;
+    const assets = Array.isArray(data.assets)
+      ? data.assets.map((a) => ({
+          name: a.name || '',
+          size: Number(a.size || 0),
+          url: a.browser_download_url || a.url || '',
+        }))
+      : [];
+    return {
+      tag: String(data.tag_name || data.tag || ''),
+      publishedAt: String(data.published_at || data.publishedAt || ''),
+      assets,
+    };
+  }
+
+  async function fetchMirrorBypass(route) {
+    const safeRoute = String(route || 'Auto').replace(/[^a-zA-Z0-9_-]/g, '');
+    const txt = await fetchMirrorText(`bypasslist/${encodeURIComponent(safeRoute)}/bypass.txt`);
+    return parseBypassTxt(txt || '');
   }
 
   function detectOS() {
@@ -357,14 +505,27 @@
     const timeline = document.getElementById('ox-changelog-list');
     if (!timeline) return;
     try {
-      const res = await fetchJson('/api/changelogs', { bust: true });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      renderChangelogEntries(timeline, Array.isArray(data?.entries) ? data.entries : []);
-    } catch (err) {
-      console.debug('[site:changelogs]', err);
+      const res = await fetchJson('/api/changelogs', { bust: false });
+      const data = await readJsonStrict(res);
+      const list = Array.isArray(data?.entries) ? data.entries : [];
+      if (list.length) {
+        renderChangelogEntries(timeline, list);
+        return;
+      }
+      throw new Error('Empty primary changelog');
+    } catch (primaryErr) {
+      console.debug('[site:changelogs:primary]', primaryErr);
+      try {
+        const fallbackList = await fetchMirrorChangelogs();
+        if (fallbackList.length) {
+          renderChangelogEntries(timeline, fallbackList);
+          return;
+        }
+      } catch (mirrorErr) {
+        console.debug('[site:changelogs:mirror]', mirrorErr);
+      }
       if (timeline.querySelector('.skel')) {
-        timeline.innerHTML = '<div class="card"><p class="t-small">Unable to load changelog from API right now. Please refresh to retry.</p></div>';
+        timeline.innerHTML = '<div class="card"><p class="t-small">Unable to load changelog right now. Please refresh to retry.</p></div>';
       }
     }
   }
@@ -491,10 +652,15 @@
     if (!grid) return;
     const route = grid.getAttribute('data-bypass-route') || 'Auto';
     try {
-      const res = await fetchJson(`/api/bypasslist?route=${encodeURIComponent(route)}`, { bust: true });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const services = Array.isArray(data?.services) ? data.services : [];
+      let services = [];
+      try {
+        const res = await fetchJson(`/api/bypasslist?route=${encodeURIComponent(route)}`, { bust: false });
+        const data = await readJsonStrict(res);
+        services = Array.isArray(data?.services) ? data.services : [];
+      } catch (primaryErr) {
+        console.debug('[site:bypass:primary]', primaryErr);
+        services = await fetchMirrorBypass(route);
+      }
       let knownSet = null;
       try {
         const cached = JSON.parse(sessionStorage.getItem(BOOT_CACHE_KEY) || 'null');
@@ -849,12 +1015,30 @@
     } catch {}
     try {
       const res = await fetchJson('/api/boot', { bust: false });
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await readJsonStrict(res);
       try { sessionStorage.setItem(BOOT_CACHE_KEY, JSON.stringify({ ts: Date.now(), data })); } catch {}
       applyBootPayload(data);
+      return;
     } catch (err) {
-      console.debug('[site:boot]', err);
+      console.debug('[site:boot:primary]', err);
+    }
+    try {
+      const [release, bypassServices, noticeTxt] = await Promise.all([
+        fetchMirrorRelease(),
+        fetchMirrorBypass('Auto'),
+        fetchMirrorText('notice/info.txt'),
+      ]);
+      const fallbackData = {
+        release: release || undefined,
+        bypassServices: bypassServices || [],
+        notices: parseNoticeTxt(noticeTxt || ''),
+        maintenance: { active: false },
+        source: 'mirror',
+      };
+      try { sessionStorage.setItem(BOOT_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: fallbackData })); } catch {}
+      applyBootPayload(fallbackData);
+    } catch (mirrorErr) {
+      console.debug('[site:boot:mirror]', mirrorErr);
     }
   }
 
@@ -872,53 +1056,134 @@
       return { cls: 'pill pill-danger', label: 'Unknown' };
     };
 
+    const renderStatusCards = (list, summaryText, summaryCls) => {
+      grid.innerHTML = '';
+      list.forEach((info) => {
+        const rawSt = String(info?.status || 'unknown').toLowerCase();
+        const normSt = rawSt === 'operational' || rawSt === 'ok' ? 'ok' : (rawSt === 'degraded' ? 'degraded' : 'unknown');
+        const b = badgeFor(normSt);
+        const card = document.createElement('article');
+        card.className = 'card status-card';
+        const top = document.createElement('div');
+        top.className = 'card-top';
+        const h3 = document.createElement('h2');
+        h3.className = 't-h3';
+        h3.textContent = String(info?.name || 'Component');
+        const pill = document.createElement('span');
+        pill.className = b.cls;
+        const dot = document.createElement('span');
+        dot.className = 'dot';
+        dot.setAttribute('aria-hidden', 'true');
+        pill.append(dot, document.createTextNode(String(info?.statusLabel || b.label)));
+        top.append(h3, pill);
+        const desc = document.createElement('p');
+        desc.className = 't-small';
+        desc.textContent = String(info?.description || '');
+        const meta = document.createElement('p');
+        meta.className = 't-cap mono';
+        meta.textContent = [info?.detail, typeof info?.latencyMs === 'number' ? `${info.latencyMs} ms` : ''].filter(Boolean).join(' · ');
+        card.append(top, desc, meta);
+        grid.appendChild(card);
+      });
+      if (summaryEl) {
+        summaryEl.className = summaryCls;
+        summaryEl.textContent = summaryText;
+      }
+      if (updatedEl) updatedEl.textContent = `Last checked: ${new Date().toLocaleTimeString()}`;
+    };
+
+    const probeUrl = async (url, expectJson = false) => {
+      const t0 = performance.now();
+      try {
+        const res = await fetch(url, { cache: 'no-cache' });
+        if (!res.ok) return { ok: false, ms: Math.round(performance.now() - t0), status: res.status };
+        if (expectJson) {
+          const data = await readJsonStrict(res);
+          return { ok: true, ms: Math.round(performance.now() - t0), data };
+        }
+        const txt = await res.text();
+        return { ok: Boolean(txt), ms: Math.round(performance.now() - t0), size: txt.length };
+      } catch {
+        return { ok: false, ms: Math.round(performance.now() - t0), status: 0 };
+      }
+    };
+
     const loadHealth = async (bust = true) => {
       if (recheckBtn) recheckBtn.disabled = true;
+      let primaryStatus = 0;
       try {
         const res = await fetchJson('/api/health', { bust });
-        const data = await res.json();
+        primaryStatus = res.status;
+        const data = await readJsonStrict(res);
         const list = Array.isArray(data.components) ? data.components : [];
-        grid.innerHTML = '';
-        let allOk = list.length > 0;
-        list.forEach((info) => {
-          const rawSt = String(info?.status || 'unknown').toLowerCase();
-          const normSt = rawSt === 'operational' || rawSt === 'ok' ? 'ok' : (rawSt === 'degraded' ? 'degraded' : 'unknown');
-          if (normSt !== 'ok') allOk = false;
-          const b = badgeFor(normSt);
-          const card = document.createElement('article');
-          card.className = 'card status-card';
-          const top = document.createElement('div');
-          top.className = 'card-top';
-          const h3 = document.createElement('h2');
-          h3.className = 't-h3';
-          h3.textContent = String(info?.name || 'Component');
-          const pill = document.createElement('span');
-          pill.className = b.cls;
-          const dot = document.createElement('span');
-          dot.className = 'dot';
-          dot.setAttribute('aria-hidden', 'true');
-          pill.append(dot, document.createTextNode(String(info?.statusLabel || b.label)));
-          top.append(h3, pill);
-          const desc = document.createElement('p');
-          desc.className = 't-small';
-          desc.textContent = String(info?.description || '');
-          const meta = document.createElement('p');
-          meta.className = 't-cap mono';
-          meta.textContent = [info?.detail, typeof info?.latencyMs === 'number' ? `${info.latencyMs} ms` : ''].filter(Boolean).join(' · ');
-          card.append(top, desc, meta);
-          grid.appendChild(card);
-        });
-        if (summaryEl) {
-          summaryEl.className = allOk ? 'pill pill-ok' : 'pill pill-warn';
-          summaryEl.textContent = allOk ? 'All monitored systems operational' : 'Some systems report degraded or unknown status';
+        if (list.length) {
+          const allOk = list.every((i) => {
+            const st = String(i?.status || '').toLowerCase();
+            return st === 'operational' || st === 'ok';
+          });
+          renderStatusCards(
+            list,
+            allOk ? 'All monitored systems operational' : 'Some systems report degraded or unknown status',
+            allOk ? 'pill pill-ok' : 'pill pill-warn'
+          );
+          return;
         }
-        if (updatedEl) updatedEl.textContent = `Last checked: ${new Date().toLocaleTimeString()}`;
       } catch (err) {
-        console.error('[status]', err);
-        if (window.OxAlert) window.OxAlert.fromError(err, () => loadHealth(true));
+        console.debug('[status:primary]', err);
+      }
+
+      try {
+        const [exitsP, releaseP, bypassP] = await Promise.all([
+          probeUrl(`${MIRROR_BASES[0]}/tor-exits-cities.json`, true),
+          probeUrl(`${GH_RELEASES_API}/latest`, true),
+          probeUrl(`${MIRROR_BASES[0]}/bypasslist/Auto/bypass.txt`, false),
+        ]);
+        const relayCount = exitsP.data?.total_relays || exitsP.data?.countries?.length || 0;
+        const relTag = releaseP.data?.tag_name || releaseP.data?.tag || 'Latest';
+        const fallbackList = [
+          {
+            name: 'Primary Edge API (oryvex.top)',
+            status: 'degraded',
+            statusLabel: 'Mirror Active',
+            description: 'Primary Cloudflare Worker is temporarily rate-limited or offloaded; traffic is seamlessly served via Mirror CDN.',
+            detail: primaryStatus ? `Primary HTTP ${primaryStatus} · Automatic failover` : 'Automatic mirror failover',
+          },
+          {
+            name: 'Towix Exit Directory (jsDelivr Mirror)',
+            status: exitsP.ok ? 'operational' : 'degraded',
+            statusLabel: exitsP.ok ? 'Operational' : 'Degraded',
+            description: 'Global Tor/Towix exit node directory served directly from jsDelivr CDN.',
+            detail: exitsP.ok && relayCount ? `${relayCount} relays synced` : 'Mirror feed',
+            latencyMs: exitsP.ms,
+          },
+          {
+            name: 'Release & Download Feed (GitHub)',
+            status: releaseP.ok ? 'operational' : 'degraded',
+            statusLabel: releaseP.ok ? 'Operational' : 'Degraded',
+            description: 'Direct Windows & Android release metadata and installers from GitHub Releases.',
+            detail: releaseP.ok ? `Release ${relTag}` : 'GitHub Releases API',
+            latencyMs: releaseP.ms,
+          },
+          {
+            name: 'Bypass & Changelog Mirror (jsDelivr)',
+            status: bypassP.ok ? 'operational' : 'degraded',
+            statusLabel: bypassP.ok ? 'Operational' : 'Degraded',
+            description: 'Route bypass lists and changelog feeds mirrored on OryvexVirtualVP.',
+            detail: bypassP.ok ? 'CDN edge cache live' : 'Mirror check failed',
+            latencyMs: bypassP.ms,
+          },
+        ];
+        const mirrorsOk = exitsP.ok && releaseP.ok && bypassP.ok;
+        renderStatusCards(
+          fallbackList,
+          mirrorsOk ? 'Mirror Fallback Operational' : 'Partial Mirror Degradation',
+          mirrorsOk ? 'pill pill-ok' : 'pill pill-warn'
+        );
+      } catch (err) {
+        console.error('[status:mirror]', err);
         if (summaryEl) {
           summaryEl.className = 'pill pill-danger';
-          summaryEl.textContent = 'Health endpoint unreachable';
+          summaryEl.textContent = 'Health endpoints unreachable';
         }
       } finally {
         if (recheckBtn) recheckBtn.disabled = false;

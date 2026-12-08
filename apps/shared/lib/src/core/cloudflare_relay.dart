@@ -414,12 +414,13 @@ export default{
       fwd.set("Host",rawHost);
       try{return await fetch(`https://${rawHost}${rawPath}`,{method:request.method,headers:fwd,body:request.method==="GET"||request.method==="HEAD"?undefined:request.body,redirect:"manual"});}catch(_){return fail(502,"webtunnel upstream failed");}
     }
-    const probe=here.searchParams.get("health")==="1";const hasTarget=here.searchParams.has("url");
-    if(!hasTarget&&!probe&&request.method==="GET")return new Response("OryvexVPN Relay Active",{status:200,headers:{"Content-Type":"text/plain; charset=utf-8"}});
+    const probe=here.searchParams.get("health")==="1";const geo=here.searchParams.get("geo")==="1"||here.pathname==="/geo";const hasTarget=here.searchParams.has("url");
+    if(!hasTarget&&!probe&&!geo&&request.method==="GET")return new Response("OryvexVPN Relay Active",{status:200,headers:{"Content-Type":"text/plain; charset=utf-8"}});
     const secret=env.SECRET;if(typeof secret!=="string"||secret.length<32)return fail(503,"no secret is set in the relay");
     const supplied=here.searchParams.get("secret")||here.searchParams.get("key")||"";
     if(!safeEqual(supplied,secret))return fail(403,"wrong secret");
-    if(probe)return new Response(JSON.stringify({relay:"oryvex-vpn",version:2,ready:true}),{status:200,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+    if(probe)return new Response(JSON.stringify({relay:"oryvex-vpn",version:2,ready:true,geo:true}),{status:200,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+    if(geo){const cf=request.cf||{};return new Response(JSON.stringify({ip:request.headers.get("cf-connecting-ip")||"",country_code:cf.country||"",country:cf.country||"",city:cf.city||"",region:cf.region||""}),{status:200,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});}
     if(!METHODS.has(request.method))return fail(405,"method not allowed");
     let target;try{target=new URL(here.searchParams.get("url")||"");}catch(_){return fail(400,"url must be an https URL");}
     if(target.protocol!=="https:")return fail(400,"url must be an https URL");

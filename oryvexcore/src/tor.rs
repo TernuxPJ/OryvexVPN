@@ -1607,18 +1607,15 @@ mod with_tor {
 
     #[cfg(feature = "tor-exit-country")]
     const GEO_PROVIDERS: &[(&str, &str)] = &[
-        ("oryvex.top", "/api/geo"),
-        ("myip.oryvex.top", "/api"),
+        ("get.geojs.io", "/v1/ip/geo.json"),
         ("ipwho.is", "/"),
         ("freeipapi.com", "/api/json"),
-        ("get.geojs.io", "/v1/ip/geo.json"),
-        ("ipapi.co", "/json/"),
-        ("ipinfo.io", "/json"),
         ("api.ip.sb", "/geoip"),
-        ("reallyfreegeoip.org", "/json/"),
+        ("ipinfo.io", "/json"),
         ("ifconfig.co", "/json"),
-        ("ip.guide", "/"),
         ("ident.me", "/json"),
+        ("reallyfreegeoip.org", "/json/"),
+        ("ipapi.co", "/json/"),
     ];
 
     #[cfg(feature = "tor-exit-country")]
@@ -1631,7 +1628,7 @@ mod with_tor {
         use tokio_util::compat::FuturesAsyncReadCompatExt;
 
         let stream = tokio::time::timeout(
-            Duration::from_millis(4500),
+            Duration::from_millis(9000),
             dial(client, host, 443, Some(prefs)),
         )
         .await
@@ -1643,7 +1640,7 @@ mod with_tor {
             .build();
         let config = connector.configure().ok()?;
         let mut tls = tokio::time::timeout(
-            Duration::from_millis(3000),
+            Duration::from_millis(5000),
             tokio_boring::connect(config, host, stream.compat()),
         )
         .await
@@ -1651,16 +1648,16 @@ mod with_tor {
         .ok()?;
 
         let req = format!(
-            "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: OryvexVPN/3.0\r\nAccept: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
+            "GET {path} HTTP/1.0\r\nHost: {host}\r\nUser-Agent: OryvexVPN/3.0\r\nAccept: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
         );
-        tokio::time::timeout(Duration::from_millis(2000), tls.write_all(req.as_bytes()))
+        tokio::time::timeout(Duration::from_millis(2500), tls.write_all(req.as_bytes()))
             .await
             .ok()?
             .ok()?;
         let _ = tokio::time::timeout(Duration::from_millis(1500), tls.flush()).await;
 
         let mut data = Vec::with_capacity(2048);
-        let deadline = tokio::time::Instant::now() + Duration::from_millis(2500);
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(4000);
         let mut tmp = [0u8; 2048];
         while data.len() < 16384 {
             let rem = deadline.saturating_duration_since(tokio::time::Instant::now());
@@ -1687,6 +1684,14 @@ mod with_tor {
         use std::sync::atomic::Ordering;
 
         let inner = async {
+            // 1. If the user configured a personal --towix-relay worker, probe its ?geo=1
+            //    endpoint first (Cloudflare request.cf city/IP, zero load on oryvex.top).
+            if let Some((relay_host, relay_secret)) = crate::bridges::towix_relay_parts() {
+                let relay_path = format!("/?geo=1&secret={relay_secret}");
+                if let Some(geo) = fetch_geo_over_tls(client, prefs, &relay_host, &relay_path).await {
+                    return Some((geo, "towix-relay"));
+                }
+            }
             let total = GEO_PROVIDERS.len();
             let start = PREFERRED_GEO_IDX.load(Ordering::Relaxed) % total;
             for step in 0..3.min(total) {
@@ -1712,7 +1717,7 @@ mod with_tor {
             })
         };
 
-        tokio::time::timeout(Duration::from_secs(11), inner)
+        tokio::time::timeout(Duration::from_secs(16), inner)
             .await
             .ok()
             .flatten()
@@ -1747,13 +1752,13 @@ mod with_tor {
             1
         };
         let per_wave: usize = if has_city_req || has_targets {
-            12
+            6
         } else {
             BEST_PROBES
         };
         let search_started = std::time::Instant::now();
-        let search_budget = Duration::from_secs(45);
-        let wave_budget = Duration::from_secs(16);
+        let search_budget = Duration::from_secs(65);
+        let wave_budget = Duration::from_secs(20);
 
         if let Some(ref req_city) = target_city {
             log::info!(

@@ -468,9 +468,10 @@ export default {
     }
 
     const probe = here.searchParams.get("health") === "1";
+    const geoProbe = here.searchParams.get("geo") === "1" || here.pathname === "/geo";
     const hasTarget = here.searchParams.has("url");
 
-    if (!hasTarget && !probe && request.method === "GET") {
+    if (!hasTarget && !probe && !geoProbe && request.method === "GET") {
       return new Response(STATUS_PAGE, {
         status: 200,
         headers: {
@@ -491,7 +492,26 @@ export default {
 
     if (probe) {
       if (request.method !== "GET") return fail(405, "health requires GET");
-      return new Response(JSON.stringify({ relay: "oryvex-towix", version: 1, ready: true }), {
+      return new Response(JSON.stringify({ relay: "oryvex-towix", version: 2, ready: true, geo: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+      });
+    }
+
+    if (geoProbe) {
+      if (request.method !== "GET") return fail(405, "geo requires GET");
+      const cf = request.cf || {};
+      const ip = request.headers.get("cf-connecting-ip") || "";
+      return new Response(JSON.stringify({
+        ip,
+        country_code: cf.country || "",
+        country: cf.country || "",
+        city: cf.city || "",
+        region: cf.region || "",
+        asn: cf.asn || 0,
+        asOrganization: cf.asOrganization || "",
+        colo: cf.colo || "",
+      }), {
         status: 200,
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
       });

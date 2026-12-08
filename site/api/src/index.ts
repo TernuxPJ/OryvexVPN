@@ -659,7 +659,7 @@ const PUBLIC_SPA_ROUTES = new Set(['/', '/downloads', '/protocols', '/locations'
 function applySecurityHeaders(res: Response, isAdmin: boolean, noIndex = false): Response {
   const h = new Headers(res.headers);
   if (!h.has('Content-Security-Policy')) {
-    h.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
+    h.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net https://raw.githubusercontent.com https://api.github.com https://ipwho.is https://api.ipify.org; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
   }
   h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   h.set('Cross-Origin-Opener-Policy', 'same-origin');

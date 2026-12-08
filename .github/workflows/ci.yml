@@ -404,10 +404,15 @@ jobs:
           SEED_OK=0
           for attempt in 1 2 3; do
             rm -rf /tmp/towix-android-seed && mkdir -p /tmp/towix-android-seed
-            if timeout 90 ./target/release/oryvexcore --towix-seed-cache /tmp/towix-android-seed; then SEED_OK=1; break; fi
+            echo "Towix pre-bootstrap attempt ${attempt}/3..."
+            if timeout 90 ./target/release/oryvexcore --towix-seed-cache /tmp/towix-android-seed; then
+              SEED_OK=1
+              break
+            fi
+            echo "::warning::Towix pre-bootstrap attempt ${attempt}/3 timed out or failed; retrying with fresh Tor directory mirrors..."
             sleep 3
           done
-          test "\${SEED_OK}" -eq 1
+          test "${SEED_OK}" -eq 1
           TOTAL_BYTES=$(du -sb /tmp/towix-android-seed | awk '{print $1}')
           echo "Seeded Towix consensus cache size: ${TOTAL_BYTES} bytes"
           test "${TOTAL_BYTES}" -ge 262144

@@ -247,7 +247,7 @@ export async function handleMyIpRequest(request: Request, env: Env): Promise<Res
         const h = new Headers(tplRes.headers);
         h.set('Content-Type', 'text/html; charset=utf-8');
         h.set('Cache-Control', 'no-store, no-cache, must-revalidate');
-        h.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
+        h.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net https://raw.githubusercontent.com https://api.github.com https://ipwho.is https://api.ipify.org; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
         h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
         h.set('X-Content-Type-Options', 'nosniff');
         return new Response(tplRes.body, { status: 200, headers: h });
