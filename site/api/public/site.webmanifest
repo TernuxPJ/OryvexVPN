@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "OryvexVPN",
+  "short_name": "OryvexVPN",
+  "lang": "en",
+  "categories": ["security", "utilities"],
+  "description": "Multi-route privacy engine and local DPI bypass for Windows 10/11 and Android 7.0+.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#050608",
+  "theme_color": "#050608",
+  "icons": [
+    {
+      "src": "/assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/icons/icon-256.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

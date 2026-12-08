@@ -1,0 +1,13 @@
+{
+  "name": "oryvex-gh-pages",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "OryvexVPN multi-page static website (flat matte Swiss-Obsidian v3) for GitHub Pages (oryvex.top)",
+  "scripts": {
+    "build": "node scripts/build-site.mjs",
+    "build:check": "node scripts/build-site.mjs --check",
+    "check:assets": "node scripts/check-assets.mjs",
+    "snapshot": "node scripts/fetch-snapshot.mjs"
+  }
+}
