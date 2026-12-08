@@ -4,7 +4,7 @@
     "path": "/",
     "nav": "none",
     "title": "OryvexVPN — Adaptive Multi-Route Privacy Client",
-    "description": "Free, open-source multi-route VPN & DPI circumvention client for Windows and Android with 9 adaptive engines."
+    "description": "Free multi-route VPN & DPI circumvention client for Windows and Android with 9 adaptive engines."
   },
   {
     "id": "downloads",
@@ -60,7 +60,7 @@
     "nav": "more",
     "label": "About",
     "title": "About — OryvexVPN Architecture & Principles",
-    "description": "Learn how OryvexVPN is built, its open-source principles, and the team behind it."
+    "description": "Learn how OryvexVPN is built, its privacy-first architecture, and the team behind it."
   },
   {
     "id": "faq",
