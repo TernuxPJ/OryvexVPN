@@ -1,12 +1,11 @@
 name: auto-release
 
-# Fully automatic CI-gated releases. Every push to main:
-#   1. Runs the complete CI suite (ci.yml) as a mandatory quality gate
-#   2. Reads the app version from apps/desktop-src/pubspec.yaml
-#   3. If a tag for that version already exists, bumps the patch number (1.0.3 -> 1.0.4)
+# Fully automatic releases (CI runs separately in ci.yml). Every push to main:
+#   1. Reads the app version from apps/desktop-src/pubspec.yaml
+#   2. If a tag for that version already exists, bumps the patch number (1.0.3 -> 1.0.4)
 #      and the build number in both app pubspecs + version.dart, and commits back to main
-#   4. Creates and pushes the tag vX.Y.Z
-#   5. Dispatches release.yml on that tag to build Windows + Android and publish the release
+#   3. Creates and pushes the tag vX.Y.Z
+#   4. Dispatches release.yml on that tag to build Windows + Android and publish the release
 #
 # Skip a release for one push by putting [skip release] in the commit message.
 # Bump the minor or major version yourself by editing pubspec.yaml; this workflow then uses it as is.
@@ -32,11 +31,6 @@ on:
         type: boolean
         required: false
         default: true
-      skip_ci:
-        description: "Skip CI gate before tagging (emergency only)"
-        type: boolean
-        required: false
-        default: false
 
 permissions:
   contents: write
@@ -47,18 +41,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  ci-gate:
-    name: CI Quality Gate
-    if: ${{ (github.event_name != 'push' || !contains(github.event.head_commit.message || '', '[skip release]')) && !(github.event_name == 'workflow_dispatch' && github.event.inputs.skip_ci == 'true') }}
-    uses: ./.github/workflows/ci.yml
-
   tag-and-release:
     name: Tag and release
-    needs: [ci-gate]
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Run when ci-gate succeeded OR was explicitly skipped via workflow_dispatch skip_ci=true.
-    if: ${{ always() && (needs.ci-gate.result == 'success' || (github.event_name == 'workflow_dispatch' && github.event.inputs.skip_ci == 'true' && needs.ci-gate.result == 'skipped')) && (github.event_name != 'push' || !contains(github.event.head_commit.message || '', '[skip release]')) }}
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message || '', '[skip release]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

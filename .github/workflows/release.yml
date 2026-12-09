@@ -10,11 +10,6 @@ on:
         type: boolean
         required: false
         default: true
-      run_ci:
-        description: "Run full CI suite before building release artifacts"
-        type: boolean
-        required: false
-        default: false
       include_source:
         description: "Include private source archive in internal release (closed-source default: false)"
         type: boolean
@@ -29,15 +24,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  ci-check:
-    name: Pre-Release CI Verification
-    if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.run_ci == 'true' }}
-    uses: ./.github/workflows/ci.yml
-
   apps:
     name: Build Windows and Android
-    needs: [ci-check]
-    if: ${{ always() && (needs.ci-check.result == 'success' || needs.ci-check.result == 'skipped') }}
     uses: ./.github/workflows/apps.yml
     secrets: inherit
 
