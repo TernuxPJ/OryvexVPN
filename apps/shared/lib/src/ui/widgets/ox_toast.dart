@@ -293,18 +293,6 @@ class _OxToastCardState extends State<_OxToastCard> with TickerProviderStateMixi
                           color: bgColor,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(color: borderColor, width: 1.1),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: dark ? 0.42 : 0.12),
-                              blurRadius: 22,
-                              offset: const Offset(0, 10),
-                            ),
-                            BoxShadow(
-                              color: accent.withValues(alpha: dark ? 0.10 : 0.06),
-                              blurRadius: 14,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
                         ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
