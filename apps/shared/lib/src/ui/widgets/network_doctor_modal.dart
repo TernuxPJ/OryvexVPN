@@ -11,7 +11,7 @@ import 'motion.dart';
 import 'ox_toast.dart';
 import 'port_conflict_modal.dart';
 
-/// Opens the flat-matte Network Doctor & Service Reachability modal.
+/// Opens the flat-matte Network Doctor modal.
 Future<void> showNetworkDoctorModal(BuildContext context, CoreController controller) {
   return showGeneralDialog<void>(
     context: context,
@@ -48,11 +48,9 @@ class _NetworkDoctorDialog extends StatefulWidget {
 }
 
 class _NetworkDoctorDialogState extends State<_NetworkDoctorDialog> {
-  int _tab = 0; // 0 = Diagnostics, 1 = Services, 2 = Stability
+  int _tab = 0; // 0 = Diagnostics, 1 = Stability
   bool _runningDiag = true;
-  bool _runningServices = false;
   List<DoctorCheckItem> _checks = const <DoctorCheckItem>[];
-  List<ServiceProbeResult> _services = const <ServiceProbeResult>[];
 
   @override
   void initState() {
@@ -71,16 +69,6 @@ class _NetworkDoctorDialogState extends State<_NetworkDoctorDialog> {
     });
   }
 
-  Future<void> _runServices() async {
-    if (!mounted || _runningServices) return;
-    setState(() => _runningServices = true);
-    final items = await NetworkDoctor.probeServices(widget.controller);
-    if (!mounted) return;
-    setState(() {
-      _services = items;
-      _runningServices = false;
-    });
-  }
 
   Future<void> _applyFix(DoctorCheckItem item) async {
     switch (item.fixAction) {
@@ -191,29 +179,16 @@ class _NetworkDoctorDialogState extends State<_NetworkDoctorDialog> {
                     ),
                     const SizedBox(width: 8),
                     _TabChip(
-                      label: 'Service Check',
-                      selected: _tab == 1,
-                      onTap: () {
-                        setState(() => _tab = 1);
-                        if (_services.isEmpty && !_runningServices) unawaited(_runServices());
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    _TabChip(
                       label: 'Stability',
-                      selected: _tab == 2,
-                      onTap: () => setState(() => _tab = 2),
+                      selected: _tab == 1,
+                      onTap: () => setState(() => _tab = 1),
                     ),
                   ],
                 ),
                 const SizedBox(height: 14),
                 Flexible(
                   child: SingleChildScrollView(
-                    child: switch (_tab) {
-                      0 => _buildDiagnostics(),
-                      1 => _buildServices(c),
-                      _ => _buildStability(stats),
-                    },
+                    child: _tab == 0 ? _buildDiagnostics() : _buildStability(stats),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -231,18 +206,6 @@ class _NetworkDoctorDialogState extends State<_NetworkDoctorDialog> {
                               )
                             : const Icon(Icons.refresh_rounded, size: 17),
                         label: Text(_runningDiag ? 'Checking…' : 'Run Check Again'),
-                      )
-                    else if (_tab == 1)
-                      FilledButton.icon(
-                        onPressed: _runningServices ? null : _runServices,
-                        icon: _runningServices
-                            ? const SizedBox(
-                                width: 15,
-                                height: 15,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                              )
-                            : const Icon(Icons.speed_rounded, size: 17),
-                        label: Text(_runningServices ? 'Testing…' : 'Test Services'),
                       )
                     else
                       TextButton(
@@ -285,53 +248,6 @@ class _NetworkDoctorDialogState extends State<_NetworkDoctorDialog> {
     );
   }
 
-  Widget _buildServices(CoreController c) {
-    if (_runningServices && _services.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 28),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.2, color: Ox.blue)),
-              const SizedBox(height: 12),
-              Text(
-                c.state == CoreState.connected
-                    ? 'Probing Google, YouTube, Telegram, Discord through tunnel…'
-                    : 'Probing services directly (connect VPN to test through tunnel)…',
-                textAlign: TextAlign.center,
-                style: Ox.body(13, color: Ox.secondary),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          margin: const EdgeInsets.only(bottom: 10),
-          decoration: BoxDecoration(
-            color: Ox.field,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Ox.hairlineSoft),
-          ),
-          child: Text(
-            c.state == CoreState.connected
-                ? 'Testing via active tunnel (${c.routeLabel}).'
-                : 'VPN is currently off — results reflect your direct ISP connection.',
-            style: Ox.body(12.5, color: Ox.secondary),
-          ),
-        ),
-        for (var i = 0; i < _services.length; i++) ...[
-          if (i > 0) const SizedBox(height: 8),
-          _ServiceRow(result: _services[i]),
-        ],
-      ],
-    );
-  }
 
   Widget _buildStability(List<ProtocolStabilityStat> stats) {
     if (stats.isEmpty) {
@@ -489,51 +405,3 @@ class _DoctorRow extends StatelessWidget {
   }
 }
 
-class _ServiceRow extends StatelessWidget {
-  const _ServiceRow({required this.result});
-
-  final ServiceProbeResult result;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = result.reachable ? Ox.success : Ox.danger;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-      decoration: BoxDecoration(
-        color: Ox.field,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Ox.hairlineSoft),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            result.reachable ? Icons.check_circle_rounded : Icons.cancel_outlined,
-            size: 17,
-            color: color,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(result.name, style: Ox.body(13.5, weight: FontWeight.w600)),
-                Text(result.host, style: Ox.code(11, color: Ox.tertiary)),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(99),
-            ),
-            child: Text(
-              result.reachable ? '${result.latencyMs ?? 0} ms' : 'Blocked',
-              style: Ox.code(11.5, weight: FontWeight.w700, color: color),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}

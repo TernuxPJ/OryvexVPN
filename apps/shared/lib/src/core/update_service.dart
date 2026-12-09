@@ -845,25 +845,142 @@ class UpdateService extends ChangeNotifier {
   ///
   /// Returns `'launched'` once the installer is up, `'cancelled'` if the user declined UAC,
   /// or `'failed'` if launching failed.
+  static String _toPowerShellEncodedCommand(String script) {
+    final units = script.codeUnits;
+    final bytes = <int>[];
+    for (final u in units) {
+      bytes.add(u & 0xFF);
+      bytes.add((u >> 8) & 0xFF);
+    }
+    return base64Encode(bytes);
+  }
+
   Future<String> _launchWindowsInstaller(String rawPath) async {
     final winPath = rawPath.replaceAll('/', '\\');
     final winDir = File(winPath).parent.path.replaceAll('/', '\\');
     final psPath = winPath.replaceAll("'", "''");
     final psDir = winDir.replaceAll("'", "''");
 
-    // Mode 1 (Primary): PowerShell Start-Process (ShellExecuteEx) — handles UAC elevation and
-    // spaces in paths natively, waits for the installer process to initialize & appear, and
-    // leaves the installer running independently of OryvexVPN.
+    // Mode 1 (Primary): Break away from OryvexVPN's Windows Job Object
+    // (main.cpp sets JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK).
+    // Any child started directly inside the Job Object gets terminated the instant
+    // OryvexVPN exits. Spawning a hidden PowerShell broker with CREATE_BREAKAWAY_FROM_JOB
+    // (0x01000000) moves both the broker and the installer it starts via Start-Process
+    // completely outside the Job Object, while preserving full UAC elevation support.
+    final statusFile = File(
+      '${Directory.systemTemp.path}\\oryvex_upd_${DateTime.now().millisecondsSinceEpoch}.txt',
+    );
+    final psStatus = statusFile.path.replaceAll("'", "''");
     try {
-      final script = "\$ErrorActionPreference = 'Stop'; "
+      final innerScript = "\$ErrorActionPreference = 'Stop'; "
           "try { Unblock-File -LiteralPath '$psPath' -ErrorAction SilentlyContinue } catch {}; "
-          "\$p = Start-Process -FilePath '$psPath' -WorkingDirectory '$psDir' -PassThru; "
-          "if (\$p -and \$p.Id) { "
-          "  try { \$null = \$p.WaitForInputIdle(3000) } catch {}; "
-          "  Start-Sleep -Milliseconds 1500; "
-          "  if (-not \$p.HasExited) { Write-Output ('STARTED:' + \$p.Id) } "
-          "  else { Write-Output ('EXITED:' + \$p.ExitCode) } "
+          "try { "
+          "  \$p = Start-Process -FilePath '$psPath' -WorkingDirectory '$psDir' -PassThru; "
+          "  if (\$p -and \$p.Id) { "
+          "    try { \$null = \$p.WaitForInputIdle(3000) } catch {}; "
+          "    Start-Sleep -Milliseconds 900; "
+          "    if (-not \$p.HasExited) { Set-Content -LiteralPath '$psStatus' -Value ('STARTED:' + \$p.Id) -Encoding UTF8 } "
+          "    else { Set-Content -LiteralPath '$psStatus' -Value ('EXITED:' + \$p.ExitCode) -Encoding UTF8 } "
+          "  } else { Set-Content -LiteralPath '$psStatus' -Value 'FAILED:NOPID' -Encoding UTF8 } "
+          "} catch { "
+          "  \$msg = \$_.Exception.Message; "
+          "  if (\$msg -match 'cancel|1223') { Set-Content -LiteralPath '$psStatus' -Value 'CANCELLED' -Encoding UTF8 } "
+          "  else { Set-Content -LiteralPath '$psStatus' -Value ('ERROR:' + \$msg) -Encoding UTF8 } "
           "}";
+      final encodedInner = _toPowerShellEncodedCommand(innerScript);
+
+      final brokerCmd = 'powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden '
+          '-ExecutionPolicy Bypass -EncodedCommand $encodedInner';
+      final psBrokerCmd = brokerCmd.replaceAll("'", "''");
+
+      const breakawayHelper = r'''
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class OxJobBreakaway {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public struct STARTUPINFO {
+    public int cb;
+    public string lpReserved;
+    public string lpDesktop;
+    public string lpTitle;
+    public int dwX;
+    public int dwY;
+    public int dwXSize;
+    public int dwYSize;
+    public int dwXCountChars;
+    public int dwYCountChars;
+    public int dwFillAttribute;
+    public int dwFlags;
+    public short wShowWindow;
+    public short cbReserved2;
+    public IntPtr lpReserved2;
+    public IntPtr hStdInput;
+    public IntPtr hStdOutput;
+    public IntPtr hStdError;
+  }
+
+  [StructLayout(LayoutKind.Sequential)]
+  public struct PROCESS_INFORMATION {
+    public IntPtr hProcess;
+    public IntPtr hThread;
+    public int dwProcessId;
+    public int dwThreadId;
+  }
+
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  public static extern bool CreateProcessW(
+    string lpApplicationName,
+    StringBuilder lpCommandLine,
+    IntPtr lpProcessAttributes,
+    IntPtr lpThreadAttributes,
+    bool bInheritHandles,
+    uint dwCreationFlags,
+    IntPtr lpEnvironment,
+    string lpCurrentDirectory,
+    ref STARTUPINFO lpStartupInfo,
+    out PROCESS_INFORMATION lpProcessInformation
+  );
+
+  [DllImport("kernel32.dll", SetLastError = true)]
+  public static extern bool CloseHandle(IntPtr hObject);
+
+  public static int LaunchDetached(string commandLine) {
+    STARTUPINFO si = new STARTUPINFO();
+    si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+    si.dwFlags = 0x00000001;
+    si.wShowWindow = 0;
+    PROCESS_INFORMATION pi = new PROCESS_INFORMATION();
+    StringBuilder sb = new StringBuilder(commandLine);
+    const uint flags = 0x01000000u | 0x08000000u;
+    bool ok = CreateProcessW(null, sb, IntPtr.Zero, IntPtr.Zero, false, flags, IntPtr.Zero, null, ref si, out pi);
+    if (!ok) return 0;
+    int pid = pi.dwProcessId;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return pid;
+  }
+}
+"@
+''';
+
+      final outerScript = '$breakawayHelper\n'
+          "\$brokerPid = [OxJobBreakaway]::LaunchDetached('$psBrokerCmd'); "
+          "if (\$brokerPid -le 0) { Write-Output 'BREAKAWAY_FAILED'; exit 1 } "
+          "\$deadline = (Get-Date).AddSeconds(80); "
+          "while ((Get-Date) -lt \$deadline) { "
+          "  if (Test-Path -LiteralPath '$psStatus') { "
+          "    \$txt = (Get-Content -LiteralPath '$psStatus' -Raw -ErrorAction SilentlyContinue); "
+          "    if (\$txt) { Write-Output \$txt.Trim(); exit 0 } "
+          "  } "
+          "  Start-Sleep -Milliseconds 150; "
+          "} "
+          "Write-Output 'TIMEOUT';";
+
+      final encodedOuter = _toPowerShellEncodedCommand(outerScript);
       final res = await Process.run(
         'powershell.exe',
         <String>[
@@ -873,8 +990,8 @@ class UpdateService extends ChangeNotifier {
           'Hidden',
           '-ExecutionPolicy',
           'Bypass',
-          '-Command',
-          script,
+          '-EncodedCommand',
+          encodedOuter,
         ],
       ).timeout(const Duration(seconds: 90));
 
@@ -883,12 +1000,22 @@ class UpdateService extends ChangeNotifier {
       if (out.contains('STARTED:')) {
         return 'launched';
       }
-      if (err.contains('canceled') || err.contains('cancelled') || err.contains('1223')) {
+      if (out.contains('CANCELLED') ||
+          err.contains('canceled') ||
+          err.contains('cancelled') ||
+          err.contains('1223')) {
         return 'cancelled';
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      try {
+        if (await statusFile.exists()) await statusFile.delete();
+      } catch (_) {}
+    }
 
-    // Mode 2 (Fallback): Launch via explorer.exe ShellExecute (independent process tree, space-safe)
+    // Mode 2 (Fallback): Launch via explorer.exe — delegates to the existing desktop
+    // Explorer shell process (which lives outside OryvexVPN's Job Object), so the
+    // installer survives after OryvexVPN exits.
     try {
       await Process.start(
         'explorer.exe',

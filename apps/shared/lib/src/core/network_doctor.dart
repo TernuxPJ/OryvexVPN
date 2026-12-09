@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'controller.dart';
 import 'history.dart';
-import 'https_client.dart';
 import 'internet_check.dart';
 import 'port_conflict.dart';
 import 'ports.dart';
@@ -34,21 +33,6 @@ class DoctorCheckItem {
   final int? conflictPort;
 }
 
-class ServiceProbeResult {
-  const ServiceProbeResult({
-    required this.name,
-    required this.host,
-    required this.reachable,
-    this.latencyMs,
-    this.statusCode,
-  });
-
-  final String name;
-  final String host;
-  final bool reachable;
-  final int? latencyMs;
-  final int? statusCode;
-}
 
 class ProtocolStabilityStat {
   const ProtocolStabilityStat({
@@ -69,18 +53,10 @@ class ProtocolStabilityStat {
       sessions == 0 ? 100 : (((sessions - dropped) * 100) / sessions).round().clamp(0, 100);
 }
 
-/// One-click system & network diagnostics plus live tunnel service reachability testing.
+/// One-click system & network diagnostics.
 class NetworkDoctor {
   NetworkDoctor._();
 
-  static const List<(String, String, String)> _serviceTargets = <(String, String, String)>[
-    ('Google', 'www.google.com', '/generate_204'),
-    ('YouTube', 'www.youtube.com', '/generate_204'),
-    ('Telegram', 'api.telegram.org', '/'),
-    ('Discord', 'discord.com', '/api/v10/gateway'),
-    ('GitHub', 'github.com', '/'),
-    ('Cloudflare', 'cp.cloudflare.com', '/generate_204'),
-  ];
 
   /// Runs all diagnostic checks for the current OryvexVPN environment.
   static Future<List<DoctorCheckItem>> runDiagnostics(CoreController controller) async {
@@ -95,42 +71,6 @@ class NetworkDoctor {
     return results;
   }
 
-  /// Tests real reachability & latency of popular services through the active tunnel (or direct).
-  static Future<List<ServiceProbeResult>> probeServices(CoreController controller) async {
-    final connected = controller.state == CoreState.connected;
-    final useProxy = connected && !controller.settings.dnsOnly && !controller.backend.isAndroid;
-    final socksPort = useProxy ? controller.settings.socksPort : null;
-
-    return Future.wait<ServiceProbeResult>(
-      _serviceTargets.map((target) async {
-        final sw = Stopwatch()..start();
-        try {
-          final reply = await HttpsGet.fetch(
-            target.$2,
-            target.$3,
-            socksPort: socksPort,
-            timeout: const Duration(seconds: 6),
-          );
-          sw.stop();
-          final ok = reply.statusCode >= 200 && reply.statusCode < 500;
-          return ServiceProbeResult(
-            name: target.$1,
-            host: target.$2,
-            reachable: ok,
-            latencyMs: ok ? sw.elapsedMilliseconds.clamp(1, 9999) : null,
-            statusCode: reply.statusCode,
-          );
-        } catch (_) {
-          sw.stop();
-          return ServiceProbeResult(
-            name: target.$1,
-            host: target.$2,
-            reachable: false,
-          );
-        }
-      }),
-    );
-  }
 
   /// Summarizes protocol stability and data totals from local [SessionHistory].
   static List<ProtocolStabilityStat> summarizeProtocolStats(SessionHistory history) {

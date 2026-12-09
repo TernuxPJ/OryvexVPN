@@ -107,12 +107,14 @@ class Ox {
 
   static void applyAccentTheme(String id) {
     final p = presetById(id);
+    final changed = activeAccentId != p.id || accent != p.primary;
     activeAccentId = p.id;
     accent = p.primary;
     accentHi = p.hi;
     accentDeep = p.deep;
-    link = p.hi;
-    blueWash = p.primary.withValues(alpha: 0.16);
+    link = darkMode ? p.hi : p.primary;
+    blueWash = p.primary.withValues(alpha: darkMode ? 0.16 : 0.12);
+    if (changed) palette++;
   }
 
 
@@ -158,7 +160,7 @@ class Ox {
     hairlineSoft = dark ? const Color(0xFF1C1C21) : const Color(0xFFE5E8F0);
     overlay = dark ? const Color(0x0FFFFFFF) : const Color(0x0D000000);
     link = dark ? accentHi : accent;
-    blueWash = dark ? const Color(0x260A6CFF) : const Color(0x1A0A6CFF);
+    blueWash = accent.withValues(alpha: dark ? 0.16 : 0.12);
     text = dark ? const Color(0xFFF8FAFC) : const Color(0xFF111318);
     secondary = dark ? const Color(0xFFA1A1AA) : const Color(0xFF555B69);
     tertiary = dark ? const Color(0xFF8B8B94) : const Color(0xFF626B7A);

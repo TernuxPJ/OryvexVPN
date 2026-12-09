@@ -149,80 +149,90 @@ class _OnboardingWizardState extends State<OnboardingWizard>
                           ),
                         ),
                       ),
-                      Positioned.fill(
-                        child: SingleChildScrollView(
-                          padding: EdgeInsets.fromLTRB(padH, 52, padH, 56),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minHeight: (constraints.maxHeight - 108).clamp(240.0, 2000.0),
-                            ),
-                            child: Center(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 680),
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 180),
-                                  reverseDuration: const Duration(milliseconds: 220),
-                                  switchInCurve: Curves.easeOutCubic,
-                                  switchOutCurve: Curves.easeInCubic,
-                                  transitionBuilder: (child, anim) {
-                                    final isEntering = child.key == ValueKey<String>(_stepKey(_step));
-                                    final dx = isEntering
-                                        ? (goingForward ? 0.06 : -0.06)
-                                        : (goingForward ? -0.06 : 0.06);
-                                    return FadeTransition(
-                                      opacity: anim,
-                                      child: SlideTransition(
-                                        position: Tween<Offset>(
-                                          begin: Offset(dx, 0),
-                                          end: Offset.zero,
-                                        ).animate(anim),
-                                        child: ScaleTransition(
-                                          scale: Tween<double>(begin: 0.97, end: 1.0).animate(anim),
-                                          child: child,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  child: switch (_step) {
-                                    0 => _buildIntroStep(activePreset, compact),
-                                    1 => _buildThemeStep(activePreset, compact, constraints.maxWidth - padH * 2),
-                                    _ => _buildConnectionStep(activePreset, s.protocol, compact),
-                                  },
-                                ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(padH, 6, 8, 0),
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: _finish,
+                                child: Text('Skip', style: Ox.body(13.5, color: Ox.secondary, weight: FontWeight.w500)),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                      Positioned(
-                        top: 8,
-                        right: 12,
-                        child: TextButton(
-                          onPressed: _finish,
-                          child: Text('Skip', style: Ox.body(13.5, color: Ox.secondary, weight: FontWeight.w500)),
-                        ),
-                      ),
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 18,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            for (var i = 0; i < 3; i++)
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 240),
-                                curve: Curves.easeOutCubic,
-                                margin: const EdgeInsets.symmetric(horizontal: 4),
-                                width: _step == i ? 24 : 7,
-                                height: 7,
-                                decoration: BoxDecoration(
-                                  color: _step == i ? activePreset.primary : Ox.hairlineSoft,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              ),
-                          ],
-                        ),
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (context, bodyBox) {
+                                final padV = compact ? 10.0 : 18.0;
+                                return SingleChildScrollView(
+                                  padding: EdgeInsets.symmetric(horizontal: padH, vertical: padV),
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      minHeight: (bodyBox.maxHeight - padV * 2).clamp(200.0, 2000.0),
+                                    ),
+                                    child: Center(
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(maxWidth: 680),
+                                        child: AnimatedSwitcher(
+                                          duration: const Duration(milliseconds: 180),
+                                          reverseDuration: const Duration(milliseconds: 220),
+                                          switchInCurve: Curves.easeOutCubic,
+                                          switchOutCurve: Curves.easeInCubic,
+                                          transitionBuilder: (child, anim) {
+                                            final isEntering = child.key == ValueKey<String>(_stepKey(_step));
+                                            final dx = isEntering
+                                                ? (goingForward ? 0.06 : -0.06)
+                                                : (goingForward ? -0.06 : 0.06);
+                                            return FadeTransition(
+                                              opacity: anim,
+                                              child: SlideTransition(
+                                                position: Tween<Offset>(
+                                                  begin: Offset(dx, 0),
+                                                  end: Offset.zero,
+                                                ).animate(anim),
+                                                child: ScaleTransition(
+                                                  scale: Tween<double>(begin: 0.97, end: 1.0).animate(anim),
+                                                  child: child,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                          child: switch (_step) {
+                                            0 => _buildIntroStep(activePreset, compact),
+                                            1 => _buildThemeStep(activePreset, compact),
+                                            _ => _buildConnectionStep(activePreset, s.protocol, compact),
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(0, 10, 0, 16),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                for (var i = 0; i < 3; i++)
+                                  AnimatedContainer(
+                                    duration: const Duration(milliseconds: 240),
+                                    curve: Curves.easeOutCubic,
+                                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                                    width: _step == i ? 24 : 7,
+                                    height: 7,
+                                    decoration: BoxDecoration(
+                                      color: _step == i ? activePreset.primary : Ox.hairlineSoft,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   );
@@ -319,15 +329,12 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     );
   }
 
-  Widget _buildThemeStep(OxAccentPreset preset, bool compact, double maxW) {
+  Widget _buildThemeStep(OxAccentPreset preset, bool compact) {
     final onAcc = Ox.onAccent;
-    final innerW = (maxW - (compact ? 32 : 48)).clamp(240.0, 632.0);
-    final cols = compact ? 2 : 4;
-    final tileW = ((innerW - (cols - 1) * 8) / cols).floorToDouble();
 
     return Container(
       key: const ValueKey<String>('theme-step'),
-      padding: EdgeInsets.all(compact ? 16 : 24),
+      padding: EdgeInsets.all(compact ? 14 : 24),
       decoration: BoxDecoration(
         color: Ox.card,
         borderRadius: BorderRadius.circular(22),
@@ -337,64 +344,78 @@ class _OnboardingWizardState extends State<OnboardingWizard>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Choose your Dark Theme', style: Ox.headline(compact ? 20 : 24, weight: FontWeight.w700)),
+          Text('Choose your Dark Theme', style: Ox.headline(compact ? 19 : 24, weight: FontWeight.w700)),
           const SizedBox(height: 6),
           Text(
             'Always sleek Obsidian Dark — pick your favorite accent (${preset.name}).',
-            style: Ox.body(13, color: Ox.secondary),
+            style: Ox.body(compact ? 12.5 : 13, color: Ox.secondary),
           ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final p in Ox.accentPresets)
-                Pressable(
-                  onTap: () => _pickTheme(p.id),
-                  borderRadius: BorderRadius.circular(12),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    curve: Curves.easeOutCubic,
-                    width: tileW,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                    decoration: BoxDecoration(
-                      color: preset.id == p.id ? p.primary.withValues(alpha: 0.16) : Ox.field,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: preset.id == p.id ? p.primary : Ox.hairlineSoft,
-                        width: preset.id == p.id ? 1.5 : 1.0,
+          const SizedBox(height: 14),
+          LayoutBuilder(
+            builder: (context, gridBox) {
+              final w = gridBox.maxWidth;
+              final cols = w >= 520 ? 4 : (w >= 380 ? 3 : 2);
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: Ox.accentPresets.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
+                  mainAxisExtent: compact ? 42 : 40,
+                ),
+                itemBuilder: (context, idx) {
+                  final p = Ox.accentPresets[idx];
+                  final selected = preset.id == p.id;
+                  return Pressable(
+                    onTap: () => _pickTheme(p.id),
+                    borderRadius: BorderRadius.circular(12),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.centerLeft,
+                      padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 10),
+                      decoration: BoxDecoration(
+                        color: selected ? p.primary.withValues(alpha: 0.16) : Ox.field,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: selected ? p.primary : Ox.hairlineSoft,
+                          width: selected ? 1.5 : 1.0,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 18,
+                            height: 18,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: LinearGradient(colors: [p.hi, p.primary]),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+                            ),
+                            child: selected
+                                ? const Icon(Icons.check_rounded, size: 12, color: Colors.white)
+                                : null,
+                          ),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: Text(
+                              p.name.replaceAll(' & Black', ''),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Ox.body(compact ? 11.5 : 12, weight: FontWeight.w600, color: Ox.text),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 18,
-                          height: 18,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(colors: [p.hi, p.primary]),
-                            border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
-                          ),
-                          child: preset.id == p.id
-                              ? const Icon(Icons.check_rounded, size: 12, color: Colors.white)
-                              : null,
-                        ),
-                        const SizedBox(width: 7),
-                        Expanded(
-                          child: Text(
-                            p.name.replaceAll(' & Black', ''),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Ox.body(12, weight: FontWeight.w600, color: Ox.text),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
+                  );
+                },
+              );
+            },
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [

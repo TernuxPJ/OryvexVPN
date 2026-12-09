@@ -215,6 +215,7 @@ class CoreController extends ChangeNotifier {
   final List<int> pingSamples = <int>[];
   Timer? _pingTimer;
   bool _verifying = false;
+  int? _coreVerifiedMs;
   int _consecutivePingFails = 0;
 
   /// Cached count of Fox accounts and revision counter so the Connect button and FoxControls stay in sync.
@@ -1006,6 +1007,7 @@ class CoreController extends ChangeNotifier {
     _pingTimer?.cancel();
     _pingTimer = null;
     _verifying = false;
+    _coreVerifiedMs = null;
     _consecutivePingFails = 0;
     pingBusy = false;
     pingMs = null;
@@ -1417,6 +1419,14 @@ class CoreController extends ChangeNotifier {
     }
     logRevision++;
 
+    final coreVerifyMatch = RegExp(
+      r'live (?:throughput|traffic) verified(?:\s+in)?\s*\(?(\d+)\s*ms\)?',
+      caseSensitive: false,
+    ).firstMatch(msg);
+    if (coreVerifyMatch != null) {
+      _coreVerifiedMs = int.tryParse(coreVerifyMatch.group(1)!);
+    }
+
     if (plan.ingest(msg) &&
         plan.ready &&
         (state == CoreState.connecting ||
@@ -1616,13 +1626,23 @@ class CoreController extends ChangeNotifier {
         final port = settings.bypassOnly ? null : settings.socksPort;
         // Put non-Cloudflare endpoints first so Cloudflare Worker VLESS/Trojan/SS tunnels
         // (which block outbound connect() to Cloudflare-proxied domains) verify immediately.
-        const probes = <(String, String)>[
-          ('connectivitycheck.gstatic.com', '/generate_204'),
-          ('www.gstatic.com', '/generate_204'),
-          ('www.google.com', '/generate_204'),
-          ('clients3.google.com', '/generate_204'),
-          ('cp.cloudflare.com', '/generate_204'),
-        ];
+        final probes = usesTor
+            ? const <(String, String)>[
+                ('detectportal.firefox.com', '/canonical.html'),
+                ('example.com', '/'),
+                ('cp.cloudflare.com', '/generate_204'),
+                ('connectivitycheck.gstatic.com', '/generate_204'),
+                ('www.gstatic.com', '/generate_204'),
+              ]
+            : const <(String, String)>[
+                ('connectivitycheck.gstatic.com', '/generate_204'),
+                ('www.gstatic.com', '/generate_204'),
+                ('www.google.com', '/generate_204'),
+                ('clients3.google.com', '/generate_204'),
+                ('cp.cloudflare.com', '/generate_204'),
+              ];
+        final probeTimeout = usesTor ? const Duration(seconds: 15) : const Duration(seconds: 9);
+        final maxOkStatus = usesTor ? 500 : 400;
 
         for (var round = 0; round < 2 && verifiedMs == null; round++) {
           if (_run != run || state == CoreState.stopped || state == CoreState.stopping) {
@@ -1645,10 +1665,10 @@ class CoreController extends ChangeNotifier {
                   target.$1,
                   target.$2,
                   socksPort: port,
-                  timeout: const Duration(seconds: 9),
+                  timeout: probeTimeout,
                 );
                 sw.stop();
-                if (reply.statusCode >= 200 && reply.statusCode < 400) {
+                if (reply.statusCode >= 200 && reply.statusCode < maxOkStatus) {
                   if (!winner.isCompleted) winner.complete(sw.elapsedMilliseconds.clamp(1, 9999));
                   return;
                 }
@@ -1665,6 +1685,11 @@ class CoreController extends ChangeNotifier {
 
         if (_run != run || state == CoreState.stopped || state == CoreState.stopping) {
           return false;
+        }
+
+        if (verifiedMs == null && usesTor && _coreVerifiedMs != null) {
+          verifiedMs = _coreVerifiedMs;
+          _gui('[gui] using core-verified Towix throughput ($verifiedMs ms)');
         }
 
         if (verifiedMs == null) {

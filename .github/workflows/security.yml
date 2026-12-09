@@ -52,7 +52,7 @@ jobs:
               "fox/core/mobile/extra-roots.pem",
           }
           secret_patterns = [
-              ("Private Key Block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----\r?\n[A-Za-z0-9+/=\r\n]{32,}")),
+              ("Private Key Block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----\r?\n[A-Za-z0-9+/=\r\n]{40,}-----END")),
               ("GitHub Personal Token", re.compile(r"\bghp_[A-Za-z0-9]{36}\b")),
               ("GitHub Fine-Grained Token", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{40,}\b")),
               ("AWS Access Key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),

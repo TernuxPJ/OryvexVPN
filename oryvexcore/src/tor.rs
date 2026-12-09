@@ -869,16 +869,24 @@ mod with_tor {
                             //   or 75s (cold) so a working bridge is never killed mid-consensus download!
                             // - Reached 45%..74% (downloading microdescriptors): allow 45s (warm) / 75s (cold).
                             // - Reached >=75% (building circuits): allow 30s.
-                            let effective_limit = if reached < 80 {
+                            let effective_limit = if limit.as_secs() <= 20 {
+                                // Fast-resume mode: honor the tight stall limit so a stalled
+                                // cached bridge fails over in <= 14s instead of freezing at 60%.
+                                if reached < 80 {
+                                    limit.as_secs().min(10)
+                                } else {
+                                    limit.as_secs()
+                                }
+                            } else if reached < 80 {
                                 15
                             } else if reached < 750 {
                                 if warm_cache {
-                                    limit.as_secs().max(45)
+                                    limit.as_secs().min(30)
                                 } else {
-                                    limit.as_secs().max(75)
+                                    limit.as_secs().min(45)
                                 }
                             } else {
-                                limit.as_secs().max(30)
+                                limit.as_secs().min(25)
                             };
 
                             if quiet >= effective_limit {
@@ -1117,8 +1125,8 @@ mod with_tor {
                         Some(&fast_plan),
                         "over bridges",
                         1,
-                        Some(wave_deadline(state)),
-                        Some(Duration::from_secs(18)),
+                        Some(Duration::from_secs(28)),
+                        Some(Duration::from_secs(14)),
                         Some("towix-fast"),
                     )
                     .await;

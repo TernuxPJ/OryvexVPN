@@ -50,6 +50,7 @@ Future<void> runOryvex(CoreBackend backend) async {
   try {
     await controller.init().timeout(const Duration(seconds: 6));
   } catch (_) {}
+  Ox.applyAccentTheme(controller.settings.accentTheme);
   final updates = UpdateService(controller);
   try {
     await updates.init().timeout(const Duration(seconds: 6));
@@ -80,10 +81,13 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
   bool _offlineDialogOpen = false;
   Timer? _trayRebuildDebounce;
   String _lastTraySig = '';
+  String _lastAccentTheme = '';
 
   @override
   void initState() {
     super.initState();
+    _lastAccentTheme = widget.controller.settings.accentTheme;
+    Ox.applyAccentTheme(_lastAccentTheme);
     WidgetsBinding.instance.addObserver(this);
     widget.controller.addListener(_onControllerNotification);
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_checkInternetAndShowDialog()));
@@ -116,7 +120,26 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
     }
   }
 
+  void _rebuildAllElements() {
+    void visit(Element el) {
+      el.markNeedsBuild();
+      el.visitChildren(visit);
+    }
+    WidgetsBinding.instance.rootElement?.visitChildren(visit);
+  }
+
   void _onControllerNotification() {
+    final nextAccent = widget.controller.settings.accentTheme;
+    if (nextAccent != _lastAccentTheme) {
+      _lastAccentTheme = nextAccent;
+      Ox.applyAccentTheme(nextAccent);
+      if (mounted) {
+        setState(() {});
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _rebuildAllElements();
+        });
+      }
+    }
     if (Platform.isWindows && _trayReady) {
       _scheduleTrayMenuRefresh();
     }
