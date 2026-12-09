@@ -184,18 +184,31 @@ class PortConflictInspector {
       final out = netstat.stdout?.toString() ?? '';
       for (final rawLine in out.split(RegExp(r'\r?\n'))) {
         final line = rawLine.trim();
-        if (!line.toUpperCase().startsWith('TCP')) continue;
+        final upper = line.toUpperCase();
+        final isTcp = upper.startsWith('TCP');
+        final isUdp = upper.startsWith('UDP');
+        if (!isTcp && !isUdp) continue;
         final parts = line.split(RegExp(r'\s+'));
-        if (parts.length < 5) continue;
-        final localAddr = parts[1];
-        final state = parts[3].toUpperCase();
-        final pidVal = int.tryParse(parts[4]);
-        if (pidVal == null) continue;
-        if (state != 'LISTENING' && state != 'BOUND') continue;
-
-        final parsedPort = _extractPortFromEndpoint(localAddr);
-        if (parsedPort == port) {
-          pidToAddr.putIfAbsent(pidVal, () => localAddr);
+        if (isTcp) {
+          if (parts.length < 5) continue;
+          final localAddr = parts[1];
+          final state = parts[3].toUpperCase();
+          final pidVal = int.tryParse(parts[4]);
+          if (pidVal == null) continue;
+          if (state != 'LISTENING' && state != 'BOUND') continue;
+          final parsedPort = _extractPortFromEndpoint(localAddr);
+          if (parsedPort == port) {
+            pidToAddr.putIfAbsent(pidVal, () => localAddr);
+          }
+        } else {
+          if (parts.length < 4) continue;
+          final localAddr = parts[1];
+          final pidVal = int.tryParse(parts[3]);
+          if (pidVal == null) continue;
+          final parsedPort = _extractPortFromEndpoint(localAddr);
+          if (parsedPort == port) {
+            pidToAddr.putIfAbsent(pidVal, () => localAddr);
+          }
         }
       }
 
@@ -491,6 +504,97 @@ class PortConflictInspector {
     } catch (_) {
       return false;
     }
+  }
+
+  static const List<String> _staleEngineWindowsImages = <String>[
+    'oryvexcore.exe',
+    'oryvex-bypass.exe',
+    'fox-core.exe',
+    'xray.exe',
+    'tor.exe',
+    'obfs4proxy.exe',
+    'snowflake-client.exe',
+    'lyrebird.exe',
+    'byedpi.exe',
+    'spoofdpi.exe',
+  ];
+
+  static const List<String> _staleEnginePosixNames = <String>[
+    'oryvexcore',
+    'oryvex-bypass',
+    'fox-core',
+    'xray',
+    'obfs4proxy',
+    'snowflake-client',
+    'lyrebird',
+    'byedpi',
+    'spoofdpi',
+  ];
+
+  /// Force-terminates any killable process currently occupying [port] as well as any
+  /// leftover Oryvex / VPN engine processes so port switching or retrying always starts clean.
+  static Future<int> killAllConflicts({
+    required int port,
+    List<PortOccupant> occupants = const <PortOccupant>[],
+  }) async {
+    var killed = 0;
+    final killedPids = <int>{};
+
+    // 1) Collect known occupants + a fresh inspection on [port]
+    final allOccupants = <PortOccupant>[...occupants];
+    try {
+      final fresh = await inspect(port: port, rawError: '');
+      for (final o in fresh.occupants) {
+        if (!allOccupants.any((e) => e.pid == o.pid)) {
+          allOccupants.add(o);
+        }
+      }
+    } catch (_) {}
+
+    for (final occ in allOccupants) {
+      if (!occ.canTerminate || !killedPids.add(occ.pid)) continue;
+      try {
+        if (Platform.isWindows) {
+          await Process.run(
+            'taskkill',
+            <String>['/PID', '${occ.pid}', '/T', '/F'],
+            runInShell: false,
+          ).timeout(const Duration(seconds: 3));
+          killed++;
+        } else {
+          Process.killPid(occ.pid, ProcessSignal.sigkill);
+          killed++;
+        }
+      } catch (_) {}
+    }
+
+    // 2) Reclaim any lingering background engine processes (never touching OryvexVPN itself)
+    if (Platform.isWindows) {
+      for (final img in _staleEngineWindowsImages) {
+        try {
+          final res = await Process.run(
+            'taskkill',
+            <String>['/IM', img, '/F', '/T'],
+            runInShell: false,
+          ).timeout(const Duration(seconds: 2));
+          if (res.exitCode == 0) killed++;
+        } catch (_) {}
+      }
+    } else if (Platform.isLinux || Platform.isMacOS) {
+      for (final name in _staleEnginePosixNames) {
+        try {
+          final res = await Process.run(
+            'pkill',
+            <String>['-9', '-x', name],
+            runInShell: false,
+          ).timeout(const Duration(seconds: 2));
+          if (res.exitCode == 0) killed++;
+        } catch (_) {}
+      }
+    }
+
+    await Future<void>.delayed(const Duration(milliseconds: 280));
+    return killed;
   }
 
   /// Finds the next available local TCP port near [startingFrom], skipping [avoid].

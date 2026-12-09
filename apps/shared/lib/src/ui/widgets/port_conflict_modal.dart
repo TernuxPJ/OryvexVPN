@@ -139,6 +139,16 @@ class _PortConflictDialogState extends State<_PortConflictDialog> {
       _feedbackIsError = false;
     });
 
+    // Always kill conflicting port occupants and any leftover engine processes first.
+    try {
+      await widget.controller.stop().timeout(const Duration(seconds: 3));
+    } catch (_) {}
+    await PortConflictInspector.killAllConflicts(
+      port: widget.port,
+      occupants: _info?.occupants ?? const <PortOccupant>[],
+    );
+    if (!mounted) return;
+
     final s = widget.controller.settings;
     final avoid = <int>{s.socksPort, s.httpPort, s.torPort, widget.port};
     final freePort = await PortConflictInspector.findAvailablePort(
@@ -172,8 +182,21 @@ class _PortConflictDialogState extends State<_PortConflictDialog> {
     unawaited(widget.controller.start());
   }
 
-  void _retryNow() {
+  Future<void> _retryNow() async {
     if (_working) return;
+    setState(() {
+      _working = true;
+      _feedback = null;
+      _feedbackIsError = false;
+    });
+    try {
+      await widget.controller.stop().timeout(const Duration(seconds: 3));
+    } catch (_) {}
+    await PortConflictInspector.killAllConflicts(
+      port: widget.port,
+      occupants: _info?.occupants ?? const <PortOccupant>[],
+    );
+    if (!mounted) return;
     widget.controller.dismissError();
     Navigator.of(context).pop();
     unawaited(widget.controller.start());
@@ -401,7 +424,7 @@ class _PortConflictDialogState extends State<_PortConflictDialog> {
                       child: _ModalButton(
                         label: 'Retry Connection',
                         primary: true,
-                        onTap: (_loading || _working) ? null : _retryNow,
+                        onTap: (_loading || _working) ? null : () => unawaited(_retryNow()),
                       ),
                     ),
                 ],
