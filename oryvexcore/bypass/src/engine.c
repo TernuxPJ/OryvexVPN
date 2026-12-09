@@ -6093,11 +6093,9 @@ static int restore_cached_entry(const strategy_cache_entry *e, void *ctx) {
 }
 
 int engine_start(const engine_config *cfg) {
+  engine_init_once();
   strategy_set_profile(cfg->profile);
   if (cfg->doh_urls[0]) doh_set_urls(cfg->doh_urls);
-  cache_init(cfg->strategy_cache_path[0] ? cfg->strategy_cache_path : NULL, NULL);
-  cache_for_each_active(restore_cached_entry, NULL);
-  engine_init_once();
   /* Each copy stays linked from the last (g_cfg_kept), so none is ever
    * unreachable, for a leak checker as much as for the connections. */
   cfg_copy *own = (cfg_copy *)malloc(sizeof(*own));
@@ -6121,6 +6119,8 @@ int engine_start(const engine_config *cfg) {
   atomic_store(&g_stats.udp_in, 0);
   doh_init(cfg->doh_host, cfg->doh_ip);
   engine_forget();
+  cache_init(cfg->strategy_cache_path[0] ? cfg->strategy_cache_path : NULL, NULL);
+  cache_for_each_active(restore_cached_entry, NULL);
 
   struct sockaddr_in addr;
   memset(&addr, 0, sizeof(addr));

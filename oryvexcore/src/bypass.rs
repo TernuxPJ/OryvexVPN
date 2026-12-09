@@ -533,11 +533,21 @@ pub async fn run(listen: SocketAddr) -> Result<()> {
         .stdout
         .take()
         .ok_or_else(|| OryvexCoreError::Other("the bypass engine gave no event stream".into()))?;
+    let stderr_tail: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     if let Some(err) = child.stderr.take() {
+        let tail_bg = Arc::clone(&stderr_tail);
         tokio::spawn(async move {
             let mut lines = BufReader::new(err).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 log::debug!("[bypass] {line}");
+                let trimmed = line.trim();
+                if !trimmed.is_empty() {
+                    let mut guard = tail_bg.lock();
+                    if guard.len() >= 8 {
+                        guard.remove(0);
+                    }
+                    guard.push(trimmed.to_string());
+                }
             }
         });
     }
@@ -553,8 +563,23 @@ pub async fn run(listen: SocketAddr) -> Result<()> {
             }
             Ok(Err(e)) => return Err(OryvexCoreError::Other(format!("bypass engine: {e}"))),
             Ok(Ok(None)) => {
+                let status_str = match tokio::time::timeout(Duration::from_secs(1), child.wait()).await {
+                    Ok(Ok(st)) => match st.code() {
+                        Some(code) => format!("exit code {code}"),
+                        None => "terminated by signal".to_string(),
+                    },
+                    _ => "unknown exit status".to_string(),
+                };
+                let err_detail = {
+                    let guard = stderr_tail.lock();
+                    if guard.is_empty() {
+                        String::new()
+                    } else {
+                        format!(": {}", guard.join(" | "))
+                    }
+                };
                 return Err(OryvexCoreError::Other(format!(
-                    "the bypass engine stopped before it was ready; is {listen} already in use?"
+                    "the bypass engine exited before ready ({status_str}){err_detail}"
                 )))
             }
             Ok(Ok(Some(line))) => {

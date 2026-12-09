@@ -108,8 +108,7 @@ class PortConflictInspector {
         lower.contains('os error 10048') ||
         lower.contains('os error 98') ||
         lower.contains('is in use by another app') ||
-        (lower.contains('bypass engine stopped before it was ready') &&
-            lower.contains('already in use')) ||
+        lower.contains('listen failed') ||
         lower.contains('excludedportrange');
 
     if (!isPortConflict) return null;
