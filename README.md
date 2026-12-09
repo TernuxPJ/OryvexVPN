@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://oryvex.top"><img src="https://img.shields.io/badge/Website-oryvex.top-2F6BFF?style=for-the-badge" alt="Website" /></a>
   <a href="https://oryvex.top/downloads"><img src="https://img.shields.io/badge/Platforms-Windows%20x64%20%7C%20Android-0A101D?style=for-the-badge" alt="Platforms" /></a>
-  <img src="https://img.shields.io/badge/Core%20Engines-9%20Native%20Routes-16A34A?style=for-the-badge" alt="9 Native Routes" />
+  <img src="https://img.shields.io/badge/Core%20Engines-10%20Native%20Routes-16A34A?style=for-the-badge" alt="10 Native Routes" />
   <img src="https://img.shields.io/badge/License-AGPL--3.0-1F2937?style=for-the-badge" alt="AGPL-3.0" />
 </p>
 
@@ -29,20 +29,13 @@
 
 ---
 
-## Veylo (Serverless Local Shield)
-
-**Veylo** (`veylo`) is a standalone 100% serverless local connection in OryvexVPN (zero remote VPN server or VPS required) combining:
-- **Per-App Firewall:** Android per-app Block/Bypass rules plus metered, background, and screen-off controls.
-- **Live Network Monitor:** Real-time DNS & connection activity feed with 1-click domain blocking.
-- **Encrypted DNS:** DoH (HTTPS), DoT (TLS), Oblivious DoH (ODoH) with custom relay support, and DNSCrypt.
-- **Curated Offline Blocklists:** Toggleable Pi-hole style lists (OISD Ads & Trackers, HaGeZi Multi, Malware & Phishing, OS Telemetry, Social Focus) plus custom allow/deny lists.
-
 ## Overview
 
-**OryvexVPN** is an open-source, multi-protocol anti-censorship VPN client built for restricted and heavily filtered networks on **Windows (x64)** and **Android (arm64-v8a & armeabi-v7a)**. Rather than relying on a single tunnel protocol that an ISP can fingerprint and throttle, OryvexVPN integrates **9 independent native routing engines** written in **Rust, Go, and C** behind a single unified Flutter **Obsidian Design System** with **20 dark color themes**, real-time latency telemetry, and zero-invocation Cloudflare Workers edge infrastructure.
+**OryvexVPN** is an open-source, multi-protocol anti-censorship VPN client built for restricted and heavily filtered networks on **Windows (x64)** and **Android (arm64-v8a & armeabi-v7a)**. Rather than relying on a single tunnel protocol that an ISP can fingerprint and throttle, OryvexVPN integrates **10 native connection routes** written in **Rust, Go, and C** behind a single unified Flutter **Obsidian Design System** with **20 dark color themes**, real-time latency telemetry, and zero-invocation Cloudflare Workers edge infrastructure.
 
 ### Key Capabilities at a Glance
-- **9 Native Connection Engines:** Seamless switching across `Auto`, `WireGuard`, `MASQUE`, `MASQUE²`, `Gool`, `Bypass`, `Fox`, `Towix`, and `Xray` without external third-party runtimes.
+- **10 Native Connection Routes:** Seamless switching across `Auto`, `WireGuard`, `MASQUE`, `MASQUE²`, `Gool`, `Bypass`, `Veylo`, `Fox`, `Towix`, and `Xray` without external third-party runtimes.
+- **Veylo Serverless Local Shield:** 100% serverless privacy & anti-censorship route combining an Android Per-App Firewall, Live Network Monitor with 1-click domain blocking, Encrypted DNS (DoH, DoT, ODoH, DNSCrypt), and curated Pi-hole style offline blocklists.
 - **Zero-Shadow Obsidian Interface:** Deep obsidian surfaces (`#08080A`), 1px architectural borders, 20 customizable dark accent palettes, and an instant-open animated First-Run Setup Wizard.
 - **Real City & Country Exit Control:** Verified 6-hour Towix exit directory across 52 countries and 200+ cities with Rust-level `--tor-exit-ips` exact matching and `--tor-exclude-ips` filtering.
 - **V2rayN-Grade Telemetry:** 2-pass Keep-Alive `/generate_204` real delay measurement with 8-source HTTPS GeoIP failover.
@@ -60,6 +53,7 @@
 | **MASQUE²** | `oryvexcore` (Rust) | Double Hop | Chains two independent encrypted MASQUE relays end-to-end so neither the entry nor exit relay sees both your real IP and your destination traffic. |
 | **Gool** | `oryvexcore` (Rust) | Cross-Region | Carries an inner WireGuard tunnel inside an outer MASQUE HTTP/2 or HTTP/3 carrier for strong cross-region egress resilience on censored ISPs. |
 | **Bypass** | `oryvex-bypass` (C) | Direct (Local IP) | Zero-tunnel local DPI packet-reshaping engine paired with an encrypted RFC 8484 DoH forwarder and optional QUIC drop at full native ISP speed without changing IP. |
+| **Veylo** | `oryvex-bypass` + Shield Engine | Direct (Serverless) | 100% serverless local shield combining Android Per-App Firewall, Live Network Monitor with 1-click domain blocking, Encrypted DNS (DoH · DoT · ODoH · DNSCrypt), curated offline blocklists (OISD, HaGeZi, Malware, Telemetry, Social), and local DPI desync. |
 | **Fox** | `fox/core` (Go) | Country Selection | High-throughput HTTP/2 & HTTP/3 relay engine tuned with 4 parallel upstream connections, 4 MiB stream receive windows, and 256 KiB upload buffers. |
 | **Towix** | `oryvexcore` + PT | 52 Countries · 200+ Cities | Full-auto obfuscated multi-transport stealth route (WebTunnel + Lyrebird PT) with warm consensus fast-resume, 8.5s WebTunnel probe timeout, `--tor-exclude-ips`, exact exit IP & city /24 matching (`--tor-exit-ips`), and a 6-hour verified global directory (~2,847 live relays). |
 | **Xray** | `Xray-core` (Go) | Custom Servers | Full VLESS, VMess, Trojan & Shadowsocks client with subscription import, QR/clipboard/URL parsing, Auto-Fastest server racing, DoH/Mux/Fragment tuning, and V2rayN-grade 2-pass Keep-Alive Real Delay ping. |
@@ -76,8 +70,8 @@ flowchart LR
 (Desktop Process / Android VpnService)"]
     RUST["oryvexcore (Rust)
 Auto · WireGuard · MASQUE · MASQUE² · Gool · Towix"]
-    CBYP["oryvex-bypass (C)
-Local DPI Desync + DoH"]
+    CBYP["oryvex-bypass + Veylo (C/Dart)
+DPI Desync · Firewall · Monitor · DoH/DoT/ODoH/DNSCrypt · Blocklists"]
     FOX["fox/core (Go)
 4x Parallel H2/H3 Relay"]
     XRAY["Xray-core (Go)

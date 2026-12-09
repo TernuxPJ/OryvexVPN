@@ -504,7 +504,7 @@ jobs:
           Write-Host "[OK] Tor/Towix core verified cleanly on Windows!"
 
   verify-all-connections:
-    name: Verify All 9 Connections, Zero-Dallas Towix & Site Worker (E2E)
+    name: Verify All 10 Connections, Zero-Dallas Towix & Site Worker (E2E)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -517,7 +517,7 @@ jobs:
           python3 - <<'PY'
           import json
           from pathlib import Path
-          protos = ["auto", "wg", "masque", "mim", "gool", "bypass", "fox", "towix", "xray"]
+          protos = ["auto", "wg", "masque", "mim", "gool", "bypass", "veylo", "fox", "towix", "xray"]
           for p in protos:
               assert Path(f"apps/shared/assets/protocols/{p}.svg").is_file(), f"Missing app icon {p}.svg"
               assert Path(f"site/api/public/assets/protocols/{p}.svg").is_file(), f"Missing site icon {p}.svg"
@@ -526,7 +526,7 @@ jobs:
               assert not Path(f"site/api/public/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in site"
           cli_rs = Path("oryvexcore/src/cli.rs").read_text(encoding="utf-8")
           assert "--route-direct" in cli_rs, "Missing --route-direct in cli.rs"
-          print("[OK] 9 protocol icons + Rust --route-direct verified!")
+          print("[OK] 10 protocol icons + Rust --route-direct verified!")
           PY
       - name: Verify site/api (JS syntax, TypeScript typecheck & static snapshots)
         working-directory: site/api

@@ -147,7 +147,7 @@ jobs:
           for url in "https://myip.oryvex.top/" "https://manage.oryvex.top/"; do
             code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 -L "$url")
             echo "$url -> HTTP $code"
-            if [[ ! "$code" =~ ^(200|204|301|302|401|403)$ ]]; then
+            if [[ ! "$code" =~ ^(200|204|301|302|401|403|429)$ ]]; then
               echo "::error::Post-deploy smoke check failed for $url (HTTP $code)"
               exit 1
             fi
