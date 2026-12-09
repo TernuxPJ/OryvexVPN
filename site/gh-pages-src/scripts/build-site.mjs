@@ -35,6 +35,7 @@ const BYPASS_ROUTES = [
   { slug: 'masque2', label: 'MASQUE2' },
   { slug: 'gool', label: 'Gool' },
   { slug: 'bypass', label: 'Bypass' },
+  { slug: 'veylo', label: 'Veylo' },
   { slug: 'fox', label: 'Fox' },
   { slug: 'towix', label: 'Towix' },
   { slug: 'xray', label: 'Xray' },
@@ -73,6 +74,15 @@ function compileTailwindCss() {
     execFileSync(bin, args, { cwd: ROOT, stdio: 'pipe' });
     const compiled = fs.readFileSync(tmpOut, 'utf8').trim() + '\n';
     return compiled;
+  } catch (err) {
+    const cssDir = path.join(PUB, 'assets', 'css');
+    const existing = fs.existsSync(cssDir)
+      ? fs.readdirSync(cssDir).find((f) => /^site\.[a-f0-9]+\.css$/.test(f))
+      : null;
+    if (existing) {
+      return fs.readFileSync(path.join(cssDir, existing), 'utf8').trim() + '\n';
+    }
+    throw err;
   } finally {
     if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
   }

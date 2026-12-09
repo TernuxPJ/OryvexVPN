@@ -1,4 +1,5 @@
 import 'settings.dart';
+import 'veylo_engine.dart';
 
 bool usesMasqueCarrier(String protocol) =>
     protocol == 'masque' || protocol == 'gool' || protocol == 'mim';
@@ -59,6 +60,36 @@ List<String> buildCoreArgs(
     if (dohUrls.isNotEmpty) {
       args.addAll(['--bypass-doh-urls', dohUrls]);
     }
+  } else if (s.veyloOnly) {
+    // Veylo: serverless local shield combining DPI desync, encrypted DNS (DoH/DoT/ODoH/DNSCrypt),
+    // curated Pi-hole style blocklists, live monitoring, and per-app firewall rules.
+    args.add('--bypass');
+    switch (s.ip) {
+      case 'v6':
+        args.add('-6');
+      case 'both':
+        args.add('--dual');
+      default:
+        args.add('-4');
+    }
+    args.add('--bypass-doh');
+    args.add('--bypass-drop-quic');
+    if (s.veyloDesyncEnabled) {
+      args.addAll(['--bypass-profile', 'balanced']);
+    }
+    final trimmedCfg = configPath.trim();
+    if (trimmedCfg.isNotEmpty) {
+      final sep = trimmedCfg.contains('\\') ? '\\' : '/';
+      final idx = trimmedCfg.lastIndexOf(sep);
+      final cachePath = idx < 0
+          ? 'veylo_strategy_cache.tsv'
+          : '${trimmedCfg.substring(0, idx)}${sep}veylo_strategy_cache.tsv';
+      args.addAll(['--bypass-strategy-cache', cachePath]);
+    }
+    final veyloDoh = VeyloCatalog.resolveEffectiveDohUrls(s);
+    if (veyloDoh.isNotEmpty) {
+      args.addAll(['--bypass-doh-urls', veyloDoh]);
+    }
   } else if (s.towixOnly) {
     // Towix Core: full-auto obfuscated engine with warm-cache fast resume.
     args.add('--towix');
@@ -118,7 +149,10 @@ List<String> buildCoreArgs(
   if (directRules.isNotEmpty) {
     args.addAll(['--route-direct', directRules.join(',')]);
   }
-  final blockRules = s.parsedRouteBlockEntries;
+  final blockRules = <String>{
+    ...s.parsedRouteBlockEntries,
+    if (s.veyloOnly) ...VeyloCatalog.buildEffectiveBlockRules(s),
+  }.toList();
   if (blockRules.isNotEmpty) {
     args.addAll(['--route-block', blockRules.join(',')]);
   }

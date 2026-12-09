@@ -21,6 +21,7 @@ const ROUTE_MAP: Record<string, string> = {
   mim: 'MASQUE2',
   gool: 'Gool',
   bypass: 'Bypass',
+  veylo: 'Veylo',
   fox: 'Fox',
   towix: 'Towix',
   xray: 'Xray',
@@ -647,6 +648,7 @@ const CANONICAL_PROTOCOLS = [
   { id: 'mim', name: 'MASQUE²', icon: 'mim.svg', speedRating: 'Medium-High', stealthRating: 'Very High', hop: 'Double-hop H3', desc: 'Nested MASQUE-in-MASQUE tunnel for networks with aggressive edge throttling.' },
   { id: 'gool', name: 'Gool', icon: 'gool.svg', speedRating: 'High', stealthRating: 'Very High', hop: 'Dual-edge', desc: 'Chained dual-edge carrier designed to recover from ISP edge blackholing.' },
   { id: 'bypass', name: 'DPI Bypass v2', icon: 'bypass.svg', speedRating: 'Very High', stealthRating: 'High', hop: 'Local Desync', desc: 'Local C11 engine with per-network learned strategy cache, Auto-TTL decoys, TLS padding, and encrypted DoH.' },
+  { id: 'veylo', name: 'Veylo', icon: 'veylo.svg', speedRating: 'Very High', stealthRating: 'High', hop: 'Local Shield', desc: 'Serverless local shield with Per-App Firewall, Live Network Monitor, Encrypted DNS (DoH, DoT, ODoH, DNSCrypt), and curated Pi-hole style offline blocklists.' },
   { id: 'fox', name: 'Fox', icon: 'fox.svg', speedRating: 'High', stealthRating: 'High', hop: 'Relay + WG', desc: 'Firefox Account VPN bridge with optional personal Cloudflare Worker relay.' },
   { id: 'towix', name: 'Towix Core', icon: 'towix.svg', speedRating: 'Medium', stealthRating: 'Very High', hop: 'Multi-hop Onion', desc: 'Obfuscated multi-hop routing with live GeoIP city targeting, strict mode, and warm bridge cache.' },
   { id: 'xray', name: 'Xray', icon: 'xray.svg', speedRating: 'High', stealthRating: 'Very High', hop: 'VLESS / Reality', desc: 'Custom VLESS, VMess, Trojan, and Reality URI importer with TLS ClientHello fragmentation.' },
@@ -1676,39 +1678,6 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil(p: Pr
       return textResponse('', 404, 86400);
     }
 
-    const bypassTxtMatch = path.match(/^\/bypasslist\/([^/]+)\/bypass\.txt$/i);
-    if (bypassTxtMatch) {
-      const route = normalizeRoute(decodeURIComponent(bypassTxtMatch[1]));
-      if (!route) return textResponse('', 404, 300);
-      return withEdgeCache(request, ctx, { maxAge: 600, sMaxAge: 1200, swr: 3600 }, async () => {
-        const svcs = await readBypassServices(env, route, bypassD1Cache);
-        if (!svcs.length) return textResponse('', 404, 300);
-        const txt = svcs.map((s) => `${s.name}:\n${s.description}`).join('\n\n');
-        return textResponse(txt + '\n', 200, 300);
-      });
-    }
-
-    const bypassIconMatch = path.match(/^\/bypasslist\/[^/]+\/([^/]+\.(?:svg|png))$/i);
-    if (bypassIconMatch && env.ASSETS) {
-      const rawFile = decodeURIComponent(bypassIconMatch[1]);
-      const canonical = ICON_CANONICAL[rawFile.toLowerCase()] || rawFile;
-      const iconUrl = new URL(url.toString());
-      iconUrl.pathname = `/assets/services/${canonical}`;
-      const assetRes = await env.ASSETS.fetch(new Request(iconUrl.toString(), { method: 'GET' }));
-      if (!assetRes.ok) return textResponse('', 404, 60);
-      const buf = await assetRes.arrayBuffer();
-      const ct = canonical.toLowerCase().endsWith('.svg') ? 'image/svg+xml; charset=utf-8' : 'image/png';
-      return new Response(buf, {
-        status: 200,
-        headers: {
-          'Content-Type': ct,
-          'Content-Length': String(buf.byteLength),
-          'Cache-Control': 'public, max-age=604800, immutable, no-transform',
-          'Access-Control-Allow-Origin': '*',
-          'X-Content-Type-Options': 'nosniff',
-        },
-      });
-    }
 
     // 2b. Live Private-Repo Relay Worker Templates (fetched server-side via GITHUB_TOKEN)
     if (
@@ -1984,14 +1953,6 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil(p: Pr
       return withEdgeCache(request, ctx, { maxAge: 300, sMaxAge: 600, swr: 1800 }, async () => {
         const cfg = await readSiteConfig(env, bypassD1Cache);
         return jsonResponse({ ok: true, notices: cfg.notices }, 200, 60);
-      });
-    }
-    if (path === '/api/bypasslist') {
-      return withEdgeCache(request, ctx, { maxAge: 600, sMaxAge: 1200, swr: 3600, varyQuery: ['route'] }, async () => {
-        const requested = url.searchParams.get('route') || 'Auto';
-        const route = normalizeRoute(requested) || 'Auto';
-        const services = await readBypassServices(env, route, bypassD1Cache);
-        return jsonResponse({ ok: true, route, services }, 200, 600);
       });
     }
     if (path === '/api/changelogs') {

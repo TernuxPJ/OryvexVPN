@@ -94,6 +94,8 @@ class MainActivity : FlutterActivity() {
                             ipv6 = call.argument<Boolean>("ipv6") ?: true,
                             runId = call.argument<Number>("runId")?.toLong() ?: System.currentTimeMillis(),
                             protocol = call.argument<String>("protocol") ?: "auto",
+                            veyloBypassApps = call.argument<List<String>>("veyloBypassApps") ?: emptyList(),
+                            veyloBlockedApps = call.argument<List<String>>("veyloBlockedApps") ?: emptyList(),
                         )
                         if (req.vpn || req.protocol == "dns") {
                             val consent = try { VpnService.prepare(this) } catch (_: Throwable) { null }
@@ -109,6 +111,21 @@ class MainActivity : FlutterActivity() {
                     "stop" -> {
                         OryvexVpnService.stop(this)
                         result.success(true)
+                    }
+                    "listInstalledApps" -> {
+                        val pm = packageManager
+                        val apps = pm.getInstalledApplications(0)
+                            .filter { it.packageName != packageName }
+                            .map { info ->
+                                val isSys = (info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                                mapOf(
+                                    "packageName" to info.packageName,
+                                    "label" to (pm.getApplicationLabel(info)?.toString() ?: info.packageName),
+                                    "isSystem" to isSys,
+                                )
+                            }
+                            .sortedWith(compareBy<Map<String, Any>>({ it["isSystem"] as Boolean }, { (it["label"] as String).lowercase() }))
+                        result.success(apps)
                     }
                     "openCloudflareTemplate" -> {
                         val uri = android.net.Uri.parse(call.argument<String>("url") ?: "")

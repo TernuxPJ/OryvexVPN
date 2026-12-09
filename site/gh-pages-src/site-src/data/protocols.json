@@ -240,6 +240,51 @@
     ]
   },
   {
+    "id": "veylo",
+    "name": "Veylo",
+    "icon": "veylo.svg",
+    "category": "Local Shield",
+    "tagline": "Serverless local shield with Per-App Firewall, Live Monitor, Encrypted DNS & Blocklists",
+    "description": "Runs 100% locally with zero remote VPN server. Combines an Android Per-App Firewall, real-time Live Network Monitor with 1-click domain blocking, Encrypted DNS (DoH, DoT, ODoH, DNSCrypt), curated Pi-hole style offline blocklists, and local DPI packet desync.",
+    "speedRating": "Very High",
+    "stealthRating": "High",
+    "hop": "Local Shield",
+    "topology": [
+      "Device & Per-App Firewall",
+      "Encrypted DNS (DoH/DoT/ODoH/DNSCrypt)",
+      "Offline Blocklists & DPI Desync",
+      "Direct Destination"
+    ],
+    "bestFor": [
+      "Zero-server privacy: ad/tracker/malware blocking and encrypted DNS at full ISP speed",
+      "Per-app firewall rules and live real-time connection monitoring with 1-click blocking"
+    ],
+    "notIdealFor": [
+      "Hiding your IP address or bypassing IP-based geo-blocks (use WireGuard, MASQUE, Towix, or Xray instead)"
+    ],
+    "appSettings": [
+      "Per-App Firewall (Block / Bypass / Metered / Background / Screen-Off)",
+      "Live Network Monitor with 1-click Block & Allow",
+      "Encrypted DNS selector: DoH, DoT, ODoH, DNSCrypt",
+      "Curated offline blocklists (OISD, HaGeZi, Malware, Telemetry, Social)"
+    ],
+    "related": [
+      "bypass",
+      "auto",
+      "wireguard"
+    ],
+    "faqs": [
+      {
+        "q": "Does Veylo need a VPN server or account?",
+        "a": "No. Veylo is completely serverless and runs locally on your device without any VPS, subscription, or remote proxy."
+      },
+      {
+        "q": "Which encrypted DNS protocols does Veylo support?",
+        "a": "Veylo supports DNS-over-HTTPS (DoH), DNS-over-TLS (DoT), Oblivious DoH (ODoH) with custom relay support, and DNSCrypt."
+      }
+    ]
+  },
+  {
     "id": "fox",
     "name": "Fox",
     "icon": "fox.svg",

@@ -543,12 +543,6 @@
     };
   }
 
-  async function fetchMirrorBypass(route) {
-    const safeRoute = String(route || 'Auto').replace(/[^a-zA-Z0-9_-]/g, '');
-    const txt = await fetchMirrorText(`bypasslist/${encodeURIComponent(safeRoute)}/bypass.txt`);
-    return parseBypassTxt(txt || '');
-  }
-
   function detectOS() {
     const ua = (navigator.userAgent || '').toLowerCase();
     if (/android/.test(ua)) return 'android';
@@ -1022,27 +1016,15 @@
   async function initLiveBypassPage() {
     const grid = document.getElementById('ox-bypass-grid');
     if (!grid) return;
+    // Website-only static bypass list: if prerendered cards are already in the DOM, keep them directly.
+    if (grid.querySelector('[data-bypass-card]')) return;
     const route = grid.getAttribute('data-bypass-route') || 'Auto';
     try {
       const cachedBoot = readCachedJson(BOOT_CACHE_KEY, BOOT_CACHE_TTL_MS);
-      const cachedRoute = readCachedJson(`${BYPASS_CACHE_PREFIX}${route}`, BOOT_CACHE_TTL_MS);
-      let services = [];
-      if (Array.isArray(cachedRoute) && cachedRoute.length) {
-        services = cachedRoute;
-      } else if (route.toLowerCase() === 'auto' && Array.isArray(cachedBoot?.bypassServices) && cachedBoot.bypassServices.length) {
-        services = cachedBoot.bypassServices;
-      } else {
-        try {
-          const res = await fetchJson(`/api/bypasslist?route=${encodeURIComponent(route)}`, { bust: false });
-          const data = await readJsonStrict(res);
-          services = Array.isArray(data?.services) ? data.services : [];
-          if (services.length) writeCachedJson(`${BYPASS_CACHE_PREFIX}${route}`, services);
-        } catch (primaryErr) {
-          console.debug('[site:bypass:primary]', primaryErr);
-          services = await fetchMirrorBypass(route);
-          if (services.length) writeCachedJson(`${BYPASS_CACHE_PREFIX}${route}`, services);
-        }
-      }
+      const services =
+        route.toLowerCase() === 'auto' && Array.isArray(cachedBoot?.bypassServices)
+          ? cachedBoot.bypassServices
+          : [];
       let knownSet = null;
       if (Array.isArray(cachedBoot?.serviceIcons)) knownSet = new Set(cachedBoot.serviceIcons);
       grid.innerHTML = '';
@@ -1397,11 +1379,11 @@
       console.debug('[site:boot:primary]', err);
     }
     try {
-      const [release, bypassServices, noticeTxt] = await Promise.all([
+      const [release, noticeTxt] = await Promise.all([
         fetchMirrorRelease(),
-        fetchMirrorBypass('Auto'),
         fetchMirrorText('notice/info.txt'),
       ]);
+      const bypassServices = [];
       const fallbackData = {
         release: release || undefined,
         bypassServices: bypassServices || [],
@@ -1507,11 +1489,11 @@
       }
 
       try {
-        const [exitsP, releaseP, bypassP] = await Promise.all([
+        const [exitsP, releaseP] = await Promise.all([
           probeUrl(`${MIRROR_BASES[0]}/tor-exits-cities.json`, true),
           probeUrl(`${GH_RELEASES_API}/latest`, true),
-          probeUrl(`${MIRROR_BASES[0]}/bypasslist/Auto/bypass.txt`, false),
         ]);
+        const bypassP = { ok: true, latencyMs: exitsP.latencyMs || 0 };
         const relayCount = exitsP.data?.total_relays || exitsP.data?.countries?.length || 0;
         const relTag = releaseP.data?.tag_name || releaseP.data?.tag || 'Latest';
         const fallbackList = [

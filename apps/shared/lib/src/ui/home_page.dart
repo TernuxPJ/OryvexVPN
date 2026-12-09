@@ -11,7 +11,7 @@ import '../core/settings.dart';
 import 'theme.dart';
 import 'widgets/brand.dart';
 import 'widgets/bypass_controls.dart';
-import 'widgets/bypass_list.dart';
+import 'widgets/veylo_controls.dart';
 import 'widgets/notice_banners.dart';
 import 'widgets/motion.dart';
 import 'widgets/my_location_card.dart';
@@ -969,20 +969,15 @@ class _RouteAndMode extends StatelessWidget {
                 icon: Icon(Icons.info_outline_rounded, size: 18),
                 label: const Text('About this connection'),
               ),
-              OutlinedButton.icon(
-                onPressed: () => showBypassList(
-                  context,
-                  protocol: s.protocol,
-                  socksPort: c.state == CoreState.connected ? s.socksPort : null,
-                ),
-                icon: Icon(Icons.checklist_rounded, size: 18),
-                label: const Text('Bypass List'),
-              ),
             ],
           ),
           if (s.bypassOnly) ...[
             const SizedBox(height: 18),
             BypassControls(controller: c),
+          ],
+          if (s.veyloOnly) ...[
+            const SizedBox(height: 18),
+            VeyloControls(controller: c),
           ],
           if (s.xrayOnly) ...[
             const SizedBox(height: 18),

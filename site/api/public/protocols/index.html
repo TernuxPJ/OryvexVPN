@@ -54,7 +54,7 @@
         <div class="nav-drop relative" data-open="false">
           <button type="button" class="nav-trigger inline-flex min-h-[40px] items-center gap-1.5 rounded-ctrl px-3.5 py-2 text-sm font-medium text-ink-2 transition-colors duration-200 hover:bg-surface-2 hover:text-ink cursor-pointer" aria-expanded="false" aria-haspopup="true">Product <svg class="h-3.5 w-3.5 transition-transform duration-200 ease-out-expo motion-reduce:transition-none" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
           <div class="nav-menu pointer-events-none absolute left-0 top-[calc(100%+10px)] z-50 w-72 rounded-card border border-line bg-surface-1 p-2 opacity-0 shadow-elev-1 transition-opacity duration-150 motion-reduce:transition-none">
-            <a class="flex flex-col gap-0.5 rounded-ctrl px-3.5 py-2.5 text-ink no-underline transition-colors hover:bg-surface-2" href="/protocols/" aria-current="page"><strong class="text-sm font-semibold text-ink">Protocols</strong><small class="text-xs text-muted">9 adaptive routing engines</small></a>
+            <a class="flex flex-col gap-0.5 rounded-ctrl px-3.5 py-2.5 text-ink no-underline transition-colors hover:bg-surface-2" href="/protocols/" aria-current="page"><strong class="text-sm font-semibold text-ink">Protocols</strong><small class="text-xs text-muted">10 adaptive routing engines</small></a>
             <a class="flex flex-col gap-0.5 rounded-ctrl px-3.5 py-2.5 text-ink no-underline transition-colors hover:bg-surface-2" href="/locations/"><strong class="text-sm font-semibold text-ink">Locations</strong><small class="text-xs text-muted">53+ Towix exit countries &amp; Auto routing</small></a>
             <a class="flex flex-col gap-0.5 rounded-ctrl px-3.5 py-2.5 text-ink no-underline transition-colors hover:bg-surface-2" href="/bypass/"><strong class="text-sm font-semibold text-ink">Bypass List</strong><small class="text-xs text-muted">Per-engine service compatibility</small></a>
           </div>
@@ -91,7 +91,7 @@
       <span class="px-3 pb-1.5 text-[0.7rem] font-semibold uppercase tracking-widest text-muted">Product</span>
       <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="/">Home</a>
       <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="/downloads/">Downloads</a>
-      <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="/protocols/" aria-current="page">Protocols (9)</a>
+      <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="/protocols/" aria-current="page">Protocols (10)</a>
       <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="/locations/">Locations</a>
       <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="/bypass/">Bypass List</a>
     </div>
@@ -115,7 +115,7 @@
       <div class="wrap">
         <div class="mb-8 flex flex-col gap-3">
           <span class="t-cap">Routing Engines</span>
-          <h1 class="t-h1">All 9 OryvexVPN Protocols</h1>
+          <h1 class="t-h1">All 10 OryvexVPN Protocols</h1>
           <p class="t-lead">Ratings are qualitative indicators of typical behavior — not synthetic benchmarks. Open any protocol for its traffic flow diagram, strengths, limits, and recommended settings.</p>
         </div>
         <div class="field-wrap">
@@ -202,6 +202,20 @@
           </div>
         </div>
         <p class="t-small">Runs locally on your device using a native C11 engine with per-network learned strategies, TLS ClientHello fragmentation, Auto-TTL decoys, and encrypted DoH.</p>
+        <div class="rating-row">
+          <span class="pill">Speed: Very High</span>
+          <span class="pill pill-brand">Stealth: High</span>
+        </div>
+      </a>
+      <a class="card card-link" href="/protocols/veylo/" data-proto-card data-search="Veylo Local Shield Local Shield Serverless local shield with Per-App Firewall, Live Monitor, Encrypted DNS &amp; Blocklists Runs 100% locally with zero remote VPN server. Combines an Android Per-App Firewall, real-time Live Network Monitor with 1-click domain blocking, Encrypted DNS (DoH, DoT, ODoH, DNSCrypt), curated Pi-hole style offline blocklists, and local DPI packet desync.">
+        <div class="proto-head">
+          <img class="proto-icon" src="/assets/protocols/veylo.svg" alt="" width="38" height="38" loading="lazy">
+          <div>
+            <h2 class="t-h3">Veylo</h2>
+            <span class="t-cap">Local Shield · Local Shield</span>
+          </div>
+        </div>
+        <p class="t-small">Runs 100% locally with zero remote VPN server. Combines an Android Per-App Firewall, real-time Live Network Monitor with 1-click domain blocking, Encrypted DNS (DoH, DoT, ODoH, DNSCrypt), curated Pi-hole style offline blocklists, and local DPI packet desync.</p>
         <div class="rating-row">
           <span class="pill">Speed: Very High</span>
           <span class="pill pill-brand">Stealth: High</span>
@@ -302,6 +316,6 @@
   </footer>
   <div id="ox-live" class="sr-only" aria-live="polite"></div>
   <div id="ox-toast" class="ox-toast" role="status" aria-live="polite"></div>
-  <script defer src="/assets/js/site.e8f5c277da.js"></script>
+  <script defer src="/assets/js/site.7bc9c5b27e.js"></script>
 </body>
 </html>

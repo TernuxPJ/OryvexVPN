@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:oryvex_shared/src/core/args.dart';
 import 'package:oryvex_shared/src/core/backend.dart';
-import 'package:oryvex_shared/src/core/bypass_services.dart';
+import 'package:oryvex_shared/src/core/veylo_engine.dart';
 import 'package:oryvex_shared/src/core/controller.dart';
 import 'package:oryvex_shared/src/core/log_line.dart';
 import 'package:oryvex_shared/src/core/repo_fetch.dart';
@@ -458,23 +458,41 @@ void main() {
     expect(l.message, '[+] socks5 server listening on 127.0.0.1:1819');
   });
 
-  test('parseBypassTxt parses service entries and folder mapping covers all protocols', () {
-    final entries = parseBypassTxt('''
-YouTube:
-Site and App, Video server included
-
-Telegram:
-Messages and media
-''');
-    expect(entries.length, 2);
-    expect(entries[0].name, 'YouTube');
-    expect(entries[0].description, 'Site and App, Video server included');
-    expect(entries[1].name, 'Telegram');
-    expect(entries[1].description, 'Messages and media');
-    for (final key in Choices.protocols.keys) {
-      expect(bypassFolderNameForProtocol(key), isNotEmpty);
-    }
+  test('Veylo serverless route builds args, encrypted DNS, blocklists, and live monitor events', () {
+    expect(Choices.protocols['veylo'], 'Veylo');
     expect(Choices.protocols.containsKey('mitm'), isFalse);
+
+    final s = CoreSettings()
+      ..protocol = 'veylo'
+      ..veyloDnsProtocol = 'odoh'
+      ..veyloOdohRelay = 'https://odoh1.surfdomeinen.nl/proxy'
+      ..veyloCustomDenylist = 'ads.test.local'
+      ..veyloCustomAllowlist = 'doubleclick.net';
+
+    expect(s.veyloOnly, isTrue);
+    expect(s.directOnly, isTrue);
+    expect(s.noTunnel, isTrue);
+
+    final rules = VeyloCatalog.buildEffectiveBlockRules(s);
+    expect(rules.contains('ads.test.local'), isTrue);
+    expect(rules.contains('doubleclick.net'), isFalse);
+    expect(rules.contains('googlesyndication.com'), isTrue);
+
+    final args = buildCoreArgs(s, configPath: '/tmp/cfg.json', android: false);
+    expect(args.contains('--bypass'), isTrue);
+    expect(args.contains('--bypass-doh'), isTrue);
+    expect(args.contains('--bypass-doh-urls'), isTrue);
+    expect(args.contains('--route-block'), isTrue);
+
+    final mon = VeyloNetworkMonitor();
+    mon.ingestCoreLine(
+      '[+] dns lookup ads.test.local blocked',
+      enabled: true,
+      blockedDomains: rules.toSet(),
+    );
+    expect(mon.totalCount, 1);
+    expect(mon.blockedCount, 1);
+    expect(mon.entries.first.target, 'ads.test.local');
   });
   test('stats lines with explicit rate and connected country lines update controller telemetry', () async {
     SharedPreferences.setMockInitialValues({});

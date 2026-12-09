@@ -19,6 +19,7 @@ import 'network_memory.dart';
 import 'port_conflict.dart';
 import 'ports.dart';
 import 'settings.dart';
+import 'veylo_engine.dart';
 import 'steps.dart';
 import 'tor_exits.dart';
 import 'win_dns_backup.dart';
@@ -63,6 +64,7 @@ class CoreController extends ChangeNotifier {
   CoreController(this.backend) : plan = ConnectionPlan.of(CoreSettings(), android: backend.isAndroid);
 
   final CoreBackend backend;
+  final VeyloNetworkMonitor veyloMonitor = VeyloNetworkMonitor();
 
   CoreSettings settings = CoreSettings();
   CoreState state = CoreState.stopped;
@@ -424,6 +426,10 @@ class CoreController extends ChangeNotifier {
         if (p.isNotEmpty) return 'DNS · $p';
         return 'Direct DNS';
       }
+      if (settings.veyloOnly) {
+        final proto = VeyloCatalog.dnsProtocols[settings.veyloDnsProtocol] ?? 'DoH';
+        return 'Veylo · $proto';
+      }
       if (settings.bypassOnly) {
         final dns = settings.dns.trim();
         if (dns.isEmpty) return 'Direct';
@@ -432,6 +438,38 @@ class CoreController extends ChangeNotifier {
       return '127.0.0.1:${settings.socksPort}';
     }
     return '—';
+  }
+
+  /// Loads installed apps on Android for Veylo's Per-App Firewall.
+  Future<List<VeyloAppInfo>> listInstalledApps() async {
+    final raw = await backend.listInstalledApps();
+    return raw.map(VeyloAppInfo.fromMap).where((a) => a.packageName.isNotEmpty).toList();
+  }
+
+  /// Adds or removes [domain] from Veylo's custom denylist (1-click block in Live Monitor).
+  Future<void> toggleVeyloBlockDomain(String domain) async {
+    final d = domain.trim().toLowerCase();
+    if (d.isEmpty) return;
+    await updateSettings((s) {
+      final deny = s.veyloCustomDenylist
+          .split(RegExp(r'[\s,;]+'))
+          .map((e) => e.trim().toLowerCase())
+          .where((e) => e.isNotEmpty)
+          .toSet();
+      final allow = s.veyloCustomAllowlist
+          .split(RegExp(r'[\s,;]+'))
+          .map((e) => e.trim().toLowerCase())
+          .where((e) => e.isNotEmpty)
+          .toSet();
+      if (deny.contains(d)) {
+        deny.remove(d);
+      } else {
+        deny.add(d);
+        allow.remove(d);
+      }
+      s.veyloCustomDenylist = (deny.toList()..sort()).join('\n');
+      s.veyloCustomAllowlist = (allow.toList()..sort()).join('\n');
+    });
   }
 
   /// Updates the cached Fox account count and notifies listeners.
@@ -474,6 +512,7 @@ class CoreController extends ChangeNotifier {
       final label = activeDnsLabel ?? (s.dnsPrimary.trim().isNotEmpty ? s.dnsPrimary.trim() : 'Auto fastest');
       return 'DNS · $label';
     }
+    if (s.veyloOnly) return 'Veylo · serverless shield (${VeyloCatalog.dnsProtocols[s.veyloDnsProtocol] ?? 'DoH'})';
     if (s.bypassOnly) return 'Bypass · direct, packets reshaped';
     if (s.towixOnly) {
       final exit = switch (s.torExit) {
@@ -1285,6 +1324,16 @@ class CoreController extends ChangeNotifier {
           state = CoreState.stopping;
         }
       case LineEvent(:final line):
+        if (settings.veyloOnly && settings.veyloMonitorEnabled) {
+          veyloMonitor.ingestCoreLine(
+            line,
+            enabled: true,
+            blockedDomains: VeyloCatalog.buildEffectiveBlockRules(
+              settings,
+              cachedPackDomains: veyloMonitor.cachedPacks,
+            ).toSet(),
+          );
+        }
         _ingest(line);
       case ExitEvent(:final code, :final userStopped):
         if (state == CoreState.stopped) break;
@@ -1623,7 +1672,7 @@ class CoreController extends ChangeNotifier {
           return false;
         }
 
-        final port = settings.bypassOnly ? null : settings.socksPort;
+        final port = (settings.bypassOnly || settings.veyloOnly) ? null : settings.socksPort;
         // Put non-Cloudflare endpoints first so Cloudflare Worker VLESS/Trojan/SS tunnels
         // (which block outbound connect() to Cloudflare-proxied domains) verify immediately.
         final probes = usesTor
@@ -2059,7 +2108,7 @@ class CoreController extends ChangeNotifier {
     pingBusy = true;
     _notify();
     try {
-      final int? port = (settings.bypassOnly || settings.dnsOnly) ? null : settings.socksPort;
+      final int? port = (settings.bypassOnly || settings.veyloOnly || settings.dnsOnly) ? null : settings.socksPort;
       const probes = <(String, String)>[
         ('www.gstatic.com', '/generate_204'),
         ('cp.cloudflare.com', '/generate_204'),
@@ -2198,7 +2247,7 @@ class CoreController extends ChangeNotifier {
         // unless running in Bypass-only mode. On Android the app is excluded from its own
         // VpnService, so a direct socket leaks the user's raw ISP location (e.g. Iran).
         final portsToTry = <int?>[
-          if (settings.bypassOnly || settings.dnsOnly) null else settings.socksPort,
+          if (settings.bypassOnly || settings.veyloOnly || settings.dnsOnly) null else settings.socksPort,
         ];
 
         for (var attempt = 0; attempt < 2; attempt++) {
@@ -2318,7 +2367,7 @@ class CoreController extends ChangeNotifier {
               ip.startsWith('162.158.') ||
               ip.toLowerCase().startsWith('2a09:bac') ||
               ip.toLowerCase().startsWith('2a06:98c0:');
-          if (!settings.bypassOnly &&
+          if (!settings.bypassOnly && !settings.veyloOnly &&
               isCloudflareIp &&
               coloCode.isNotEmpty &&
               _cfColoGeo.containsKey(coloCode)) {

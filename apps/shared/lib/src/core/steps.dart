@@ -86,6 +86,13 @@ class ConnectionPlan {
           starts: const ['starting the bypass engine'],
           finishes: const ['bypass is ready'],
           idle: 'Reshaping the first packets of each connection'));
+    } else if (s.veyloOnly) {
+      steps.add(ConnStep('start', 'Start Veylo shield',
+          finishes: const ['starting the bypass engine'], idle: 'Launching Veylo'));
+      steps.add(ConnStep('veylo', 'Activate Firewall, Encrypted DNS & Blocklists',
+          starts: const ['starting the bypass engine'],
+          finishes: const ['bypass is ready'],
+          idle: 'Activating serverless Veylo shield'));
     } else if (s.towixOnly) {
       steps.add(ConnStep('start', 'Start Towix core',
           finishes: const ['bootstrapping towix', 'towix: full-auto'], idle: 'Launching Towix…'));
@@ -277,7 +284,7 @@ class ConnectionPlan {
         final e = _edge.firstMatch(message);
         if (x.id == 'scan' && e != null) detail = e.group(1);
         if (x.id == 'tor') detail = 'Ready';
-        if (x.id == 'bypass') detail = 'Ready';
+        if (x.id == 'bypass' || x.id == 'veylo') detail = 'Ready';
         if (x.id == 'exit') {
           final u = _exitUsing.firstMatch(message);
           if (u != null) {

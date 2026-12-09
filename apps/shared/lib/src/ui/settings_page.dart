@@ -13,7 +13,8 @@ import '../core/settings.dart';
 import '../core/update_check.dart';
 import 'theme.dart';
 import 'widgets/brand.dart';
-import 'widgets/bypass_list.dart';
+import '../core/veylo_engine.dart';
+import 'widgets/veylo_controls.dart';
 import 'widgets/changelogs_dialog.dart';
 import 'widgets/cloudflare_relay_setup.dart';
 import 'widgets/motion.dart';
@@ -250,16 +251,6 @@ class _SettingsPageState extends State<SettingsPage> {
               icon: Icons.info_outline_rounded,
               onTap: () => showRouteAbout(context, s.protocol),
             ),
-            NavRow(
-              title: 'Bypass List',
-              value: Choices.protocols[s.protocol] ?? '',
-              icon: Icons.checklist_rounded,
-              onTap: () => showBypassList(
-                context,
-                protocol: s.protocol,
-                socksPort: c.state == CoreState.connected && !s.dnsOnly ? s.socksPort : null,
-              ),
-            ),
           ],
         );
 
@@ -357,6 +348,132 @@ class _SettingsPageState extends State<SettingsPage> {
                   OxToast.show(context, 'Learned Bypass strategy cache cleared.');
                 }
               },
+            ),
+          ],
+        );
+
+        final veyloSection = OxSection(
+          title: 'Veylo (Serverless Shield)',
+          icon: Icons.verified_user_outlined,
+          footer: 'Per-App Firewall, Live Network Monitor, Encrypted DNS (DoH · DoT · ODoH · DNSCrypt), and curated Pi-hole style offline blocklists. Zero remote server required.',
+          children: [
+            SwitchRow(
+              title: 'Enable Per-App Firewall',
+              subtitle: 'Control app-level routing & blocking rules for Veylo.',
+              value: s.veyloFirewallEnabled,
+              onChanged: (v) => set((x) => x.veyloFirewallEnabled = v),
+            ),
+            if (s.veyloFirewallEnabled) ...[
+              SwitchRow(
+                title: 'Block on metered networks',
+                subtitle: 'Restrict background/metered traffic while Veylo Firewall is active.',
+                value: s.veyloBlockMetered,
+                onChanged: (v) => set((x) => x.veyloBlockMetered = v),
+              ),
+              SwitchRow(
+                title: 'Block background app traffic',
+                subtitle: 'Deny internet access to backgrounded apps under Veylo Firewall.',
+                value: s.veyloBlockBackground,
+                onChanged: (v) => set((x) => x.veyloBlockBackground = v),
+              ),
+              SwitchRow(
+                title: 'Block when screen is off',
+                subtitle: 'Pause non-essential app connections while the screen is locked.',
+                value: s.veyloBlockScreenOff,
+                onChanged: (v) => set((x) => x.veyloBlockScreenOff = v),
+              ),
+              NavRow(
+                title: 'Manage per-app rules',
+                value: '${s.veyloBlockedApps.length} blocked · ${s.veyloBypassApps.length} bypass',
+                icon: Icons.apps_rounded,
+                onTap: () => showVeyloFirewallModal(context, c),
+              ),
+            ],
+            SwitchRow(
+              title: 'Enable Live Network Monitor',
+              subtitle: 'Record real-time DNS queries and connections with 1-click domain blocking.',
+              value: s.veyloMonitorEnabled,
+              onChanged: (v) => set((x) => x.veyloMonitorEnabled = v),
+            ),
+            NavRow(
+              title: 'Open Live Network Monitor',
+              value: '${c.veyloMonitor.totalCount} events (${c.veyloMonitor.blockedCount} blocked)',
+              icon: Icons.monitor_heart_outlined,
+              onTap: () => showVeyloMonitorModal(context, c),
+            ),
+            ChoiceRow(
+              label: 'Encrypted DNS protocol',
+              segmented: true,
+              options: VeyloCatalog.dnsProtocols,
+              value: s.veyloDnsProtocol,
+              hint: VeyloCatalog.dnsProtocolHints[s.veyloDnsProtocol],
+              onChanged: (v) => set((x) => x.veyloDnsProtocol = v),
+            ),
+            FieldRow(
+              label: 'Custom DNS endpoint / stamp (optional)',
+              hint: VeyloCatalog.defaultDnsEndpoints[s.veyloDnsProtocol] ?? '',
+              value: s.veyloDnsEndpoint,
+              mono: true,
+              onChanged: (v) => set((x) => x.veyloDnsEndpoint = v.trim()),
+            ),
+            if (s.veyloDnsProtocol == 'odoh')
+              FieldRow(
+                label: 'ODoH Oblivious Relay URL (optional)',
+                hint: VeyloCatalog.defaultOdohRelay,
+                value: s.veyloOdohRelay,
+                mono: true,
+                onChanged: (v) => set((x) => x.veyloOdohRelay = v.trim()),
+              ),
+            SwitchRow(
+              title: 'Local DPI packet desync',
+              subtitle: 'Reshape initial TLS/HTTP packets locally to bypass SNI censorship without a VPN server.',
+              value: s.veyloDesyncEnabled,
+              onChanged: (v) => set((x) => x.veyloDesyncEnabled = v),
+            ),
+            for (final pack in VeyloCatalog.blocklistPacks)
+              SwitchRow(
+                title: pack.name,
+                subtitle: pack.subtitle,
+                value: s.veyloBlocklists.contains(pack.id),
+                onChanged: (enabled) => set((x) {
+                  final next = List<String>.from(x.veyloBlocklists);
+                  if (enabled) {
+                    if (!next.contains(pack.id)) next.add(pack.id);
+                  } else {
+                    next.remove(pack.id);
+                  }
+                  x.veyloBlocklists = next;
+                }),
+              ),
+            NavRow(
+              title: 'Update offline blocklists',
+              value: '${VeyloCatalog.buildEffectiveBlockRules(s, cachedPackDomains: c.veyloMonitor.cachedPacks).length} active rules',
+              icon: Icons.sync_rounded,
+              onTap: () async {
+                final count = await c.veyloMonitor.refreshBlocklists(s.veyloBlocklists);
+                if (context.mounted) {
+                  OxToast.show(
+                    context,
+                    count > 0
+                        ? 'Updated $count fresh Veylo blocklist rules.'
+                        : 'Using built-in offline Veylo blocklists.',
+                  );
+                }
+              },
+            ),
+            FieldRow(
+              label: 'Veylo custom denylist (domains / IPs)',
+              hint: 'ads.example.com, tracker.net',
+              value: s.veyloCustomDenylist,
+              mono: true,
+              onChanged: (v) => set((x) => x.veyloCustomDenylist = v.trim()),
+            ),
+            FieldRow(
+              label: 'Veylo custom allowlist (exceptions)',
+              hint: 'trusted.example.com',
+              value: s.veyloCustomAllowlist,
+              mono: true,
+              onChanged: (v) => set((x) => x.veyloCustomAllowlist = v.trim()),
             ),
           ],
         );
@@ -850,6 +967,7 @@ class _SettingsPageState extends State<SettingsPage> {
           if (show(_SettingsCategory.bypass)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.bypass),
             bypassSection,
+            veyloSection,
           ],
           if (show(_SettingsCategory.fox)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.fox),

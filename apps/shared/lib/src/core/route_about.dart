@@ -140,6 +140,26 @@ const routeAbout = <String, RouteAbout>{
     limits: ['Does not beat filters that rebuild the whole stream or block by address'],
     platforms: 'Android 7.0+ (ARM64 and ARMv7) and Windows 10/11 (x64).',
   ),
+  'veylo': RouteAbout(
+    title: 'Veylo',
+    summary: 'Serverless local privacy & anti-censorship shield combining a Per-App Firewall, Live Network Monitor, Encrypted DNS (DoH, DoT, ODoH, DNSCrypt), and curated Pi-hole style offline blocklists.',
+    how: [
+      'Starts an entirely local shield on your device with zero remote VPN server or account.',
+      'Encrypts DNS queries using DoH, DoT, Oblivious DoH (ODoH), or DNSCrypt to prevent ISP DNS hijacking.',
+      'Filters ads, trackers, malware, and telemetry locally via curated offline & updatable blocklists plus custom allow/deny rules.',
+      'Monitors live connections in real time with 1-click domain blocking and enforces Android Per-App Firewall rules.',
+    ],
+    good: [
+      '100% serverless — no VPS, no account, and full local speed',
+      'Per-App Firewall, Live Network Monitor, DoH/DoT/ODoH/DNSCrypt & Pi-hole style blocklists in one route',
+      'Built-in DPI packet desync to slip past SNI filters',
+    ],
+    limits: [
+      'Does not mask your IP address (use WireGuard, MASQUE, Gool, Towix, or Xray when you need a remote exit IP)',
+      'Per-App Firewall app picker is available on Android; Desktop enforces global domain/IP rules and live monitoring',
+    ],
+    platforms: 'Android 7.0+ (ARM64 and ARMv7) and Windows 10/11 (x64).',
+  ),
   'xray': RouteAbout(
     title: 'Xray',
     summary: 'Full Xray-core proxy client supporting VLESS (Reality/TLS/XHTTP/WS/gRPC), VMess, Trojan, Shadowsocks, raw JSON configs, and subscription links.',

@@ -13,6 +13,8 @@ data class StartRequest(
     val ipv6: Boolean,
     val runId: Long,
     val protocol: String = "auto",
+    val veyloBypassApps: List<String> = emptyList(),
+    val veyloBlockedApps: List<String> = emptyList(),
 ) {
     fun toIntent(intent: Intent): Intent = intent
         .putStringArrayListExtra("args", ArrayList(args))
@@ -22,6 +24,8 @@ data class StartRequest(
         .putExtra("ipv6", ipv6)
         .putExtra("runId", runId)
         .putExtra("protocol", protocol)
+        .putStringArrayListExtra("veyloBypassApps", ArrayList(veyloBypassApps))
+        .putStringArrayListExtra("veyloBlockedApps", ArrayList(veyloBlockedApps))
 
     fun save(ctx: Context) {
         val json = JSONObject()
@@ -31,6 +35,8 @@ data class StartRequest(
             .put("fakeDns", fakeDns)
             .put("ipv6", ipv6)
             .put("protocol", protocol)
+            .put("veyloBypassApps", JSONArray(veyloBypassApps))
+            .put("veyloBlockedApps", JSONArray(veyloBlockedApps))
         ctx.getSharedPreferences("oryvexcore", Context.MODE_PRIVATE)
             .edit().putString("last", json.toString()).apply()
     }
@@ -46,6 +52,8 @@ data class StartRequest(
                 i.getBooleanExtra("ipv6", true),
                 i.getLongExtra("runId", System.currentTimeMillis()),
                 i.getStringExtra("protocol") ?: "auto",
+                i.getStringArrayListExtra("veyloBypassApps") ?: emptyList(),
+                i.getStringArrayListExtra("veyloBlockedApps") ?: emptyList(),
             )
         }
 
@@ -63,6 +71,8 @@ data class StartRequest(
                 j.optBoolean("ipv6", true),
                 System.currentTimeMillis(),
                 j.optString("protocol", "auto"),
+                j.optJSONArray("veyloBypassApps")?.let { arr -> (0 until arr.length()).map { arr.getString(it) } } ?: emptyList(),
+                j.optJSONArray("veyloBlockedApps")?.let { arr -> (0 until arr.length()).map { arr.getString(it) } } ?: emptyList(),
             )
         } catch (_: Throwable) {
             null

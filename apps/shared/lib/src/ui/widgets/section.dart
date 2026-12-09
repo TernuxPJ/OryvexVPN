@@ -310,6 +310,7 @@ const protocolIcons = <String, String>{
   'gool': 'assets/protocols/gool.svg',
   'tor': 'assets/protocols/tor.svg',
   'bypass': 'assets/protocols/bypass.svg',
+  'veylo': 'assets/protocols/veylo.svg',
   'fox': 'assets/protocols/fox.svg',
   'towix': 'assets/protocols/towix.svg',
   'dns': 'assets/protocols/dns.svg',

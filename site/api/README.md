@@ -38,3 +38,8 @@ npm run build:check   # CI determinism check
 npm run typecheck     # tsc --noEmit
 npm run deploy        # builds + deploys to Cloudflare Workers
 ```
+
+## Veylo Serverless Shield & Website-Only Bypass List
+
+- **Veylo (`veylo`)** is listed in canonical protocols with its dedicated icon (`veylo.svg`).
+- Legacy app/mirror `/bypasslist/*` and `/api/bypasslist` endpoints have been removed; the bypass list is rendered exclusively on the website.

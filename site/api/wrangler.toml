@@ -13,7 +13,6 @@ routes = [
   { pattern = "oryvex.top/notice/*", zone_name = "oryvex.top" },
   { pattern = "oryvex.top/changelogs/*", zone_name = "oryvex.top" },
   { pattern = "oryvex.top/maintenance/*", zone_name = "oryvex.top" },
-  { pattern = "oryvex.top/bypasslist/*", zone_name = "oryvex.top" },
   { pattern = "oryvex.top/download/*", zone_name = "oryvex.top" },
   { pattern = "oryvex.top/fox-relay-worker.js", zone_name = "oryvex.top" },
   { pattern = "oryvex.top/towix-relay-worker.js", zone_name = "oryvex.top" }

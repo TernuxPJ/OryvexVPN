@@ -34,7 +34,594 @@
     "show_marquee": "1"
   },
   "faqs": [],
-  "bypassByRoute": {},
+  "bypassByRoute": {
+    "Auto": [
+      {
+        "name": "YouTube",
+        "description": "Site and App, Video server included"
+      },
+      {
+        "name": "Google",
+        "description": "Search, Gmail, Drive, Play Store and APIs"
+      },
+      {
+        "name": "Telegram",
+        "description": "Full access: messages, media, voice and video calls"
+      },
+      {
+        "name": "Instagram",
+        "description": "Full access: Site, App, Reels and Direct messages"
+      },
+      {
+        "name": "WhatsApp",
+        "description": "Full access: messages, media, voice and video calls"
+      },
+      {
+        "name": "X",
+        "description": "Site, App, Spaces and media"
+      },
+      {
+        "name": "Facebook",
+        "description": "Site, Messenger, video and media"
+      },
+      {
+        "name": "Discord",
+        "description": "Full access: chat, media, voice and screen share"
+      },
+      {
+        "name": "Reddit",
+        "description": "Site, App and media"
+      },
+      {
+        "name": "Twitch",
+        "description": "Site, App and HD live streams"
+      },
+      {
+        "name": "Spotify",
+        "description": "App, web player and streaming"
+      },
+      {
+        "name": "TikTok",
+        "description": "Site, App and video feeds"
+      },
+      {
+        "name": "GitHub",
+        "description": "Site, Git operations, Releases and API"
+      },
+      {
+        "name": "ChatGPT",
+        "description": "Web, App and API access"
+      },
+      {
+        "name": "Signal",
+        "description": "Encrypted messaging, voice and video calls"
+      },
+      {
+        "name": "SoundCloud",
+        "description": "Site, App and audio streaming"
+      },
+      {
+        "name": "Wikipedia",
+        "description": "Full encyclopedia and Wikimedia media"
+      }
+    ],
+    "Bypass": [
+      {
+        "name": "YouTube",
+        "description": "Site and App, Video server included"
+      },
+      {
+        "name": "X",
+        "description": "Site, App and images"
+      },
+      {
+        "name": "Telegram",
+        "description": "Messages and media (calls not covered)"
+      },
+      {
+        "name": "Instagram",
+        "description": "Site and App (may be cut on IP-blocking networks)"
+      },
+      {
+        "name": "WhatsApp",
+        "description": "Messages only (calls not covered)"
+      },
+      {
+        "name": "Facebook",
+        "description": "Site, Messenger and media"
+      },
+      {
+        "name": "Discord",
+        "description": "Chat and media (voice not covered)"
+      },
+      {
+        "name": "Reddit",
+        "description": "Site, App and media"
+      },
+      {
+        "name": "Twitch",
+        "description": "Site and live streams"
+      },
+      {
+        "name": "Spotify",
+        "description": "App and web player"
+      },
+      {
+        "name": "TikTok",
+        "description": "Site and App"
+      }
+    ],
+    "Fox": [
+      {
+        "name": "YouTube",
+        "description": "Site and App, Video server included"
+      },
+      {
+        "name": "Google",
+        "description": "Full Google ecosystem and Play Store"
+      },
+      {
+        "name": "Telegram",
+        "description": "Full access: messages, media, voice and video calls"
+      },
+      {
+        "name": "Instagram",
+        "description": "Full access: Site, App, Reels and Direct"
+      },
+      {
+        "name": "WhatsApp",
+        "description": "Full access: messages, media, voice and video calls"
+      },
+      {
+        "name": "X",
+        "description": "Site, App and media"
+      },
+      {
+        "name": "Facebook",
+        "description": "Site, Messenger and media"
+      },
+      {
+        "name": "Discord",
+        "description": "Full access: chat, voice and video"
+      },
+      {
+        "name": "Reddit",
+        "description": "Site, App and media"
+      },
+      {
+        "name": "Twitch",
+        "description": "Site, App and live streams"
+      },
+      {
+        "name": "Spotify",
+        "description": "App, web player and streaming"
+      },
+      {
+        "name": "TikTok",
+        "description": "Site and App"
+      },
+      {
+        "name": "Netflix",
+        "description": "Site, App and HD streaming"
+      },
+      {
+        "name": "GitHub",
+        "description": "Site, Git, Releases and API"
+      },
+      {
+        "name": "ChatGPT",
+        "description": "Web, App and API access"
+      },
+      {
+        "name": "Signal",
+        "description": "Encrypted messaging and calls"
+      },
+      {
+        "name": "SoundCloud",
+        "description": "Site, App and audio streaming"
+      },
+      {
+        "name": "Wikipedia",
+        "description": "Full encyclopedia and Wikimedia media"
+      }
+    ],
+    "Gool": [
+      {
+        "name": "YouTube",
+        "description": "Site and App, Video server included"
+      },
+      {
+        "name": "Google",
+        "description": "Search, Gmail, Drive, Play Store and APIs"
+      },
+      {
+        "name": "Telegram",
+        "description": "Full access: messages, media, voice and video calls"
+      },
+      {
+        "name": "Instagram",
+        "description": "Full access: Site, App, Reels and Direct messages"
+      },
+      {
+        "name": "WhatsApp",
+        "description": "Full access: messages, media, voice and video calls"
+      },
+      {
+        "name": "X",
+        "description": "Site, App, Spaces and media"
+      },
+      {
+        "name": "Facebook",
+        "description": "Site, Messenger, video and media"
+      },
+      {
+        "name": "Discord",
+        "description": "Full access: chat, media, voice and screen share"
+      },
+      {
+        "name": "Reddit",
+        "description": "Site, App and media"
+      },
+      {
+        "name": "Twitch",
+        "description": "Site, App and HD live streams"
+      },
+      {
+        "name": "Spotify",
+        "description": "App, web player and streaming"
+      },
+      {
+        "name": "TikTok",
+        "description": "Site, App and video feeds"
+      },
+      {
+        "name": "GitHub",
+        "description": "Site, Git operations, Releases and API"
+      },
+      {
+        "name": "ChatGPT",
+        "description": "Web, App and API access"
+      },
+      {
+        "name": "Signal",
+        "description": "Encrypted messaging, voice and video calls"
+      },
+      {
+        "name": "SoundCloud",
+        "description": "Site, App and audio streaming"
+      },
+      {
+        "name": "Wikipedia",
+        "description": "Full encyclopedia and Wikimedia media"
+      }
+    ],
+    "MASQUE": [
+      {
+        "name": "YouTube",
+        "description": "Site and App, Video server included"
+      },
+      {
+        "name": "Google",
+        "description": "Search, Gmail, Drive, Play Store and APIs"
+      },
+      {
+        "name": "Telegram",
+        "description": "Full access: messages, media, voice and video calls"
+      },
+      {
+        "name": "Instagram",
+        "description": "Full access: Site, App, Reels and Direct messages"
+      },
+      {
+        "name": "WhatsApp",
+        "description": "Full access: messages, media, voice and video calls"
+      },
+      {
+        "name": "X",
+        "description": "Site, App, Spaces and media"
+      },
+      {
+        "name": "Facebook",
+        "description": "Site, Messenger, video and media"
+      },
+      {
+        "name": "Discord",
+        "description": "Full access: chat, media, voice and screen share"
+      },
+      {
+        "name": "Reddit",
+        "description": "Site, App and media"
+      },
+      {
+        "name": "Twitch",
+        "description": "Site, App and HD live streams"
+      },
+      {
+        "name": "Spotify",
+        "description": "App, web player and streaming"
+      },
+      {
+        "name": "TikTok",
+        "description": "Site, App and video feeds"
+      },
+      {
+        "name": "GitHub",
+        "description": "Site, Git operations, Releases and API"
+      },
+      {
+        "name": "ChatGPT",
+        "description": "Web, App and API access"
+      },
+      {
+        "name": "Signal",
+        "description": "Encrypted messaging, voice and video calls"
+      },
+      {
+        "name": "SoundCloud",
+        "description": "Site, App and audio streaming"
+      },
+      {
+        "name": "Wikipedia",
+        "description": "Full encyclopedia and Wikimedia media"
+      }
+    ],
+    "MASQUE2": [
+      {
+        "name": "YouTube",
+        "description": "Site and App, Video server included"
+      },
+      {
+        "name": "Google",
+        "description": "Search, Gmail, Drive, Play Store and APIs"
+      },
+      {
+        "name": "Telegram",
+        "description": "Full access: messages, media, voice and video calls"
+      },
+      {
+        "name": "Instagram",
+        "description": "Full access: Site, App, Reels and Direct messages"
+      },
+      {
+        "name": "WhatsApp",
+        "description": "Full access: messages, media, voice and video calls"
+      },
+      {
+        "name": "X",
+        "description": "Site, App, Spaces and media"
+      },
+      {
+        "name": "Facebook",
+        "description": "Site, Messenger, video and media"
+      },
+      {
+        "name": "Discord",
+        "description": "Full access: chat, media, voice and screen share"
+      },
+      {
+        "name": "Reddit",
+        "description": "Site, App and media"
+      },
+      {
+        "name": "Twitch",
+        "description": "Site, App and HD live streams"
+      },
+      {
+        "name": "Spotify",
+        "description": "App, web player and streaming"
+      },
+      {
+        "name": "TikTok",
+        "description": "Site, App and video feeds"
+      },
+      {
+        "name": "GitHub",
+        "description": "Site, Git operations, Releases and API"
+      },
+      {
+        "name": "ChatGPT",
+        "description": "Web, App and API access"
+      },
+      {
+        "name": "Signal",
+        "description": "Encrypted messaging, voice and video calls"
+      },
+      {
+        "name": "SoundCloud",
+        "description": "Site, App and audio streaming"
+      },
+      {
+        "name": "Wikipedia",
+        "description": "Full encyclopedia and Wikimedia media"
+      }
+    ],
+    "Towix": [
+      {
+        "name": "YouTube",
+        "description": "Site and App, Video server included"
+      },
+      {
+        "name": "Google",
+        "description": "Search, Gmail, Drive, Play Store and APIs"
+      },
+      {
+        "name": "Telegram",
+        "description": "Full access: messages, media, voice and video calls"
+      },
+      {
+        "name": "Instagram",
+        "description": "Full access: Site, App, Reels and Direct messages"
+      },
+      {
+        "name": "WhatsApp",
+        "description": "Full access: messages, media, voice and video calls"
+      },
+      {
+        "name": "X",
+        "description": "Site, App, Spaces and media"
+      },
+      {
+        "name": "Facebook",
+        "description": "Site, Messenger, video and media"
+      },
+      {
+        "name": "Discord",
+        "description": "Full access: chat, media, voice and screen share"
+      },
+      {
+        "name": "Reddit",
+        "description": "Site, App and media"
+      },
+      {
+        "name": "Twitch",
+        "description": "Site, App and HD live streams"
+      },
+      {
+        "name": "Spotify",
+        "description": "App, web player and streaming"
+      },
+      {
+        "name": "TikTok",
+        "description": "Site, App and video feeds"
+      },
+      {
+        "name": "GitHub",
+        "description": "Site, Git operations, Releases and API"
+      },
+      {
+        "name": "ChatGPT",
+        "description": "Web, App and API access"
+      },
+      {
+        "name": "Signal",
+        "description": "Encrypted messaging, voice and video calls"
+      },
+      {
+        "name": "SoundCloud",
+        "description": "Site, App and audio streaming"
+      },
+      {
+        "name": "Wikipedia",
+        "description": "Full encyclopedia and Wikimedia media"
+      }
+    ],
+    "WireGuard": [
+      {
+        "name": "YouTube",
+        "description": "Site and App, Video server included"
+      },
+      {
+        "name": "Google",
+        "description": "Search, Gmail, Drive, Play Store and APIs"
+      },
+      {
+        "name": "Telegram",
+        "description": "Full access: messages, media, voice and video calls"
+      },
+      {
+        "name": "Instagram",
+        "description": "Full access: Site, App, Reels and Direct messages"
+      },
+      {
+        "name": "WhatsApp",
+        "description": "Full access: messages, media, voice and video calls"
+      },
+      {
+        "name": "X",
+        "description": "Site, App, Spaces and media"
+      },
+      {
+        "name": "Facebook",
+        "description": "Site, Messenger, video and media"
+      },
+      {
+        "name": "Discord",
+        "description": "Full access: chat, media, voice and screen share"
+      },
+      {
+        "name": "Reddit",
+        "description": "Site, App and media"
+      },
+      {
+        "name": "Twitch",
+        "description": "Site, App and HD live streams"
+      },
+      {
+        "name": "Spotify",
+        "description": "App, web player and streaming"
+      },
+      {
+        "name": "TikTok",
+        "description": "Site, App and video feeds"
+      },
+      {
+        "name": "GitHub",
+        "description": "Site, Git operations, Releases and API"
+      },
+      {
+        "name": "ChatGPT",
+        "description": "Web, App and API access"
+      },
+      {
+        "name": "Signal",
+        "description": "Encrypted messaging, voice and video calls"
+      },
+      {
+        "name": "SoundCloud",
+        "description": "Site, App and audio streaming"
+      },
+      {
+        "name": "Wikipedia",
+        "description": "Full encyclopedia and Wikimedia media"
+      }
+    ],
+    "Veylo": [
+      {
+        "name": "YouTube",
+        "description": "Site and App, Video server included"
+      },
+      {
+        "name": "X",
+        "description": "Site, App and images"
+      },
+      {
+        "name": "Telegram",
+        "description": "Messages and media (calls not covered)"
+      },
+      {
+        "name": "Instagram",
+        "description": "Site and App (may be cut on IP-blocking networks)"
+      },
+      {
+        "name": "WhatsApp",
+        "description": "Messages only (calls not covered)"
+      },
+      {
+        "name": "Facebook",
+        "description": "Site, Messenger and media"
+      },
+      {
+        "name": "Discord",
+        "description": "Chat and media (voice not covered)"
+      },
+      {
+        "name": "Reddit",
+        "description": "Site, App and media"
+      },
+      {
+        "name": "Twitch",
+        "description": "Site and live streams"
+      },
+      {
+        "name": "Spotify",
+        "description": "App and web player"
+      },
+      {
+        "name": "TikTok",
+        "description": "Site and App"
+      }
+    ]
+  },
   "changelogs": [],
   "release": {
     "tag": "",

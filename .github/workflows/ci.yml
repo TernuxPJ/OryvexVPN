@@ -87,7 +87,7 @@ jobs:
           assert not pathlib.Path("oryvex-site-worker").exists(), "Legacy oryvex-site-worker/ folder should be deleted"
           assert pathlib.Path("site/api/wrangler.toml").is_file(), "Missing site/api/wrangler.toml"
           assert pathlib.Path("site/gh-pages-src/scripts/build-site.mjs").is_file(), "Missing site/gh-pages-src/scripts/build-site.mjs"
-          icons = ["auto.svg", "wg.svg", "masque.svg", "mim.svg", "gool.svg", "bypass.svg", "fox.svg", "towix.svg", "xray.svg"]
+          icons = ["auto.svg", "wg.svg", "masque.svg", "mim.svg", "gool.svg", "bypass.svg", "veylo.svg", "fox.svg", "towix.svg", "xray.svg"]
           for ic in icons:
               a = (pathlib.Path("apps/shared/assets/protocols") / ic).read_bytes()
               c = (pathlib.Path("site/api/public/assets/protocols") / ic).read_bytes()
@@ -218,6 +218,7 @@ jobs:
           assert "oryvex" in h.lower(), "Brand missing in public/admin/index.html"
           assert (gh / "public/downloads/index.html").is_file(), "Missing prerendered /downloads/index.html"
           assert (gh / "public/protocols/towix/index.html").is_file(), "Missing prerendered /protocols/towix/index.html"
+          assert (gh / "public/protocols/veylo/index.html").is_file(), "Missing prerendered /protocols/veylo/index.html"
           print("site/api full audit PASSED (SPA shell + 10 admin HTML + shared admin.css + D1 + wrangler.toml)!")
           PY
 

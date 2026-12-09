@@ -221,7 +221,7 @@ class OryvexVpnService : VpnService() {
             return
         }
         process = proc
-        if (req.protocol == "bypass") {
+        if (req.protocol == "bypass" || req.protocol == "veylo") {
             watchCoreNetwork(proc)
         } else {
             try { proc.outputStream.close() } catch (_: Throwable) {}
@@ -293,6 +293,11 @@ class OryvexVpnService : VpnService() {
         try {
             builder.addDisallowedApplication(packageName)
         } catch (_: Throwable) {}
+        if (req.protocol == "veylo" && req.veyloBypassApps.isNotEmpty()) {
+            for (pkg in req.veyloBypassApps) {
+                try { builder.addDisallowedApplication(pkg) } catch (_: Throwable) {}
+            }
+        }
         if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
         builder.setConfigureIntent(openAppIntent())
         val pfd = builder.establish() ?: error("Android could not open the VPN interface")
@@ -525,7 +530,7 @@ class OryvexVpnService : VpnService() {
             syncTileState(false)
             return
         }
-        val isBypass = req.protocol == "bypass"
+        val isBypass = req.protocol == "bypass" || req.protocol == "veylo"
         val useFakeDns = req.fakeDns || isBypass
         val mtu = if (isBypass) 1500 else 8500
         val builder = Builder()
@@ -540,6 +545,11 @@ class OryvexVpnService : VpnService() {
         try {
             builder.addDisallowedApplication(packageName)
         } catch (_: Throwable) {}
+        if (req.protocol == "veylo" && req.veyloBypassApps.isNotEmpty()) {
+            for (pkg in req.veyloBypassApps) {
+                try { builder.addDisallowedApplication(pkg) } catch (_: Throwable) {}
+            }
+        }
         if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
         builder.setConfigureIntent(openAppIntent())
 
@@ -574,7 +584,7 @@ class OryvexVpnService : VpnService() {
     }
 
     private fun hevConfig(req: StartRequest): String = buildString {
-        val isBypass = req.protocol == "bypass"
+        val isBypass = req.protocol == "bypass" || req.protocol == "veylo"
         val useFakeDns = req.fakeDns || isBypass
         val mtu = if (isBypass) 1500 else 8500
         appendLine("tunnel:")

@@ -31,6 +31,23 @@ class CoreSettings {
   /// Optional comma-separated custom DoH upstream URLs for multi-DoH racing.
   String bypassDohUrls = '';
 
+  // --- Veylo (Serverless Local Shield: Per-App Firewall, Live Monitor, DNS, Blocklists) --------
+  bool veyloFirewallEnabled = true;
+  bool veyloBlockMetered = false;
+  bool veyloBlockBackground = false;
+  bool veyloBlockScreenOff = false;
+  List<String> veyloBlockedApps = <String>[];
+  List<String> veyloBypassApps = <String>[];
+  bool veyloMonitorEnabled = true;
+  /// Encrypted DNS protocol for Veylo: doh | dot | odoh | dnscrypt
+  String veyloDnsProtocol = 'doh';
+  String veyloDnsEndpoint = '';
+  String veyloOdohRelay = '';
+  List<String> veyloBlocklists = <String>['oisd_ads', 'hagezi_multi', 'malware_phishing'];
+  String veyloCustomDenylist = '';
+  String veyloCustomAllowlist = '';
+  bool veyloDesyncEnabled = true;
+
   // --- Direct / DNS engine settings (ported from Blackdey GameDns + DirectEngine) -------------
 
   /// Primary IPv4 resolver for DNS mode (empty = auto-selected via live race).
@@ -315,6 +332,9 @@ class CoreSettings {
   /// No tunnel: the main proxy is the Bypass engine, going out directly.
   bool get bypassOnly => protocol == 'bypass';
 
+  /// No tunnel: Veylo serverless local shield (Per-App Firewall + Live Monitor + Encrypted DNS + Blocklists).
+  bool get veyloOnly => protocol == 'veylo';
+
   /// The Fox account-based VPN connection.
   bool get foxOnly => protocol == 'fox';
 
@@ -325,11 +345,11 @@ class CoreSettings {
 
   bool get xrayOnly => protocol == 'xray';
 
-  /// Goes out directly, with an engine of its own on the SOCKS5 port (Bypass).
-  bool get directOnly => bypassOnly;
+  /// Goes out directly, with an engine of its own on the SOCKS5 port (Bypass / Veylo).
+  bool get directOnly => bypassOnly || veyloOnly;
 
   /// Routes that manage their own dedicated engine rather than the standard direct edge tunnel.
-  bool get noTunnel => torOnly || towixOnly || bypassOnly || foxOnly || dnsOnly || xrayOnly;
+  bool get noTunnel => torOnly || towixOnly || bypassOnly || veyloOnly || foxOnly || dnsOnly || xrayOnly;
 
   /// Tor's exit choice is in play for this configuration.
   bool get usesTorExit => torOnly || towixOnly || chain == 'tor';
@@ -444,6 +464,20 @@ class CoreSettings {
         'bypassProfile': bypassProfile,
         'bypassQuicMode': bypassQuicMode == 'desync' ? 'desync' : (bypassDropQuic ? 'drop' : 'keep'),
         'bypassDohUrls': bypassDohUrls,
+        'veyloFirewallEnabled': veyloFirewallEnabled,
+        'veyloBlockMetered': veyloBlockMetered,
+        'veyloBlockBackground': veyloBlockBackground,
+        'veyloBlockScreenOff': veyloBlockScreenOff,
+        'veyloBlockedApps': veyloBlockedApps,
+        'veyloBypassApps': veyloBypassApps,
+        'veyloMonitorEnabled': veyloMonitorEnabled,
+        'veyloDnsProtocol': veyloDnsProtocol,
+        'veyloDnsEndpoint': veyloDnsEndpoint,
+        'veyloOdohRelay': veyloOdohRelay,
+        'veyloBlocklists': veyloBlocklists,
+        'veyloCustomDenylist': veyloCustomDenylist,
+        'veyloCustomAllowlist': veyloCustomAllowlist,
+        'veyloDesyncEnabled': veyloDesyncEnabled,
         'torExitIps': torExitIps,
         'dnsPrimary': dnsPrimary,
         'dnsSecondary': dnsSecondary,
@@ -572,6 +606,29 @@ class CoreSettings {
     }
     final rawDohUrls = j['bypassDohUrls'];
     if (rawDohUrls is String) s.bypassDohUrls = rawDohUrls.trim();
+    s.veyloFirewallEnabled = flag('veyloFirewallEnabled', s.veyloFirewallEnabled);
+    s.veyloBlockMetered = flag('veyloBlockMetered', s.veyloBlockMetered);
+    s.veyloBlockBackground = flag('veyloBlockBackground', s.veyloBlockBackground);
+    s.veyloBlockScreenOff = flag('veyloBlockScreenOff', s.veyloBlockScreenOff);
+    final rawVeyloBlocked = j['veyloBlockedApps'];
+    if (rawVeyloBlocked is List) {
+      s.veyloBlockedApps = rawVeyloBlocked.whereType<String>().toList();
+    }
+    final rawVeyloBypass = j['veyloBypassApps'];
+    if (rawVeyloBypass is List) {
+      s.veyloBypassApps = rawVeyloBypass.whereType<String>().toList();
+    }
+    s.veyloMonitorEnabled = flag('veyloMonitorEnabled', s.veyloMonitorEnabled);
+    s.veyloDnsProtocol = str('veyloDnsProtocol', s.veyloDnsProtocol, const ['doh', 'dot', 'odoh', 'dnscrypt']);
+    s.veyloDnsEndpoint = str('veyloDnsEndpoint', s.veyloDnsEndpoint);
+    s.veyloOdohRelay = str('veyloOdohRelay', s.veyloOdohRelay);
+    final rawVeyloLists = j['veyloBlocklists'];
+    if (rawVeyloLists is List) {
+      s.veyloBlocklists = rawVeyloLists.whereType<String>().toList();
+    }
+    s.veyloCustomDenylist = str('veyloCustomDenylist', s.veyloCustomDenylist);
+    s.veyloCustomAllowlist = str('veyloCustomAllowlist', s.veyloCustomAllowlist);
+    s.veyloDesyncEnabled = flag('veyloDesyncEnabled', s.veyloDesyncEnabled);
     int boundedInt(String k, int d, int minV, int maxV) {
       final v = j[k];
       return v is int ? v.clamp(minV, maxV) : d;
@@ -905,6 +962,7 @@ class Choices {
     'mim': 'MASQUE²',
     'gool': 'Gool',
     'bypass': 'Bypass',
+    'veylo': 'Veylo',
     'fox': 'Fox',
     'towix': 'Towix',
     'xray': 'Xray',
@@ -953,6 +1011,7 @@ class Choices {
     'gool': 'Carry WireGuard inside MASQUE to use a different exit address.',
     'mim': 'Carry MASQUE inside MASQUE to use a different exit address.',
     'bypass': 'Go out directly and reshape the first packets of each connection so filters cannot read the site name. Your address does not change. Beats packet-by-packet filters and DNS blocking, not filters that block by address.',
+    'veylo': 'Serverless local shield with Per-App Firewall, Live Network Monitor, Encrypted DNS (DoH · DoT · ODoH · DNSCrypt), and curated Pi-hole style offline blocklists. Zero remote VPN server required.',
     'fox': 'Connect through Mozilla’s unofficial Firefox VPN service with a Firefox Account. Manage sign-in and locations in the Route card.',
     'towix': 'Towix Core full-auto route: disguises traffic as standard HTTPS with warm-cache fast resume, TLS-verified nodes, and 30 top exit countries with exit-node ping testing.',
     'xray': 'Connect with VLESS, VMess, Trojan, Shadowsocks, custom JSON, or subscription links imported via Clipboard, QR Code, File, or URL.',
@@ -966,6 +1025,7 @@ class Choices {
     'mim': 'MASQUE carried inside MASQUE',
     'gool': 'WireGuard carried inside MASQUE',
     'bypass': 'Direct route that slips past site-name filters',
+    'veylo': 'Serverless shield · Firewall, Live Monitor, DoH/DoT/ODoH/DNSCrypt & Blocklists',
     'fox': 'Mozilla Firefox Account connection',
     'towix': 'Towix Core · warm-cache fast resume + 30 top countries',
     'xray': 'VLESS / VMess / Trojan / SS · Clipboard, QR & Subscriptions',

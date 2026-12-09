@@ -338,9 +338,11 @@ class AndroidBackend implements CoreBackend {
         'vpn': settings.vpnMode,
         'protocol': settings.protocol,
         'socksPort': settings.socksPort,
-        'fakeDns': settings.fakeDns || settings.bypassOnly,
+        'fakeDns': settings.fakeDns || settings.bypassOnly || settings.veyloOnly,
         'ipv6': settings.vpnIpv6,
         'runId': run,
+        'veyloBypassApps': settings.veyloOnly && settings.veyloFirewallEnabled ? settings.veyloBypassApps : const <String>[],
+        'veyloBlockedApps': settings.veyloOnly && settings.veyloFirewallEnabled ? settings.veyloBlockedApps : const <String>[],
       });
     } on PlatformException catch (e) {
       _stopPolling();
@@ -387,6 +389,17 @@ class AndroidBackend implements CoreBackend {
         if (url != null) 'url': url,
       });
     } catch (_) {}
+  }
+
+  @override
+  Future<List<Map<Object?, Object?>>> listInstalledApps() async {
+    try {
+      final raw = await _method.invokeMethod<List<Object?>>('listInstalledApps');
+      if (raw == null) return const <Map<Object?, Object?>>[];
+      return raw.whereType<Map<Object?, Object?>>().toList();
+    } catch (_) {
+      return const <Map<Object?, Object?>>[];
+    }
   }
 
   @override

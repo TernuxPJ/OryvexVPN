@@ -29,6 +29,14 @@
 
 ---
 
+## Veylo (Serverless Local Shield)
+
+**Veylo** (`veylo`) is a standalone 100% serverless local connection in OryvexVPN (zero remote VPN server or VPS required) combining:
+- **Per-App Firewall:** Android per-app Block/Bypass rules plus metered, background, and screen-off controls.
+- **Live Network Monitor:** Real-time DNS & connection activity feed with 1-click domain blocking.
+- **Encrypted DNS:** DoH (HTTPS), DoT (TLS), Oblivious DoH (ODoH) with custom relay support, and DNSCrypt.
+- **Curated Offline Blocklists:** Toggleable Pi-hole style lists (OISD Ads & Trackers, HaGeZi Multi, Malware & Phishing, OS Telemetry, Social Focus) plus custom allow/deny lists.
+
 ## Overview
 
 **OryvexVPN** is an open-source, multi-protocol anti-censorship VPN client built for restricted and heavily filtered networks on **Windows (x64)** and **Android (arm64-v8a & armeabi-v7a)**. Rather than relying on a single tunnel protocol that an ISP can fingerprint and throttle, OryvexVPN integrates **9 independent native routing engines** written in **Rust, Go, and C** behind a single unified Flutter **Obsidian Design System** with **20 dark color themes**, real-time latency telemetry, and zero-invocation Cloudflare Workers edge infrastructure.
