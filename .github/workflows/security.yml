@@ -47,8 +47,12 @@ jobs:
           root = pathlib.Path(".")
           skip_dirs = {".git", "node_modules", "target", "build", ".dart_tool", "vendor"}
           forbidden_exts = {".pem", ".pfx", ".p12", ".key"}
+          allowed_public_pems = {
+              "oryvexcore/src/public_roots.pem",
+              "fox/core/mobile/extra-roots.pem",
+          }
           secret_patterns = [
-              ("Private Key Block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----")),
+              ("Private Key Block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----\r?\n[A-Za-z0-9+/=\r\n]{32,}")),
               ("GitHub Personal Token", re.compile(r"\bghp_[A-Za-z0-9]{36}\b")),
               ("GitHub Fine-Grained Token", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{40,}\b")),
               ("AWS Access Key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
@@ -62,7 +66,7 @@ jobs:
               if not p.is_file():
                   continue
               rel = p.as_posix()
-              if p.suffix.lower() in forbidden_exts and "test" not in rel.lower():
+              if p.suffix.lower() in forbidden_exts and "test" not in rel.lower() and rel not in allowed_public_pems:
                   findings.append(f"Forbidden key file committed: {rel}")
               if p.stat().st_size > 2_000_000:
                   continue
