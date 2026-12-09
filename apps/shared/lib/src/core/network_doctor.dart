@@ -78,7 +78,7 @@ class NetworkDoctor {
     ('YouTube', 'www.youtube.com', '/generate_204'),
     ('Telegram', 'api.telegram.org', '/'),
     ('Discord', 'discord.com', '/api/v10/gateway'),
-    ('GitHub', 'api.github.com', '/'),
+    ('GitHub', 'github.com', '/'),
     ('Cloudflare', 'cp.cloudflare.com', '/generate_204'),
   ];
 

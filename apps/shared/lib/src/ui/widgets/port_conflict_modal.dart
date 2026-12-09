@@ -392,7 +392,7 @@ class _PortConflictDialogState extends State<_PortConflictDialog> {
                         primary: true,
                         danger: true,
                         busy: _working && _closingPid == primaryKillable.pid,
-                        onTap: (_loading || _working) ? null : () => unawaited(_closeAndRetry(primaryKillable)),
+                        onTap: (_loading || _working) ? null : () => unawaited(_closeAndRetry(primaryKillable!)),
                       ),
                     )
                   else
