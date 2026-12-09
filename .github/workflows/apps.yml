@@ -588,6 +588,28 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Ensure unzip is available for flutter-action
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "C:\Program Files\Git\usr\bin",
+            "C:\msys64\usr\bin",
+            "C:\ProgramData\chocolatey\bin"
+          )
+          $foundDir = $null
+          foreach ($d in $candidates) {
+            if (Test-Path (Join-Path $d "unzip.exe")) {
+              $foundDir = $d
+              break
+            }
+          }
+          if (-not $foundDir) {
+            choco install unzip -y --no-progress
+            $foundDir = "C:\ProgramData\chocolatey\bin"
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $foundDir
+          Write-Host "Added $foundDir to GITHUB_PATH for unzip"
+
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
