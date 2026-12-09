@@ -14,7 +14,7 @@ dependencies:
   # 6.2 adds frame/origin validation for sign-in bridge callbacks.
   flutter_inappwebview: 6.2.0-beta.3
   shared_preferences: ^2.2.3
-  window_manager: ^0.4.3
+  window_manager: ^0.7.2
   system_tray: ^2.0.3
 
 dev_dependencies:
