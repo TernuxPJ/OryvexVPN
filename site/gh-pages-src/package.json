@@ -11,6 +11,6 @@
     "snapshot": "node scripts/fetch-snapshot.mjs"
   },
   "devDependencies": {
-    "tailwindcss": "^3.4.17"
+    "tailwindcss": "^4.3.5"
   }
 }
