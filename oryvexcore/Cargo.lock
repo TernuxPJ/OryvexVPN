@@ -31,54 +31,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "oryvexcore"
-version = "1.0.0"
-dependencies = [
- "anyhow",
- "arti-client",
- "base64",
- "blake2",
- "boring",
- "boringtun",
- "brotli-decompressor",
- "bytes",
- "chacha20poly1305",
- "chrono",
- "env_logger",
- "flate2",
- "foreign-types-shared",
- "futures",
- "h2",
- "hex",
- "http",
- "ipnet",
- "libc",
- "liblzma",
- "log",
- "octets",
- "parking_lot",
- "quiche",
- "rand 0.10.2",
- "regex",
- "reqwest",
- "ring",
- "serde",
- "serde_json",
- "smoltcp",
- "socket2",
- "thiserror 2.0.20",
- "tokio",
- "tokio-boring",
- "tokio-util",
- "toml 1.1.4+spec-1.1.0",
- "tor-chanmgr",
- "tor-rtcompat",
- "tracing-subscriber",
- "x25519-dalek",
- "zstd",
-]
-
-[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -208,12 +160,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "anyhow"
-version = "1.0.104"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
-
-[[package]]
 name = "arrayvec"
 version = "0.7.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -254,6 +200,7 @@ dependencies = [
  "tor-dircommon",
  "tor-dirmgr",
  "tor-error",
+ "tor-geoip",
  "tor-guardmgr",
  "tor-keymgr",
  "tor-linkspec",
@@ -1461,14 +1408,14 @@ dependencies = [
 
 [[package]]
 name = "env_logger"
-version = "0.11.11"
+version = "0.11.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "de671bd27a75a797dc9ae289ba1e77276e75e2026408aab65185384e2d5cd3f6"
+checksum = "82bdfc6e01c305a3ea46ed815b06ac0b379d7c5eac588fa4464048d731c4dcdf"
 dependencies = [
  "anstream",
  "anstyle",
  "env_filter",
- "jiff",
+ "jiff 1.1.1",
  "log",
 ]
 
@@ -2419,14 +2366,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "668b7183bd07af9a4885f5c35b0cc5c83c4607a913c16b7e17291832910d2dcc"
 dependencies = [
  "defmt",
- "jiff-core",
- "jiff-static",
+ "jiff-core 0.1.0",
+ "jiff-static 0.2.35",
  "jiff-tzdb-platform",
  "log",
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
  "windows-link",
+]
+
+[[package]]
+name = "jiff"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
+dependencies = [
+ "jiff-core 1.1.1",
+ "jiff-static 1.1.1",
+ "log",
+ "portable-atomic",
+ "portable-atomic-util",
+ "serde_core",
 ]
 
 [[package]]
@@ -2439,15 +2400,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "jiff-core"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
+dependencies = [
+ "log",
+]
+
+[[package]]
 name = "jiff-static"
 version = "0.2.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a69dcb3a21cfb32ce1cd056169337ca284af0766dd766e7878819b251a49204"
 dependencies = [
- "jiff-core",
+ "jiff-core 0.1.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "jiff-static"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
+dependencies = [
+ "jiff-core 1.1.1",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.4",
 ]
 
 [[package]]
@@ -2943,6 +2925,54 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68f19d67e5a2795c94e73e0bb1cc1a7edeb2e28efd39e2e1c9b7a40c1108b11c"
 dependencies = [
  "num-traits",
+]
+
+[[package]]
+name = "oryvexcore"
+version = "1.0.0"
+dependencies = [
+ "arti-client",
+ "base64",
+ "blake2",
+ "boring",
+ "boringtun",
+ "brotli-decompressor",
+ "bytes",
+ "chacha20poly1305",
+ "chrono",
+ "env_logger",
+ "flate2",
+ "foreign-types-shared",
+ "futures",
+ "h2",
+ "hex",
+ "http",
+ "ipnet",
+ "libc",
+ "liblzma",
+ "log",
+ "octets",
+ "parking_lot",
+ "quiche",
+ "rand 0.10.2",
+ "regex",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "smoltcp",
+ "socket2",
+ "thiserror 2.0.20",
+ "tokio",
+ "tokio-boring",
+ "tokio-util",
+ "toml 1.1.4+spec-1.1.0",
+ "tor-chanmgr",
+ "tor-geoip",
+ "tor-rtcompat",
+ "tracing-subscriber",
+ "x25519-dalek",
+ "zstd",
 ]
 
 [[package]]
@@ -3965,7 +3995,7 @@ dependencies = [
  "hex",
  "indexmap 1.9.3",
  "indexmap 2.14.1",
- "jiff",
+ "jiff 0.2.35",
  "schemars 0.9.0",
  "schemars 1.2.2",
  "serde_core",
@@ -4835,6 +4865,7 @@ dependencies = [
  "tor-config",
  "tor-dircommon",
  "tor-error",
+ "tor-geoip",
  "tor-guardmgr",
  "tor-linkspec",
  "tor-memquota",
@@ -5011,6 +5042,7 @@ dependencies = [
  "tor-dirclient",
  "tor-dircommon",
  "tor-error",
+ "tor-geoip",
  "tor-guardmgr",
  "tor-llcrypto",
  "tor-netdir",
@@ -5052,6 +5084,24 @@ dependencies = [
  "thiserror 2.0.20",
  "void",
 ]
+
+[[package]]
+name = "tor-geoip"
+version = "0.46.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "44edc23691fc20335a864ab721993735258ccd38125100dbd9fc94cd4ae35384"
+dependencies = [
+ "derive_more",
+ "rangemap",
+ "thiserror 2.0.20",
+ "tor-geoip-db",
+]
+
+[[package]]
+name = "tor-geoip-db"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0148a9a955ce4636b949900949aaec01f19210997f1b36b690ff4e524b962751"
 
 [[package]]
 name = "tor-guardmgr"
@@ -5340,6 +5390,7 @@ dependencies = [
  "thiserror 2.0.20",
  "tor-basic-utils",
  "tor-error",
+ "tor-geoip",
  "tor-linkspec",
  "tor-llcrypto",
  "tor-netdoc",
@@ -5551,6 +5602,7 @@ dependencies = [
  "rand 0.10.2",
  "serde",
  "tor-basic-utils",
+ "tor-geoip",
  "tor-linkspec",
  "tor-netdir",
  "tor-netdoc",
