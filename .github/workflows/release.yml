@@ -1,0 +1,229 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: "Publish as pre-release (uncheck for stable Latest release)"
+        type: boolean
+        required: false
+        default: true
+      run_ci:
+        description: "Run full CI suite before building release artifacts"
+        type: boolean
+        required: false
+        default: false
+      include_source:
+        description: "Include private source archive in internal release (closed-source default: false)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci-check:
+    name: Pre-Release CI Verification
+    if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.run_ci == 'true' }}
+    uses: ./.github/workflows/ci.yml
+
+  apps:
+    name: Build Windows and Android
+    needs: [ci-check]
+    if: ${{ always() && (needs.ci-check.result == 'success' || needs.ci-check.result == 'skipped') }}
+    uses: ./.github/workflows/apps.yml
+    secrets: inherit
+
+  release:
+    name: Publish release
+    needs: [apps]
+    if: ${{ startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Download Android APKs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: OryvexVPN-android-apks
+          path: dist
+
+      - name: Download Windows setup
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: OryvexVPN-Setup-x64.exe
+          path: dist
+
+      - name: Optionally package private source archive
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.include_source == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          git archive --format=zip --prefix=OryvexVPN/ -o dist/OryvexVPN-source.zip HEAD
+
+      - name: Check release files, generate checksums & release-manifest.json
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          INCLUDE_SOURCE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.include_source || 'false' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          test -s OryvexVPN-android-universal.apk
+          test -s OryvexVPN-android-arm64-v8a.apk
+          test -s OryvexVPN-android-armeabi-v7a.apk
+          test -s OryvexVPN-windows-x64.zip
+          shopt -s nullglob
+          installers=(OryvexVPN-Setup-*-x64.exe)
+          if [ "${#installers[@]}" -ne 1 ] || [ ! -s "${installers[0]}" ]; then
+            echo "::error::Expected exactly one Windows x64 installer"; exit 1
+          fi
+          files=(
+            OryvexVPN-android-universal.apk
+            OryvexVPN-android-arm64-v8a.apk
+            OryvexVPN-android-armeabi-v7a.apk
+            "${installers[0]}"
+            OryvexVPN-windows-x64.zip
+          )
+          if [ "${INCLUDE_SOURCE}" = "true" ] && [ -s OryvexVPN-source.zip ]; then
+            files+=(OryvexVPN-source.zip)
+          fi
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          for f in "${files[@]}"; do sha256sum "$f" > "$f.sha256"; done
+          cat SHA256SUMS.txt
+
+          python3 - <<'PY'
+          import datetime, hashlib, json, os, pathlib
+
+          tag = os.environ["RELEASE_TAG"]
+          dist = pathlib.Path(".")
+          entries = []
+          for line in (dist / "SHA256SUMS.txt").read_text("utf-8").splitlines():
+              if not line.strip():
+                  continue
+              digest, fname = line.split(None, 1)
+              fname = fname.strip().lstrip("*")
+              size = (dist / fname).stat().st_size
+              entries.append({
+                  "name": fname,
+                  "size": size,
+                  "sha256": digest,
+              })
+          manifest = {
+              "product": "OryvexVPN",
+              "tag": tag,
+              "version": tag.lstrip("v"),
+              "published_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "artifacts": entries,
+          }
+          (dist / "release-manifest.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as sf:
+                  sf.write(f"## OryvexVPN Release `{tag}`\n\n")
+                  sf.write("| Artifact | Size (MB) | SHA256 |\n")
+                  sf.write("| --- | ---: | --- |\n")
+                  for e in entries:
+                      mb = e["size"] / (1024 * 1024)
+                      sf.write(f"| `{e['name']}` | {mb:.2f} | `{e['sha256'][:16]}...` |\n")
+          PY
+
+      - name: Determine release channel
+        id: chan
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.prerelease }}" = "false" ]; then
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "make_latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "make_latest=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          draft: false
+          prerelease: ${{ steps.chan.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.chan.outputs.make_latest }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: dist/*
+          body: |
+            ## Download OryvexVPN
+
+            - Windows 10 / 11 (x64): Setup (`.exe`) and Portable (`.zip`).
+            - Android 7.0+ (all mobiles): Universal APK, ARM64-v8a (64-bit), and ARMv7a (32-bit).
+
+            Fox is an unofficial Firefox Account VPN client and is not made,
+            endorsed or supported by Mozilla. Service availability and account
+            eligibility are controlled by Mozilla.
+
+            `SHA256SUMS.txt` and `release-manifest.json` contain checksums and metadata for all downloads.
+
+      - name: Mirror Windows Installer & Android APKs to OryvexVirtualVP
+        env:
+          GH_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN }}
+          MIRROR_GITHUB_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          IS_PRERELEASE: ${{ steps.chan.outputs.prerelease }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${MIRROR_GITHUB_TOKEN:-}" ]; then
+            echo "MIRROR_GITHUB_TOKEN secret is not set; skipping mirror upload."
+            exit 0
+          fi
+          MIRROR_REPO="TernuxPJ/OryvexVirtualVP"
+          mkdir -p mirror_dist
+          shopt -s nullglob
+          for f in dist/OryvexVPN-Setup-*-x64.exe dist/OryvexVPN-Setup-*-x64.exe.sha256 \
+                   dist/OryvexVPN-android-*.apk dist/OryvexVPN-android-*.apk.sha256 \
+                   dist/SHA256SUMS.txt dist/release-manifest.json; do
+            cp -f "$f" mirror_dist/
+          done
+          ls -lh mirror_dist
+          NOTES=$(cat <<EOF
+          ## OryvexVPN ${RELEASE_TAG} (Official Mirror)
+
+          - **Windows 10/11 (x64):** Setup Installer (\`.exe\`)
+          - **Android 7.0+:** Universal, ARM64-v8a, and ARMv7a APKs (\`.apk\`)
+          - **Verification:** \`SHA256SUMS.txt\` & \`release-manifest.json\`
+
+          Primary site: https://oryvex.top/downloads
+          EOF
+          )
+          EXTRA_FLAGS=()
+          if [ "${IS_PRERELEASE}" = "true" ]; then
+            EXTRA_FLAGS+=(--prerelease --latest=false)
+          else
+            EXTRA_FLAGS+=(--latest)
+          fi
+          if gh release view "$RELEASE_TAG" --repo "$MIRROR_REPO" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" mirror_dist/* --repo "$MIRROR_REPO" --clobber
+            gh release edit "$RELEASE_TAG" --repo "$MIRROR_REPO" "${EXTRA_FLAGS[@]}"
+          else
+            gh release create "$RELEASE_TAG" mirror_dist/* \
+              --repo "$MIRROR_REPO" \
+              --title "OryvexVPN ${RELEASE_TAG}" \
+              --notes "$NOTES" \
+              "${EXTRA_FLAGS[@]}"
+          fi

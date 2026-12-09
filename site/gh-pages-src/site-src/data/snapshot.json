@@ -1,0 +1,1185 @@
+{
+  "generated_at": "2026-12-07T06:12:36Z",
+  "settings": {
+    "brand_name": "OryvexVPN",
+    "hero_title": "High-speed VPN built for",
+    "hero_accent": "privacy and freedom.",
+    "hero_subtitle": "Protect your connection and bypass network restrictions on Windows and Android with nine built-in connection engines—including WireGuard, HTTP/3 MASQUE, MASQUE², Gool, Fox, Towix Core, and zero-hop DPI Bypass.",
+    "trust_1": "Strict no-logs policy",
+    "trust_2": "9 built-in engines",
+    "trust_3": "Direct edge downloads",
+    "about_eyebrow": "About Our Platform",
+    "about_title": "Built for resilient, independent access",
+    "about_subtitle": "OryvexVPN combines a lightweight native client with a Cloudflare Edge backend so updates, notices, changelogs, and Bypass Lists stay fast and reachable everywhere.",
+    "about_card1_title": "Global Edge Delivery",
+    "about_card1_desc": "Downloads, live notices, and Bypass Lists are served directly from Cloudflare Edge with zero third-party mirrors or tracking scripts.",
+    "about_card2_title": "Privacy-First Architecture",
+    "about_card2_desc": "Zero user accounts required for core routes, zero analytics SDKs, and strictly local configuration across Windows and Android.",
+    "about_card3_title": "Continuous Protocol Evolution",
+    "about_card3_desc": "From WireGuard and HTTP/3 MASQUE to double-hop MASQUE², Gool, Fox, Towix Core, and DPI Bypass—designed to adapt as network filters change.",
+    "creator_name": "Muvixo",
+    "creator_badge": "Creator & Lead Developer",
+    "creator_bio": "Creator of OryvexVPN—crafting resilient multi-route networking, clean matte interfaces, and edge-accelerated privacy tools for Windows and Android.",
+    "creator_chips": "Multi-Route Core, Windows & Android, Cloudflare Edge, Zero-Log Design",
+    "cta_title": "Take back your privacy today",
+    "cta_subtitle": "Download OryvexVPN directly for your device and stay connected on any network.",
+    "footer_tagline": "Private multi-route VPN for Windows & Android",
+    "maintenance_enabled": "0",
+    "maintenance_title": "Scheduled Maintenance",
+    "maintenance_message": "We are upgrading our infrastructure and will be back shortly.",
+    "show_about": "1",
+    "show_steps": "1",
+    "show_creator": "1",
+    "show_faq": "1",
+    "show_marquee": "1"
+  },
+  "faqs": [],
+  "bypassByRoute": {},
+  "changelogs": [],
+  "release": {
+    "tag": "",
+    "publishedAt": "",
+    "assets": []
+  },
+  "exits": {
+    "updated_at": "2026-12-07T06:12:36Z",
+    "total_relays": 2844,
+    "total_countries": 51,
+    "total_cities": 194,
+    "countries": [
+      {
+        "cc": "NL",
+        "name": "Netherlands",
+        "nodes": 660,
+        "cities": [
+          {
+            "name": "Amsterdam",
+            "nodes": 579
+          },
+          {
+            "name": "Alkmaar",
+            "nodes": 34
+          },
+          {
+            "name": "Dronten",
+            "nodes": 16
+          },
+          {
+            "name": "Haarlem",
+            "nodes": 12
+          },
+          {
+            "name": "Meppel",
+            "nodes": 6
+          },
+          {
+            "name": "Eygelshoven",
+            "nodes": 4
+          },
+          {
+            "name": "Übach-Palenberg",
+            "nodes": 4
+          },
+          {
+            "name": "Krimpen aan den IJssel",
+            "nodes": 1
+          },
+          {
+            "name": "Kyiv",
+            "nodes": 1
+          },
+          {
+            "name": "Paris",
+            "nodes": 1
+          },
+          {
+            "name": "Rotterdam",
+            "nodes": 1
+          },
+          {
+            "name": "Schiphol-Rijk",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "US",
+        "name": "United States of America",
+        "nodes": 452,
+        "cities": [
+          {
+            "name": "Bear",
+            "nodes": 123
+          },
+          {
+            "name": "Seattle",
+            "nodes": 96
+          },
+          {
+            "name": "New York",
+            "nodes": 87
+          },
+          {
+            "name": "Austin",
+            "nodes": 34
+          },
+          {
+            "name": "Los Angeles",
+            "nodes": 21
+          },
+          {
+            "name": "Buffalo",
+            "nodes": 15
+          },
+          {
+            "name": "Las Vegas",
+            "nodes": 11
+          },
+          {
+            "name": "Honolulu",
+            "nodes": 7
+          },
+          {
+            "name": "Chicago",
+            "nodes": 6
+          },
+          {
+            "name": "Elk Grove Village",
+            "nodes": 5
+          },
+          {
+            "name": "Portland",
+            "nodes": 5
+          },
+          {
+            "name": "Spring",
+            "nodes": 5
+          },
+          {
+            "name": "Chapel Hill",
+            "nodes": 3
+          },
+          {
+            "name": "Manassas",
+            "nodes": 3
+          },
+          {
+            "name": "Boston",
+            "nodes": 2
+          },
+          {
+            "name": "Richardson",
+            "nodes": 2
+          },
+          {
+            "name": "Santa Fe",
+            "nodes": 2
+          },
+          {
+            "name": "Albuquerque",
+            "nodes": 1
+          },
+          {
+            "name": "Cambridge",
+            "nodes": 1
+          },
+          {
+            "name": "Cedar Knolls",
+            "nodes": 1
+          },
+          {
+            "name": "Clifton",
+            "nodes": 1
+          },
+          {
+            "name": "Evanston",
+            "nodes": 1
+          },
+          {
+            "name": "Fremont",
+            "nodes": 1
+          },
+          {
+            "name": "Hillsboro",
+            "nodes": 1
+          },
+          {
+            "name": "Kansas City",
+            "nodes": 1
+          },
+          {
+            "name": "Lehi",
+            "nodes": 1
+          },
+          {
+            "name": "Liberty Lake",
+            "nodes": 1
+          },
+          {
+            "name": "Lynnwood",
+            "nodes": 1
+          },
+          {
+            "name": "Miami",
+            "nodes": 1
+          },
+          {
+            "name": "North Kansas City",
+            "nodes": 1
+          },
+          {
+            "name": "Novi",
+            "nodes": 1
+          },
+          {
+            "name": "Pittsburgh",
+            "nodes": 1
+          },
+          {
+            "name": "Rehoboth",
+            "nodes": 1
+          },
+          {
+            "name": "Richmond",
+            "nodes": 1
+          },
+          {
+            "name": "Salt Lake City",
+            "nodes": 1
+          },
+          {
+            "name": "Santa Clara",
+            "nodes": 1
+          },
+          {
+            "name": "Secaucus",
+            "nodes": 1
+          },
+          {
+            "name": "St Louis",
+            "nodes": 1
+          },
+          {
+            "name": "Tempe",
+            "nodes": 1
+          },
+          {
+            "name": "Tukwila",
+            "nodes": 1
+          },
+          {
+            "name": "Valley Forge",
+            "nodes": 1
+          },
+          {
+            "name": "West Lebanon",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "DE",
+        "name": "Germany",
+        "nodes": 386,
+        "cities": [
+          {
+            "name": "Brandenburg an der Havel",
+            "nodes": 260
+          },
+          {
+            "name": "Nuremberg",
+            "nodes": 51
+          },
+          {
+            "name": "Haßfurt",
+            "nodes": 24
+          },
+          {
+            "name": "Frankfurt am Main",
+            "nodes": 19
+          },
+          {
+            "name": "Erfurt",
+            "nodes": 11
+          },
+          {
+            "name": "Berlin",
+            "nodes": 3
+          },
+          {
+            "name": "Aachen",
+            "nodes": 2
+          },
+          {
+            "name": "Hauzenberg",
+            "nodes": 2
+          },
+          {
+            "name": "Langen",
+            "nodes": 2
+          },
+          {
+            "name": "Lauterbourg",
+            "nodes": 2
+          },
+          {
+            "name": "Augsburg",
+            "nodes": 1
+          },
+          {
+            "name": "Bad Soden am Taunus",
+            "nodes": 1
+          },
+          {
+            "name": "Dresden",
+            "nodes": 1
+          },
+          {
+            "name": "Essen",
+            "nodes": 1
+          },
+          {
+            "name": "Fulda",
+            "nodes": 1
+          },
+          {
+            "name": "Helsinki",
+            "nodes": 1
+          },
+          {
+            "name": "Kirchberg",
+            "nodes": 1
+          },
+          {
+            "name": "Kornwestheim",
+            "nodes": 1
+          },
+          {
+            "name": "Portsmouth",
+            "nodes": 1
+          },
+          {
+            "name": "Saarbrücken",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "SE",
+        "name": "Sweden",
+        "nodes": 169,
+        "cities": [
+          {
+            "name": "Stockholm",
+            "nodes": 160
+          },
+          {
+            "name": "Bollnäs",
+            "nodes": 3
+          },
+          {
+            "name": "Gothenburg",
+            "nodes": 1
+          },
+          {
+            "name": "Hudiksvall",
+            "nodes": 1
+          },
+          {
+            "name": "Los Angeles",
+            "nodes": 1
+          },
+          {
+            "name": "Malmö",
+            "nodes": 1
+          },
+          {
+            "name": "Sollebrunn",
+            "nodes": 1
+          },
+          {
+            "name": "Solna",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "AT",
+        "name": "Austria",
+        "nodes": 123,
+        "cities": [
+          {
+            "name": "Vienna",
+            "nodes": 123
+          }
+        ]
+      },
+      {
+        "cc": "FR",
+        "name": "France",
+        "nodes": 65,
+        "cities": [
+          {
+            "name": "Paris",
+            "nodes": 42
+          },
+          {
+            "name": "Fillière",
+            "nodes": 16
+          },
+          {
+            "name": "Roubaix",
+            "nodes": 6
+          },
+          {
+            "name": "Ivry-sur-Seine",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "RO",
+        "name": "Romania",
+        "nodes": 59,
+        "cities": [
+          {
+            "name": "Bucharest",
+            "nodes": 56
+          },
+          {
+            "name": "Amsterdam",
+            "nodes": 1
+          },
+          {
+            "name": "Orăştie",
+            "nodes": 1
+          },
+          {
+            "name": "Voluntari",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "NO",
+        "name": "Norway",
+        "nodes": 40,
+        "cities": [
+          {
+            "name": "Sandefjord",
+            "nodes": 37
+          },
+          {
+            "name": "Oslo",
+            "nodes": 3
+          }
+        ]
+      },
+      {
+        "cc": "CH",
+        "name": "Switzerland",
+        "nodes": 23,
+        "cities": [
+          {
+            "name": "Zurich",
+            "nodes": 7
+          },
+          {
+            "name": "Rümlang",
+            "nodes": 5
+          },
+          {
+            "name": "Lausanne",
+            "nodes": 4
+          },
+          {
+            "name": "London",
+            "nodes": 3
+          },
+          {
+            "name": "Grenchen",
+            "nodes": 2
+          },
+          {
+            "name": "Jacksonville",
+            "nodes": 1
+          },
+          {
+            "name": "Schenkon",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "LU",
+        "name": "Luxembourg",
+        "nodes": 18,
+        "cities": [
+          {
+            "name": "Roost",
+            "nodes": 15
+          },
+          {
+            "name": "Luxembourg",
+            "nodes": 3
+          }
+        ]
+      },
+      {
+        "cc": "DK",
+        "name": "Denmark",
+        "nodes": 17,
+        "cities": [
+          {
+            "name": "Græsted",
+            "nodes": 14
+          },
+          {
+            "name": "Hemmet",
+            "nodes": 2
+          },
+          {
+            "name": "Copenhagen",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "FI",
+        "name": "Finland",
+        "nodes": 15,
+        "cities": [
+          {
+            "name": "Helsinki",
+            "nodes": 12
+          },
+          {
+            "name": "Turku",
+            "nodes": 3
+          }
+        ]
+      },
+      {
+        "cc": "BG",
+        "name": "Bulgaria",
+        "nodes": 13,
+        "cities": [
+          {
+            "name": "Sofia",
+            "nodes": 10
+          },
+          {
+            "name": "Milan",
+            "nodes": 2
+          },
+          {
+            "name": "Pernik",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "CZ",
+        "name": "Czechia",
+        "nodes": 13,
+        "cities": [
+          {
+            "name": "Brno",
+            "nodes": 4
+          },
+          {
+            "name": "Ločenice",
+            "nodes": 4
+          },
+          {
+            "name": "Třebenice",
+            "nodes": 3
+          },
+          {
+            "name": "Brno-Vinohrady",
+            "nodes": 1
+          },
+          {
+            "name": "Hradec Králové",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "IT",
+        "name": "Italy",
+        "nodes": 13,
+        "cities": [
+          {
+            "name": "Turin",
+            "nodes": 8
+          },
+          {
+            "name": "Milan",
+            "nodes": 4
+          },
+          {
+            "name": "Venafro",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "UA",
+        "name": "Ukraine",
+        "nodes": 13,
+        "cities": [
+          {
+            "name": "Kyiv",
+            "nodes": 10
+          },
+          {
+            "name": "Mykolayiv",
+            "nodes": 2
+          },
+          {
+            "name": "Yenakiieve",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "IS",
+        "name": "Iceland",
+        "nodes": 11,
+        "cities": [
+          {
+            "name": "Reykjavik",
+            "nodes": 8
+          },
+          {
+            "name": "Amsterdam",
+            "nodes": 3
+          }
+        ]
+      },
+      {
+        "cc": "PL",
+        "name": "Poland",
+        "nodes": 10,
+        "cities": [
+          {
+            "name": "Poznan",
+            "nodes": 5
+          },
+          {
+            "name": "Warsaw",
+            "nodes": 2
+          },
+          {
+            "name": "Ciechanów",
+            "nodes": 1
+          },
+          {
+            "name": "Gdansk",
+            "nodes": 1
+          },
+          {
+            "name": "Wroclaw",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "ZA",
+        "name": "South Africa",
+        "nodes": 10,
+        "cities": [
+          {
+            "name": "Cape Town",
+            "nodes": 3
+          },
+          {
+            "name": "Centurion",
+            "nodes": 2
+          },
+          {
+            "name": "Johannesburg",
+            "nodes": 2
+          },
+          {
+            "name": "Kroonstad",
+            "nodes": 1
+          },
+          {
+            "name": "Soweto",
+            "nodes": 1
+          },
+          {
+            "name": "Vereeniging",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "GB",
+        "name": "United Kingdom of Great Britain and Northern Ireland",
+        "nodes": 10,
+        "cities": [
+          {
+            "name": "London",
+            "nodes": 5
+          },
+          {
+            "name": "Barnet",
+            "nodes": 1
+          },
+          {
+            "name": "Bexley",
+            "nodes": 1
+          },
+          {
+            "name": "Kista",
+            "nodes": 1
+          },
+          {
+            "name": "Maidenhead",
+            "nodes": 1
+          },
+          {
+            "name": "Worcester",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "HU",
+        "name": "Hungary",
+        "nodes": 9,
+        "cities": [
+          {
+            "name": "Budapest",
+            "nodes": 5
+          },
+          {
+            "name": "Nyíregyháza",
+            "nodes": 4
+          }
+        ]
+      },
+      {
+        "cc": "SG",
+        "name": "Singapore",
+        "nodes": 9,
+        "cities": [
+          {
+            "name": "Singapore",
+            "nodes": 5
+          },
+          {
+            "name": "Dubai",
+            "nodes": 1
+          },
+          {
+            "name": "Seattle",
+            "nodes": 1
+          },
+          {
+            "name": "Sydney",
+            "nodes": 1
+          },
+          {
+            "name": "Tokyo",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "HK",
+        "name": "Hong Kong",
+        "nodes": 7,
+        "cities": [
+          {
+            "name": "Hong Kong",
+            "nodes": 4
+          },
+          {
+            "name": "Cheung Sha Wan",
+            "nodes": 1
+          },
+          {
+            "name": "Quarry Bay",
+            "nodes": 1
+          },
+          {
+            "name": "Sheung Wan",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "ID",
+        "name": "Indonesia",
+        "nodes": 7,
+        "cities": [
+          {
+            "name": "Cicurug",
+            "nodes": 6
+          },
+          {
+            "name": "Jakarta",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "MD",
+        "name": "Moldova, Republic of",
+        "nodes": 6,
+        "cities": [
+          {
+            "name": "Chisinau",
+            "nodes": 6
+          }
+        ]
+      },
+      {
+        "cc": "MY",
+        "name": "Malaysia",
+        "nodes": 5,
+        "cities": [
+          {
+            "name": "Cyberjaya",
+            "nodes": 2
+          },
+          {
+            "name": "Kuala Lumpur",
+            "nodes": 2
+          },
+          {
+            "name": "Kuching",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "RS",
+        "name": "Serbia",
+        "nodes": 5,
+        "cities": [
+          {
+            "name": "Belgrade",
+            "nodes": 5
+          }
+        ]
+      },
+      {
+        "cc": "CA",
+        "name": "Canada",
+        "nodes": 4,
+        "cities": [
+          {
+            "name": "Kitchener",
+            "nodes": 1
+          },
+          {
+            "name": "Montreal",
+            "nodes": 1
+          },
+          {
+            "name": "San Francisco",
+            "nodes": 1
+          },
+          {
+            "name": "Toronto",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "AU",
+        "name": "Australia",
+        "nodes": 3,
+        "cities": [
+          {
+            "name": "Sydney",
+            "nodes": 2
+          },
+          {
+            "name": "Melbourne",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "BA",
+        "name": "Bosnia and Herzegovina",
+        "nodes": 3,
+        "cities": [
+          {
+            "name": "Sarajevo",
+            "nodes": 3
+          }
+        ]
+      },
+      {
+        "cc": "CL",
+        "name": "Chile",
+        "nodes": 3,
+        "cities": [
+          {
+            "name": "Valdivia",
+            "nodes": 2
+          },
+          {
+            "name": "Santiago",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "HR",
+        "name": "Croatia",
+        "nodes": 3,
+        "cities": [
+          {
+            "name": "Sisak",
+            "nodes": 3
+          }
+        ]
+      },
+      {
+        "cc": "LT",
+        "name": "Lithuania",
+        "nodes": 3,
+        "cities": [
+          {
+            "name": "Vilnius",
+            "nodes": 2
+          },
+          {
+            "name": "Roubaix",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "ES",
+        "name": "Spain",
+        "nodes": 3,
+        "cities": [
+          {
+            "name": "Madrid",
+            "nodes": 3
+          }
+        ]
+      },
+      {
+        "cc": "TW",
+        "name": "Taiwan",
+        "nodes": 3,
+        "cities": [
+          {
+            "name": "Hsinchu",
+            "nodes": 1
+          },
+          {
+            "name": "Kaohsiung",
+            "nodes": 1
+          },
+          {
+            "name": "New Taipei City",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "VN",
+        "name": "Viet Nam",
+        "nodes": 3,
+        "cities": [
+          {
+            "name": "Ho Chi Minh City",
+            "nodes": 1
+          },
+          {
+            "name": "Quận Bình Thạnh",
+            "nodes": 1
+          },
+          {
+            "name": "Quận Năm",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "CR",
+        "name": "Costa Rica",
+        "nodes": 2,
+        "cities": [
+          {
+            "name": "Esparza",
+            "nodes": 1
+          },
+          {
+            "name": "San Pedro",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "EU",
+        "name": "European Union",
+        "nodes": 2,
+        "cities": [
+          {
+            "name": "Stockholm",
+            "nodes": 2
+          }
+        ]
+      },
+      {
+        "cc": "MX",
+        "name": "Mexico",
+        "nodes": 2,
+        "cities": [
+          {
+            "name": "Fuentes del Valle",
+            "nodes": 2
+          }
+        ]
+      },
+      {
+        "cc": "NZ",
+        "name": "New Zealand",
+        "nodes": 2,
+        "cities": [
+          {
+            "name": "Auckland",
+            "nodes": 2
+          }
+        ]
+      },
+      {
+        "cc": "PE",
+        "name": "Peru",
+        "nodes": 2,
+        "cities": [
+          {
+            "name": "Santiago de Surco",
+            "nodes": 2
+          }
+        ]
+      },
+      {
+        "cc": "SC",
+        "name": "Seychelles",
+        "nodes": 2,
+        "cities": [
+          {
+            "name": "Frankfurt am Main",
+            "nodes": 1
+          },
+          {
+            "name": "Victoria",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "TR",
+        "name": "Turkey",
+        "nodes": 2,
+        "cities": [
+          {
+            "name": "Istanbul",
+            "nodes": 2
+          }
+        ]
+      },
+      {
+        "cc": "VG",
+        "name": "Virgin Islands, British",
+        "nodes": 2,
+        "cities": [
+          {
+            "name": "Eygelshoven",
+            "nodes": 2
+          }
+        ]
+      },
+      {
+        "cc": "AZ",
+        "name": "Azerbaijan",
+        "nodes": 1,
+        "cities": [
+          {
+            "name": "Baku",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "BE",
+        "name": "Belgium",
+        "nodes": 1,
+        "cities": [
+          {
+            "name": "Brussels",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "EE",
+        "name": "Estonia",
+        "nodes": 1,
+        "cities": [
+          {
+            "name": "Tallinn",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "IL",
+        "name": "Israel",
+        "nodes": 1,
+        "cities": [
+          {
+            "name": "Tel Aviv",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "JP",
+        "name": "Japan",
+        "nodes": 1,
+        "cities": [
+          {
+            "name": "Osaka",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "KR",
+        "name": "Korea, Republic of",
+        "nodes": 1,
+        "cities": [
+          {
+            "name": "Jung-gu",
+            "nodes": 1
+          }
+        ]
+      },
+      {
+        "cc": "AE",
+        "name": "United Arab Emirates",
+        "nodes": 1,
+        "cities": [
+          {
+            "name": "Abu Dhabi",
+            "nodes": 1
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,199 @@
+name: deploy-site
+
+# Complete Site & Cloudflare Worker Continuous Deployment:
+#   1. Builds site/gh-pages-src static pages & validates assets
+#   2. Syncs built assets into site/api/public and runs Worker/JS/TS/Python tests
+#   3. Optionally applies D1 schema.sql migrations (idempotent)
+#   4. Deploys site/api Cloudflare Worker (manage.oryvex.top, myip.oryvex.top, oryvex.top/api/*)
+#   5. Mirrors static GitHub Pages output to TernuxPJ/OryvexVirtualVP (if MIRROR_GITHUB_TOKEN is set)
+#   6. Runs post-deploy live smoke checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/api/**"
+      - "site/gh-pages-src/**"
+      - "fox-relay/**"
+      - "towix-relay/**"
+  workflow_dispatch:
+    inputs:
+      apply_d1_schema:
+        description: "Apply site/api/schema.sql to remote D1 database (oryvex_site_db)"
+        type: boolean
+        required: false
+        default: false
+      deploy_pages_mirror:
+        description: "Also publish built static site to OryvexVirtualVP gh-pages mirror"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-site-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-verify:
+    name: Build Static Site & Verify Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Build & verify static site (site/gh-pages-src)
+        working-directory: site/gh-pages-src
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm run check:assets
+
+      - name: Sync built static assets into site/api/public
+        run: |
+          set -euo pipefail
+          rm -rf site/api/public/assets/css site/api/public/assets/js
+          cp -R site/gh-pages-src/public/. site/api/public/
+
+      - name: Verify JS syntax, Worker tests & TypeScript typecheck
+        run: |
+          set -euo pipefail
+          node --check site/gh-pages-src/site-src/js/site.js
+          node --check site/api/public/admin.js
+          node --check fox-relay/worker.js
+          node --check towix-relay/worker.js
+          node tools/tests/test_cloudflare_worker.mjs
+          python3 -m unittest discover -s tools/tests -p "test_*.py" -v
+          cd site/api
+          npm ci --no-audit --no-fund
+          npm run typecheck
+
+      - name: Upload built static site artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: built-site-public
+          path: site/gh-pages-src/public
+          if-no-files-found: error
+
+      - name: Upload synced site/api/public artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: synced-api-public
+          path: site/api/public
+          if-no-files-found: error
+
+  deploy-worker:
+    name: Deploy Cloudflare Worker & D1
+    needs: [build-and-verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: site/api
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Download synced site/api/public
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: synced-api-public
+          path: site/api/public
+
+      - name: Install Wrangler
+        run: npm ci --no-audit --no-fund
+
+      - name: Apply D1 schema migration (when requested)
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.apply_d1_schema == 'true' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN secret is not configured."
+            exit 1
+          fi
+          npx wrangler d1 execute oryvex_site_db --remote --file=./schema.sql
+
+      - name: Deploy to Cloudflare Workers
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN secret is not configured."
+            exit 1
+          fi
+          npx wrangler deploy
+
+      - name: Post-deploy live smoke check
+        run: |
+          set -euo pipefail
+          for url in "https://myip.oryvex.top/" "https://manage.oryvex.top/"; do
+            code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 -L "$url")
+            echo "$url -> HTTP $code"
+            if [[ ! "$code" =~ ^(200|204|301|302|401|403)$ ]]; then
+              echo "::error::Post-deploy smoke check failed for $url (HTTP $code)"
+              exit 1
+            fi
+          done
+          echo "Cloudflare Worker deployed and verified cleanly." >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-pages-mirror:
+    name: Mirror Static Site to GitHub Pages (OryvexVirtualVP)
+    needs: [build-and-verify]
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.deploy_pages_mirror != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download built static site
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: built-site-public
+          path: /tmp/oryvex-pages-dist
+
+      - name: Publish static site to OryvexVirtualVP gh-pages
+        env:
+          MIRROR_GITHUB_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MIRROR_GITHUB_TOKEN:-}" ]; then
+            echo "::notice::MIRROR_GITHUB_TOKEN is not set; skipping GitHub Pages mirror sync."
+            exit 0
+          fi
+          MIRROR_REPO="TernuxPJ/OryvexVirtualVP"
+          rm -rf /tmp/pages-repo
+          git clone --depth 1 --branch gh-pages "https://x-access-token:${MIRROR_GITHUB_TOKEN}@github.com/${MIRROR_REPO}.git" /tmp/pages-repo 2>/dev/null || {
+            mkdir -p /tmp/pages-repo
+            cd /tmp/pages-repo
+            git init -b gh-pages
+            git remote add origin "https://x-access-token:${MIRROR_GITHUB_TOKEN}@github.com/${MIRROR_REPO}.git"
+          }
+          cd /tmp/pages-repo
+          find . -maxdepth 1 ! -name '.' ! -name '.git' ! -name 'CNAME' -exec rm -rf {} +
+          cp -R /tmp/oryvex-pages-dist/. .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Static site mirror is already up to date."
+            exit 0
+          fi
+          git commit -m "Deploy static site from OryvexVPN@${GITHUB_SHA::7}"
+          git push origin gh-pages
+          echo "Static site synced to ${MIRROR_REPO} (gh-pages)." >> "$GITHUB_STEP_SUMMARY"
