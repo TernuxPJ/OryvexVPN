@@ -47,6 +47,9 @@ jobs:
             t=$(echo "$out" | awk '{print $2}')
             if [[ "$code" =~ ^(200|204|301|302|401|403)$ ]]; then
               echo "| \`$url\` | $code | ${t}s | PASS |" >> "$GITHUB_STEP_SUMMARY"
+            elif [[ "$code" == "429" ]]; then
+              echo "| \`$url\` | $code | ${t}s | WARN (rate-limited) |" >> "$GITHUB_STEP_SUMMARY"
+              echo "::warning::Endpoint $url returned HTTP 429 (Cloudflare Worker rate/quota limit)"
             else
               echo "| \`$url\` | $code | ${t}s | FAIL |" >> "$GITHUB_STEP_SUMMARY"
               echo "::error::Endpoint $url returned HTTP $code"
