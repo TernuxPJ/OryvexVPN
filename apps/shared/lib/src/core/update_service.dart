@@ -861,7 +861,48 @@ class UpdateService extends ChangeNotifier {
     final psPath = winPath.replaceAll("'", "''");
     final psDir = winDir.replaceAll("'", "''");
 
-    // Mode 1 (Primary): Break away from OryvexVPN's Windows Job Object
+    // Mode 1 (Primary): Launch via a one-shot Interactive Windows Scheduled Task.
+    // Task Scheduler (svchost.exe) spawns the installer in the user's interactive
+    // desktop session completely OUTSIDE OryvexVPN's KILL_ON_JOB_CLOSE Job Object,
+    // so the installer wizard can never be terminated when OryvexVPN closes.
+    final taskName = 'OryvexVPN_Update_${DateTime.now().millisecondsSinceEpoch}';
+    try {
+      final schedScript =
+          "\$ErrorActionPreference = 'Stop'; "
+          "try { Unblock-File -LiteralPath '$psPath' -ErrorAction SilentlyContinue } catch {}; "
+          "\$action = New-ScheduledTaskAction -Execute '$psPath' -WorkingDirectory '$psDir'; "
+          "\$principal = New-ScheduledTaskPrincipal -UserId ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Highest; "
+          "\$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1); "
+          "Register-ScheduledTask -TaskName '$taskName' -Action \$action -Principal \$principal -Settings \$settings -Force | Out-Null; "
+          "Start-ScheduledTask -TaskName '$taskName'; "
+          "Start-Sleep -Milliseconds 1200; "
+          "try { Unregister-ScheduledTask -TaskName '$taskName' -Confirm:\$false -ErrorAction SilentlyContinue } catch {}; "
+          "Write-Output 'SCHED_STARTED';";
+      final encodedSched = _toPowerShellEncodedCommand(schedScript);
+      final schedRes = await Process.run(
+        'powershell.exe',
+        <String>[
+          '-NoProfile',
+          '-NonInteractive',
+          '-WindowStyle',
+          'Hidden',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-EncodedCommand',
+          encodedSched,
+        ],
+      ).timeout(const Duration(seconds: 25));
+      final schedOut = (schedRes.stdout ?? '').toString();
+      if (schedRes.exitCode == 0 && schedOut.contains('SCHED_STARTED')) {
+        return 'launched';
+      }
+    } catch (_) {
+      try {
+        await Process.run('schtasks.exe', <String>['/Delete', '/TN', taskName, '/F']);
+      } catch (_) {}
+    }
+
+    // Mode 2 (Fallback): Break away from OryvexVPN's Windows Job Object
     // (main.cpp sets JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK).
     // Any child started directly inside the Job Object gets terminated the instant
     // OryvexVPN exits. Spawning a hidden PowerShell broker with CREATE_BREAKAWAY_FROM_JOB
@@ -1013,18 +1054,7 @@ public static class OxJobBreakaway {
       } catch (_) {}
     }
 
-    // Mode 2 (Fallback): Launch via explorer.exe — delegates to the existing desktop
-    // Explorer shell process (which lives outside OryvexVPN's Job Object), so the
-    // installer survives after OryvexVPN exits.
-    try {
-      await Process.start(
-        'explorer.exe',
-        <String>[winPath],
-        mode: ProcessStartMode.detached,
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 2200));
-      return 'launched';
-    } catch (_) {}
+    // If both Mode 1 & Mode 2 fail, fall back safely to opening Explorer folder without exiting.
 
     return 'failed';
   }
@@ -1115,6 +1145,14 @@ public static class OxJobBreakaway {
         if (_disposed) return;
         downloadPhase = UpdateDownloadPhase.downloaded;
         installNotice = 'Could not auto-launch installer. Click Open Folder to run it manually.';
+        _notify();
+        return;
+      }
+
+      if (Platform.isWindows) {
+        if (_disposed) return;
+        downloadPhase = UpdateDownloadPhase.downloaded;
+        installNotice = 'Installer opened — follow the setup wizard to complete the update.';
         _notify();
         return;
       }

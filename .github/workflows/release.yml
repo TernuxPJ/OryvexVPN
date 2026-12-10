@@ -156,10 +156,22 @@ jobs:
           fail_on_unmatched_files: true
           files: dist/*
           body: |
-            ## Download OryvexVPN
+            ## What's New in OryvexVPN
 
-            - Windows 10 / 11 (x64): Setup (`.exe`) and Portable (`.zip`).
-            - Android 7.0+ (all mobiles): Universal APK, ARM64-v8a (64-bit), and ARMv7a (32-bit).
+            ### 2 New Built-In Connection Engines (11 Total)
+            - **Astral (`Astral Core`)** — Multi-carrier adaptive engine supporting **MASQUE**, **WireGuard**, **Gool**, and **MIM** carriers with **45+ exit countries** (with flags), inline Pulse-grade tuning controls (Core Mode, H2/H3, TLS Fragment), a dedicated **Astral Core** section in Settings, and automated 12-hour server directory sync via the `OryvexVirtualVP` mirror.
+            - **Veylo** — Serverless local privacy shield with Per-App Firewall, encrypted DNS (**DoH / DoT / ODoH / DNSCrypt**), and offline ad/tracker blocklists.
+
+            ### Bug Fixes & Improvements
+            - **Windows Installer & In-App Updater Fixed:** Resolved an issue where clicking **Open** on a downloaded update caused both the app and the setup wizard to close immediately. The installer now launches outside the app's Windows Job Object via an interactive Task Scheduler handoff, always displays the full interactive Inno Setup wizard (Welcome -> Directory -> Tasks -> Ready -> Finish), and cleanly stops running Oryvex binaries only when installation begins.
+            - **Windows Port Conflict Prevention:** Changed default local proxy ports to `10808` (SOCKS5) and `10809` (HTTP) to avoid Windows Hyper-V / WSL2 `excludedportrange` conflicts, with automatic stale-core cleanup and dynamic free-port fallback.
+            - **Real Connectivity Verification Toggle:** Added **Before Connect: Test Real Connection (ON / OFF)** so you can verify live outbound connectivity before reporting Connected.
+            - **Android Play Protect Hardening:** Removed `REQUEST_INSTALL_PACKAGES` and set `android:allowBackup="false"` to prevent false Play Protect warnings during APK installation.
+            - **Theme, Assets & Site Sync:** Refreshed UI theme polish, updated `oryvex.top` to reflect all 11 routing engines, and synced repository banners and protocol icons.
+
+            ## Download OryvexVPN
+            - **Windows 10 / 11 (x64):** Setup Installer (`.exe`) and Portable Archive (`.zip`).
+            - **Android 7.0+ (all devices):** Universal APK, ARM64-v8a (64-bit), and ARMv7a (32-bit).
 
             Fox is an unofficial Firefox Account VPN client and is not made,
             endorsed or supported by Mozilla. Service availability and account
@@ -169,8 +181,8 @@ jobs:
 
       - name: Mirror Windows Installer & Android APKs to OryvexVirtualVP
         env:
-          GH_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN }}
-          MIRROR_GITHUB_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN || secrets.MIRROR_PAT }}
+          MIRROR_GITHUB_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN || secrets.MIRROR_PAT }}
           RELEASE_TAG: ${{ github.ref_name }}
           IS_PRERELEASE: ${{ steps.chan.outputs.prerelease }}
         shell: bash
@@ -192,6 +204,17 @@ jobs:
           NOTES=$(cat <<EOF
           ## OryvexVPN ${RELEASE_TAG} (Official Mirror)
 
+          ### 2 New Connection Engines (11 Total)
+          - **Astral (\`Astral Core\`)** — Multi-carrier engine (**MASQUE / WireGuard / Gool / MIM**), 45+ exit countries with flags, Pulse-grade tuning controls, dedicated Settings section, and automated 12h mirror sync.
+          - **Veylo** — Serverless local shield (Per-App Firewall, DoH/DoT/ODoH/DNSCrypt, offline blocklists).
+
+          ### Key Bug Fixes
+          - Fixed Windows installer & in-app updater closing immediately on launch (interactive wizard + Job Object escape).
+          - Fixed Windows Hyper-V/WSL2 port conflicts (default ports \`10808\` / \`10809\` + auto-kill stale core + free-port fallback).
+          - Added **Before Connect: Test Real Connection (ON / OFF)** toggle.
+          - Fixed Android Play Protect false warning (\`REQUEST_INSTALL_PACKAGES\` removed + \`allowBackup="false"\`).
+
+          ### Downloads
           - **Windows 10/11 (x64):** Setup Installer (\`.exe\`)
           - **Android 7.0+:** Universal, ARM64-v8a, and ARMv7a APKs (\`.apk\`)
           - **Verification:** \`SHA256SUMS.txt\` & \`release-manifest.json\`
@@ -207,7 +230,7 @@ jobs:
           fi
           if gh release view "$RELEASE_TAG" --repo "$MIRROR_REPO" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" mirror_dist/* --repo "$MIRROR_REPO" --clobber
-            gh release edit "$RELEASE_TAG" --repo "$MIRROR_REPO" "${EXTRA_FLAGS[@]}"
+            gh release edit "$RELEASE_TAG" --repo "$MIRROR_REPO" --notes "$NOTES" "${EXTRA_FLAGS[@]}"
           else
             gh release create "$RELEASE_TAG" mirror_dist/* \
               --repo "$MIRROR_REPO" \

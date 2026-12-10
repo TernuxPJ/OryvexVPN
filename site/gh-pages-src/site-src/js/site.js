@@ -973,9 +973,9 @@
     if (!rel) return;
     const tag = rel.tag ? (rel.tag.startsWith('v') ? rel.tag : `v${rel.tag}`) : '';
     const relPageUrl = 'https://github.com/TernuxPJ/OryvexVirtualVP/releases/latest';
-    if (tag) {
-      document.querySelectorAll('[data-live-version]').forEach((el) => { el.textContent = tag; });
-    }
+    document.querySelectorAll('[data-live-version]').forEach((el) => {
+      el.textContent = tag || 'Latest';
+    });
     const pubDate = String(rel.publishedAt || rel.published_at || '').slice(0, 10);
     if (pubDate) {
       document.querySelectorAll('[data-live-release-date]').forEach((el) => { el.textContent = ` · ${pubDate}`; });

@@ -23,6 +23,11 @@ AppSupportURL=https://oryvex.top
 AppUpdatesURL=https://oryvex.top/downloads
 DefaultDirName={autopf}\OryvexVPN
 DefaultGroupName=OryvexVPN
+UsePreviousAppDir=yes
+DisableWelcomePage=no
+DisableDirPage=no
+DisableReadyPage=no
+DisableFinishedPage=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
@@ -32,13 +37,12 @@ OutputBaseFilename={#OUT_BASE}
 SetupIconFile=assets\app.ico
 UninstallDisplayIcon={app}\OryvexVPN.exe
 WizardStyle=modern
-WizardResizable=yes
 WizardImageFile=assets\inno-welcome.bmp
 WizardSmallImageFile=assets\inno-small.bmp
 Compression=lzma2/max
 SolidCompression=yes
-CloseApplications=force
-CloseApplicationsFilter=*.exe
+CloseApplications=yes
+CloseApplicationsFilter=OryvexVPN.exe,oryvexcore.exe,xray.exe,fox-core.exe,oryvex-bypass.exe
 RestartApplications=no
 ChangesEnvironment=no
 MinVersion=10.0
@@ -62,4 +66,21 @@ Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Win
 Filename: "{app}\OryvexVPN.exe"; Description: "Launch OryvexVPN"; Flags: nowait postinstall skipifsilent shellexec
 
 [UninstallRun]
-Filename: "taskkill.exe"; Parameters: "/F /IM OryvexVPN.exe /IM oryvexcore.exe /IM xray.exe"; Flags: runhidden; RunOnceId: "KillOryvexOnUninstall"
+Filename: "taskkill.exe"; Parameters: "/F /IM OryvexVPN.exe /IM oryvexcore.exe /IM xray.exe /IM fox-core.exe /IM oryvex-bypass.exe"; Flags: runhidden; RunOnceId: "KillOryvexOnUninstall"
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Result := '';
+  Exec(
+    ExpandConstant('{sys}\taskkill.exe'),
+    '/F /IM OryvexVPN.exe /IM oryvexcore.exe /IM xray.exe /IM fox-core.exe /IM oryvex-bypass.exe',
+    '',
+    SW_HIDE,
+    ewWaitUntilTerminated,
+    ResultCode
+  );
+  Sleep(400);
+end;

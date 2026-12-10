@@ -22,7 +22,7 @@ import 'package:oryvex_shared/src/ui/theme.dart';
 void main() {
   test('default settings build a prompt-free command line', () {
     final args = buildCoreArgs(CoreSettings()..protocol = 'masque', configPath: '/tmp/o.toml', android: true);
-    expect(args, containsAllInOrder(['--config', '/tmp/o.toml', '--bind', '127.0.0.1:1819']));
+    expect(args, containsAllInOrder(['--config', '/tmp/o.toml', '--bind', '127.0.0.1:10808']));
     expect(args, containsAll(['--protocol', 'masque', '--scan', 'balanced', '-4', '--h2']));
     expect(args, contains('--quick-reconnect'));
   });
@@ -195,7 +195,7 @@ void main() {
     final plan = ConnectionPlan.of(s, android: false)..begin();
     expect(plan.steps.map((x) => x.id), ['fox', 'ready']);
     plan.ingest('[*] Fox service starting');
-    plan.ingest('[+] socks5 server listening on 127.0.0.1:1819');
+    plan.ingest('[+] socks5 server listening on 127.0.0.1:10808');
     expect(plan.steps.every((x) => x.status == StepStatus.done), isTrue);
   });
 
@@ -209,22 +209,22 @@ void main() {
   test('Windows Bypass automatically gets an HTTP listener for the system proxy', () {
     final s = CoreSettings()..protocol = 'bypass';
     final windows = buildCoreArgs(s, configPath: 'x', android: false);
-    expect(windows, containsAll(['--http-proxy', '127.0.0.1:1820']));
+    expect(windows, containsAll(['--http-proxy', '127.0.0.1:10809']));
     expect(s.hasHttpProxyListener(android: false), isTrue);
-    expect(s.portsInUse(android: false), {'SOCKS5': 1819, 'HTTP': 1820});
+    expect(s.portsInUse(android: false), {'SOCKS5': 10808, 'HTTP': 10809});
 
     // Android routes traffic through VpnService and must not bind the extra Windows listener.
     final android = buildCoreArgs(s, configPath: 'x', android: true);
     expect(android, isNot(contains('--http-proxy')));
     expect(s.hasHttpProxyListener(android: true), isFalse);
-    expect(s.portsInUse(android: true), {'SOCKS5': 1819});
+    expect(s.portsInUse(android: true), {'SOCKS5': 10808});
   });
 
   test('an automatic Windows Bypass HTTP-port collision is caught before launch', () {
     final s = CoreSettings()
       ..protocol = 'bypass'
-      ..socksPort = 1820;
-    expect(s.problem(android: false), contains('both want port 1820'));
+      ..socksPort = 10809;
+    expect(s.problem(android: false), contains('both want port 10809'));
     expect(s.problem(android: true), isNull);
   });
 
@@ -233,7 +233,7 @@ void main() {
       ..protocol = 'wg'
       ..systemProxy = true;
     final windows = buildCoreArgs(s, configPath: 'x', android: false);
-    expect(windows, containsAll(['--http-proxy', '127.0.0.1:1820']));
+    expect(windows, containsAll(['--http-proxy', '127.0.0.1:10809']));
     final android = buildCoreArgs(s, configPath: 'x', android: true);
     expect(android, isNot(contains('--http-proxy')));
   });
@@ -258,7 +258,7 @@ void main() {
     final plan = ConnectionPlan.of(CoreSettings()..protocol = 'bypass', android: false)..begin();
     expect(plan.steps.map((x) => x.id), ['start', 'bypass', 'ready']);
     plan.ingest('[*] starting the bypass engine from /x/oryvex-bypass');
-    plan.ingest('[+] socks5 server listening on 127.0.0.1:1819');
+    plan.ingest('[+] socks5 server listening on 127.0.0.1:10808');
     plan.ingest('[+] bypass is ready; 127.0.0.1:1819 reaches the internet directly');
     expect(plan.steps.every((x) => x.status == StepStatus.done), isTrue);
   });

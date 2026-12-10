@@ -160,7 +160,7 @@ jobs:
 
       - name: Publish static site (gh-pages) & mirror data (main) to OryvexVirtualVP
         env:
-          MIRROR_GITHUB_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN }}
+          MIRROR_GITHUB_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN || secrets.MIRROR_PAT }}
         run: |
           set -euo pipefail
           if [ -z "${MIRROR_GITHUB_TOKEN:-}" ]; then
