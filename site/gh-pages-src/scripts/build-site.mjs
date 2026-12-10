@@ -1309,7 +1309,7 @@ function buildStatus() {
         </div>
         <details class="faq-item mt-8">
           <summary>How we check service health</summary>
-          <div class="faq-body"><p class="t-small">Each component is probed live against the Cloudflare edge worker, D1 database, release mirror feed, and bypass directory. Raw JSON is available at <a href="/api/health">/api/health</a>.</p></div>
+          <div class="faq-body"><p class="t-small">Each component is probed live against the static edge API, Astral Core &amp; Towix jsDelivr mirrors, and GitHub Releases feed. Raw JSON is available at <a href="/api/health">/api/health</a>.</p></div>
         </details>
       </div>
     </section>`;

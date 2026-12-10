@@ -1193,26 +1193,37 @@
       }
 
       try {
-        const [exitsP, releaseP] = await Promise.all([
+        const [exitsP, astralP, releaseP] = await Promise.all([
           probeUrl(`${MIRROR_BASES[0]}/tor-exits-cities.json`, true),
+          probeUrl(`${MIRROR_BASES[0]}/astral-countries.json`, true),
           probeUrl(`${GH_RELEASES_API}/latest`, true),
         ]);
-        const bypassP = { ok: true, latencyMs: exitsP.latencyMs || 0 };
+        const primaryOk = primaryStatus >= 200 && primaryStatus < 400;
         const relayCount = exitsP.data?.total_relays || exitsP.data?.countries?.length || 0;
+        const astralCountries = Array.isArray(astralP.data?.countries) ? astralP.data.countries.length : 0;
+        const astralServers = astralP.data?.total_servers || 0;
         const relTag = releaseP.data?.tag_name || releaseP.data?.tag || 'Latest';
-        const fallbackList = [
+        const liveList = [
           {
-            name: 'Primary Edge API (oryvex.top)',
-            status: 'degraded',
-            statusLabel: 'Mirror Active',
-            description: 'Primary Cloudflare Worker is temporarily rate-limited or offloaded; traffic is seamlessly served via Mirror CDN.',
-            detail: primaryStatus ? `Primary HTTP ${primaryStatus} · Automatic failover` : 'Automatic mirror failover',
+            name: 'Primary Edge & Static API (oryvex.top)',
+            status: primaryOk ? 'operational' : 'degraded',
+            statusLabel: primaryOk ? 'Operational' : 'Degraded',
+            description: 'Static web frontend, manifests, notices, and changelogs served via GitHub Pages & Cloudflare Edge.',
+            detail: primaryOk ? `HTTP ${primaryStatus} · Edge CDN live` : 'Edge probe failed',
+          },
+          {
+            name: 'Astral Core Directory (jsDelivr Mirror)',
+            status: astralP.ok ? 'operational' : 'degraded',
+            statusLabel: astralP.ok ? 'Operational' : 'Degraded',
+            description: 'Automated 12-hour Astral Core country & server directory mirrored on OryvexVirtualVP.',
+            detail: astralP.ok && astralCountries ? `${astralCountries} countries · ${astralServers} servers` : 'Mirror feed',
+            latencyMs: astralP.ms,
           },
           {
             name: 'Towix Exit Directory (jsDelivr Mirror)',
             status: exitsP.ok ? 'operational' : 'degraded',
             statusLabel: exitsP.ok ? 'Operational' : 'Degraded',
-            description: 'Global Tor/Towix exit node directory served directly from jsDelivr CDN.',
+            description: 'Global Towix exit node directory served directly from jsDelivr CDN.',
             detail: exitsP.ok && relayCount ? `${relayCount} relays synced` : 'Mirror feed',
             latencyMs: exitsP.ms,
           },
@@ -1224,20 +1235,12 @@
             detail: releaseP.ok ? `Release ${relTag}` : 'GitHub Releases API',
             latencyMs: releaseP.ms,
           },
-          {
-            name: 'Bypass & Changelog Mirror (jsDelivr)',
-            status: bypassP.ok ? 'operational' : 'degraded',
-            statusLabel: bypassP.ok ? 'Operational' : 'Degraded',
-            description: 'Route bypass lists and changelog feeds mirrored on OryvexVirtualVP.',
-            detail: bypassP.ok ? 'CDN edge cache live' : 'Mirror check failed',
-            latencyMs: bypassP.ms,
-          },
         ];
-        const mirrorsOk = exitsP.ok && releaseP.ok && bypassP.ok;
+        const allOk = primaryOk && exitsP.ok && astralP.ok && releaseP.ok;
         renderStatusCards(
-          fallbackList,
-          mirrorsOk ? 'Mirror Fallback Operational' : 'Partial Mirror Degradation',
-          mirrorsOk ? 'pill pill-ok' : 'pill pill-warn'
+          liveList,
+          allOk ? 'All monitored systems operational' : 'Some mirror feeds are syncing',
+          allOk ? 'pill pill-ok' : 'pill pill-warn'
         );
       } catch (err) {
         console.error('[status:mirror]', err);
