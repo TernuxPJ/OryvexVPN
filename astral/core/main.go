@@ -277,66 +277,17 @@ func main() {
 		fmt.Printf("[*] astral: targeting exit region %s\n", reg)
 	}
 
-	if hl := strings.TrimSpace(*httpListen); hl != "" {
-		if err := startHTTPBridge(ctx, hl, socksAP.String()); err != nil {
-			fmt.Fprintf(os.Stderr, "[-] astral: http proxy failed on %s: %v\n", hl, err)
-			os.Exit(1)
-		}
-		fmt.Printf("[+] http proxy listening on %s\n", hl)
-	}
-
-	// Probe real internet reachability through the local SOCKS5 listener so the UI
-	// only transitions to Connected after Astral Core's tunnel actually passes traffic.
-	go func() {
-		targets := []struct {
-			addr string
-			host string
-		}{
-			{"cp.cloudflare.com:80", "cp.cloudflare.com"},
-			{"connectivitycheck.gstatic.com:80", "connectivitycheck.gstatic.com"},
-		}
-		deadline := time.Now().Add(180 * time.Second)
-		attempt := 0
-		for time.Now().Before(deadline) {
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(1200 * time.Millisecond):
-			}
-			dialer, err := proxy.SOCKS5("tcp", socksAP.String(), nil, &net.Dialer{Timeout: 5 * time.Second})
-			if err != nil {
-				continue
-			}
-			t := targets[attempt%len(targets)]
-			attempt++
-			conn, err := dialer.Dial("tcp", t.addr)
-			if err != nil {
-				continue
-			}
-			_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
-			req := fmt.Sprintf("GET /generate_204 HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", t.host)
-			_, werr := conn.Write([]byte(req))
-			buf := make([]byte, 32)
-			n := 0
-			var rerr error
-			if werr == nil {
-				n, rerr = conn.Read(buf)
-			}
-			_ = conn.Close()
-			if werr == nil && rerr == nil && n > 0 && strings.HasPrefix(string(buf[:n]), "HTTP/") {
-				fmt.Printf("[+] socks5 server listening on %s\n", socksAP.String())
-				fmt.Println("[+] astral core tunnel ready")
-				return
-			}
-		}
-	}()
-
 	logger := slog.New(&astralHandler{level: slog.LevelInfo})
 	const maxAttempts = 3
+	started := false
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		err := psiphon.RunPsiphon(ctx, logger, upstreamAP, *dataDir, socksAP, reg)
-		if err == nil || ctx.Err() != nil {
+		if err == nil {
+			started = true
 			break
+		}
+		if ctx.Err() != nil {
+			return
 		}
 		msg := sanitize(err.Error())
 		if attempt < maxAttempts && strings.Contains(strings.ToLower(msg), "timeout") {
@@ -351,4 +302,49 @@ func main() {
 		fmt.Fprintf(os.Stderr, "[-] astral: %s\n", msg)
 		os.Exit(1)
 	}
+	if !started {
+		if ctx.Err() != nil {
+			return
+		}
+		os.Exit(1)
+	}
+
+	// Verify the local SOCKS5 port is accepting connections before exposing the HTTP
+	// bridge and signaling readiness (matching OryvexPulse's connect lifecycle).
+	listenDeadline := time.Now().Add(15 * time.Second)
+	socksReady := false
+	for time.Now().Before(listenDeadline) {
+		if ctx.Err() != nil {
+			return
+		}
+		if c, derr := net.DialTimeout("tcp", socksAP.String(), 800*time.Millisecond); derr == nil {
+			_ = c.Close()
+			socksReady = true
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	if !socksReady {
+		fmt.Fprintf(os.Stderr, "[-] astral: socks5 listener did not open on %s\n", socksAP.String())
+		os.Exit(1)
+	}
+
+	if hl := strings.TrimSpace(*httpListen); hl != "" {
+		if err := startHTTPBridge(ctx, hl, socksAP.String()); err != nil {
+			fmt.Fprintf(os.Stderr, "[-] astral: http proxy failed on %s: %v\n", hl, err)
+			os.Exit(1)
+		}
+		fmt.Printf("[+] http proxy listening on %s\n", hl)
+	}
+
+	fmt.Printf("[+] socks5 server listening on %s\n", socksAP.String())
+	fmt.Println("[+] astral core tunnel ready")
+
+	// psiphon.RunPsiphon returns nil as soon as the tunnel establishes; keep the
+	// process alive until SIGINT/SIGTERM so the tunnel and HTTP bridge stay up.
+	<-ctx.Done()
 }

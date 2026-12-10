@@ -787,6 +787,7 @@ try {
     _emit(s, '[*] astral: starting Astral Core (${mode == 'only' ? 'Direct' : settings.astralCarrier.toUpperCase()} · ${region.isEmpty ? 'Auto' : region})');
 
     final readyCompleter = Completer<bool>();
+    var exitedEarly = false;
     for (final stream in [proc.stdout, proc.stderr]) {
       s.subs.add(stream
           .transform(const Utf8Decoder(allowMalformed: true))
@@ -800,7 +801,10 @@ try {
               }
             },
             onDone: () {
-              if (!readyCompleter.isCompleted) readyCompleter.complete(false);
+              if (!readyCompleter.isCompleted) {
+                exitedEarly = true;
+                readyCompleter.complete(false);
+              }
               _streamDone(s);
             },
             onError: (_) {},
@@ -810,23 +814,35 @@ try {
 
     if (!Platform.isWindows) {
       unawaited(proc.exitCode.then((code) {
-        if (!readyCompleter.isCompleted) readyCompleter.complete(false);
+        if (!readyCompleter.isCompleted) {
+          exitedEarly = true;
+          readyCompleter.complete(false);
+        }
         _finish(s, code);
       }, onError: (_) {
-        if (!readyCompleter.isCompleted) readyCompleter.complete(false);
+        if (!readyCompleter.isCompleted) {
+          exitedEarly = true;
+          readyCompleter.complete(false);
+        }
         _finish(s, null);
       }));
     }
 
+    var timedOut = false;
     final tunnelReady = await readyCompleter.future.timeout(
-      const Duration(seconds: 100),
-      onTimeout: () => false,
+      const Duration(seconds: 120),
+      onTimeout: () {
+        timedOut = true;
+        return false;
+      },
     );
     if (identical(_current, s) && s.alive) {
       if (!tunnelReady) {
         await _stopSession(s);
         throw BackendException(
-          'Astral Core did not establish a tunnel within 100s. Try Auto region or another carrier.',
+          exitedEarly && !timedOut
+              ? 'Astral Core stopped before establishing a tunnel. Check logs or try Auto region / another carrier.'
+              : 'Astral Core did not establish a tunnel within 120s. Try Auto region or another carrier.',
         );
       }
       if (wantHttp) {
