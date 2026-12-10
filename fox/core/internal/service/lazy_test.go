@@ -171,6 +171,7 @@ func runLazyDaemon(t *testing.T) (*Daemon, *lazyFixture) {
 	t.Cleanup(func() {
 		d.Shutdown()
 		<-done
+		time.Sleep(150 * time.Millisecond)
 	})
 	waitMessage(t, d, PhaseRunning, "Proxy running")
 	return d, f
