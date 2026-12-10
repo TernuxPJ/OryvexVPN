@@ -212,12 +212,16 @@ jobs:
               cp -R "/tmp/oryvex-pages-dist/${dir}" "$dir"
             fi
           done
-          mkdir -p fox-relay towix-relay
+          mkdir -p fox-relay towix-relay astral-relay mirror
           cp "${GITHUB_WORKSPACE}/fox-relay/worker.js" fox-relay/worker.js
           cp "${GITHUB_WORKSPACE}/towix-relay/worker.js" towix-relay/worker.js
+          cp "${GITHUB_WORKSPACE}/astral-relay/worker.js" astral-relay/worker.js
+          cp "${GITHUB_WORKSPACE}/fox-relay/worker.js" mirror/fox-relay-worker.js
+          cp "${GITHUB_WORKSPACE}/towix-relay/worker.js" mirror/towix-relay-worker.js
+          cp "${GITHUB_WORKSPACE}/astral-relay/worker.js" mirror/astral-relay-worker.js
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add notice maintenance changelogs mirror fox-relay/worker.js towix-relay/worker.js
+          git add notice maintenance changelogs mirror fox-relay/worker.js towix-relay/worker.js astral-relay/worker.js
           if ! git diff --cached --quiet; then
             git commit -m "Sync notice/maintenance/changelogs/mirror from OryvexVPN@${GITHUB_SHA::7}"
             git push origin main

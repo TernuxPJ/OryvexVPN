@@ -320,6 +320,18 @@ jobs:
           CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o ../../apps/android-src/android/app/src/main/jniLibs/armeabi-v7a/liboryvex_astral.so .
           chmod +x ../../apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_astral.so ../../apps/android-src/android/app/src/main/jniLibs/armeabi-v7a/liboryvex_astral.so
 
+      - name: Bundle OryvexPulse-style Aether + Psiphon Core & Signed Server List (Android arm64-v8a)
+        working-directory: .
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/aether-android apps/android-src/android/app/src/main/jniLibs/arm64-v8a apps/android-src/android/app/src/main/assets
+          bash tools/fetch-aether-bundle.sh linux-arm64 /tmp/aether-android
+          cp /tmp/aether-android/core/oryvex-core apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_aether.so
+          [ -f /tmp/aether-android/core/psiphon-tunnel-core ] && cp /tmp/aether-android/core/psiphon-tunnel-core apps/android-src/android/app/src/main/jniLibs/arm64-v8a/libpsiphon_tunnel_core.so
+          cp /tmp/aether-android/psiphon_servers.dat apps/android-src/android/app/src/main/assets/psiphon_servers.dat
+          chmod 755 apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_aether.so apps/android-src/android/app/src/main/jniLibs/arm64-v8a/libpsiphon_tunnel_core.so || true
+          rm -rf /tmp/aether-android
+
       - name: Clean Fox build caches before Gradle
         working-directory: .
         run: |
@@ -566,6 +578,18 @@ jobs:
             echo "ERROR: oryvex-astral.exe panicked on startup!"
             exit 1
           fi
+
+      - name: Bundle OryvexPulse-style Aether + Psiphon Core & Signed Server List (Windows x64)
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/aether-win stage/core
+          bash tools/fetch-aether-bundle.sh windows-64 /tmp/aether-win
+          cp /tmp/aether-win/core/oryvex-core.exe stage/core/oryvex-aether.exe
+          [ -f /tmp/aether-win/core/psiphon-tunnel-core.exe ] && cp /tmp/aether-win/core/psiphon-tunnel-core.exe stage/core/psiphon-tunnel-core.exe
+          cp /tmp/aether-win/psiphon_servers.dat stage/core/psiphon_servers.dat
+          rm -rf /tmp/aether-win
 
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

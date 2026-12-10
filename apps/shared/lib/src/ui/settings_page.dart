@@ -562,6 +562,19 @@ class _SettingsPageState extends State<SettingsPage> {
               mono: true,
               onChanged: (v) => set((x) => x.towixRelayUrl = v.trim()),
             ),
+            SwitchRow(
+              title: 'Use personal Astral Relay (Optional)',
+              subtitle: 'Route Astral ECH DoH (--ech-dns) and signed server list sync through your own Cloudflare Worker.',
+              value: s.astralRelayEnabled,
+              onChanged: (v) => set((x) => x.astralRelayEnabled = v),
+            ),
+            FieldRow(
+              label: 'Astral Relay URL',
+              hint: 'https://oryvex-astral-xxxx.workers.dev/?secret=...',
+              value: s.astralRelayUrl,
+              mono: true,
+              onChanged: (v) => set((x) => x.astralRelayUrl = v.trim()),
+            ),
           ],
         );
 

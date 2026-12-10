@@ -28,6 +28,7 @@ import 'widgets/astral_controls.dart';
 import 'widgets/fox_controls.dart';
 import 'widgets/lan_share_modal.dart';
 import 'widgets/network_doctor_modal.dart';
+import 'widgets/astral_relay_card.dart';
 import 'widgets/towix_relay_card.dart';
 
 /// The Connect page: a connection panel (where you stand, the orb, one action) beside a live
@@ -1029,6 +1030,8 @@ class _RouteAndMode extends StatelessWidget {
           if (s.astralOnly) ...[
             const SizedBox(height: 18),
             AstralControls(controller: c),
+            const SizedBox(height: 14),
+            AstralRelayCard(controller: c),
           ],
           if (s.foxOnly) ...[
             const SizedBox(height: 18),

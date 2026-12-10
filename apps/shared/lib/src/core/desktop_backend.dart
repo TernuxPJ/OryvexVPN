@@ -637,6 +637,209 @@ try {
     await Future<void>.delayed(const Duration(milliseconds: 250));
   }
 
+  String? _prepareAstralEntries(String cDir, String astralDirPath) {
+    final outFile = File('$astralDirPath${_sep}psiphon_entries.txt');
+    if (outFile.existsSync() && outFile.lengthSync() > 1000) return outFile.path;
+    final datCandidates = <String>[
+      '$cDir${_sep}psiphon_servers.dat',
+      '$astralDirPath${_sep}psiphon_servers.dat',
+    ];
+    for (final p in datCandidates) {
+      final f = File(p);
+      if (!f.existsSync()) continue;
+      try {
+        final raw = f.readAsBytesSync();
+        final decoded = utf8.decode(ZLibCodec().decode(raw), allowMalformed: true);
+        final obj = jsonDecode(decoded);
+        if (obj is Map && obj['data'] is String) {
+          final lines = (obj['data'] as String)
+              .split('\n')
+              .map((l) => l.trim())
+              .where((l) => l.isNotEmpty)
+              .toList();
+          if (lines.length >= 20) {
+            outFile.writeAsStringSync(lines.join('\n'), flush: true);
+            return outFile.path;
+          }
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  Future<void> _startAstralPulseSession(
+    CoreSettings settings,
+    int run,
+    int targetRun,
+    String aetherBin,
+    String psiphonBin,
+    Directory astralDir,
+    String cDir,
+  ) async {
+    final mode = settings.astralCoreMode.trim().toLowerCase();
+    final host = settings.shareLan ? '0.0.0.0' : '127.0.0.1';
+    final wantHttp = settings.hasHttpProxyListener(android: false);
+    final region = settings.astralRegion.trim().toUpperCase();
+    final carrier = const <String>{'masque', 'wg', 'gool', 'mim'}.contains(settings.astralCarrier)
+        ? settings.astralCarrier
+        : 'masque';
+    final storeDir = Directory('${astralDir.path}${_sep}psiphon-store');
+    if (!await storeDir.exists()) await storeDir.create(recursive: true);
+    try {
+      final lock = File('${storeDir.path}${_sep}psiphon.boltdb.lock');
+      if (lock.existsSync()) lock.deleteSync();
+    } catch (_) {}
+
+    final innerBindPort = (mode == 'chain')
+        ? (await _pickRandomFreePort(avoid: <int>{settings.socksPort, settings.httpPort, settings.torPort}) ?? 18725)
+        : settings.socksPort;
+    if (targetRun != _latestRun) return;
+
+    final entriesPath = _prepareAstralEntries(cDir, astralDir.path);
+    final args = <String>['--bind', '$host:$innerBindPort'];
+    if (mode != 'only') {
+      args.addAll(['--protocol', carrier, '--scan', settings.astralScan, '--ip', settings.astralIp]);
+      if (usesMasqueCarrier(carrier)) {
+        final sni = settings.astralMasqueSni.trim().isEmpty ? 'chatgpt.com' : settings.astralMasqueSni.trim();
+        args.addAll(['--masque-sni', sni]);
+        if (settings.astralTransport == 'h2' || mode == 'reverse') {
+          args.add('--h2');
+        }
+        if (settings.astralFragment) {
+          args.addAll(['--fragment', '--fragment-size', '10-30', '--fragment-delay', '10-20']);
+        }
+      }
+      args.add('--quick-reconnect');
+    }
+    if (mode == 'only') {
+      args.add('--psiphon-only');
+      if (wantHttp) args.addAll(['--psiphon-http', '$host:${settings.httpPort}']);
+    } else if (mode == 'reverse') {
+      args.addAll(['--psiphon-reverse', '--psiphon-bind', '127.0.0.1:0']);
+      if (wantHttp) args.addAll(['--http-proxy', '$host:${settings.httpPort}']);
+    } else {
+      args.addAll(['--psiphon', '--psiphon-bind', '$host:${settings.socksPort}']);
+      if (wantHttp) args.addAll(['--psiphon-http', '$host:${settings.httpPort}']);
+    }
+    args.addAll(['--psiphon-mode', 'direct']);
+    if (region.length == 2) {
+      args.addAll(['--psiphon-region', region]);
+    }
+    if (entriesPath != null) {
+      args.addAll(['--psiphon-server-entries', entriesPath]);
+    }
+    args.addAll(['--log-level', 'info']);
+
+    final env = <String, String>{
+      'AETHER_PSIPHON_BIN': psiphonBin,
+      'AETHER_PSIPHON_DIR': storeDir.path,
+      'NO_COLOR': '1',
+      'RUST_LOG_STYLE': 'never',
+    };
+
+    final Process proc;
+    try {
+      proc = await Process.start(
+        aetherBin,
+        args,
+        workingDirectory: astralDir.path,
+        environment: env,
+        mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
+      );
+    } on ProcessException catch (e) {
+      throw BackendException('Could not start Astral Engine: ${e.message}');
+    }
+
+    final proxyHostPort = Platform.isWindows && settings.systemProxy ? '127.0.0.1:${settings.httpPort}' : null;
+    final s = _Session(
+      run,
+      proc,
+      systemProxyHostPort: proxyHostPort,
+      proxyOverrides: settings.windowsProxyOverrides,
+    );
+    _current = s;
+    _recent.clear();
+    unawaited(proc.stdin.close().catchError((_) {}));
+    _emit(s, '[*] astral: starting Astral Engine (${mode == 'only' ? 'Direct' : carrier.toUpperCase()} · ${region.isEmpty ? 'Auto' : region})');
+    if (settings.astralRelayEnabled && settings.astralRelayUrl.trim().isNotEmpty) {
+      _emit(s, '[*] astral: optional Cloudflare Relay active');
+    }
+
+    final readyCompleter = Completer<bool>();
+    var exitedEarly = false;
+    for (final stream in [proc.stdout, proc.stderr]) {
+      s.subs.add(stream
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .transform(const LineSplitter())
+          .listen(
+            (line) {
+              final clean = line
+                  .replaceAll('Aether v', 'Astral Engine v')
+                  .replaceAll('aether::', 'astral::')
+                  .replaceAll(' aether]', ' astral]')
+                  .replaceAll('Psiphon', 'Astral')
+                  .replaceAll('psiphon', 'astral');
+              _emit(s, clean);
+              final low = line.toLowerCase();
+              if (!readyCompleter.isCompleted &&
+                  (low.contains('psiphon is ready') ||
+                      (low.contains('psiphon') && low.contains('connected')) ||
+                      low.contains('tunnel established'))) {
+                readyCompleter.complete(true);
+              }
+            },
+            onDone: () {
+              if (!readyCompleter.isCompleted) {
+                exitedEarly = true;
+                readyCompleter.complete(false);
+              }
+              _streamDone(s);
+            },
+            onError: (_) {},
+            cancelOnError: false,
+          ));
+    }
+
+    if (!Platform.isWindows) {
+      unawaited(proc.exitCode.then((code) {
+        if (!readyCompleter.isCompleted) {
+          exitedEarly = true;
+          readyCompleter.complete(false);
+        }
+        _finish(s, code);
+      }, onError: (_) {
+        if (!readyCompleter.isCompleted) {
+          exitedEarly = true;
+          readyCompleter.complete(false);
+        }
+        _finish(s, null);
+      }));
+    }
+
+    var timedOut = false;
+    final tunnelReady = await readyCompleter.future.timeout(
+      const Duration(seconds: 120),
+      onTimeout: () {
+        timedOut = true;
+        return false;
+      },
+    );
+    if (identical(_current, s) && s.alive) {
+      if (!tunnelReady) {
+        await _stopSession(s);
+        throw BackendException(
+          exitedEarly && !timedOut
+              ? 'Astral Engine stopped before establishing a tunnel. Check logs or try Auto region / another carrier.'
+              : 'Astral Engine did not establish a tunnel within 120s. Try Auto region or another carrier.',
+        );
+      }
+      if (wantHttp) {
+        _emit(s, '[+] http proxy listening on 127.0.0.1:${settings.httpPort}');
+      }
+      _emit(s, '[+] socks5 server listening on 127.0.0.1:${settings.socksPort}');
+    }
+  }
+
   Future<void> _startAstralSession(CoreSettings settings, int run, int targetRun) async {
     final dir = Directory(dataDir);
     if (!await dir.exists()) await dir.create(recursive: true);
@@ -644,6 +847,14 @@ try {
     if (!await astralDir.exists()) await astralDir.create(recursive: true);
 
     final cDir = File(coreExe).parent.path;
+    final aetherName = Platform.isWindows ? 'oryvex-aether.exe' : 'oryvex-aether';
+    final psiphonName = Platform.isWindows ? 'psiphon-tunnel-core.exe' : 'psiphon-tunnel-core';
+    final aetherBin = '$cDir$_sep$aetherName';
+    final psiphonBin = '$cDir$_sep$psiphonName';
+    if (File(aetherBin).existsSync() && File(psiphonBin).existsSync()) {
+      await _startAstralPulseSession(settings, run, targetRun, aetherBin, psiphonBin, astralDir, cDir);
+      return;
+    }
     final exeName = Platform.isWindows ? 'oryvex-astral.exe' : 'oryvex-astral';
     final astralBin = '$cDir$_sep$exeName';
     if (!File(astralBin).existsSync()) {

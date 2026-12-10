@@ -231,6 +231,10 @@ class CoreSettings {
   bool towixRelayEnabled = false;
   String towixRelayUrl = '';
 
+  /// Optional Cloudflare Relay for Astral ECH DoH & signed server list sync (off by default).
+  bool astralRelayEnabled = false;
+  String astralRelayUrl = '';
+
   /// h2 | h3. Only the MASQUE carriers (masque, gool, mim) read it. HTTP/2 is the default: it
   /// rides TCP and looks like ordinary HTTPS, so it gets through where QUIC/UDP is filtered.
   String transport = 'h2';
@@ -569,6 +573,8 @@ class CoreSettings {
         'torExitBest': torExitBest,
         'towixRelayEnabled': towixRelayEnabled,
         'towixRelayUrl': towixRelayUrl,
+        'astralRelayEnabled': astralRelayEnabled,
+        'astralRelayUrl': astralRelayUrl,
         'transport': transport,
         'carrierVersion': _carrierVersion,
         'scan': scan,
@@ -763,6 +769,8 @@ class CoreSettings {
     s.torExitBest = flag('torExitBest', s.torExitBest);
     s.towixRelayEnabled = flag('towixRelayEnabled', s.towixRelayEnabled);
     s.towixRelayUrl = str('towixRelayUrl', s.towixRelayUrl);
+    s.astralRelayEnabled = flag('astralRelayEnabled', s.astralRelayEnabled);
+    s.astralRelayUrl = str('astralRelayUrl', s.astralRelayUrl);
     s.transport = str('transport', s.transport, Choices.transports);
     final carrier = j['carrierVersion'];
     if (carrier is! int || carrier < 1) s.transport = 'h2';

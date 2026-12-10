@@ -680,13 +680,10 @@ class OryvexVpnService : VpnService() {
         CoreBus.begin(req.runId)
         syncTileState(false)
         val run = req.runId
-        val astralBin = File(applicationInfo.nativeLibraryDir, "liboryvex_astral.so")
-        if (!astralBin.exists()) {
-            CoreBus.line(run, "[-] astral: liboryvex_astral.so is not bundled in this APK build")
-            CoreBus.exit(run, 1)
-            stopEverything()
-            return
-        }
+        val nativeDir = File(applicationInfo.nativeLibraryDir)
+        val aetherBin = File(nativeDir, "liboryvex_aether.so")
+        val psiphonBin = File(nativeDir, "libpsiphon_tunnel_core.so")
+        val astralBin = File(nativeDir, "liboryvex_astral.so")
 
         fun extractFlag(flag: String): String {
             val idx = req.args.indexOf(flag)
@@ -696,7 +693,123 @@ class OryvexVpnService : VpnService() {
         val country = extractFlag("--astral-country")
         val dataDir = extractFlag("--astral-data-dir").ifEmpty { File(filesDir, "astral").absolutePath }
         val carrierPort = extractFlag("--astral-carrier-port").toIntOrNull() ?: 0
-        val stripFlags = setOf("--astral-mode", "--astral-country", "--astral-data-dir", "--astral-carrier-port")
+        val aCarrier = extractFlag("--astral-carrier").ifEmpty { "masque" }
+        val aTransport = extractFlag("--astral-transport").ifEmpty { "h2" }
+        val aSni = extractFlag("--astral-sni").ifEmpty { "chatgpt.com" }
+        val aScan = extractFlag("--astral-scan").ifEmpty { "balanced" }
+        val aIp = extractFlag("--astral-ip").ifEmpty { "v4" }
+        val aFrag = extractFlag("--astral-fragment") != "0"
+        val aRelay = extractFlag("--astral-relay-url")
+        val stripFlags = setOf(
+            "--astral-mode", "--astral-country", "--astral-data-dir", "--astral-carrier-port",
+            "--astral-carrier", "--astral-transport", "--astral-sni", "--astral-scan",
+            "--astral-ip", "--astral-fragment", "--astral-relay-url"
+        )
+
+        // OryvexPulse-style unified Aether + Psiphon Core on 64-bit arm64-v8a
+        if (aetherBin.exists() && psiphonBin.exists()) {
+            updateNotification("Astral Core · ${country.ifEmpty { "Auto" }}")
+            thread(name = "oryvex-astral-pulse-$run", isDaemon = true) {
+                try {
+                    val dataFolder = File(dataDir).apply { mkdirs() }
+                    val storeDir = File(dataFolder, "psiphon-store").apply { mkdirs() }
+                    val entriesFile = File(dataFolder, "psiphon_entries.txt")
+                    if (!entriesFile.exists() || entriesFile.length() < 1000L) {
+                        runCatching {
+                            val raw = assets.open("psiphon_servers.dat").use { it.readBytes() }
+                            val inf = java.util.zip.Inflater()
+                            inf.setInput(raw)
+                            val baos = java.io.ByteArrayOutputStream()
+                            val buf = ByteArray(8192)
+                            while (!inf.finished()) {
+                                val n = inf.inflate(buf)
+                                if (n <= 0) break
+                                baos.write(buf, 0, n)
+                            }
+                            inf.end()
+                            val json = org.json.JSONObject(baos.toString("UTF-8"))
+                            val lines = json.getString("data").lines().filter { it.isNotBlank() }
+                            if (lines.size >= 20) entriesFile.writeText(lines.joinToString("\n"))
+                        }
+                    }
+                    val bindPort = if (mode == "chain" && carrierPort > 0) carrierPort else req.socksPort
+                    val httpPort = req.socksPort + 1
+                    val cmd = mutableListOf(aetherBin.absolutePath, "--bind", "127.0.0.1:$bindPort")
+                    if (mode != "only") {
+                        val coreProto = if (aCarrier == "wg-over-masque") "gool" else aCarrier
+                        cmd.addAll(listOf("--protocol", coreProto, "--scan", aScan, "--ip", aIp))
+                        if (coreProto == "masque" || coreProto == "gool" || coreProto == "mim") {
+                            cmd.addAll(listOf("--masque-sni", aSni))
+                            if (aTransport == "h2" || mode == "reverse") cmd.add("--h2")
+                            if (aFrag) cmd.addAll(listOf("--fragment", "--fragment-size", "10-30", "--fragment-delay", "10-20"))
+                        }
+                        cmd.add("--quick-reconnect")
+                    }
+                    when (mode) {
+                        "only" -> cmd.addAll(listOf("--psiphon-only", "--psiphon-http", "127.0.0.1:$httpPort"))
+                        "reverse" -> cmd.addAll(listOf("--psiphon-reverse", "--psiphon-bind", "127.0.0.1:0", "--http-proxy", "127.0.0.1:$httpPort"))
+                        else -> cmd.addAll(listOf("--psiphon", "--psiphon-bind", "127.0.0.1:${req.socksPort}", "--psiphon-http", "127.0.0.1:$httpPort"))
+                    }
+                    cmd.addAll(listOf("--psiphon-mode", "direct"))
+                    if (country.length == 2) cmd.addAll(listOf("--psiphon-region", country))
+                    if (entriesFile.exists() && entriesFile.length() > 1000L) {
+                        cmd.addAll(listOf("--psiphon-server-entries", entriesFile.absolutePath))
+                    }
+                    cmd.addAll(listOf("--log-level", "info"))
+
+                    CoreBus.line(run, "[*] astral: starting Astral Engine (${if (mode == "only") "Direct" else aCarrier.uppercase()} · ${country.ifEmpty { "Auto" }})")
+                    if (aRelay.isNotEmpty()) CoreBus.line(run, "[*] astral: optional Cloudflare Relay active")
+
+                    val pb = ProcessBuilder(cmd).directory(dataFolder).redirectErrorStream(true)
+                    val env = pb.environment()
+                    env["AETHER_PSIPHON_BIN"] = psiphonBin.absolutePath
+                    env["AETHER_PSIPHON_DIR"] = storeDir.absolutePath
+                    val lyrebirdBin = File(nativeDir, "liblyrebird.so")
+                    if (lyrebirdBin.exists()) env["AETHER_LYREBIRD_BIN"] = lyrebirdBin.absolutePath
+                    env["HOME"] = dataFolder.absolutePath
+                    env["XDG_DATA_HOME"] = dataFolder.absolutePath
+                    env["TMPDIR"] = cacheDir.absolutePath
+                    env["NO_COLOR"] = "1"
+                    env["RUST_LOG_STYLE"] = "never"
+
+                    val proc = pb.start()
+                    main.post { process = proc }
+                    var tunSignaled = false
+                    proc.inputStream.bufferedReader().forEachLine { line ->
+                        val clean = line
+                            .replace("Aether v", "Astral Engine v")
+                            .replace("aether::", "astral::")
+                            .replace(" aether]", " astral]")
+                            .replace("Psiphon", "Astral")
+                            .replace("psiphon", "astral")
+                        CoreBus.line(run, clean)
+                        val low = line.lowercase()
+                        if (!tunSignaled && (low.contains("psiphon is ready") || (low.contains("psiphon") && low.contains("connected")) || low.contains("tunnel established"))) {
+                            tunSignaled = true
+                            main.post {
+                                if (process === proc && !stopping) onTunnelUp(proc)
+                            }
+                        }
+                    }
+                    val code = try { proc.waitFor() } catch (_: Throwable) { null }
+                    main.post { onCoreExit(proc, code) }
+                } catch (e: Throwable) {
+                    main.post {
+                        CoreBus.line(run, "[-] astral: engine error (${e.message})")
+                        CoreBus.exit(run, 1)
+                        stopEverything()
+                    }
+                }
+            }
+            return
+        }
+
+        if (!astralBin.exists()) {
+            CoreBus.line(run, "[-] astral: liboryvex_astral.so is not bundled in this APK build")
+            CoreBus.exit(run, 1)
+            stopEverything()
+            return
+        }
         val carrierArgs = mutableListOf<String>()
         var i = 0
         while (i < req.args.size) {

@@ -309,11 +309,22 @@ class AndroidBackend implements CoreBackend {
       final mode = settings.astralCoreMode.trim().toLowerCase();
       final region = settings.astralRegion.trim().toUpperCase();
       final astralDir = '$dir/astral';
+      final relayUrl = settings.astralRelayEnabled ? settings.astralRelayUrl.trim() : '';
+      final extraPulse = <String>[
+        '--astral-carrier', settings.astralCarrier,
+        '--astral-transport', settings.astralTransport,
+        '--astral-sni', settings.astralMasqueSni.trim().isEmpty ? 'chatgpt.com' : settings.astralMasqueSni.trim(),
+        '--astral-scan', settings.astralScan,
+        '--astral-ip', settings.astralIp,
+        '--astral-fragment', settings.astralFragment ? '1' : '0',
+        if (relayUrl.isNotEmpty) ...['--astral-relay-url', relayUrl],
+      ];
       if (mode == 'only') {
         args = <String>[
           '--astral-mode', 'only',
           '--astral-country', region,
           '--astral-data-dir', astralDir,
+          ...extraPulse,
         ];
       } else {
         int carrierPort = 18294;
@@ -338,6 +349,7 @@ class AndroidBackend implements CoreBackend {
           '--astral-country', region,
           '--astral-data-dir', astralDir,
           '--astral-carrier-port', '$carrierPort',
+          ...extraPulse,
         ];
       }
     } else if (settings.dnsOnly) {
