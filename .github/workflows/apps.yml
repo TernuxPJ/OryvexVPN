@@ -412,7 +412,7 @@ jobs:
           mkdir -p "$HOME/.gradle/init.d"
           cat > "$HOME/.gradle/init.d/maven-central-mirror.gradle" <<'EOF'
           def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2"
-          def rewriteOnly = { RepositoryHandler repos ->
+          def rewriteMavenCentral = { RepositoryHandler repos ->
               repos.all { repo ->
                   if (repo instanceof MavenArtifactRepository) {
                       def u = repo.url.toString()
@@ -422,33 +422,17 @@ jobs:
                   }
               }
           }
-          def patchRepos = { RepositoryHandler repos ->
-              rewriteOnly(repos)
-              try {
-                  def hasMirrorFirst = !repos.isEmpty() &&
-                      repos.first() instanceof MavenArtifactRepository &&
-                      repos.first().url.toString().startsWith(mirrorUrl)
-                  if (!hasMirrorFirst) {
-                      def m = repos.maven {
-                          name = "GoogleMavenCentralMirror"
-                          url = mirrorUrl
-                      }
-                      repos.remove(m)
-                      repos.addFirst(m)
-                  }
-              } catch (ignored) {}
-          }
           gradle.settingsEvaluated { settings ->
-              patchRepos(settings.pluginManagement.repositories)
-              patchRepos(settings.dependencyResolutionManagement.repositories)
+              rewriteMavenCentral(settings.pluginManagement.repositories)
+              rewriteMavenCentral(settings.dependencyResolutionManagement.repositories)
           }
           gradle.beforeProject { project ->
-              patchRepos(project.buildscript.repositories)
-              rewriteOnly(project.repositories)
+              rewriteMavenCentral(project.buildscript.repositories)
+              rewriteMavenCentral(project.repositories)
           }
           gradle.afterProject { project ->
-              patchRepos(project.buildscript.repositories)
-              rewriteOnly(project.repositories)
+              rewriteMavenCentral(project.buildscript.repositories)
+              rewriteMavenCentral(project.repositories)
           }
           EOF
 
