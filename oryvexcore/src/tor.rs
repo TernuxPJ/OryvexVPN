@@ -266,6 +266,25 @@ pub(crate) fn canonical_city_key(raw: &str) -> String {
     }
 }
 
+/// Checks whether a live GeoIP probe matches the requested ISO-2 country code.
+///
+/// - Returns `Some(true)` when `geo.country` explicitly matches `requested_cc`.
+/// - Returns `Some(false)` when `geo.country` is present and disagrees with `requested_cc`
+///   (e.g. Arti's embedded GeoIP thought an exit was in `US`, while live GeoIP shows `DE`).
+/// - Returns `None` when live GeoIP returned no country code.
+#[allow(dead_code)]
+pub(crate) fn country_matches_requested(geo: &ProbeGeo, requested_cc: &str) -> Option<bool> {
+    let req_cc = requested_cc.trim().to_lowercase();
+    if req_cc.is_empty() {
+        return Some(true);
+    }
+    let geo_cc = geo.country.trim().to_lowercase();
+    if geo_cc.is_empty() {
+        return None;
+    }
+    Some(geo_cc == req_cc)
+}
+
 /// Checks whether a live GeoIP probe matches the requested country code and city/region.
 ///
 /// - Returns `Some(false)` when `geo.country` mismatches `requested_cc`, or when live GeoIP
@@ -1808,11 +1827,17 @@ mod with_tor {
         let target_city = requested_exit_city();
         let has_city_req = target_city.is_some();
         let has_targets = !targets.is_empty();
-        let need_geo_probe = has_city_req || has_targets || !excluded.is_empty();
+        // Always live-probe GeoIP when tor-exit-country is enabled so exits whose
+        // Arti embedded GeoIP country disagrees with live GeoIP (e.g. EU IP in US)
+        // are detected and rejected before pinning the circuit.
+        let need_geo_probe = cfg!(feature = "tor-exit-country")
+            || has_city_req
+            || has_targets
+            || !excluded.is_empty();
         let waves: usize = if has_city_req || has_targets {
             5
-        } else if !excluded.is_empty() {
-            2
+        } else if need_geo_probe {
+            3
         } else {
             1
         };
@@ -1835,6 +1860,8 @@ mod with_tor {
         let mut answered = 0usize;
         let mut slowest = Duration::ZERO;
         let mut best_any: Option<(Prefs, Duration)> = None;
+        let mut best_verified_country: Option<(Prefs, Duration, ProbeGeo)> = None;
+        let mut verified_country_hits = 0usize;
         let mut best_city_ip: Option<(Prefs, Duration, String)> = None;
         let mut verified_matches: Vec<(Prefs, Duration, ProbeGeo)> = Vec::new();
         let mut seen_cities: Vec<String> = Vec::new();
@@ -1921,6 +1948,19 @@ mod with_tor {
                             took.as_millis(),
                             loc_desc,
                             geo.ip
+                        );
+                        continue;
+                    }
+
+                    // Reject any circuit whose live GeoIP country disagrees with the requested
+                    // country (Arti's embedded GeoIP DB can misclassify leased/reassigned IPs).
+                    let country_check = country_matches_requested(&geo, cc);
+                    if country_check == Some(false) {
+                        log::info!(
+                            "[*] tor exit: rejected circuit #{idx} ({loc_desc}, {} / {}) in {} ms via {provider} — wanted country {upper}",
+                            geo.country,
+                            geo.ip,
+                            took.as_millis()
                         );
                         continue;
                     }
@@ -2044,6 +2084,26 @@ mod with_tor {
                         if better {
                             best_city_ip = Some((prefs.clone(), took, geo.ip.clone()));
                         }
+                    } else if !has_targets && country_check == Some(true) {
+                        verified_country_hits += 1;
+                        let better_cc = match &best_verified_country {
+                            Some((_, held, _)) => took < *held,
+                            None => true,
+                        };
+                        if better_cc {
+                            best_verified_country = Some((prefs.clone(), took, geo.clone()));
+                        }
+                        if verified_country_hits >= 2 || wave >= 1 {
+                            if let Some((best_p, best_d, best_g)) = best_verified_country.take() {
+                                log::info!(
+                                    "[+] tor exit: verified country {upper} ({}) in {} ms via {provider} (wave {}/{waves})",
+                                    best_g.ip,
+                                    best_d.as_millis(),
+                                    wave + 1
+                                );
+                                return Some((best_p, best_d, slowest, answered));
+                            }
+                        }
                     }
                 } else {
                     log::info!(
@@ -2087,7 +2147,10 @@ mod with_tor {
                 );
                 return Some((best_p, best_d, slowest, answered));
             }
-            if !has_city_req && !has_targets && best_any.is_some() {
+            if !has_city_req && !has_targets && best_verified_country.is_some() {
+                break;
+            }
+            if !need_geo_probe && !has_city_req && !has_targets && best_any.is_some() {
                 break;
             }
         }
@@ -2152,6 +2215,21 @@ mod with_tor {
                 );
                 return Some((prefs, took, slowest, answered));
             }
+            return None;
+        }
+        if let Some((prefs, took, geo)) = best_verified_country {
+            log::info!(
+                "[+] tor exit: verified country {upper} ({}) in {} ms",
+                geo.ip,
+                took.as_millis()
+            );
+            return Some((prefs, took, slowest, answered));
+        }
+        if need_geo_probe && exit_strict() {
+            log::warn!(
+                "[-] tor exit: no live-verified {upper} exit answered in {} probes; strict mode forbids unverified fallback",
+                waves * per_wave
+            );
             return None;
         }
         best_any.map(|(prefs, took)| (prefs, took, slowest, answered))
@@ -2225,7 +2303,10 @@ mod with_tor {
         let (host, port) = proof_target();
         let mut best: Option<(String, Duration, Prefs)> = None;
         let target_city = requested_exit_city();
-        let best_node = !fastest && (crate::tor_exits::best_node() || !exit_target_ips().is_empty() || target_city.is_some());
+        // Always probe & pin a live-GeoIP-verified circuit when an explicit country is requested
+        // (even if --tor-exit-best was not passed), so Arti never silently serves a wrong-country IP.
+        let _prefer_best = crate::tor_exits::best_node();
+        let best_node = !fastest;
 
         for cc in &candidates {
             let Some(prefs) = prefs_for(cc) else {
@@ -2342,42 +2423,50 @@ mod with_tor {
     ) -> Result<()> {
         let shared_prefs = std::sync::Arc::new(tokio::sync::RwLock::new(prefs));
 
-        // Lightweight keepalive & city-drift guard: every 5 minutes while a city is pinned,
-        // verify the pinned isolation group still exits from the requested city and re-select
-        // automatically if Arti rotated the circuit to a different city.
+        // Lightweight keepalive & country/city-drift guard: every 5 minutes while a country
+        // (and optional city) is pinned, verify the pinned isolation group still exits from
+        // the requested location and re-select automatically if Arti rotated to a wrong country/city.
         let keepalive_prefs = shared_prefs.clone();
         let keepalive_client = client.clone();
         let keepalive_guard = async move {
-            if let Some(req_city) = requested_exit_city() {
-                if let ExitChoice::Countries(list) = crate::tor_exits::choice() {
-                    if let Some(cc) = list.first().cloned() {
-                        let mut tick = tokio::time::interval(Duration::from_secs(300));
-                        tick.tick().await; // skip immediate first tick
-                        loop {
-                            tick.tick().await;
-                            let current = keepalive_prefs.read().await.clone();
-                            let Some(cur_prefs) = current else {
-                                continue;
+            if let ExitChoice::Countries(list) = crate::tor_exits::choice() {
+                if let Some(cc) = list.first().cloned() {
+                    let req_city = requested_exit_city();
+                    let label = match &req_city {
+                        Some(city) => format!("{city}, {}", cc.to_uppercase()),
+                        None => cc.to_uppercase(),
+                    };
+                    let mut tick = tokio::time::interval(Duration::from_secs(300));
+                    tick.tick().await; // skip immediate first tick
+                    loop {
+                        tick.tick().await;
+                        let current = keepalive_prefs.read().await.clone();
+                        let Some(cur_prefs) = current else {
+                            continue;
+                        };
+                        log::info!("[*] tor exit: keepalive verifying pinned {label} circuit...");
+                        if let Some((geo, provider)) = probe_exit_geo(&keepalive_client, &cur_prefs).await {
+                            let drifted = match &req_city {
+                                Some(city) => city_matches_requested(&geo, &cc, city) == Some(false),
+                                None => country_matches_requested(&geo, &cc) == Some(false),
                             };
-                            log::info!("[*] tor exit: keepalive verifying pinned {req_city} circuit...");
-                            if let Some((geo, provider)) = probe_exit_geo(&keepalive_client, &cur_prefs).await {
-                                if city_matches_requested(&geo, &cc, &req_city) == Some(false) {
-                                    log::warn!(
-                                        "[-] tor exit: pinned circuit drifted to {} ({}) via {provider} instead of {req_city}; re-selecting verified exit",
-                                        geo.city,
-                                        geo.ip
-                                    );
-                                    if let Some(base) = prefs_for(&cc) {
-                                        let (host, port) = proof_target();
-                                        if let Some((fresh, took, _, _)) =
-                                            best_in_country(&keepalive_client, &cc, &base, &host, port).await
-                                        {
-                                            *keepalive_prefs.write().await = Some(fresh);
-                                            log::info!(
-                                                "[+] tor exit: re-pinned verified {req_city} circuit in {} ms",
-                                                took.as_millis()
-                                            );
-                                        }
+                            if drifted {
+                                log::warn!(
+                                    "[-] tor exit: pinned circuit drifted to {}, {} ({}) via {provider} instead of {label}; re-selecting verified exit",
+                                    geo.city,
+                                    geo.country,
+                                    geo.ip
+                                );
+                                if let Some(base) = prefs_for(&cc) {
+                                    let (host, port) = proof_target();
+                                    if let Some((fresh, took, _, _)) =
+                                        best_in_country(&keepalive_client, &cc, &base, &host, port).await
+                                    {
+                                        *keepalive_prefs.write().await = Some(fresh);
+                                        log::info!(
+                                            "[+] tor exit: re-pinned verified {label} circuit in {} ms",
+                                            took.as_millis()
+                                        );
                                     }
                                 }
                             }
@@ -2732,6 +2821,35 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert!(lines[0].starts_with("obfs4 192.0.2.55"));
         assert!(lines[1].starts_with("obfs4 198.51.100.25"));
+    }
+
+    #[test]
+    fn country_matches_requested_verifies_live_geo_and_rejects_wrong_country() {
+        let us = ProbeGeo {
+            ip: "198.98.62.158".into(),
+            country: "US".into(),
+            city: "New York".into(),
+            region: "New York".into(),
+        };
+        assert_eq!(country_matches_requested(&us, "us"), Some(true));
+        assert_eq!(country_matches_requested(&us, "US"), Some(true));
+        assert_eq!(country_matches_requested(&us, "de"), Some(false));
+
+        let de = ProbeGeo {
+            ip: "185.220.101.4".into(),
+            country: "DE".into(),
+            city: "Frankfurt".into(),
+            region: "Hesse".into(),
+        };
+        assert_eq!(country_matches_requested(&de, "us"), Some(false));
+
+        let unknown = ProbeGeo {
+            ip: "185.220.101.4".into(),
+            country: String::new(),
+            city: String::new(),
+            region: String::new(),
+        };
+        assert_eq!(country_matches_requested(&unknown, "us"), None);
     }
 
     #[test]
