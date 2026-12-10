@@ -701,7 +701,7 @@ try {
           st.transform(const Utf8Decoder(allowMalformed: true))
               .transform(const LineSplitter())
               .listen((line) {
-            if (line.contains('socks5 server listening') || line.contains('listening on 127.0.0.1:$pickedPort')) {
+            if (line.contains('listening on 127.0.0.1:$pickedPort')) {
               carrierSignaled = true;
             }
             if (_latestRun == run) _events.add(LineEvent(run, '[carrier] $line'));
@@ -710,7 +710,7 @@ try {
       }
 
       // Wait up to 40s for the outer carrier to finish provisioning/connecting and open SOCKS5.
-      final deadline = DateTime.now().add(const Duration(seconds: 40));
+      final deadline = DateTime.now().add(const Duration(seconds: 90));
       var carrierUp = false;
       while (DateTime.now().isBefore(deadline) && targetRun == _latestRun) {
         if (carrierSignaled) {

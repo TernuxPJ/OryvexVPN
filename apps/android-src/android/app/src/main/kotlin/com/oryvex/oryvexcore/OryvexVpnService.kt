@@ -740,14 +740,14 @@ class OryvexVpnService : VpnService() {
                 thread(name = "oryvex-astral-carrier-$run", isDaemon = true) {
                     try {
                         cp.inputStream.bufferedReader().forEachLine { line ->
-                            if (line.contains("socks5 server listening") || line.contains("listening on 127.0.0.1:$carrierPort")) {
+                            if (line.contains("listening on 127.0.0.1:$carrierPort")) {
                                 carrierSignaled.set(true)
                             }
                             CoreBus.line(run, "[carrier] $line")
                         }
                     } catch (_: Throwable) {}
                 }
-                val deadline = System.currentTimeMillis() + 45_000L
+                val deadline = System.currentTimeMillis() + 90_000L
                 var carrierReady = false
                 while (System.currentTimeMillis() < deadline && !stopping) {
                     if (carrierSignaled.get()) {

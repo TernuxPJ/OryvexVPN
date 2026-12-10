@@ -295,7 +295,7 @@ func main() {
 			{"cp.cloudflare.com:80", "cp.cloudflare.com"},
 			{"connectivitycheck.gstatic.com:80", "connectivitycheck.gstatic.com"},
 		}
-		deadline := time.Now().Add(110 * time.Second)
+		deadline := time.Now().Add(180 * time.Second)
 		attempt := 0
 		for time.Now().Before(deadline) {
 			select {
@@ -332,10 +332,23 @@ func main() {
 	}()
 
 	logger := slog.New(&astralHandler{level: slog.LevelInfo})
-	if err := psiphon.RunPsiphon(ctx, logger, upstreamAP, *dataDir, socksAP, reg); err != nil {
-		if ctx.Err() == nil {
-			fmt.Fprintf(os.Stderr, "[-] astral: %s\n", sanitize(err.Error()))
-			os.Exit(1)
+	const maxAttempts = 3
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		err := psiphon.RunPsiphon(ctx, logger, upstreamAP, *dataDir, socksAP, reg)
+		if err == nil || ctx.Err() != nil {
+			break
 		}
+		msg := sanitize(err.Error())
+		if attempt < maxAttempts && strings.Contains(strings.ToLower(msg), "timeout") {
+			fmt.Printf("[!] astral: handshake attempt %d/%d timed out (%s); retrying with warm datastore...\n", attempt, maxAttempts, msg)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(2 * time.Second):
+			}
+			continue
+		}
+		fmt.Fprintf(os.Stderr, "[-] astral: %s\n", msg)
+		os.Exit(1)
 	}
 }
