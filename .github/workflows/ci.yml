@@ -174,52 +174,47 @@ jobs:
           }
           '
 
-      - name: Audit site/api (JS, D1 schema.sql, Swiss-Obsidian SPA CSS, HTML, wrangler.toml)
+      - name: Audit site/api (MyIP-only Worker, wrangler.toml, static repo data & GitHub Pages site)
         run: |
           set -euo pipefail
           node --check site/gh-pages-src/site-src/js/site.js
-          node --check site/api/public/admin.js
           node --check fox-relay/worker.js && node --check towix-relay/worker.js
           python3 - <<'PY'
-          import pathlib, re, sqlite3
+          import json, pathlib, re
 
           w = pathlib.Path("site/api")
           gh = pathlib.Path("site/gh-pages-src")
           toml = (w / "wrangler.toml").read_text("utf-8")
           assert toml.index("routes =") < toml.index("[assets]"), "routes must be above [assets]"
           assert "run_worker_first =" in toml, "run_worker_first missing"
+          assert "myip.oryvex.top/*" in toml, "MyIP route missing in wrangler.toml"
+          assert "manage.oryvex.top" not in toml, "Admin route should remain removed from wrangler.toml"
+          assert "d1_databases" not in toml, "D1 binding should remain removed from MyIP-only wrangler.toml"
+          assert not (w / "schema.sql").exists(), "Legacy D1 schema.sql should remain removed"
+          assert not (w / "public/admin.js").exists(), "Legacy admin.js should remain removed"
 
-          css_files = list((w / "public/assets/css").glob("site.*.css"))
-          assert css_files, "Missing built site.*.css in site/api/public/assets/css/"
+          css_files = list((gh / "public/assets/css").glob("site.*.css"))
+          assert css_files, "Missing built site.*.css in site/gh-pages-src/public/assets/css/"
           css = css_files[0].read_text("utf-8")
           assert ".woff2" in css, "Bundled .woff2 fonts missing in built site CSS"
-          assert not (w / "public/ox-alert-react.js").exists(), "Legacy 149KB ox-alert-react.js should remain removed"
-          for js_path in [w / "public/admin.js", gh / "site-src/js/site.js"]:
-              assert "while (root.children.length >= 4)" not in js_path.read_text("utf-8"), f"Infinite toast loop in {js_path}"
+          assert "while (root.children.length >= 4)" not in (gh / "site-src/js/site.js").read_text("utf-8")
 
-          # Validate D1 schema.sql double-run idempotency
-          sql = (w / "schema.sql").read_text("utf-8")
-          con = sqlite3.connect(":memory:")
-          con.executescript(sql)
-          con.executescript(sql)
-          assert con.execute("SELECT COUNT(*) FROM bypass_services").fetchone()[0] >= 100
-          assert con.execute("SELECT COUNT(*) FROM changelogs").fetchone()[0] >= 2
-
-          # Validate shared admin.css, SPA shell, error pages, and admin HTML pages
-          admin_css = (w / "public/admin.css").read_text("utf-8")
-          assert len(admin_css) > 1000, "public/admin.css unexpectedly small"
           for p in ["404.html", "500.html", "503.html"]:
-              h = (w / "public" / p).read_text("utf-8")
+              h = (gh / "public" / p).read_text("utf-8")
               assert "oryvex" in h.lower(), f"Brand missing in public/{p}"
               assert not re.search(r"@gmail\.com|mailto:", h, re.I), f"Email found in public/{p}"
-          h = (w / "public/admin/index.html").read_text("utf-8")
-          assert 'href="/admin.css' in h, "Missing shared admin.css link in public/admin/index.html"
-          assert "ox-admin-header" not in h, "Duplicate static admin header found in public/admin/index.html"
-          assert "oryvex" in h.lower(), "Brand missing in public/admin/index.html"
+
           assert (gh / "public/downloads/index.html").is_file(), "Missing prerendered /downloads/index.html"
           assert (gh / "public/protocols/towix/index.html").is_file(), "Missing prerendered /protocols/towix/index.html"
           assert (gh / "public/protocols/veylo/index.html").is_file(), "Missing prerendered /protocols/veylo/index.html"
-          print("site/api full audit PASSED (SPA shell + 10 admin HTML + shared admin.css + D1 + wrangler.toml)!")
+          assert (gh / "public/myip/index.html").is_file(), "Missing prerendered /myip/index.html"
+          assert (gh / "public/api/app-sync").is_file(), "Missing static /api/app-sync"
+          assert (gh / "public/api/boot").is_file(), "Missing static /api/boot"
+          assert (gh / "public/notice/info.txt").is_file(), "Missing static /notice/info.txt"
+          assert (gh / "public/maintenance/maintenance.txt").is_file(), "Missing static /maintenance/maintenance.txt"
+          assert (gh / "public/changelogs/changelog.txt").is_file(), "Missing static /changelogs/changelog.txt"
+          assert json.loads((gh / "public/api/app-sync").read_text("utf-8")).get("ok") is True
+          print("site/api + static GitHub Pages API audit PASSED (MyIP-only Worker + zero D1/Admin)!")
           PY
 
   rust-and-bypass-tests:
@@ -528,16 +523,15 @@ jobs:
           assert "--route-direct" in cli_rs, "Missing --route-direct in cli.rs"
           print("[OK] 10 protocol icons + Rust --route-direct verified!")
           PY
-      - name: Verify site/api (JS syntax, TypeScript typecheck & static snapshots)
+      - name: Verify site/api (MyIP-only TypeScript typecheck & static assets)
         working-directory: site/api
         run: |
-          node --check public/admin.js
           node --check ../gh-pages-src/site-src/js/site.js
-          test -f public/admin/index.html
+          test -f public/myip/index.html
           node ../gh-pages-src/scripts/check-assets.mjs
           npm ci --no-audit --no-fund
           npm run typecheck
-          echo "[OK] site/api typecheck & static snapshots verified!"
+          echo "[OK] MyIP-only site/api typecheck & static assets verified!"
       - name: Verify site/gh-pages-src static site build
         working-directory: site/gh-pages-src
         run: |

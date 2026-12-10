@@ -1,7 +1,7 @@
 name: nightly
 
 # Scheduled Nightly Health & Infrastructure Verification:
-#   1. Live HTTP/TLS health checks for oryvex.top, myip.oryvex.top, manage.oryvex.top
+#   1. Live HTTP/TLS health checks for oryvex.top (GitHub Pages) & myip.oryvex.top (Worker)
 #   2. Xray-core upstream release availability check
 #   3. Live Towix/Tor consensus pre-bootstrap health check
 
@@ -40,8 +40,9 @@ jobs:
           for url in \
             "https://oryvex.top/" \
             "https://oryvex.top/downloads/" \
+            "https://oryvex.top/api/app-sync" \
             "https://myip.oryvex.top/" \
-            "https://manage.oryvex.top/"; do
+            "https://myip.oryvex.top/api"; do
             out=$(curl -sS -o /dev/null -w "%{http_code} %{time_total}" --max-time 20 -L "$url" || echo "000 0")
             code=$(echo "$out" | awk '{print $1}')
             t=$(echo "$out" | awk '{print $2}')

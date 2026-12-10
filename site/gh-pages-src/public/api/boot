@@ -1,0 +1,99 @@
+{
+  "ok": true,
+  "source": "github-pages",
+  "settings": {
+    "brand_name": "OryvexVPN",
+    "hero_title": "High-speed VPN built for",
+    "hero_accent": "privacy and freedom.",
+    "hero_subtitle": "Protect your connection and bypass network restrictions on Windows and Android with nine built-in connection engines—including WireGuard, HTTP/3 MASQUE, MASQUE², Gool, Fox, Towix Core, and zero-hop DPI Bypass.",
+    "trust_1": "Strict no-logs policy",
+    "trust_2": "9 built-in engines",
+    "trust_3": "Direct edge downloads",
+    "about_eyebrow": "About Our Platform",
+    "about_title": "Built for resilient, independent access",
+    "about_subtitle": "OryvexVPN combines a lightweight native client with a Cloudflare Edge backend so updates, notices, changelogs, and Bypass Lists stay fast and reachable everywhere.",
+    "about_card1_title": "Global Edge Delivery",
+    "about_card1_desc": "Downloads, live notices, and Bypass Lists are served directly from Cloudflare Edge with zero third-party mirrors or tracking scripts.",
+    "about_card2_title": "Privacy-First Architecture",
+    "about_card2_desc": "Zero user accounts required for core routes, zero analytics SDKs, and strictly local configuration across Windows and Android.",
+    "about_card3_title": "Continuous Protocol Evolution",
+    "about_card3_desc": "From WireGuard and HTTP/3 MASQUE to double-hop MASQUE², Gool, Fox, Towix Core, and DPI Bypass—designed to adapt as network filters change.",
+    "creator_name": "Muvixo",
+    "creator_badge": "Creator & Lead Developer",
+    "creator_bio": "Creator of OryvexVPN—crafting resilient multi-route networking, clean matte interfaces, and edge-accelerated privacy tools for Windows and Android.",
+    "creator_chips": "Multi-Route Core, Windows & Android, Cloudflare Edge, Zero-Log Design",
+    "cta_title": "Take back your privacy today",
+    "cta_subtitle": "Download OryvexVPN directly for your device and stay connected on any network.",
+    "footer_tagline": "Private multi-route VPN for Windows & Android",
+    "maintenance_enabled": "0",
+    "maintenance_title": "Scheduled Maintenance",
+    "maintenance_message": "We are upgrading our infrastructure and will be back shortly.",
+    "show_about": "1",
+    "show_steps": "1",
+    "show_creator": "1",
+    "show_faq": "1",
+    "show_marquee": "1"
+  },
+  "notices": [],
+  "faqs": [],
+  "changelogs": [
+    {
+      "version": "2.6.0",
+      "date": "2026-12-10",
+      "items": [
+        {
+          "prefix": "+",
+          "text": "Added Veylo serverless privacy route with Encrypted DNS (DoH/DoT/ODoH/DNSCrypt), Per-App Firewall, Live Network Monitor, and offline Pi-hole blocklists."
+        },
+        {
+          "prefix": "+",
+          "text": "Enforced live GeoIP country verification, isolated circuit pinning, and 5-minute country-drift guard for Towix exits."
+        },
+        {
+          "prefix": "+",
+          "text": "Migrated notices, maintenance, changelogs, app-sync, relay scripts, and Towix exits to 100% static GitHub Pages + Mirror delivery with a dedicated MyIP-only Cloudflare Worker."
+        },
+        {
+          "prefix": "*",
+          "text": "Removed Bypasslist fetching from app, mirror, and API (web-only static directory)."
+        }
+      ]
+    },
+    {
+      "version": "2.5.0",
+      "date": "2026-12-07",
+      "items": [
+        {
+          "prefix": "+",
+          "text": "Upgraded Bypass engine with learned per-network strategy cache, Auto-TTL, RFC 7685 TLS padding, QUIC desync, and multi-DoH racing."
+        },
+        {
+          "prefix": "+",
+          "text": "Added Quick Bypass Tester and live telemetry strip on the Connect screen."
+        },
+        {
+          "prefix": "*",
+          "text": "Improved Towix city routing with parallel FuturesUnordered probing and Zero-Dallas filtering."
+        }
+      ]
+    }
+  ],
+  "release": {
+    "ok": true,
+    "source": "github-pages",
+    "tag": "v2.6.0",
+    "tag_name": "v2.6.0",
+    "name": "OryvexVPN v2.6.0",
+    "published_at": "2026-12-07T06:12:36Z",
+    "html_url": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/tag/v2.6.0",
+    "page_url": "https://oryvex.top/downloads/",
+    "assets": []
+  },
+  "maintenance": {
+    "ok": true,
+    "active": false,
+    "status": "off",
+    "title": "Scheduled Maintenance",
+    "message": "We are upgrading our infrastructure and will be back shortly."
+  }
+}

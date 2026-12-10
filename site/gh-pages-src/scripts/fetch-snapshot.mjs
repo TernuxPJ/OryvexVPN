@@ -1,65 +1,21 @@
 #!/usr/bin/env node
 /**
- * Refreshes site-src/data/snapshot.json from the live OryvexVPN API.
- * Zero dependencies (Node >= 18 built-in fetch).
+ * Refreshes site-src/data/snapshot.json from the public Mirror GitHub Releases API
+ * and local mirror/tor-exits-cities.json (zero Cloudflare Worker dependency).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const REPO_ROOT = path.resolve(ROOT, '..', '..');
 const SNAPSHOT_PATH = path.join(ROOT, 'site-src', 'data', 'snapshot.json');
-const ORIGIN = (process.env.ORYVEX_API_ORIGIN || 'https://oryvex.top').replace(/\/+$/, '');
-const ROUTES = ['Auto', 'WireGuard', 'MASQUE', 'MASQUE2', 'Gool', 'Bypass', 'Fox', 'Towix', 'Xray'];
+const MIRROR_REPO = process.env.ORYVEX_MIRROR_REPO || 'TernuxPJ/OryvexVirtualVP';
 
 async function getJson(url) {
-  const res = await fetch(url, { headers: { 'User-Agent': 'oryvex-site-snapshot/1.0' } });
+  const res = await fetch(url, { headers: { 'User-Agent': 'oryvex-site-snapshot/2.0', Accept: 'application/vnd.github+json' } });
   if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
   return res.json();
-}
-
-function normalizeExits(raw) {
-  const list = Array.isArray(raw?.countries) ? raw.countries : [];
-  const countries = list
-    .map((c) => {
-      const cc = String(c.cc || c.code || '').toUpperCase();
-      if (!cc) return null;
-      const seen = new Set();
-      const cities = (Array.isArray(c.cities) ? c.cities : [])
-        .map((item) => {
-          if (typeof item === 'string') return { name: item.trim(), nodes: 1 };
-          if (item && typeof item === 'object') {
-            return {
-              name: String(item.name || item.city || '').trim(),
-              nodes: Number(item.nodes || item.count || 1) || 1,
-            };
-          }
-          return null;
-        })
-        .filter((x) => {
-          if (!x || !x.name) return false;
-          const k = x.name.toLowerCase();
-          if (seen.has(k)) return false;
-          seen.add(k);
-          return true;
-        });
-      return {
-        cc,
-        name: String(c.name || cc),
-        nodes: Number(c.nodes ?? c.relays ?? c.exits ?? 0) || 0,
-        cities,
-      };
-    })
-    .filter(Boolean)
-    .sort((a, b) => b.nodes - a.nodes || a.name.localeCompare(b.name));
-
-  return {
-    updated_at: String(raw?.updated_at || raw?.updated_iso || new Date().toISOString()),
-    total_relays: Number(raw?.total_relays || countries.reduce((s, c) => s + c.nodes, 0)),
-    total_countries: countries.length,
-    total_cities: countries.reduce((s, c) => s + c.cities.length, 0),
-    countries,
-  };
 }
 
 async function main() {
@@ -67,38 +23,54 @@ async function main() {
     ? JSON.parse(fs.readFileSync(SNAPSHOT_PATH, 'utf8'))
     : {};
 
-  const [boot, exitsRaw] = await Promise.all([
-    getJson(`${ORIGIN}/api/boot`),
-    getJson(`${ORIGIN}/api/towix/exits`).catch(() => null),
-  ]);
+  let release = existing.release || { tag: '', publishedAt: '', assets: [] };
+  try {
+    const rel = await getJson(`https://api.github.com/repos/${MIRROR_REPO}/releases/latest`);
+    if (rel && rel.tag_name) {
+      release = {
+        tag: String(rel.tag_name),
+        name: String(rel.name || rel.tag_name),
+        publishedAt: String(rel.published_at || ''),
+        assets: (Array.isArray(rel.assets) ? rel.assets : []).map((a) => ({
+          id: a.id,
+          name: String(a.name || ''),
+          size: Number(a.size || 0),
+          browser_download_url: String(a.browser_download_url || ''),
+        })),
+      };
+    }
+  } catch (err) {
+    console.warn('[snapshot] GitHub release fetch skipped:', err.message);
+  }
 
-  const bypassByRoute = { ...(existing.bypassByRoute || {}) };
-  for (const r of ROUTES) {
+  let exits = existing.exits || { updated_at: '', total_relays: 0, total_countries: 0, total_cities: 0, countries: [] };
+  const localExitsPath = path.join(REPO_ROOT, 'mirror', 'tor-exits-cities.json');
+  if (fs.existsSync(localExitsPath)) {
     try {
-      const data = await getJson(`${ORIGIN}/api/bypasslist?route=${encodeURIComponent(r)}`);
-      if (Array.isArray(data?.services)) {
-        bypassByRoute[r] = data.services.map((s) => ({
-          name: String(s.name || 'Service'),
-          description: String(s.description || ''),
-        }));
+      const raw = JSON.parse(fs.readFileSync(localExitsPath, 'utf8'));
+      if (Array.isArray(raw?.countries)) {
+        exits = {
+          updated_at: String(raw.updated_at || raw.updated_iso || new Date().toISOString()),
+          total_relays: Number(raw.total_relays || raw.countries.reduce((s, c) => s + Number(c.nodes || 0), 0)),
+          total_countries: raw.countries.length,
+          total_cities: raw.countries.reduce((s, c) => s + (Array.isArray(c.cities) ? c.cities.length : 0), 0),
+          countries: raw.countries,
+        };
       }
     } catch (err) {
-      console.warn(`[snapshot] bypass route ${r} skipped:`, err.message);
+      console.warn('[snapshot] Local mirror exits parse skipped:', err.message);
     }
   }
 
   const next = {
+    ...existing,
     generated_at: new Date().toISOString(),
-    settings: { ...(existing.settings || {}), ...(boot?.settings || {}) },
-    faqs: Array.isArray(boot?.faqs) && boot.faqs.length ? boot.faqs : (existing.faqs || []),
-    bypassByRoute,
-    changelogs: Array.isArray(boot?.changelogs) && boot.changelogs.length ? boot.changelogs : (existing.changelogs || []),
-    release: boot?.release?.tag ? boot.release : (existing.release || { tag: '', publishedAt: '', assets: [] }),
-    exits: exitsRaw ? normalizeExits(exitsRaw) : (existing.exits || { updated_at: '', total_relays: 0, total_countries: 0, total_cities: 0, countries: [] }),
+    release,
+    exits,
   };
 
   fs.writeFileSync(SNAPSHOT_PATH, JSON.stringify(next, null, 2) + '\n', 'utf8');
-  console.log(`[snapshot] Updated ${SNAPSHOT_PATH} (${next.exits.total_countries} countries, ${next.faqs.length} FAQs, ${next.changelogs.length} changelogs)`);
+  console.log(`[snapshot] Updated ${SNAPSHOT_PATH} (release=${next.release.tag || 'none'}, countries=${next.exits.total_countries})`);
 }
 
 main().catch((err) => {

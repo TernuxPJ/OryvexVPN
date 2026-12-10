@@ -1505,6 +1505,225 @@ function buildErrorPages() {
   }
 }
 
+
+// === 12B. STATIC GITHUB-REPO API & MIRROR FILES (ZERO WORKER COST) ===
+function parseNoticeTxt(raw, type) {
+  const text = String(raw || '').replace(/\r\n/g, '\n').trim();
+  if (!text) return [];
+  const entries = [];
+  const blocks = text.split(/\n\s*\n+/);
+  let idx = 1;
+  for (const block of blocks) {
+    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) continue;
+    let first = lines[0];
+    if (/^\d+\.$/.test(first) && lines.length > 1) {
+      first = lines.slice(1).join(' ');
+    } else {
+      first = first.replace(/^\d+\.\s*/, '');
+      if (lines.length > 1) first += ' ' + lines.slice(1).join(' ');
+    }
+    const colon = first.indexOf(':');
+    const title = colon >= 0 ? first.slice(0, colon).trim() : type.toUpperCase();
+    const body = colon >= 0 ? first.slice(colon + 1).trim() : first.trim();
+    if (!body && !title) continue;
+    entries.push({ id: `${type}-${idx++}`, type, title, body, enabled: 1 });
+  }
+  return entries;
+}
+
+function parseMaintenanceTxt(raw) {
+  const text = String(raw || '').replace(/\r\n/g, '\n').trim();
+  const statusMatch = text.match(/^\s*status\s*:\s*(on|off|true|false|1|0)\b/im);
+  const st = statusMatch ? statusMatch[1].toLowerCase() : 'off';
+  const active = st === 'on' || st === 'true' || st === '1';
+  const rest = text.replace(/^\s*status\s*:[^\n]*\n*/im, '').trim();
+  const lines = rest.split('\n').map((l) => l.trim()).filter(Boolean);
+  let title = 'Scheduled Maintenance';
+  let message = 'We are upgrading our infrastructure and will be back shortly.';
+  if (lines.length >= 2 && lines[0].endsWith(':')) {
+    title = lines[0].replace(/:+$/, '').trim() || title;
+    message = lines.slice(1).join('\n').trim();
+  } else if (lines.length >= 1) {
+    message = lines.join('\n').trim();
+  }
+  return { ok: true, active, status: active ? 'on' : 'off', title, message };
+}
+
+function parseChangelogTxt(raw) {
+  const text = String(raw || '').replace(/\r\n/g, '\n').trim();
+  if (!text) return [];
+  const entries = [];
+  let cur = null;
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const hdr = line.match(/^\[v?([^\]]+)\]\s*(.*)$/);
+    if (hdr) {
+      if (cur) entries.push(cur);
+      cur = { version: hdr[1].trim(), date: hdr[2].trim(), items: [] };
+      continue;
+    }
+    if (cur) {
+      const m = line.match(/^([+\-*!])\s+(.*)$/);
+      cur.items.push(m ? { prefix: m[1], text: m[2].trim() } : { prefix: '+', text: line });
+    }
+  }
+  if (cur) entries.push(cur);
+  return entries;
+}
+
+function xmlEscape(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildStaticApiAndRepoMirror() {
+  const repoRoot = path.resolve(ROOT, '..', '..');
+  const readRepoFile = (rel, fallback = '') => {
+    const p = path.join(repoRoot, rel);
+    return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : fallback;
+  };
+
+  // 1. Notices (/notice/{info,success,warn,error}.txt + /api/notices)
+  const allNotices = [];
+  for (const t of ['error', 'warn', 'info', 'success']) {
+    const raw = readRepoFile(`notice/${t}.txt`, '');
+    outputs.set(`notice/${t}.txt`, raw);
+    allNotices.push(...parseNoticeTxt(raw, t));
+  }
+  outputs.set('api/notices', JSON.stringify({ ok: true, source: 'github-pages', notices: allNotices }, null, 2) + '\n');
+
+  // 2. Maintenance (/maintenance/maintenance.txt + /api/maintenance)
+  const rawMaint = readRepoFile(
+    'maintenance/maintenance.txt',
+    'status: off\n\nScheduled Maintenance:\nWe are upgrading our infrastructure and will be back shortly.\n'
+  );
+  const maintenance = parseMaintenanceTxt(rawMaint);
+  outputs.set('maintenance/maintenance.txt', rawMaint);
+  outputs.set('api/maintenance', JSON.stringify(maintenance, null, 2) + '\n');
+
+  // 3. Changelogs (/changelogs/changelog.txt + /api/changelogs + /api/changelog.xml)
+  const rawCl = readRepoFile('changelogs/changelog.txt', '');
+  const parsedCl = parseChangelogTxt(rawCl);
+  const changelogs = parsedCl.length ? parsedCl : (Array.isArray(snapshot.changelogs) ? snapshot.changelogs : []);
+  outputs.set('changelogs/changelog.txt', rawCl);
+  outputs.set('api/changelogs', JSON.stringify({ ok: true, source: 'github-pages', entries: changelogs }, null, 2) + '\n');
+
+  const rssItems = changelogs
+    .map((e) => {
+      const desc = (e.items || []).map((i) => `${i.prefix || '+'} ${i.text || ''}`).join('\n');
+      return `    <item>\n      <title>OryvexVPN v${xmlEscape(e.version)}</title>\n      <link>${ORIGIN}/changelog/</link>\n      <guid isPermaLink="false">oryvex-v${xmlEscape(e.version)}</guid>\n      <description>${xmlEscape(desc)}</description>\n    </item>`;
+    })
+    .join('\n');
+  outputs.set(
+    'api/changelog.xml',
+    `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0">\n  <channel>\n    <title>OryvexVPN Changelog</title>\n    <link>${ORIGIN}/changelog/</link>\n    <description>Release history for OryvexVPN</description>\n${rssItems}\n  </channel>\n</rss>\n`
+  );
+
+  // 4. Release info (/api/release) — links straight to public Mirror GitHub Releases
+  const snapRel = snapshot.release || {};
+  const tag = String(snapRel.tag || (changelogs[0] ? `v${changelogs[0].version}` : '')).trim();
+  const mirrorRepo = 'TernuxPJ/OryvexVirtualVP';
+  const releaseAssets = Array.isArray(snapRel.assets)
+    ? snapRel.assets.map((a) => ({
+        id: a.id || 0,
+        name: a.name || '',
+        size: a.size || 0,
+        browser_download_url:
+          a.browser_download_url ||
+          (tag && a.name ? `https://github.com/${mirrorRepo}/releases/download/${tag}/${a.name}` : ''),
+      }))
+    : [];
+  const releaseObj = {
+    ok: true,
+    source: 'github-pages',
+    tag,
+    tag_name: tag,
+    name: snapRel.name || (tag ? `OryvexVPN ${tag}` : 'OryvexVPN'),
+    published_at: snapRel.publishedAt || snapshot.generated_at || '',
+    html_url: tag ? `https://github.com/${mirrorRepo}/releases/tag/${tag}` : `${ORIGIN}/downloads/`,
+    page_url: `${ORIGIN}/downloads/`,
+    assets: releaseAssets,
+  };
+  outputs.set('api/release', JSON.stringify(releaseObj, null, 2) + '\n');
+
+  // 5. Unified App Sync (/api/app-sync)
+  const appSync = {
+    ok: true,
+    source: 'github-pages',
+    updated_at: snapshot.generated_at || '',
+    maintenance,
+    notices: allNotices,
+    release: releaseObj,
+  };
+  outputs.set('api/app-sync', JSON.stringify(appSync, null, 2) + '\n');
+
+  // 6. Site Config & Bootstrap (/api/site-config, /api/boot, /api/bootstrap)
+  const settings = {
+    ...(snapshot.settings || {}),
+    maintenance_enabled: maintenance.active ? '1' : '0',
+    maintenance_title: maintenance.title,
+    maintenance_message: maintenance.message,
+  };
+  const bootPayload = {
+    ok: true,
+    source: 'github-pages',
+    settings,
+    notices: allNotices,
+    faqs: Array.isArray(snapshot.faqs) ? snapshot.faqs : [],
+    changelogs,
+    release: releaseObj,
+    maintenance,
+  };
+  const bootJson = JSON.stringify(bootPayload, null, 2) + '\n';
+  outputs.set('api/boot', bootJson);
+  outputs.set('api/bootstrap', bootJson);
+  outputs.set(
+    'api/site-config',
+    JSON.stringify({ ok: true, source: 'github-pages', settings, notices: allNotices, faqs: bootPayload.faqs }, null, 2) + '\n'
+  );
+
+  // 7. Static Health / Status (/api/health, /api/status)
+  const healthJson =
+    JSON.stringify(
+      {
+        ok: true,
+        status: maintenance.active ? 'maintenance' : 'operational',
+        mode: 'github-pages-static',
+        myip: 'https://myip.oryvex.top',
+        updated_at: snapshot.generated_at || '',
+      },
+      null,
+      2
+    ) + '\n';
+  outputs.set('api/health', healthJson);
+  outputs.set('api/status', healthJson);
+
+  // 8. Personal Relay Worker Scripts (/fox-relay-worker.js, /towix-relay-worker.js, /api/relay/*)
+  const foxWorker = readRepoFile('fox-relay/worker.js', '');
+  if (foxWorker) {
+    outputs.set('fox-relay-worker.js', foxWorker);
+    outputs.set('api/relay/fox-worker.js', foxWorker);
+  }
+  const towixWorker = readRepoFile('towix-relay/worker.js', '');
+  if (towixWorker) {
+    outputs.set('towix-relay-worker.js', towixWorker);
+    outputs.set('api/relay/towix-worker.js', towixWorker);
+  }
+
+  // 9. Towix Exits Mirror (/api/towix/exits, /api/tor/exits, /mirror/tor-exits-cities.json)
+  const rawExits = readRepoFile('mirror/tor-exits-cities.json', '');
+  if (rawExits) {
+    outputs.set('api/towix/exits', rawExits);
+    outputs.set('api/tor/exits', rawExits);
+    outputs.set('mirror/tor-exits-cities.json', rawExits);
+  }
+}
+
 // === 13. SITEMAP.XML & ROBOTS.TXT ===
 function buildSeoFiles() {
   const urls = [...outputs.keys()]
@@ -1534,6 +1753,7 @@ buildPrivacy();
 buildAbout();
 buildMyIp();
 buildErrorPages();
+buildStaticApiAndRepoMirror();
 buildSeoFiles();
 
 if (CHECK_MODE) {

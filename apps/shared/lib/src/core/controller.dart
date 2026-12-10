@@ -2280,7 +2280,6 @@ class CoreController extends ChangeNotifier {
       locationUnavailable = false;
       final geoEndpoints = <(String, String)>[
         // Primary: OryvexVPN's own GeoIP endpoints (skipped automatically when circuit-breaker is open)
-        if (!PrimarySiteHealth.isDegraded) ('oryvex.top', '/api/geo'),
         if (!PrimarySiteHealth.isDegraded) ('myip.oryvex.top', '/api'),
         // External free HTTPS GeoIP fallbacks (tried in order if primary fails)
         ('ipwho.is', '/'),

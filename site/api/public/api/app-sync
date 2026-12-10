@@ -1,0 +1,24 @@
+{
+  "ok": true,
+  "source": "github-pages",
+  "updated_at": "2026-12-07T06:12:36Z",
+  "maintenance": {
+    "ok": true,
+    "active": false,
+    "status": "off",
+    "title": "Scheduled Maintenance",
+    "message": "We are upgrading our infrastructure and will be back shortly."
+  },
+  "notices": [],
+  "release": {
+    "ok": true,
+    "source": "github-pages",
+    "tag": "v2.6.0",
+    "tag_name": "v2.6.0",
+    "name": "OryvexVPN v2.6.0",
+    "published_at": "2026-12-07T06:12:36Z",
+    "html_url": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/tag/v2.6.0",
+    "page_url": "https://oryvex.top/downloads/",
+    "assets": []
+  }
+}

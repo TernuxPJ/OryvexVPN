@@ -1,0 +1,46 @@
+{
+  "ok": true,
+  "source": "github-pages",
+  "entries": [
+    {
+      "version": "2.6.0",
+      "date": "2026-12-10",
+      "items": [
+        {
+          "prefix": "+",
+          "text": "Added Veylo serverless privacy route with Encrypted DNS (DoH/DoT/ODoH/DNSCrypt), Per-App Firewall, Live Network Monitor, and offline Pi-hole blocklists."
+        },
+        {
+          "prefix": "+",
+          "text": "Enforced live GeoIP country verification, isolated circuit pinning, and 5-minute country-drift guard for Towix exits."
+        },
+        {
+          "prefix": "+",
+          "text": "Migrated notices, maintenance, changelogs, app-sync, relay scripts, and Towix exits to 100% static GitHub Pages + Mirror delivery with a dedicated MyIP-only Cloudflare Worker."
+        },
+        {
+          "prefix": "*",
+          "text": "Removed Bypasslist fetching from app, mirror, and API (web-only static directory)."
+        }
+      ]
+    },
+    {
+      "version": "2.5.0",
+      "date": "2026-12-07",
+      "items": [
+        {
+          "prefix": "+",
+          "text": "Upgraded Bypass engine with learned per-network strategy cache, Auto-TTL, RFC 7685 TLS padding, QUIC desync, and multi-DoH racing."
+        },
+        {
+          "prefix": "+",
+          "text": "Added Quick Bypass Tester and live telemetry strip on the Connect screen."
+        },
+        {
+          "prefix": "*",
+          "text": "Improved Towix city routing with parallel FuturesUnordered probing and Zero-Dallas filtering."
+        }
+      ]
+    }
+  ]
+}

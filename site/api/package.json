@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Ultra-fast, Edge-cached TypeScript Cloudflare Worker hosting the OryvexVPN Swiss-Obsidian SPA, app sync APIs, MyIP, and D1 Admin Console",
+  "description": "Minimal Cloudflare Worker serving myip.oryvex.top (live IP & GeoIP edge lookup only; zero D1/Admin)",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",

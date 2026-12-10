@@ -1,12 +1,11 @@
 name: deploy-site
 
-# Complete Site & Cloudflare Worker Continuous Deployment:
-#   1. Builds site/gh-pages-src static pages & validates assets
+# Complete Static Site, Mirror & MyIP-Only Cloudflare Worker CD:
+#   1. Builds site/gh-pages-src static pages + static /api/*, /notice/*, /maintenance/*, /changelogs/*, relay scripts
 #   2. Syncs built assets into site/api/public and runs Worker/JS/TS/Python tests
-#   3. Optionally applies D1 schema.sql migrations (idempotent)
-#   4. Deploys site/api Cloudflare Worker (manage.oryvex.top, myip.oryvex.top, oryvex.top/api/*)
-#   5. Mirrors static GitHub Pages output to TernuxPJ/OryvexVirtualVP (if MIRROR_GITHUB_TOKEN is set)
-#   6. Runs post-deploy live smoke checks
+#   3. Deploys site/api Cloudflare Worker (ONLY myip.oryvex.top — zero D1, zero Admin)
+#   4. Mirrors built static site (gh-pages) AND raw repo files (main) to TernuxPJ/OryvexVirtualVP
+#   5. Runs post-deploy live smoke checks
 
 on:
   push:
@@ -14,17 +13,16 @@ on:
     paths:
       - "site/api/**"
       - "site/gh-pages-src/**"
+      - "notice/**"
+      - "maintenance/**"
+      - "changelogs/**"
+      - "mirror/**"
       - "fox-relay/**"
       - "towix-relay/**"
   workflow_dispatch:
     inputs:
-      apply_d1_schema:
-        description: "Apply site/api/schema.sql to remote D1 database (oryvex_site_db)"
-        type: boolean
-        required: false
-        default: false
       deploy_pages_mirror:
-        description: "Also publish built static site to OryvexVirtualVP gh-pages mirror"
+        description: "Also publish built static site & mirror files to OryvexVirtualVP"
         type: boolean
         required: false
         default: true
@@ -38,7 +36,7 @@ concurrency:
 
 jobs:
   build-and-verify:
-    name: Build Static Site & Verify Worker
+    name: Build Static Site & Verify MyIP Worker
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -50,7 +48,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Build & verify static site (site/gh-pages-src)
+      - name: Build & verify static site + static API (site/gh-pages-src)
         working-directory: site/gh-pages-src
         run: |
           npm ci --no-audit --no-fund
@@ -67,7 +65,6 @@ jobs:
         run: |
           set -euo pipefail
           node --check site/gh-pages-src/site-src/js/site.js
-          node --check site/api/public/admin.js
           node --check fox-relay/worker.js
           node --check towix-relay/worker.js
           node tools/tests/test_cloudflare_worker.mjs
@@ -91,7 +88,7 @@ jobs:
           if-no-files-found: error
 
   deploy-worker:
-    name: Deploy Cloudflare Worker & D1
+    name: Deploy MyIP-Only Cloudflare Worker
     needs: [build-and-verify]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -116,20 +113,7 @@ jobs:
       - name: Install Wrangler
         run: npm ci --no-audit --no-fund
 
-      - name: Apply D1 schema migration (when requested)
-        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.apply_d1_schema == 'true' }}
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
-          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            echo "::error::CLOUDFLARE_API_TOKEN secret is not configured."
-            exit 1
-          fi
-          npx wrangler d1 execute oryvex_site_db --remote --file=./schema.sql
-
-      - name: Deploy to Cloudflare Workers
+      - name: Deploy MyIP Worker to Cloudflare Workers
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -141,33 +125,37 @@ jobs:
           fi
           npx wrangler deploy
 
-      - name: Post-deploy live smoke check
+      - name: Post-deploy live smoke check (MyIP only)
         run: |
           set -euo pipefail
-          for url in "https://myip.oryvex.top/" "https://manage.oryvex.top/"; do
+          for url in "https://myip.oryvex.top/" "https://myip.oryvex.top/api"; do
             code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 -L "$url")
             echo "$url -> HTTP $code"
-            if [[ ! "$code" =~ ^(200|204|301|302|401|403|429)$ ]]; then
+            if [[ ! "$code" =~ ^(200|204|301|302|429)$ ]]; then
               echo "::error::Post-deploy smoke check failed for $url (HTTP $code)"
               exit 1
             fi
           done
-          echo "Cloudflare Worker deployed and verified cleanly." >> "$GITHUB_STEP_SUMMARY"
+          echo "MyIP-only Cloudflare Worker deployed and verified cleanly." >> "$GITHUB_STEP_SUMMARY"
 
   deploy-pages-mirror:
-    name: Mirror Static Site to GitHub Pages (OryvexVirtualVP)
+    name: Mirror Static Site & Repo Data to GitHub Pages (OryvexVirtualVP)
     needs: [build-and-verify]
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.deploy_pages_mirror != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
       - name: Download built static site
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: built-site-public
           path: /tmp/oryvex-pages-dist
 
-      - name: Publish static site to OryvexVirtualVP gh-pages
+      - name: Publish static site (gh-pages) & mirror data (main) to OryvexVirtualVP
         env:
           MIRROR_GITHUB_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN }}
         run: |
@@ -177,6 +165,8 @@ jobs:
             exit 0
           fi
           MIRROR_REPO="TernuxPJ/OryvexVirtualVP"
+
+          # 1. Sync built static site + /api/* + /notice/* + /maintenance/* + /changelogs/* to gh-pages
           rm -rf /tmp/pages-repo
           git clone --depth 1 --branch gh-pages "https://x-access-token:${MIRROR_GITHUB_TOKEN}@github.com/${MIRROR_REPO}.git" /tmp/pages-repo 2>/dev/null || {
             mkdir -p /tmp/pages-repo
@@ -190,10 +180,32 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          if git diff --cached --quiet; then
-            echo "Static site mirror is already up to date."
-            exit 0
+          if ! git diff --cached --quiet; then
+            git commit -m "Deploy static site + static API from OryvexVPN@${GITHUB_SHA::7}"
+            git push origin gh-pages
+            echo "Static site + static API synced to ${MIRROR_REPO} (gh-pages)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Static site mirror (gh-pages) is already up to date."
           fi
-          git commit -m "Deploy static site from OryvexVPN@${GITHUB_SHA::7}"
-          git push origin gh-pages
-          echo "Static site synced to ${MIRROR_REPO} (gh-pages)." >> "$GITHUB_STEP_SUMMARY"
+
+          # 2. Sync raw mirror files (notice/, maintenance/, changelogs/, mirror/, relay scripts) to main
+          rm -rf /tmp/mirror-main
+          git clone --depth 1 --branch main "https://x-access-token:${MIRROR_GITHUB_TOKEN}@github.com/${MIRROR_REPO}.git" /tmp/mirror-main
+          cd /tmp/mirror-main
+          for dir in notice maintenance changelogs mirror; do
+            rm -rf "$dir"
+            cp -R "${GITHUB_WORKSPACE}/${dir}" "$dir"
+          done
+          mkdir -p fox-relay towix-relay
+          cp "${GITHUB_WORKSPACE}/fox-relay/worker.js" fox-relay/worker.js
+          cp "${GITHUB_WORKSPACE}/towix-relay/worker.js" towix-relay/worker.js
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add notice maintenance changelogs mirror fox-relay/worker.js towix-relay/worker.js
+          if ! git diff --cached --quiet; then
+            git commit -m "Sync notice/maintenance/changelogs/mirror from OryvexVPN@${GITHUB_SHA::7}"
+            git push origin main
+            echo "Mirror data synced to ${MIRROR_REPO} (main)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Mirror data (main) is already up to date."
+          fi

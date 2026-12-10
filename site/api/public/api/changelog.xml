@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>OryvexVPN Changelog</title>
+    <link>https://oryvex.top/changelog/</link>
+    <description>Release history for OryvexVPN</description>
+    <item>
+      <title>OryvexVPN v2.6.0</title>
+      <link>https://oryvex.top/changelog/</link>
+      <guid isPermaLink="false">oryvex-v2.6.0</guid>
+      <description>+ Added Veylo serverless privacy route with Encrypted DNS (DoH/DoT/ODoH/DNSCrypt), Per-App Firewall, Live Network Monitor, and offline Pi-hole blocklists.
++ Enforced live GeoIP country verification, isolated circuit pinning, and 5-minute country-drift guard for Towix exits.
++ Migrated notices, maintenance, changelogs, app-sync, relay scripts, and Towix exits to 100% static GitHub Pages + Mirror delivery with a dedicated MyIP-only Cloudflare Worker.
+* Removed Bypasslist fetching from app, mirror, and API (web-only static directory).</description>
+    </item>
+    <item>
+      <title>OryvexVPN v2.5.0</title>
+      <link>https://oryvex.top/changelog/</link>
+      <guid isPermaLink="false">oryvex-v2.5.0</guid>
+      <description>+ Upgraded Bypass engine with learned per-network strategy cache, Auto-TTL, RFC 7685 TLS padding, QUIC desync, and multi-DoH racing.
++ Added Quick Bypass Tester and live telemetry strip on the Connect screen.
+* Improved Towix city routing with parallel FuturesUnordered probing and Zero-Dallas filtering.</description>
+    </item>
+  </channel>
+</rss>
