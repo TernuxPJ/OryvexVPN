@@ -50,6 +50,8 @@ jobs:
 
       - name: Build & verify static site + static API (site/gh-pages-src)
         working-directory: site/gh-pages-src
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           npm ci --no-audit --no-fund
           npm run snapshot || true

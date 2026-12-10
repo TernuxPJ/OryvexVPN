@@ -2,8 +2,8 @@
   'use strict';
 
   const THEME_KEY = 'oryvex-site-theme-v2';
-  const BOOT_CACHE_KEY = 'oryvex-boot-v8';
-  const BOOT_CACHE_TTL_MS = 30 * 60 * 1000;
+  const BOOT_CACHE_KEY = 'oryvex-boot-v9';
+  const BOOT_CACHE_TTL_MS = 5 * 60 * 1000;
   const BYPASS_CACHE_PREFIX = 'oryvex-bypass-v1:';
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -1032,18 +1032,27 @@
 
   async function hydrateBoot() {
     const cachedBoot = readCachedJson(BOOT_CACHE_KEY, BOOT_CACHE_TTL_MS);
-    if (cachedBoot && Array.isArray(cachedBoot?.release?.assets) && cachedBoot.release.assets.length > 0) {
+    if (cachedBoot && cachedBoot?.release?.tag) {
       applyBootPayload(cachedBoot);
+      fetchMirrorRelease()
+        .then((liveRel) => {
+          if (liveRel && liveRel.tag && liveRel.tag !== cachedBoot?.release?.tag) {
+            const updated = { ...cachedBoot, release: liveRel };
+            writeCachedJson(BOOT_CACHE_KEY, updated);
+            applyBootPayload(updated);
+          }
+        })
+        .catch(() => {});
       return;
     }
     try {
-      const res = await fetchJson('/api/boot', { bust: false });
-      const data = await readJsonStrict(res);
-      if (!data?.release?.assets || !data.release.assets.length) {
-        const liveRel = await fetchMirrorRelease().catch(() => null);
-        if (liveRel && Array.isArray(liveRel.assets) && liveRel.assets.length) {
-          data.release = liveRel;
-        }
+      const [bootRes, liveRel] = await Promise.all([
+        fetchJson('/api/boot', { bust: false }).then(readJsonStrict),
+        fetchMirrorRelease().catch(() => null),
+      ]);
+      const data = bootRes || {};
+      if (liveRel && liveRel.tag) {
+        data.release = liveRel;
       }
       writeCachedJson(BOOT_CACHE_KEY, data);
       applyBootPayload(data);

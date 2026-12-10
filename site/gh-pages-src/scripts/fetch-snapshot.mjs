@@ -14,9 +14,10 @@ const SNAPSHOT_PATH = path.join(ROOT, 'site-src', 'data', 'snapshot.json');
 const MIRROR_REPO = process.env.ORYVEX_MIRROR_REPO || 'TernuxPJ/OryvexVirtualVP';
 
 async function getJson(url) {
-  const res = await fetch(url, {
-    headers: { 'User-Agent': 'oryvex-site-snapshot/3.0', Accept: 'application/vnd.github+json' },
-  });
+  const headers = { 'User-Agent': 'oryvex-site-snapshot/3.0', Accept: 'application/vnd.github+json' };
+  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '';
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(url, { headers });
   if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
   return res.json();
 }
