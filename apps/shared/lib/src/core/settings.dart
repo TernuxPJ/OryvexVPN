@@ -619,7 +619,7 @@ class CoreSettings {
       s.veyloBypassApps = rawVeyloBypass.whereType<String>().toList();
     }
     s.veyloMonitorEnabled = flag('veyloMonitorEnabled', s.veyloMonitorEnabled);
-    s.veyloDnsProtocol = str('veyloDnsProtocol', s.veyloDnsProtocol, const ['doh', 'dot', 'odoh', 'dnscrypt']);
+    s.veyloDnsProtocol = str('veyloDnsProtocol', s.veyloDnsProtocol, const <String, String>{'doh': '', 'dot': '', 'odoh': '', 'dnscrypt': ''});
     s.veyloDnsEndpoint = str('veyloDnsEndpoint', s.veyloDnsEndpoint);
     s.veyloOdohRelay = str('veyloOdohRelay', s.veyloOdohRelay);
     final rawVeyloLists = j['veyloBlocklists'];

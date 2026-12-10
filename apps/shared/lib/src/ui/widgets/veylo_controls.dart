@@ -182,7 +182,7 @@ class _StatPill extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text('$label: ', style: Ox.body(12, color: Ox.secondary)),
-        Text(value, style: Ox.code(12, color: Ox.primary)),
+        Text(value, style: Ox.code(12, color: Ox.text)),
       ],
     );
   }

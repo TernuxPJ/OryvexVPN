@@ -52,6 +52,9 @@ class _Session {
 /// the core can never outlive the window, even after a crash.
 class DesktopBackend implements CoreBackend {
   @override
+  Future<List<Map<Object?, Object?>>> listInstalledApps() async => const <Map<Object?, Object?>>[];
+
+  @override
   Future<void> showNotification({required int id, required String title, required String body, String? url}) async {
     if (!Platform.isWindows) return;
     try {

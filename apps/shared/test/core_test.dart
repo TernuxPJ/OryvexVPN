@@ -606,6 +606,9 @@ class _StreamTestBackend extends _TestBackend {
 
 class _TestBackend implements CoreBackend {
   @override
+  Future<List<Map<Object?, Object?>>> listInstalledApps() async => const <Map<Object?, Object?>>[];
+
+  @override
   Future<void> showNotification({required int id, required String title, required String body, String? url}) async {}
 
   @override

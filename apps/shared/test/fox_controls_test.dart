@@ -146,6 +146,9 @@ void main() {
 
 class _FoxBackend implements CoreBackend {
   @override
+  Future<List<Map<Object?, Object?>>> listInstalledApps() async => const <Map<Object?, Object?>>[];
+
+  @override
   Future<void> showNotification({required int id, required String title, required String body, String? url}) async {}
 
   _FoxBackend({this.isAndroid = false, this.accounts = const []});
