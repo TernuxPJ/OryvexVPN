@@ -448,6 +448,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
       ('auto', 'Auto (Smart)', 'Races WireGuard, MASQUE & Gool automatically'),
       ('towix', 'Towix', '52 countries & 200+ cities with real city/node IP matching'),
       ('xray', 'Xray', 'VLESS, VMess, Trojan, SS & subscription configs'),
+      ('astral', 'Astral', 'Gool · MIM · WireGuard · MASQUE + Astral Core 25+ countries'),
     ];
 
     return Container(

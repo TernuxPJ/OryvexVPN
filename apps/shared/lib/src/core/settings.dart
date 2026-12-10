@@ -261,6 +261,32 @@ class CoreSettings {
   /// Where the extra Tor proxy listens with chain == tor. Kept clear of the HTTP port.
   int torPort = 10810;
 
+  // --- Astral (Gool / MIM / WireGuard / MASQUE + Astral Core country chainer) -----------------
+  /// Outer carrier for Astral: masque | wg | gool | mim
+  String astralCarrier = 'masque';
+  /// MASQUE transport for Astral: h2 | h3
+  String astralTransport = 'h2';
+  /// MASQUE SNI hostname for Astral
+  String astralMasqueSni = 'chatgpt.com';
+  /// TLS ClientHello fragmentation for Astral
+  bool astralFragment = true;
+  String astralFragmentSize = '10-30';
+  String astralFragmentDelay = '10-20';
+  /// Scan mode for Astral carrier: turbo | balanced | thorough | verified | ironclad
+  String astralScan = 'balanced';
+  /// Obfuscation profile for Astral carrier: auto | off | light | firewall | balanced | gfw | aggressive
+  String astralNoize = 'auto';
+  /// IP stack for Astral carrier: v4 | v6 | both
+  String astralIp = 'v4';
+  /// Astral Core chaining mode: chain | reverse | only | off
+  String astralCoreMode = 'chain';
+  /// Astral Core exit region (empty = Auto, or 2-letter ISO code like DE, US, NL)
+  String astralRegion = '';
+  /// Astral Core transport: auto | cdn | direct
+  String astralCoreTransport = 'auto';
+  /// Selected CDN fronting sets for Astral Core
+  List<String> astralCdnSets = <String>['cloudflare', 'fastly', 'cloudfront'];
+
 
   String dns = '';
   String peer = '';
@@ -346,6 +372,7 @@ class CoreSettings {
   /// Xray-core route (VLESS, VMess, Trojan, Shadowsocks, Subscriptions).
 
   bool get xrayOnly => protocol == 'xray';
+  bool get astralOnly => protocol == 'astral';
 
   /// Goes out directly, with an engine of its own on the SOCKS5 port (Bypass / Veylo).
   bool get directOnly => bypassOnly || veyloOnly;
@@ -556,6 +583,19 @@ class CoreSettings {
         'verifyRealConnection': verifyRealConnection,
         'chain': chain,
         'torPort': torPort,
+        'astralCarrier': astralCarrier,
+        'astralTransport': astralTransport,
+        'astralMasqueSni': astralMasqueSni,
+        'astralFragment': astralFragment,
+        'astralFragmentSize': astralFragmentSize,
+        'astralFragmentDelay': astralFragmentDelay,
+        'astralScan': astralScan,
+        'astralNoize': astralNoize,
+        'astralIp': astralIp,
+        'astralCoreMode': astralCoreMode,
+        'astralRegion': astralRegion,
+        'astralCoreTransport': astralCoreTransport,
+        'astralCdnSets': astralCdnSets,
         'dns': dns,
         'peer': peer,
         'darkTheme': darkTheme,
@@ -737,6 +777,26 @@ class CoreSettings {
     s.quickReconnect = flag('quickReconnect', s.quickReconnect);
     s.verifyRealConnection = flag('verifyRealConnection', s.verifyRealConnection);
     s.torPort = port('torPort', s.torPort);
+    s.astralCarrier = str('astralCarrier', s.astralCarrier);
+    if (!const <String>{'masque', 'wg', 'gool', 'mim'}.contains(s.astralCarrier)) s.astralCarrier = 'masque';
+    s.astralTransport = str('astralTransport', s.astralTransport, Choices.transports);
+    s.astralMasqueSni = str('astralMasqueSni', s.astralMasqueSni);
+    if (s.astralMasqueSni.trim().isEmpty) s.astralMasqueSni = 'chatgpt.com';
+    s.astralFragment = flag('astralFragment', s.astralFragment);
+    s.astralFragmentSize = str('astralFragmentSize', s.astralFragmentSize);
+    s.astralFragmentDelay = str('astralFragmentDelay', s.astralFragmentDelay);
+    s.astralScan = str('astralScan', s.astralScan, Choices.scans);
+    s.astralNoize = str('astralNoize', s.astralNoize, Choices.noizes);
+    s.astralIp = str('astralIp', s.astralIp, Choices.ips);
+    s.astralCoreMode = str('astralCoreMode', s.astralCoreMode);
+    if (!const <String>{'chain', 'reverse', 'only', 'off'}.contains(s.astralCoreMode)) s.astralCoreMode = 'chain';
+    s.astralRegion = str('astralRegion', s.astralRegion).trim().toUpperCase();
+    s.astralCoreTransport = str('astralCoreTransport', s.astralCoreTransport);
+    final rawAstralCdns = j['astralCdnSets'];
+    if (rawAstralCdns is List) {
+      final parsedCdns = rawAstralCdns.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
+      if (parsedCdns.isNotEmpty) s.astralCdnSets = parsedCdns;
+    }
 
     final chain = j['chain'];
     if (chain == 'tor-only') {
@@ -970,6 +1030,7 @@ class Choices {
     'fox': 'Fox',
     'towix': 'Towix',
     'xray': 'Xray',
+    'astral': 'Astral',
   };
 
   /// `auto`, `fastest` or a lowercase two-letter country code.
@@ -1019,6 +1080,7 @@ class Choices {
     'fox': 'Connect through Mozilla’s unofficial Firefox VPN service with a Firefox Account. Manage sign-in and locations in the Route card.',
     'towix': 'Towix Core full-auto route: disguises traffic as standard HTTPS with warm-cache fast resume, TLS-verified nodes, and 30 top exit countries with exit-node ping testing.',
     'xray': 'Connect with VLESS, VMess, Trojan, Shadowsocks, custom JSON, or subscription links imported via Clipboard, QR Code, File, or URL.',
+    'astral': 'Astral Core multi-carrier engine: pair Gool, MIM, WireGuard, or MASQUE with 25+ Astral Core exit countries, TLS fragmentation, and CDN fronting.',
   };
 
   /// One-line taglines for the route cards on the Connect page.
@@ -1033,6 +1095,7 @@ class Choices {
     'fox': 'Mozilla Firefox Account connection',
     'towix': 'Towix Core · warm-cache fast resume + 30 top countries',
     'xray': 'VLESS / VMess / Trojan / SS · Clipboard, QR & Subscriptions',
+    'astral': 'Gool · MIM · WireGuard · MASQUE + Astral Core 25+ countries',
   };
 
   /// HTTP/2 first: it is the default carrier.
@@ -1090,6 +1153,7 @@ class Choices {
         'fox' => 'Fox (Firefox Account)',
         'towix' => 'Towix Core',
         'xray' => 'Xray',
+        'astral' => 'Astral Core',
         _ => p,
       };
 }

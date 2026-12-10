@@ -403,5 +403,45 @@
         "a": "Xray mode is designed for your own VLESS, VMess, Trojan, or Reality links. For built-in zero-config access, use Auto, MASQUE, Gool, or Towix."
       }
     ]
+  },
+  {
+    "id": "astral",
+    "name": "Astral",
+    "icon": "astral.svg",
+    "category": "Multi-Carrier",
+    "tagline": "Gool · MIM · WireGuard · MASQUE + Astral Core 25+ exit countries",
+    "description": "Pair your choice of MASQUE, WireGuard, Gool, or MIM carrier with Astral Core country routing, live mirror server sync, custom MASQUE SNI, TLS ClientHello fragmentation, and CDN fronting.",
+    "speedRating": "High",
+    "stealthRating": "Very High",
+    "hop": "Carrier + Astral Core",
+    "topology": [
+      "Device",
+      "Carrier (MASQUE / WG / Gool / MIM)",
+      "Astral Core",
+      "Exit Country"
+    ],
+    "bestFor": [
+      "Choosing a specific exit country across 25+ regions with flags",
+      "Strict DPI networks needing TLS fragmentation, custom SNI, and CDN fronting"
+    ],
+    "notIdealFor": [
+      "Ultra-low-latency local gaming (use WireGuard or Bypass)"
+    ],
+    "appSettings": [
+      "Carrier switcher (MASQUE / WireGuard / Gool / MIM)",
+      "Astral Core 25+ country picker with live mirror sync",
+      "MASQUE SNI, TLS fragment, scan, obfuscation & CDN sets"
+    ],
+    "related": [
+      "masque",
+      "gool",
+      "towix"
+    ],
+    "faqs": [
+      {
+        "q": "How does Astral Core keep its country list updated?",
+        "a": "OryvexVPN automatically syncs the signed Astral Core server directory from the public mirror every 12 hours, and you can refresh it anytime inside the Astral connection card."
+      }
+    ]
   }
 ]

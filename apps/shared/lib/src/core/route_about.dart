@@ -160,6 +160,24 @@ const routeAbout = <String, RouteAbout>{
     ],
     platforms: 'Android 7.0+ (ARM64 and ARMv7) and Windows 10/11 (x64).',
   ),
+  'astral': RouteAbout(
+    title: 'Astral Core',
+    summary: 'Pairs your choice of Gool, MIM, WireGuard, or MASQUE carrier with Astral Core 25+ country exits, TLS ClientHello fragmentation, and CDN fronting.',
+    how: <String>[
+      'Select your outer carrier (MASQUE, WireGuard, Gool, or MIM) directly inside the Astral card.',
+      'Choose Auto or any exit country synced live from the OryvexVPN Astral mirror directory.',
+      'Traffic is shaped with optional MASQUE SNI, TLS fragmentation, and obfuscation before exiting.',
+    ],
+    good: <String>[
+      'Switch between 4 proven carriers without leaving the Astral connection.',
+      '25+ exit countries with live mirror sync and country flags.',
+      'Full OryvexPulse-grade transport, SNI, fragment, scan, and CDN controls.',
+    ],
+    limits: <String>[
+      'Extra chaining hop adds slight latency compared to direct WireGuard.',
+    ],
+    platforms: 'Windows and Android',
+  ),
   'xray': RouteAbout(
     title: 'Xray',
     summary: 'Full Xray-core proxy client supporting VLESS (Reality/TLS/XHTTP/WS/gRPC), VMess, Trojan, Shadowsocks, raw JSON configs, and subscription links.',

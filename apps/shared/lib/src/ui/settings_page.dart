@@ -8,6 +8,7 @@ import '../core/android_backend.dart';
 import '../core/controller.dart';
 import '../core/dns_engine.dart';
 import '../core/xray_engine.dart';
+import '../core/astral_engine.dart';
 import '../core/platform_links.dart';
 import '../core/settings.dart';
 import '../core/update_check.dart';
@@ -15,6 +16,7 @@ import 'theme.dart';
 import 'widgets/brand.dart';
 import '../core/veylo_engine.dart';
 import 'widgets/veylo_controls.dart';
+import 'widgets/astral_controls.dart';
 import 'widgets/changelogs_dialog.dart';
 import 'widgets/cloudflare_relay_setup.dart';
 import 'widgets/motion.dart';
@@ -32,6 +34,7 @@ enum _SettingsCategory {
   bypass('DPI Bypass', 'Encrypted DNS, bypass profile, QUIC & strategy cache', Icons.shield_outlined),
   fox('Fox', 'Fox connection & personal Cloudflare relay', Icons.cloud_outlined),
   xray('Xray', 'VLESS/VMess/Trojan routing, DoH, MTU, Mux & Fragment', Icons.hub_rounded),
+  astral('Astral', 'Astral Core carrier (WG/MASQUE/Gool/MIM), SNI, fragment & countries', Icons.auto_awesome_rounded),
   proxyVpn('Proxy & VPN', 'Local ports, Android VPN & system proxy', Icons.lan_rounded),
   advanced('Advanced', 'Peer override, tunnel DNS & logs', Icons.code_rounded),
   system('System', 'Changelogs, updates & about OryvexVPN', Icons.info_outline_rounded);
@@ -945,6 +948,78 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         );
 
+        final astralSection = OxSection(
+          title: 'Astral Core Engine',
+          icon: Icons.auto_awesome_rounded,
+          footer: 'Configure Astral Core carrier (MASQUE, WireGuard, Gool, MIM), MASQUE SNI, TLS fragmentation, scan profile, CDN fronting, and exit country.',
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: AstralControls(controller: c),
+            ),
+            FieldRow(
+              label: 'MASQUE SNI Hostname',
+              hint: 'chatgpt.com',
+              value: s.astralMasqueSni,
+              mono: true,
+              onChanged: (v) => set((x) => x.astralMasqueSni = v.trim().isEmpty ? 'chatgpt.com' : v.trim()),
+            ),
+            FieldRow(
+              label: 'TLS Fragment Size',
+              hint: '10-30',
+              value: s.astralFragmentSize,
+              mono: true,
+              onChanged: (v) => set((x) => x.astralFragmentSize = v.trim().isEmpty ? '10-30' : v.trim()),
+            ),
+            FieldRow(
+              label: 'TLS Fragment Delay (ms)',
+              hint: '10-20',
+              value: s.astralFragmentDelay,
+              mono: true,
+              onChanged: (v) => set((x) => x.astralFragmentDelay = v.trim().isEmpty ? '10-20' : v.trim()),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Carrier Scan Mode', style: Ox.body(13.5, weight: FontWeight.w600, color: Ox.secondary)),
+                  const SizedBox(height: 8),
+                  ChoicePills(
+                    options: Choices.scans,
+                    value: s.astralScan,
+                    onChanged: (v) => set((x) => x.astralScan = v),
+                  ),
+                  const SizedBox(height: 12),
+                  Text('Obfuscation Profile', style: Ox.body(13.5, weight: FontWeight.w600, color: Ox.secondary)),
+                  const SizedBox(height: 8),
+                  ChoicePills(
+                    options: Choices.noizes,
+                    value: s.astralNoize,
+                    onChanged: (v) => set((x) => x.astralNoize = v),
+                  ),
+                  const SizedBox(height: 12),
+                  Text('IP Stack', style: Ox.body(13.5, weight: FontWeight.w600, color: Ox.secondary)),
+                  const SizedBox(height: 8),
+                  Segmented(
+                    options: Choices.ips,
+                    value: s.astralIp,
+                    onChanged: (v) => set((x) => x.astralIp = v),
+                  ),
+                  const SizedBox(height: 12),
+                  Text('Astral Core Transport', style: Ox.body(13.5, weight: FontWeight.w600, color: Ox.secondary)),
+                  const SizedBox(height: 8),
+                  Segmented(
+                    options: AstralCatalog.coreTransports,
+                    value: s.astralCoreTransport,
+                    onChanged: (v) => set((x) => x.astralCoreTransport = v),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+
         final leftColumn = <Widget>[
           if (show(_SettingsCategory.general)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.general),
@@ -977,6 +1052,10 @@ class _SettingsPageState extends State<SettingsPage> {
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.xray),
             xrayRoutingSection,
             xrayTransportSection,
+          ],
+          if (show(_SettingsCategory.astral)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.astral),
+            astralSection,
           ],
         ];
 

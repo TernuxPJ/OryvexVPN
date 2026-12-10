@@ -513,6 +513,11 @@ class CoreController extends ChangeNotifier {
       return 'DNS · $label';
     }
     if (s.veyloOnly) return 'Veylo · serverless shield (${VeyloCatalog.dnsProtocols[s.veyloDnsProtocol] ?? 'DoH'})';
+    if (s.astralOnly) {
+      final car = const <String, String>{'masque': 'MASQUE', 'wg': 'WireGuard', 'gool': 'Gool', 'mim': 'MIM'}[s.astralCarrier] ?? 'MASQUE';
+      final reg = s.astralRegion.trim().isEmpty ? 'Auto' : s.astralRegion.trim().toUpperCase();
+      return 'Astral Core · $car ($reg)';
+    }
     if (s.bypassOnly) return 'Bypass · direct, packets reshaped';
     if (s.towixOnly) {
       final exit = switch (s.torExit) {

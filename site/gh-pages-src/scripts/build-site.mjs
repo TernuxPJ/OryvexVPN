@@ -39,6 +39,7 @@ const BYPASS_ROUTES = [
   { slug: 'fox', label: 'Fox' },
   { slug: 'towix', label: 'Towix' },
   { slug: 'xray', label: 'Xray' },
+  { slug: 'astral', label: 'Astral' },
 ];
 
 function esc(s) {
@@ -855,6 +856,49 @@ function buildDownloads() {
             <div class="code-head"><strong class="text-sm font-semibold text-ink">Android / Termux / Linux</strong><button type="button" class="btn btn-ghost btn-sm" data-copy="sha256sum OryvexVPN-arm64-v8a.apk">Copy</button></div>
             <pre class="code-block"><code>sha256sum OryvexVPN-arm64-v8a.apk</code></pre>
           </div>
+        </div>
+      </div>
+    </section>
+
+
+    <section class="py-10 sm:py-14">
+      <div class="wrap">
+        <div class="mb-6 flex flex-col gap-2">
+          <span class="t-cap">Oryvex Ecosystem</span>
+          <h2 class="t-h2">All Oryvex Open-Source Repositories</h2>
+          <p class="t-small max-w-2xl">Explore every standalone tool in the Oryvex privacy suite—each with automated multi-platform releases and zero telemetry.</p>
+        </div>
+        <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
+          <article class="card justify-between hover:border-brand-border">
+            <div class="flex flex-col gap-2">
+              <span class="t-cap">Flagship VPN</span>
+              <h3 class="t-h3">OryvexVPN</h3>
+              <p class="t-small">11 adaptive engines (Auto, WireGuard, MASQUE, MASQUE², Gool, Bypass, Veylo, Fox, Towix, Xray, Astral) for Windows &amp; Android.</p>
+            </div>
+            <div class="pt-4">
+              <a class="btn btn-secondary btn-sm w-full" href="https://github.com/TernuxPJ/OryvexVirtualVP/releases" rel="noopener noreferrer">OryvexVPN Releases</a>
+            </div>
+          </article>
+          <article class="card justify-between hover:border-brand-border">
+            <div class="flex flex-col gap-2">
+              <span class="t-cap">Desktop Core</span>
+              <h3 class="t-h3">OryvexPulse</h3>
+              <p class="t-small">Lightweight Rust desktop client combining MASQUE/WG/Gool/MIM with Astral Core country routing and instant Windows System Proxy.</p>
+            </div>
+            <div class="pt-4">
+              <a class="btn btn-secondary btn-sm w-full" href="https://github.com/TernuxPJ/OryvexPulse/releases" rel="noopener noreferrer">OryvexPulse Releases</a>
+            </div>
+          </article>
+          <article class="card justify-between hover:border-brand-border">
+            <div class="flex flex-col gap-2">
+              <span class="t-cap">SNI &amp; DPI Tool</span>
+              <h3 class="t-h3">OryvexSNI</h3>
+              <p class="t-small">Cross-platform Rust SNI spoofing &amp; DPI bypass toolkit with native Windows, Linux (x64 &amp; ARM64), and macOS builds.</p>
+            </div>
+            <div class="pt-4">
+              <a class="btn btn-secondary btn-sm w-full" href="https://github.com/TernuxPJ/OryvexSNI/releases" rel="noopener noreferrer">OryvexSNI Releases</a>
+            </div>
+          </article>
         </div>
       </div>
     </section>

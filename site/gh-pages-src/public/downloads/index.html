@@ -54,7 +54,7 @@
         <div class="nav-drop relative" data-open="false">
           <button type="button" class="nav-trigger inline-flex min-h-[40px] items-center gap-1.5 rounded-ctrl px-3.5 py-2 text-sm font-medium text-ink-2 transition-colors duration-200 hover:bg-surface-2 hover:text-ink cursor-pointer" aria-expanded="false" aria-haspopup="true">Product <svg class="h-3.5 w-3.5 transition-transform duration-200 ease-out-expo motion-reduce:transition-none" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
           <div class="nav-menu pointer-events-none absolute left-0 top-[calc(100%+10px)] z-50 w-72 rounded-card border border-line bg-surface-1 p-2 opacity-0 shadow-elev-1 transition-opacity duration-150 motion-reduce:transition-none">
-            <a class="flex flex-col gap-0.5 rounded-ctrl px-3.5 py-2.5 text-ink no-underline transition-colors hover:bg-surface-2" href="/protocols/"><strong class="text-sm font-semibold text-ink">Protocols</strong><small class="text-xs text-muted">10 adaptive routing engines</small></a>
+            <a class="flex flex-col gap-0.5 rounded-ctrl px-3.5 py-2.5 text-ink no-underline transition-colors hover:bg-surface-2" href="/protocols/"><strong class="text-sm font-semibold text-ink">Protocols</strong><small class="text-xs text-muted">11 adaptive routing engines</small></a>
             <a class="flex flex-col gap-0.5 rounded-ctrl px-3.5 py-2.5 text-ink no-underline transition-colors hover:bg-surface-2" href="/locations/"><strong class="text-sm font-semibold text-ink">Locations</strong><small class="text-xs text-muted">53+ Towix exit countries &amp; Auto routing</small></a>
             <a class="flex flex-col gap-0.5 rounded-ctrl px-3.5 py-2.5 text-ink no-underline transition-colors hover:bg-surface-2" href="/bypass/"><strong class="text-sm font-semibold text-ink">Bypass List</strong><small class="text-xs text-muted">Per-engine service compatibility</small></a>
           </div>
@@ -91,7 +91,7 @@
       <span class="px-3 pb-1.5 text-[0.7rem] font-semibold uppercase tracking-widest text-muted">Product</span>
       <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="/">Home</a>
       <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="/downloads/" aria-current="page">Downloads</a>
-      <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="/protocols/">Protocols (10)</a>
+      <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="/protocols/">Protocols (11)</a>
       <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="/locations/">Locations</a>
       <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="/bypass/">Bypass List</a>
     </div>
@@ -165,6 +165,49 @@
             <div class="code-head"><strong class="text-sm font-semibold text-ink">Android / Termux / Linux</strong><button type="button" class="btn btn-ghost btn-sm" data-copy="sha256sum OryvexVPN-arm64-v8a.apk">Copy</button></div>
             <pre class="code-block"><code>sha256sum OryvexVPN-arm64-v8a.apk</code></pre>
           </div>
+        </div>
+      </div>
+    </section>
+
+
+    <section class="py-10 sm:py-14">
+      <div class="wrap">
+        <div class="mb-6 flex flex-col gap-2">
+          <span class="t-cap">Oryvex Ecosystem</span>
+          <h2 class="t-h2">All Oryvex Open-Source Repositories</h2>
+          <p class="t-small max-w-2xl">Explore every standalone tool in the Oryvex privacy suite—each with automated multi-platform releases and zero telemetry.</p>
+        </div>
+        <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
+          <article class="card justify-between hover:border-brand-border">
+            <div class="flex flex-col gap-2">
+              <span class="t-cap">Flagship VPN</span>
+              <h3 class="t-h3">OryvexVPN</h3>
+              <p class="t-small">11 adaptive engines (Auto, WireGuard, MASQUE, MASQUE², Gool, Bypass, Veylo, Fox, Towix, Xray, Astral) for Windows &amp; Android.</p>
+            </div>
+            <div class="pt-4">
+              <a class="btn btn-secondary btn-sm w-full" href="https://github.com/TernuxPJ/OryvexVirtualVP/releases" rel="noopener noreferrer">OryvexVPN Releases</a>
+            </div>
+          </article>
+          <article class="card justify-between hover:border-brand-border">
+            <div class="flex flex-col gap-2">
+              <span class="t-cap">Desktop Core</span>
+              <h3 class="t-h3">OryvexPulse</h3>
+              <p class="t-small">Lightweight Rust desktop client combining MASQUE/WG/Gool/MIM with Astral Core country routing and instant Windows System Proxy.</p>
+            </div>
+            <div class="pt-4">
+              <a class="btn btn-secondary btn-sm w-full" href="https://github.com/TernuxPJ/OryvexPulse/releases" rel="noopener noreferrer">OryvexPulse Releases</a>
+            </div>
+          </article>
+          <article class="card justify-between hover:border-brand-border">
+            <div class="flex flex-col gap-2">
+              <span class="t-cap">SNI &amp; DPI Tool</span>
+              <h3 class="t-h3">OryvexSNI</h3>
+              <p class="t-small">Cross-platform Rust SNI spoofing &amp; DPI bypass toolkit with native Windows, Linux (x64 &amp; ARM64), and macOS builds.</p>
+            </div>
+            <div class="pt-4">
+              <a class="btn btn-secondary btn-sm w-full" href="https://github.com/TernuxPJ/OryvexSNI/releases" rel="noopener noreferrer">OryvexSNI Releases</a>
+            </div>
+          </article>
         </div>
       </div>
     </section>

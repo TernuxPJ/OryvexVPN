@@ -24,6 +24,7 @@ import 'widgets/sparkline.dart';
 import 'widgets/steps_view.dart';
 import 'widgets/tor_exit_picker.dart' show CountryFlag, TorExitPicker;
 import 'widgets/xray_controls.dart';
+import 'widgets/astral_controls.dart';
 import 'widgets/fox_controls.dart';
 import 'widgets/lan_share_modal.dart';
 import 'widgets/network_doctor_modal.dart';
@@ -356,7 +357,7 @@ class _Hero extends StatelessWidget {
     final step = c.plan.current;
     final shown = c.routeProtocol;
     final String route;
-    if (s.xrayOnly) {
+    if (s.xrayOnly || s.astralOnly) {
       route = c.routeLabel;
     } else if (s.dnsOnly) {
       route = c.routeLabel;
@@ -1024,6 +1025,10 @@ class _RouteAndMode extends StatelessWidget {
           if (s.xrayOnly) ...[
             const SizedBox(height: 18),
             XrayControls(controller: c),
+          ],
+          if (s.astralOnly) ...[
+            const SizedBox(height: 18),
+            AstralControls(controller: c),
           ],
           if (s.foxOnly) ...[
             const SizedBox(height: 18),

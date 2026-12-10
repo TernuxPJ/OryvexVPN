@@ -97,6 +97,28 @@ List<String> buildCoreArgs(
     if (s.towixRelayEnabled && relay.isNotEmpty) {
       args.addAll(['--towix-relay', relay]);
     }
+  } else if (s.astralOnly) {
+    // Astral: runs user-selected carrier (masque | wg | gool | mim) with OryvexPulse-style
+    // MASQUE SNI, TLS fragmentation, scan, obfuscation, and Astral Core exit routing.
+    final carrier = const <String>{'masque', 'wg', 'gool', 'mim'}.contains(s.astralCarrier)
+        ? s.astralCarrier
+        : 'masque';
+    args.addAll(['--protocol', carrier, '--scan', s.astralScan]);
+    switch (s.astralIp) {
+      case 'v6':
+        args.add('-6');
+      case 'both':
+        args.add('--dual');
+      default:
+        args.add('-4');
+    }
+    if (usesMasqueCarrier(carrier)) {
+      args.add(s.astralTransport == 'h2' ? '--h2' : '--h3');
+      final sni = s.astralMasqueSni.trim();
+      if (sni.isNotEmpty) args.addAll(['--masque-sni', sni]);
+    }
+    if (s.astralFragment) args.add('--fragment');
+    if (s.astralNoize != 'auto') args.addAll(['--noize', s.astralNoize]);
   } else if (s.torOnly) {
     // No tunnel: protocol, scan and carrier mean nothing, and Tor needs no WARP identity.
     args.add('--tor-only');
