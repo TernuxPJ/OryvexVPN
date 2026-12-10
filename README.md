@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="branding/banner.svg" alt="OryvexVPN Banner" width="100%" />
+<img src="branding/banner.jpg" alt="OryvexVPN Banner" width="100%" />
 
 <br />
 
@@ -37,7 +37,7 @@
 | Icon | # | Engine | Transport / Architecture | Best For |
 | :---: | :-: | :--- | :--- | :--- |
 | <img src="apps/shared/assets/protocols/auto.svg" width="24" alt="Auto" /> | 1 | **Auto** | Smart adaptive failover across WireGuard, MASQUE, MASQUE², and Gool | One-click daily browsing when network conditions change |
-| <img src="apps/shared/assets/protocols/wireguard.svg" width="24" alt="WireGuard" /> | 2 | **WireGuard** | High-speed modern UDP kernel/userspace tunnel | Lowest latency & maximum throughput on open UDP |
+| <img src="apps/shared/assets/protocols/wg.svg" width="24" alt="WireGuard" /> | 2 | **WireGuard** | High-speed modern UDP kernel/userspace tunnel | Lowest latency & maximum throughput on open UDP |
 | <img src="apps/shared/assets/protocols/masque.svg" width="24" alt="MASQUE" /> | 3 | **MASQUE** | HTTP/3 (QUIC) & HTTP/2 HTTPS-camouflaged tunnel | Networks blocking UDP WireGuard while allowing HTTPS |
 | <img src="apps/shared/assets/protocols/mim.svg" width="24" alt="MASQUE²" /> | 4 | **MASQUE² (MIM)** | Double-hop MASQUE-over-MASQUE routing | Extra hop isolation and resilient HTTPS tunneling |
 | <img src="apps/shared/assets/protocols/gool.svg" width="24" alt="Gool" /> | 5 | **Gool** | WireGuard carried inside MASQUE encapsulation | Bypassing strict UDP/WireGuard DPI signatures |
@@ -46,7 +46,7 @@
 | <img src="apps/shared/assets/protocols/fox.svg" width="24" alt="Fox" /> | 8 | **Fox** | Native Firefox Account VPN integration with personal relay support | Using existing Firefox VPN accounts inside OryvexVPN |
 | <img src="apps/shared/assets/protocols/towix.svg" width="24" alt="Towix" /> | 9 | **Towix** | Full-auto obfuscated engine with warm-cache fast resume & **53+ exit countries** | Deep censorship evasion with instant country switching |
 | <img src="apps/shared/assets/protocols/xray.svg" width="24" alt="Xray" /> | 10 | **Xray** | VLESS, VMess, Trojan, Shadowsocks, Reality & subscription importer | Importing personal or community Xray / Reality configs |
-| <img src="apps/shared/assets/protocols/astral.svg" width="24" alt="Astral" /> | 11 | **Astral** | Multi-carrier (**MASQUE / WireGuard / Gool / MIM**) + **Astral Core** (**25+ exit countries**) | Maximum flexibility with carrier switching, TLS fragmentation & live country flags |
+| <img src="apps/shared/assets/protocols/astral.svg" width="24" alt="Astral" /> | 11 | **Astral** | Multi-carrier (**MASQUE / WireGuard / Gool / MIM**) + **Astral Core** (**45+ exit countries**) | Maximum flexibility with carrier switching, TLS fragmentation & live country flags |
 
 ---
 
@@ -55,7 +55,7 @@
 **Astral** brings the full power of **OryvexPulse** directly into **OryvexVPN** as a first-class native routing engine:
 
 - **4 Selectable Carriers Inside the Card:** Switch instantly between **MASQUE**, **WireGuard**, **Gool**, and **MIM** directly inside the Astral connection card without leaving the Home screen.
-- **25+ Exit Countries with Real Flags:** Searchable country picker displaying country flags and live node counts, synced automatically from `mirror/astral-countries.json` via jsDelivr, GitHub Raw, and `oryvex.top` fallbacks.
+- **45+ Exit Countries with Real Flags:** Searchable country picker displaying country flags and live node counts, synced automatically from `mirror/astral-countries.json` via jsDelivr, GitHub Raw, and `oryvex.top` fallbacks.
 - **Pulse-Grade Tuning & Dedicated Settings Section:** Configure **Astral Core Mode**, **MASQUE Transport (`H2` / `H3`)**, **TLS ClientHello Fragmentation**, **Custom SNI**, **IP Stack (`IPv4` / `IPv6` / `Dual`)**, **Scan Profile**, and **Noize** options directly from the card or in **Settings → Astral**.
 - **Automated 12-Hour Mirror Sync:** `.github/workflows/update-astral-servers.yml` refreshes `mirror/astral-servers.dat` and `mirror/astral-countries.json` every 12 hours and publishes them to both `TernuxPJ/OryvexVPN` and `TernuxPJ/OryvexVirtualVP`.
 

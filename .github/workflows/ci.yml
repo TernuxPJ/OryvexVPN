@@ -512,16 +512,16 @@ jobs:
           python3 - <<'PY'
           import json
           from pathlib import Path
-          protos = ["auto", "wg", "masque", "mim", "gool", "bypass", "veylo", "fox", "towix", "xray"]
+          protos = ["auto", "wg", "masque", "mim", "gool", "bypass", "veylo", "fox", "towix", "xray", "astral"]
           for p in protos:
               assert Path(f"apps/shared/assets/protocols/{p}.svg").is_file(), f"Missing app icon {p}.svg"
               assert Path(f"site/api/public/assets/protocols/{p}.svg").is_file(), f"Missing site icon {p}.svg"
-          for removed in ("astral", "cbypass", "vpngate"):
+          for removed in ("cbypass", "vpngate"):
               assert not Path(f"apps/shared/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in app"
               assert not Path(f"site/api/public/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in site"
           cli_rs = Path("oryvexcore/src/cli.rs").read_text(encoding="utf-8")
           assert "--route-direct" in cli_rs, "Missing --route-direct in cli.rs"
-          print("[OK] 10 protocol icons + Rust --route-direct verified!")
+          print("[OK] 11 protocol icons + Rust --route-direct verified!")
           PY
       - name: Verify site/api (MyIP-only TypeScript typecheck & static assets)
         working-directory: site/api

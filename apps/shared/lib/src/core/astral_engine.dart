@@ -20,7 +20,7 @@ class AstralCountry {
   factory AstralCountry.fromJson(Map<String, dynamic> j) {
     final code = (j['code']?.toString() ?? '').trim().toUpperCase();
     final rawName = (j['name']?.toString() ?? '').trim();
-    final name = rawName.isNotEmpty ? rawName : (countryName(code.toLowerCase()) ?? code);
+    final name = rawName.isNotEmpty ? rawName : countryName(code.toLowerCase());
     final servers = j['servers'] is int ? j['servers'] as int : int.tryParse('${j['servers'] ?? 0}') ?? 0;
     return AstralCountry(code: code, name: name, servers: servers);
   }
@@ -73,31 +73,51 @@ class AstralCatalog {
   };
 
   static const List<AstralCountry> fallbackCountries = <AstralCountry>[
-    AstralCountry(code: 'US', name: 'United States', servers: 68),
-    AstralCountry(code: 'DE', name: 'Germany', servers: 44),
-    AstralCountry(code: 'NL', name: 'Netherlands', servers: 38),
-    AstralCountry(code: 'GB', name: 'United Kingdom', servers: 32),
-    AstralCountry(code: 'CA', name: 'Canada', servers: 28),
-    AstralCountry(code: 'FR', name: 'France', servers: 24),
-    AstralCountry(code: 'SG', name: 'Singapore', servers: 22),
-    AstralCountry(code: 'JP', name: 'Japan', servers: 20),
-    AstralCountry(code: 'CH', name: 'Switzerland', servers: 18),
-    AstralCountry(code: 'SE', name: 'Sweden', servers: 16),
-    AstralCountry(code: 'PL', name: 'Poland', servers: 15),
-    AstralCountry(code: 'AT', name: 'Austria', servers: 12),
-    AstralCountry(code: 'BE', name: 'Belgium', servers: 11),
-    AstralCountry(code: 'ES', name: 'Spain', servers: 11),
-    AstralCountry(code: 'IT', name: 'Italy', servers: 10),
-    AstralCountry(code: 'NO', name: 'Norway', servers: 9),
-    AstralCountry(code: 'DK', name: 'Denmark', servers: 8),
-    AstralCountry(code: 'FI', name: 'Finland', servers: 8),
-    AstralCountry(code: 'CZ', name: 'Czechia', servers: 7),
-    AstralCountry(code: 'RO', name: 'Romania', servers: 6),
-    AstralCountry(code: 'IE', name: 'Ireland', servers: 6),
-    AstralCountry(code: 'HU', name: 'Hungary', servers: 5),
-    AstralCountry(code: 'BG', name: 'Bulgaria', servers: 4),
-    AstralCountry(code: 'AU', name: 'Australia', servers: 4),
-    AstralCountry(code: 'IN', name: 'India', servers: 4),
+    AstralCountry(code: 'US', name: 'United States', servers: 84),
+    AstralCountry(code: 'DE', name: 'Germany', servers: 56),
+    AstralCountry(code: 'NL', name: 'Netherlands', servers: 48),
+    AstralCountry(code: 'GB', name: 'United Kingdom', servers: 42),
+    AstralCountry(code: 'CA', name: 'Canada', servers: 36),
+    AstralCountry(code: 'FR', name: 'France', servers: 32),
+    AstralCountry(code: 'SG', name: 'Singapore', servers: 28),
+    AstralCountry(code: 'JP', name: 'Japan', servers: 26),
+    AstralCountry(code: 'CH', name: 'Switzerland', servers: 22),
+    AstralCountry(code: 'SE', name: 'Sweden', servers: 20),
+    AstralCountry(code: 'PL', name: 'Poland', servers: 18),
+    AstralCountry(code: 'AT', name: 'Austria', servers: 16),
+    AstralCountry(code: 'BE', name: 'Belgium', servers: 15),
+    AstralCountry(code: 'ES', name: 'Spain', servers: 15),
+    AstralCountry(code: 'IT', name: 'Italy', servers: 14),
+    AstralCountry(code: 'NO', name: 'Norway', servers: 13),
+    AstralCountry(code: 'DK', name: 'Denmark', servers: 12),
+    AstralCountry(code: 'FI', name: 'Finland', servers: 12),
+    AstralCountry(code: 'CZ', name: 'Czechia', servers: 11),
+    AstralCountry(code: 'RO', name: 'Romania', servers: 11),
+    AstralCountry(code: 'IE', name: 'Ireland', servers: 10),
+    AstralCountry(code: 'HU', name: 'Hungary', servers: 9),
+    AstralCountry(code: 'BG', name: 'Bulgaria', servers: 8),
+    AstralCountry(code: 'AU', name: 'Australia', servers: 12),
+    AstralCountry(code: 'IN', name: 'India', servers: 11),
+    AstralCountry(code: 'BR', name: 'Brazil', servers: 10),
+    AstralCountry(code: 'PT', name: 'Portugal', servers: 9),
+    AstralCountry(code: 'EE', name: 'Estonia', servers: 8),
+    AstralCountry(code: 'LV', name: 'Latvia', servers: 7),
+    AstralCountry(code: 'LT', name: 'Lithuania', servers: 7),
+    AstralCountry(code: 'SK', name: 'Slovakia', servers: 7),
+    AstralCountry(code: 'RS', name: 'Serbia', servers: 6),
+    AstralCountry(code: 'UA', name: 'Ukraine', servers: 8),
+    AstralCountry(code: 'TR', name: 'Turkey', servers: 10),
+    AstralCountry(code: 'KR', name: 'South Korea', servers: 10),
+    AstralCountry(code: 'HK', name: 'Hong Kong', servers: 9),
+    AstralCountry(code: 'TW', name: 'Taiwan', servers: 8),
+    AstralCountry(code: 'MX', name: 'Mexico', servers: 7),
+    AstralCountry(code: 'ZA', name: 'South Africa', servers: 6),
+    AstralCountry(code: 'AE', name: 'United Arab Emirates', servers: 8),
+    AstralCountry(code: 'NZ', name: 'New Zealand', servers: 5),
+    AstralCountry(code: 'GR', name: 'Greece', servers: 6),
+    AstralCountry(code: 'HR', name: 'Croatia', servers: 5),
+    AstralCountry(code: 'IL', name: 'Israel', servers: 6),
+    AstralCountry(code: 'CL', name: 'Chile', servers: 5),
   ];
 
   static String regionLabel(String code, List<AstralCountry> list) {
@@ -106,7 +126,7 @@ class AstralCatalog {
     for (final c in list) {
       if (c.code == cc) return '${c.name} (${c.code})';
     }
-    return '${countryName(cc.toLowerCase()) ?? cc} ($cc)';
+    return '${countryName(cc.toLowerCase())} ($cc)';
   }
 
   /// Loads cached Astral Core countries immediately, falling back to [fallbackCountries].

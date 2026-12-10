@@ -30,7 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - << 'PY'
-          import base64, collections, datetime, json, urllib.request, zlib
+          import base64, collections, datetime, json, re, urllib.request, zlib
           from pathlib import Path
 
           URLS = [
@@ -52,55 +52,84 @@ jobs:
 
           assert raw is not None, "Could not fetch Astral server list from upstream"
 
-          # Parse regions from compressed/plain server list payload
-          counts = collections.Counter()
-          try:
-              text = zlib.decompress(raw, 16 + zlib.MAX_WBITS).decode("utf-8", errors="ignore")
-          except Exception:
+          # Decompress gzip / zlib / raw payload
+          text = ""
+          for wbits in (16 + zlib.MAX_WBITS, zlib.MAX_WBITS, -zlib.MAX_WBITS):
               try:
-                  text = zlib.decompress(raw).decode("utf-8", errors="ignore")
+                  text = zlib.decompress(raw, wbits).decode("utf-8", errors="ignore")
+                  if text:
+                      break
               except Exception:
-                  text = raw.decode("utf-8", errors="ignore")
+                  pass
+          if not text:
+              text = raw.decode("utf-8", errors="ignore")
 
-          for line in text.splitlines():
+          counts = collections.Counter()
+
+          # Try single JSON wrapper with {"data": "..."} (Psiphon signed server list format)
+          try:
+              top = json.loads(text)
+              if isinstance(top, dict) and isinstance(top.get("data"), str):
+                  inner_lines = top["data"].splitlines()
+              else:
+                  inner_lines = text.splitlines()
+          except Exception:
+              inner_lines = text.splitlines()
+
+          for line in inner_lines:
               line = line.strip()
               if not line:
                   continue
-              try:
-                  obj = json.loads(line)
-                  data_b64 = obj.get("data") if isinstance(obj, dict) else None
-                  if isinstance(data_b64, str):
-                      inner = json.loads(base64.b64decode(data_b64).decode("utf-8", errors="ignore"))
-                      reg = str(inner.get("region", "")).strip().upper()
-                      if len(reg) == 2 and reg.isalpha():
-                          counts[reg] += 1
-                          continue
-              except Exception:
-                  pass
-              # Fallback hex-encoded entry line
+              # 1) Hex-encoded JSON entry
               try:
                   raw_entry = bytes.fromhex(line)
                   inner = json.loads(raw_entry.decode("utf-8", errors="ignore"))
                   reg = str(inner.get("region", "")).strip().upper()
                   if len(reg) == 2 and reg.isalpha():
                       counts[reg] += 1
+                      continue
               except Exception:
                   pass
+              # 2) Direct JSON or {"data": base64}
+              try:
+                  obj = json.loads(line)
+                  if isinstance(obj, dict):
+                      reg = str(obj.get("region", "")).strip().upper()
+                      if len(reg) == 2 and reg.isalpha():
+                          counts[reg] += 1
+                          continue
+                      b64 = obj.get("data")
+                      if isinstance(b64, str):
+                          inner = json.loads(base64.b64decode(b64).decode("utf-8", errors="ignore"))
+                          reg = str(inner.get("region", "")).strip().upper()
+                          if len(reg) == 2 and reg.isalpha():
+                              counts[reg] += 1
+                              continue
+              except Exception:
+                  pass
+              # 3) Regex fallback for "region":"XX"
+              for m in re.findall(r'"region"\s*:\s*"([A-Z]{2})"', line):
+                  counts[m] += 1
 
           Path("mirror").mkdir(parents=True, exist_ok=True)
           Path("mirror/astral-servers.dat").write_bytes(raw)
 
+          COUNTRY_NAMES = {
+              "US": "United States", "DE": "Germany", "NL": "Netherlands", "GB": "United Kingdom",
+              "CA": "Canada", "FR": "France", "SG": "Singapore", "JP": "Japan", "CH": "Switzerland",
+              "SE": "Sweden", "PL": "Poland", "AT": "Austria", "BE": "Belgium", "ES": "Spain",
+              "IT": "Italy", "NO": "Norway", "DK": "Denmark", "FI": "Finland", "CZ": "Czechia",
+              "RO": "Romania", "IE": "Ireland", "HU": "Hungary", "BG": "Bulgaria", "AU": "Australia",
+              "IN": "India", "BR": "Brazil", "PT": "Portugal", "EE": "Estonia", "LV": "Latvia",
+              "LT": "Lithuania", "SK": "Slovakia", "RS": "Serbia", "UA": "Ukraine", "TR": "Turkey",
+              "KR": "South Korea", "HK": "Hong Kong", "TW": "Taiwan", "MX": "Mexico",
+              "ZA": "South Africa", "AE": "United Arab Emirates", "NZ": "New Zealand",
+              "GR": "Greece", "HR": "Croatia", "IL": "Israel", "CL": "Chile", "AR": "Argentina",
+              "CO": "Colombia", "ID": "Indonesia", "MY": "Malaysia", "TH": "Thailand", "VN": "Vietnam",
+              "PH": "Philippines", "IS": "Iceland", "LU": "Luxembourg", "SI": "Slovenia",
+          }
+
           if counts:
-              COUNTRY_NAMES = {
-                  "US": "United States", "DE": "Germany", "NL": "Netherlands", "GB": "United Kingdom",
-                  "CA": "Canada", "FR": "France", "SG": "Singapore", "JP": "Japan", "CH": "Switzerland",
-                  "SE": "Sweden", "PL": "Poland", "AT": "Austria", "BE": "Belgium", "ES": "Spain",
-                  "IT": "Italy", "NO": "Norway", "DK": "Denmark", "FI": "Finland", "CZ": "Czechia",
-                  "RO": "Romania", "IE": "Ireland", "HU": "Hungary", "BG": "Bulgaria", "AU": "Australia",
-                  "IN": "India", "BR": "Brazil", "PT": "Portugal", "EE": "Estonia", "LV": "Latvia",
-                  "SK": "Slovakia", "RS": "Serbia", "UA": "Ukraine", "TR": "Turkey", "KR": "South Korea",
-                  "HK": "Hong Kong", "TW": "Taiwan", "MX": "Mexico", "ZA": "South Africa",
-              }
               out = {
                   "updated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                   "total_servers": int(sum(counts.values())),
@@ -112,7 +141,7 @@ jobs:
               Path("mirror/astral-countries.json").write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
               print(f"Updated mirror/astral-countries.json: {out['total_servers']} servers across {len(out['countries'])} countries")
           else:
-              print("Kept existing mirror/astral-countries.json (binary format)")
+              print("Kept existing 45-country mirror/astral-countries.json (encrypted binary payload)")
           PY
 
       - name: Commit & push Astral server list to OryvexVPN main

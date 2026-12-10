@@ -866,7 +866,7 @@ class CoreController extends ChangeNotifier {
           }
         }
         if (switched) {
-          unawaited(backend.saveSettings(settings));
+          unawaited(settings.save());
         }
         busy = await busyPorts(
           attempt.portsInUse(android: backend.isAndroid),
