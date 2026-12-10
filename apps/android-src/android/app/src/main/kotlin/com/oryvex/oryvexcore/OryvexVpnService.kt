@@ -110,6 +110,7 @@ class OryvexVpnService : VpnService() {
 
     private val main = Handler(Looper.getMainLooper())
     private var process: Process? = null
+    private var companionProcess: Process? = null
     private var request: StartRequest? = null
     private var tun: ParcelFileDescriptor? = null
     private var tunRunning = false
@@ -174,6 +175,10 @@ class OryvexVpnService : VpnService() {
         }
         if (req.protocol == "xray") {
             launchXray(req)
+            return
+        }
+        if (req.protocol == "astral" && req.args.contains("--astral-mode")) {
+            launchAstral(req)
             return
         }
         if (req.protocol == "fox") {
@@ -648,6 +653,8 @@ class OryvexVpnService : VpnService() {
         syncTileState(false)
         updateNotification(getString(R.string.status_stopping))
         closeTun(run)
+        try { companionProcess?.destroyForcibly() } catch (_: Throwable) {}
+        companionProcess = null
         try { proc.destroy() } catch (_: Throwable) {}
 
         schedule(TERM_GRACE_MS) {
@@ -658,6 +665,157 @@ class OryvexVpnService : VpnService() {
                 CoreBus.line(run, "[gui] the core did not exit in time; it was killed")
                 onCoreExit(proc, null)
             }
+        }
+    }
+
+    /** Launches bundled liboryvex_astral.so (optionally chained over liboryvexcore_cli.so) into the whole-device TUN. */
+    private fun launchAstral(req: StartRequest) {
+        if (process != null || foxActive || dnsActive) {
+            queued = req
+            shutdown()
+            return
+        }
+        stopping = false
+        request = req
+        CoreBus.begin(req.runId)
+        syncTileState(false)
+        val run = req.runId
+        val astralBin = File(applicationInfo.nativeLibraryDir, "liboryvex_astral.so")
+        if (!astralBin.exists()) {
+            CoreBus.line(run, "[-] astral: liboryvex_astral.so is not bundled in this APK build")
+            CoreBus.exit(run, 1)
+            stopEverything()
+            return
+        }
+
+        fun extractFlag(flag: String): String {
+            val idx = req.args.indexOf(flag)
+            return if (idx >= 0 && idx + 1 < req.args.size) req.args[idx + 1] else ""
+        }
+        val mode = extractFlag("--astral-mode").ifEmpty { "chain" }
+        val country = extractFlag("--astral-country")
+        val dataDir = extractFlag("--astral-data-dir").ifEmpty { File(filesDir, "astral").absolutePath }
+        val carrierPort = extractFlag("--astral-carrier-port").toIntOrNull() ?: 0
+        val stripFlags = setOf("--astral-mode", "--astral-country", "--astral-data-dir", "--astral-carrier-port")
+        val carrierArgs = mutableListOf<String>()
+        var i = 0
+        while (i < req.args.size) {
+            if (stripFlags.contains(req.args[i])) {
+                i += 2
+            } else {
+                carrierArgs.add(req.args[i])
+                i += 1
+            }
+        }
+
+        updateNotification("Astral Core · ${country.ifEmpty { "Auto" }}")
+        thread(name = "oryvex-astral-boot-$run", isDaemon = true) {
+            var carrierProc: Process? = null
+            if (mode != "only" && carrierPort > 0 && carrierArgs.isNotEmpty()) {
+                val coreBin = File(applicationInfo.nativeLibraryDir, "liboryvexcore_cli.so")
+                if (!coreBin.exists()) {
+                    main.post {
+                        CoreBus.line(run, "[-] astral: carrier core binary missing")
+                        CoreBus.exit(run, 1)
+                        stopEverything()
+                    }
+                    return@thread
+                }
+                CoreBus.line(run, "[*] astral: starting outer carrier on 127.0.0.1:$carrierPort")
+                val cCmd = mutableListOf(coreBin.absolutePath)
+                cCmd.addAll(carrierArgs)
+                carrierProc = try {
+                    ProcessBuilder(cCmd).redirectErrorStream(true).start()
+                } catch (e: Throwable) {
+                    main.post {
+                        CoreBus.line(run, "[-] astral: failed to start carrier (${e.message})")
+                        CoreBus.exit(run, 1)
+                        stopEverything()
+                    }
+                    return@thread
+                }
+                companionProcess = carrierProc
+                val cp = carrierProc
+                thread(name = "oryvex-astral-carrier-$run", isDaemon = true) {
+                    try {
+                        cp.inputStream.bufferedReader().forEachLine { line ->
+                            CoreBus.line(run, "[carrier] $line")
+                        }
+                    } catch (_: Throwable) {}
+                }
+                val deadline = System.currentTimeMillis() + 25_000L
+                var carrierReady = false
+                while (System.currentTimeMillis() < deadline && !stopping) {
+                    try {
+                        java.net.Socket().use { s ->
+                            s.connect(InetSocketAddress("127.0.0.1", carrierPort), 400)
+                        }
+                        carrierReady = true
+                        break
+                    } catch (_: Throwable) {
+                        try { Thread.sleep(350L) } catch (_: Throwable) {}
+                    }
+                }
+                if (!carrierReady || stopping) {
+                    try { carrierProc.destroyForcibly() } catch (_: Throwable) {}
+                    companionProcess = null
+                    if (!stopping) {
+                        main.post {
+                            CoreBus.line(run, "[-] astral: outer carrier did not become ready")
+                            CoreBus.exit(run, 1)
+                            stopEverything()
+                        }
+                    }
+                    return@thread
+                }
+            }
+
+            if (stopping) return@thread
+            val aCmd = mutableListOf(
+                astralBin.absolutePath,
+                "--listen", "127.0.0.1:${req.socksPort}",
+                "--data-dir", dataDir
+            )
+            if (mode != "only" && carrierPort > 0) {
+                aCmd.add("--upstream")
+                aCmd.add("127.0.0.1:$carrierPort")
+            }
+            if (country.isNotEmpty()) {
+                aCmd.add("--country")
+                aCmd.add(country)
+            }
+            CoreBus.line(run, "[*] astral: starting Astral Core (${country.ifEmpty { "Auto" }})")
+            val proc = try {
+                ProcessBuilder(aCmd).redirectErrorStream(true).start()
+            } catch (e: Throwable) {
+                try { carrierProc?.destroyForcibly() } catch (_: Throwable) {}
+                companionProcess = null
+                main.post {
+                    CoreBus.line(run, "[-] astral: failed to launch (${e.message})")
+                    CoreBus.exit(run, 1)
+                    stopEverything()
+                }
+                return@thread
+            }
+            main.post { process = proc }
+            var tunSignaled = false
+            try {
+                proc.inputStream.bufferedReader().forEachLine { line ->
+                    CoreBus.line(run, line)
+                    if (!tunSignaled && (line.contains("astral core tunnel ready") || line.contains("socks5 server listening"))) {
+                        tunSignaled = true
+                        main.post {
+                            if (process === proc && !stopping) {
+                                onTunnelUp(proc)
+                            }
+                        }
+                    }
+                }
+            } catch (_: Throwable) {}
+            val code = try { proc.waitFor() } catch (_: Throwable) { null }
+            try { companionProcess?.destroyForcibly() } catch (_: Throwable) {}
+            companionProcess = null
+            main.post { onCoreExit(proc, code) }
         }
     }
 

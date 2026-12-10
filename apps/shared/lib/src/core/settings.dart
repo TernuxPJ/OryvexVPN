@@ -789,6 +789,7 @@ class CoreSettings {
     s.astralNoize = str('astralNoize', s.astralNoize, Choices.noizes);
     s.astralIp = str('astralIp', s.astralIp, Choices.ips);
     s.astralCoreMode = str('astralCoreMode', s.astralCoreMode);
+    if (s.astralCoreMode == 'off' || s.astralCoreMode.isEmpty) s.astralCoreMode = 'chain';
     if (!const <String>{'chain', 'reverse', 'only', 'off'}.contains(s.astralCoreMode)) s.astralCoreMode = 'chain';
     s.astralRegion = str('astralRegion', s.astralRegion).trim().toUpperCase();
     s.astralCoreTransport = str('astralCoreTransport', s.astralCoreTransport);

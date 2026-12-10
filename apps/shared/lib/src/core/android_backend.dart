@@ -305,6 +305,40 @@ class AndroidBackend implements CoreBackend {
         XrayEngine.buildXrayConfig(chosen, settings, android: true, apiPort: apiPort),
       );
       args = <String>['run', '-c', cfgPath, '--xray-name', chosen.name, '--xray-api-port', '$apiPort'];
+    } else if (settings.astralOnly) {
+      final mode = settings.astralCoreMode.trim().toLowerCase();
+      final region = settings.astralRegion.trim().toUpperCase();
+      final astralDir = '$dir/astral';
+      if (mode == 'only') {
+        args = <String>[
+          '--astral-mode', 'only',
+          '--astral-country', region,
+          '--astral-data-dir', astralDir,
+        ];
+      } else {
+        int carrierPort = 18294;
+        try {
+          final sock = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+          carrierPort = sock.port;
+          await sock.close();
+        } catch (_) {}
+        final carrierSettings = CoreSettings.fromJson(settings.toJson())
+          ..socksPort = carrierPort
+          ..httpProxy = false
+          ..shareLan = false;
+        final carrierArgs = buildCoreArgs(
+          carrierSettings,
+          configPath: '$dir/oryvexcore.toml',
+          android: true,
+        );
+        args = <String>[
+          ...carrierArgs,
+          '--astral-mode', mode,
+          '--astral-country', region,
+          '--astral-data-dir', astralDir,
+          '--astral-carrier-port', '$carrierPort',
+        ];
+      }
     } else if (settings.dnsOnly) {
       var primary = settings.dnsPrimary.trim();
       var secondary = settings.dnsSecondary.trim();

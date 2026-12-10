@@ -301,6 +301,16 @@ jobs:
           gomobile init
           gomobile bind -target=android/arm,android/arm64 -androidapi 24 -o ../../apps/android-src/android/app/libs/foxcore.aar ./mobile
 
+      - name: Build Astral Core (Android arm64-v8a & armeabi-v7a)
+        working-directory: astral/core
+        run: |
+          set -euo pipefail
+          go mod tidy
+          mkdir -p ../../apps/android-src/android/app/src/main/jniLibs/arm64-v8a ../../apps/android-src/android/app/src/main/jniLibs/armeabi-v7a
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o ../../apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_astral.so .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o ../../apps/android-src/android/app/src/main/jniLibs/armeabi-v7a/liboryvex_astral.so .
+          chmod +x ../../apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_astral.so ../../apps/android-src/android/app/src/main/jniLibs/armeabi-v7a/liboryvex_astral.so
+
       - name: Clean Fox build caches before Gradle
         working-directory: .
         run: |
@@ -333,6 +343,7 @@ jobs:
             test -f "android/app/src/main/jniLibs/$abi/libhev-socks5-tunnel.so" || { echo "missing VPN tunnel engine for $abi"; exit 1; }
             test -f "android/app/src/main/jniLibs/$abi/liblyrebird.so" || { echo "missing Towix Core PT (liblyrebird.so) for $abi"; exit 1; }
             test -f "android/app/src/main/jniLibs/$abi/libxray.so" || { echo "missing Xray core (libxray.so) for $abi"; exit 1; }
+            test -f "android/app/src/main/jniLibs/$abi/liboryvex_astral.so" || { echo "missing Astral Core (liboryvex_astral.so) for $abi"; exit 1; }
           done
           test -f android/app/src/main/java/hev/htproxy/TProxyService.java || { echo "missing hev-socks5-tunnel binding"; exit 1; }
           ls -l android/app/src/main/java/hev/htproxy/TProxyService.java
@@ -440,7 +451,7 @@ jobs:
           universal=../../dist/OryvexVPN-android-universal.apk
           for abi in arm64-v8a armeabi-v7a; do
             "$bt/aapt" dump badging "$universal" | grep '^native-code:' | grep -q "$abi" || { echo "universal APK has no $abi"; exit 1; }
-            for lib in liboryvexcore_cli.so liboryvex_bypass.so libhev-socks5-tunnel.so liblyrebird.so libxray.so; do
+            for lib in liboryvexcore_cli.so liboryvex_bypass.so libhev-socks5-tunnel.so liblyrebird.so libxray.so liboryvex_astral.so; do
               unzip -l "$universal" "lib/$abi/$lib" | grep -q "lib/$abi/$lib" || { echo "universal APK is missing $abi/$lib"; exit 1; }
             done
           done
@@ -521,6 +532,8 @@ jobs:
           python -c "import zipfile, pathlib; z=zipfile.ZipFile('xray-win64.zip'); [pathlib.Path('../stage/core', pathlib.Path(n).name).write_bytes(z.read(n)) for n in z.namelist() if pathlib.Path(n).name in ('xray.exe','geoip.dat','geosite.dat')]"
           rm -f xray-win64.zip
           test -s ../stage/core/xray.exe && test -s ../stage/core/geoip.dat && test -s ../stage/core/geosite.dat
+          (cd ../astral/core && go mod tidy && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../../stage/core/oryvex-astral.exe .)
+          test -s ../stage/core/oryvex-astral.exe
           cp -R pt LICENSES ../stage/core/
 
 

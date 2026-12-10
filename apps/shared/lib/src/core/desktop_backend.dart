@@ -27,10 +27,11 @@ typedef FoxProcessStarterForTesting = Future<Process> Function(
 /// old run can never touch the state of the next one (the bug behind "connect, disconnect,
 /// connect again fails until the app is restarted").
 class _Session {
-  _Session(this.run, this.proc, {this.systemProxyHostPort, this.proxyOverrides = const <String>[]});
+  _Session(this.run, this.proc, {this.companionProc, this.systemProxyHostPort, this.proxyOverrides = const <String>[]});
 
   final int run;
   final Process proc;
+  final Process? companionProc;
   final String? systemProxyHostPort;
   final List<String> proxyOverrides;
   final exited = Completer<int?>();
@@ -355,6 +356,15 @@ try {
       await _startXraySession(settings, run, targetRun);
       return;
     }
+    if (settings.astralOnly) {
+      final old = _current;
+      if (old != null && old.alive) await _stopSession(old);
+      if (_foxRun != 0) await _stopFoxConnection();
+      if (_dnsRun != 0) await _stopDnsSession(emitExit: false);
+      if (targetRun != _latestRun) return;
+      await _startAstralSession(settings, run, targetRun);
+      return;
+    }
     if (settings.dnsOnly) {
       final old = _current;
       if (old != null && old.alive) await _stopSession(old);
@@ -508,6 +518,16 @@ try {
     if (!s.alive) return;
     s.stopRequested = true;
     _restoreProxy(s);
+    final comp = s.companionProc;
+    if (comp != null) {
+      try {
+        if (Platform.isWindows) {
+          unawaited(Process.run('taskkill', ['/PID', '${comp.pid}', '/T', '/F']).catchError((_) => ProcessResult(0, 0, '', '')));
+        } else {
+          comp.kill(ProcessSignal.sigterm);
+        }
+      } catch (_) {}
+    }
     final pid = s.proc.pid;
     if (Platform.isWindows) {
       // /T takes Tor's transports down with the core. Wait for taskkill itself to
@@ -600,6 +620,7 @@ try {
       'oryvexcore.exe',
       'oryvex-bypass.exe',
       'fox-core.exe',
+      'oryvex-astral.exe',
       'xray.exe',
       'tor.exe',
       'obfs4proxy.exe',
@@ -614,6 +635,176 @@ try {
       } catch (_) {}
     }
     await Future<void>.delayed(const Duration(milliseconds: 250));
+  }
+
+  Future<void> _startAstralSession(CoreSettings settings, int run, int targetRun) async {
+    final dir = Directory(dataDir);
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final astralDir = Directory('${dir.path}${_sep}astral');
+    if (!await astralDir.exists()) await astralDir.create(recursive: true);
+
+    final cDir = File(coreExe).parent.path;
+    final exeName = Platform.isWindows ? 'oryvex-astral.exe' : 'oryvex-astral';
+    final astralBin = '$cDir$_sep$exeName';
+    if (!File(astralBin).existsSync()) {
+      throw BackendException(
+        'Astral Core binary ($exeName) is missing from $cDir. Reinstall OryvexVPN to restore it.',
+      );
+    }
+
+    final mode = settings.astralCoreMode.trim().toLowerCase();
+    final host = settings.shareLan ? '0.0.0.0' : '127.0.0.1';
+    final wantHttp = settings.hasHttpProxyListener(android: false);
+    final region = settings.astralRegion.trim().toUpperCase();
+
+    Process? carrierProc;
+    int? carrierPort;
+
+    if (mode != 'only') {
+      if (!File(coreExe).existsSync()) {
+        throw BackendException('The core is missing ($coreExe). Reinstall OryvexVPN.');
+      }
+      carrierPort = await _pickRandomFreePort(
+        avoid: <int>{settings.socksPort, settings.httpPort, settings.torPort},
+      );
+      if (targetRun != _latestRun) return;
+
+      final carrierSettings = CoreSettings.fromJson(settings.toJson())
+        ..socksPort = carrierPort
+        ..httpProxy = false
+        ..shareLan = false;
+      final carrierArgs = buildCoreArgs(
+        carrierSettings,
+        configPath: '${dir.path}${_sep}oryvexcore.toml',
+        android: false,
+      );
+      try {
+        carrierProc = await Process.start(
+          coreExe,
+          carrierArgs,
+          workingDirectory: dir.path,
+          environment: const <String, String>{'RUST_LOG_STYLE': 'never', 'NO_COLOR': '1'},
+          mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
+        );
+      } on ProcessException catch (e) {
+        throw BackendException('Could not start Astral carrier (${settings.astralCarrier}): ${e.message}');
+      }
+      unawaited(carrierProc.stdin.close().catchError((_) {}));
+      for (final st in [carrierProc.stdout, carrierProc.stderr]) {
+        unawaited(
+          st.transform(const Utf8Decoder(allowMalformed: true))
+              .transform(const LineSplitter())
+              .listen((line) {
+            if (_latestRun == run) _events.add(BackendLine(run, '[carrier] $line'));
+          }).asFuture<void>().catchError((_) {}),
+        );
+      }
+
+      // Wait up to 25s for the outer carrier SOCKS5 listener to accept connections.
+      final deadline = DateTime.now().add(const Duration(seconds: 25));
+      var carrierUp = false;
+      while (DateTime.now().isBefore(deadline) && targetRun == _latestRun) {
+        try {
+          final sock = await Socket.connect(
+            InternetAddress.loopbackIPv4,
+            carrierPort,
+            timeout: const Duration(milliseconds: 450),
+          );
+          sock.destroy();
+          carrierUp = true;
+          break;
+        } catch (_) {
+          await Future<void>.delayed(const Duration(milliseconds: 350));
+        }
+      }
+      if (!carrierUp || targetRun != _latestRun) {
+        try {
+          if (Platform.isWindows) {
+            await Process.run('taskkill', ['/PID', '${carrierProc.pid}', '/T', '/F']);
+          } else {
+            carrierProc.kill(ProcessSignal.sigterm);
+          }
+        } catch (_) {}
+        if (targetRun != _latestRun) return;
+        throw BackendException(
+          'Astral carrier (${settings.astralCarrier.toUpperCase()}) did not become ready on 127.0.0.1:$carrierPort. Try switching carrier or scan mode.',
+        );
+      }
+    }
+
+    final astralArgs = <String>[
+      '--listen', '$host:${settings.socksPort}',
+      if (wantHttp) ...['--http-listen', '$host:${settings.httpPort}'],
+      if (carrierPort != null) ...['--upstream', '127.0.0.1:$carrierPort'],
+      if (region.isNotEmpty) ...['--country', region],
+      '--data-dir', astralDir.path,
+    ];
+
+    final Process proc;
+    try {
+      proc = await Process.start(
+        astralBin,
+        astralArgs,
+        workingDirectory: astralDir.path,
+        mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
+      );
+    } on ProcessException catch (e) {
+      if (carrierProc != null) {
+        try {
+          if (Platform.isWindows) {
+            await Process.run('taskkill', ['/PID', '${carrierProc.pid}', '/T', '/F']);
+          } else {
+            carrierProc.kill(ProcessSignal.sigterm);
+          }
+        } catch (_) {}
+      }
+      throw BackendException('Could not start Astral Core ($exeName): ${e.message}');
+    }
+
+    final proxyHostPort = Platform.isWindows && settings.systemProxy
+        ? '127.0.0.1:${settings.httpPort}'
+        : null;
+    final s = _Session(
+      run,
+      proc,
+      companionProc: carrierProc,
+      systemProxyHostPort: proxyHostPort,
+      proxyOverrides: settings.windowsProxyOverrides,
+    );
+    _current = s;
+    _recent.clear();
+    unawaited(proc.stdin.close().catchError((_) {}));
+    _emit(s, '[*] astral: starting Astral Core (${mode == 'only' ? 'Direct' : settings.astralCarrier.toUpperCase()} · ${region.isEmpty ? 'Auto' : region})');
+
+    for (final stream in [proc.stdout, proc.stderr]) {
+      s.subs.add(stream
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .transform(const LineSplitter())
+          .listen(
+            (line) => _emit(s, line),
+            onDone: () => _streamDone(s),
+            onError: (_) {},
+            cancelOnError: false,
+          ));
+    }
+
+    if (!Platform.isWindows) {
+      unawaited(proc.exitCode.then((code) => _finish(s, code), onError: (_) => _finish(s, null)));
+    }
+
+    final socksReady = await _waitForLocalTcpReady(s, settings.socksPort, timeout: const Duration(seconds: 60));
+    if (identical(_current, s) && s.alive) {
+      if (!socksReady) {
+        await _stopSession(s);
+        throw BackendException(
+          'Astral Core did not establish a tunnel within 60s. Try Auto region or another carrier.',
+        );
+      }
+      if (wantHttp) {
+        _emit(s, '[+] http proxy listening on 127.0.0.1:${settings.httpPort}');
+      }
+      _emit(s, '[+] socks5 server listening on 127.0.0.1:${settings.socksPort}');
+    }
   }
 
   Future<void> _startXraySession(CoreSettings settings, int run, int targetRun) async {
