@@ -341,7 +341,7 @@
   'use strict';
 
   const THEME_KEY = 'oryvex-site-theme-v2';
-  const BOOT_CACHE_KEY = 'oryvex-boot-v6';
+  const BOOT_CACHE_KEY = 'oryvex-boot-v8';
   const BOOT_CACHE_TTL_MS = 30 * 60 * 1000;
   const BYPASS_CACHE_PREFIX = 'oryvex-bypass-v1:';
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -371,10 +371,10 @@
   const MIRROR_BASES = [
     'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror',
     'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror',
-    'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVPN@main',
-    'https://raw.githubusercontent.com/TernuxPJ/OryvexVPN/main',
+    'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main',
+    'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main',
   ];
-  const GH_RELEASES_API = 'https://api.github.com/repos/TernuxPJ/OryvexVPN/releases';
+  const GH_RELEASES_API = 'https://api.github.com/repos/TernuxPJ/OryvexVirtualVP/releases';
 
   function readCachedJson(key, ttlMs) {
     try {
@@ -522,11 +522,13 @@
   }
 
   async function fetchMirrorRelease() {
-    const data = await fetchMirrorJson([
+    let data = await fetchMirrorJson([
+      `${GH_RELEASES_API}/latest`,
+      `${GH_RELEASES_API}?per_page=1`,
       `${MIRROR_BASES[0]}/latest-release.json`,
       `${MIRROR_BASES[1]}/latest-release.json`,
-      `${GH_RELEASES_API}/latest`,
     ]);
+    if (Array.isArray(data)) data = data[0] || null;
     if (!data) return null;
     if (data.tag && Array.isArray(data.assets)) return data;
     const assets = Array.isArray(data.assets)
@@ -1339,6 +1341,8 @@
       if (href) { andBtn.href = href; andBtn.textContent = `Download ${android.name}`; }
       if (andMeta) andMeta.textContent = [tag, fmtBytes(android.size)].filter(Boolean).join(' · ');
     }
+    if (winMeta && !win) winMeta.textContent = [tag, 'Windows x64 installer'].filter(Boolean).join(' · ');
+    if (andMeta && !android) andMeta.textContent = [tag, 'Android ARM64 / universal APK'].filter(Boolean).join(' · ');
 
     const chkList = document.getElementById('ox-checksum-list');
     if (chkList && checksums.length) {
@@ -1367,7 +1371,7 @@
 
   async function hydrateBoot() {
     const cachedBoot = readCachedJson(BOOT_CACHE_KEY, BOOT_CACHE_TTL_MS);
-    if (cachedBoot) {
+    if (cachedBoot && Array.isArray(cachedBoot?.release?.assets) && cachedBoot.release.assets.length > 0) {
       applyBootPayload(cachedBoot);
       return;
     }

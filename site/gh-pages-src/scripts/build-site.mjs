@@ -364,19 +364,13 @@ function renderLayout({ title, description, urlPath, bodyHtml, breadcrumbs = nul
 }
 
 function renderFlowSvg(steps) {
-  const w = 720;
-  const h = 108;
-  const boxW = 148;
-  const gap = (w - steps.length * boxW) / Math.max(1, steps.length - 1);
-  const parts = steps.map((label, i) => {
-    const x = Math.round(i * (boxW + gap));
-    const arrow =
-      i < steps.length - 1
-        ? `<line x1="${x + boxW + 6}" y1="54" x2="${Math.round((i + 1) * (boxW + gap) - 8)}" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="${Math.round((i + 1) * (boxW + gap) - 8)},49 ${Math.round((i + 1) * (boxW + gap) - 1)},54 ${Math.round((i + 1) * (boxW + gap) - 8)},59" fill="var(--brand-ink)"/>`
-        : '';
-    return `<rect x="${x}" y="25" width="${boxW}" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="${x + boxW / 2}" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">${esc(label)}</text>${arrow}`;
+  const items = (Array.isArray(steps) ? steps : []).map((label, i, arr) => {
+    const node = `<div class="flow-node"><span class="flow-node-label">${esc(label)}</span></div>`;
+    if (i >= arr.length - 1) return node;
+    const arrow = `<span class="flow-arrow" aria-hidden="true"><svg class="h-4 w-4 rotate-90 md:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span>`;
+    return node + arrow;
   });
-  return `<div class="flow-diagram"><svg class="flow-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Traffic flow: ${esc(steps.join(' to '))}">${parts.join('')}</svg></div>`;
+  return `<div class="flow-diagram" role="img" aria-label="Traffic flow: ${esc((steps || []).join(' to '))}"><div class="flow-track">${items.join('')}</div></div>`;
 }
 
 function renderWorldMapShell() {
@@ -647,7 +641,7 @@ function buildHome() {
                 <div class="card-top">
                   <div class="proto-head">
                     <img class="proto-icon" src="/assets/protocols/${p.icon}" alt="" width="40" height="40">
-                    <div><h3 class="t-h2">${esc(p.name)}</h3><span class="t-cap">${esc(p.category)} · ${esc(p.hop)}</span></div>
+                    <div><h3 class="t-h2">${esc(p.name)}</h3><span class="t-cap">${esc(String(p.category || '').toLowerCase() === String(p.hop || '').toLowerCase() ? p.category : `${p.category} · ${p.hop}`)}</span></div>
                   </div>
                   <a class="btn btn-primary btn-sm" href="/protocols/${p.id}/">Deep dive →</a>
                 </div>
@@ -901,7 +895,7 @@ function buildProtocols() {
           <img class="proto-icon" src="/assets/protocols/${p.icon}" alt="" width="38" height="38" loading="lazy">
           <div>
             <h2 class="t-h3">${esc(p.name)}</h2>
-            <span class="t-cap">${esc(p.category)} · ${esc(p.hop)}</span>
+            <span class="t-cap">${esc(String(p.category || '').toLowerCase() === String(p.hop || '').toLowerCase() ? p.category : `${p.category} · ${p.hop}`)}</span>
           </div>
         </div>
         <p class="t-small">${esc(p.description)}</p>
@@ -958,7 +952,7 @@ function buildProtocols() {
             <div class="proto-head">
               <img class="proto-icon" src="/assets/protocols/${p.icon}" alt="" width="44" height="44">
               <div>
-                <span class="t-cap">${esc(p.category)} · ${esc(p.hop)}</span>
+                <span class="t-cap">${esc(String(p.category || '').toLowerCase() === String(p.hop || '').toLowerCase() ? p.category : `${p.category} · ${p.hop}`)}</span>
                 <h1 class="t-h1">${esc(p.name)}</h1>
               </div>
             </div>
@@ -1633,7 +1627,7 @@ function buildStaticApiAndRepoMirror() {
 
   // 4. Release info (/api/release) — links straight to public Mirror GitHub Releases
   const snapRel = snapshot.release || {};
-  const tag = String(snapRel.tag || (changelogs[0] ? `v${changelogs[0].version}` : '')).trim();
+  const tag = String(snapRel.tag || '').trim();
   const mirrorRepo = 'TernuxPJ/OryvexVirtualVP';
   const releaseAssets = Array.isArray(snapRel.assets)
     ? snapRel.assets.map((a) => {

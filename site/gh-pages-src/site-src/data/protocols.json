@@ -8,7 +8,7 @@
     "description": "Probes WireGuard, MASQUE, MASQUE², and Gool in parallel and locks onto the fastest reachable route for your current network.",
     "speedRating": "Very High",
     "stealthRating": "High",
-    "hop": "Adaptive",
+    "hop": "Smart Failover",
     "topology": [
       "Device",
       "Parallel Probe",
@@ -212,7 +212,7 @@
       "Device",
       "Local C11 Desync",
       "Encrypted DoH",
-      "Direct Destination"
+      "Direct Target"
     ],
     "bestFor": [
       "Maximum speed when you only need SNI/DPI unblocking without changing your IP",
@@ -248,12 +248,12 @@
     "description": "Runs 100% locally with zero remote VPN server. Combines an Android Per-App Firewall, real-time Live Network Monitor with 1-click domain blocking, Encrypted DNS (DoH, DoT, ODoH, DNSCrypt), curated Pi-hole style offline blocklists, and local DPI packet desync.",
     "speedRating": "Very High",
     "stealthRating": "High",
-    "hop": "Local Shield",
+    "hop": "Zero-Server Local",
     "topology": [
-      "Device & Per-App Firewall",
-      "Encrypted DNS (DoH/DoT/ODoH/DNSCrypt)",
-      "Offline Blocklists & DPI Desync",
-      "Direct Destination"
+      "Device & Firewall",
+      "Encrypted DNS",
+      "Blocklists & DPI",
+      "Direct Target"
     ],
     "bestFor": [
       "Zero-server privacy: ad/tracker/malware blocking and encrypted DNS at full ISP speed",
@@ -376,7 +376,7 @@
     "hop": "VLESS / Reality",
     "topology": [
       "Device",
-      "TLS Fragment / Reality",
+      "TLS / Reality",
       "Your Xray Server",
       "Internet"
     ],
