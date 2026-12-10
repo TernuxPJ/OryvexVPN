@@ -16,7 +16,7 @@
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android-0F172A?style=for-the-badge&logo=windows11&logoColor=60A5FA)](https://oryvex.top/downloads/)
 [![Privacy](https://img.shields.io/badge/Telemetry-Zero%20Trackers-10B981?style=for-the-badge&logo=shield&logoColor=white)](https://oryvex.top/privacy/)
 
-[Downloads](https://oryvex.top/downloads/) · [11 Engines](#-11-adaptive-routing-engines) · [Astral Core](#-astral-core-engine) · [Reliability](#-connection-reliability--system-integration) · [Verify SHA-256](#-verify-your-download-sha-256) · [Oryvex Ecosystem](#-oryvex-ecosystem)
+[Downloads](https://oryvex.top/downloads/) · [11 Engines](#-11-adaptive-routing-engines) · [Astral Core](#-astral-core-engine) · [Reliability](#-connection-reliability--system-integration) · [Verify SHA-256](#-verify-your-download-sha-256)
 
 </div>
 
@@ -104,22 +104,3 @@ OryvexVPN/
 ├── branding/                # Ink Obsidian & Royal Blue logos, icons & hero banners
 └── .github/workflows/       # Automated builds, live site deploys & 12h Astral mirror sync
 ```
-
----
-
-## Oryvex Ecosystem
-
-| Project | Platform | Role | Links |
-| :--- | :--- | :--- | :--- |
-| **OryvexVPN** | Windows 10/11 & Android 7.0+ | Flagship multi-route VPN & DPI-bypass client with 11 built-in routing engines | [Website](https://oryvex.top) · [GitHub](https://github.com/TernuxPJ/OryvexVPN) · [Releases](https://github.com/TernuxPJ/OryvexVirtualVP/releases) |
-| **OryvexPulse** | Windows · macOS · Linux | Native Rust desktop adaptive tunnel & **Astral Core** launcher with auto-port & system proxy | [GitHub](https://github.com/TernuxPJ/OryvexPulse) · [Releases](https://github.com/TernuxPJ/OryvexPulse/releases) |
-| **OryvexSNI** | Windows · macOS · Linux (x64 / ARM64) | High-speed Rust TLS/SNI spoofing, clean-endpoint scanner & DPI bypass toolkit | [GitHub](https://github.com/TernuxPJ/OryvexSNI) · [Releases](https://github.com/TernuxPJ/OryvexSNI/releases) |
-| **OryvexVirtualVP** | Public Mirror | Automated public mirror for release manifests, Towix exits & Astral Core directories | [GitHub](https://github.com/TernuxPJ/OryvexVirtualVP) · [Releases](https://github.com/TernuxPJ/OryvexVirtualVP/releases) |
-
----
-
-<div align="center">
-
-**© 2026 OryvexVPN** · *Ink Obsidian & Royal Blue · Zero Trackers*
-
-</div>

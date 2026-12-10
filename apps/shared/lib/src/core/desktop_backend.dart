@@ -664,13 +664,14 @@ try {
       if (!File(coreExe).existsSync()) {
         throw BackendException('The core is missing ($coreExe). Reinstall OryvexVPN.');
       }
-      carrierPort = await _pickRandomFreePort(
+      final pickedPort = await _pickRandomFreePort(
         avoid: <int>{settings.socksPort, settings.httpPort, settings.torPort},
       );
+      carrierPort = pickedPort;
       if (targetRun != _latestRun) return;
 
       final carrierSettings = CoreSettings.fromJson(settings.toJson())
-        ..socksPort = carrierPort
+        ..socksPort = pickedPort
         ..httpProxy = false
         ..shareLan = false;
       final carrierArgs = buildCoreArgs(
@@ -695,7 +696,7 @@ try {
           st.transform(const Utf8Decoder(allowMalformed: true))
               .transform(const LineSplitter())
               .listen((line) {
-            if (_latestRun == run) _events.add(BackendLine(run, '[carrier] $line'));
+            if (_latestRun == run) _events.add(LineEvent(run, '[carrier] $line'));
           }).asFuture<void>().catchError((_) {}),
         );
       }
@@ -707,7 +708,7 @@ try {
         try {
           final sock = await Socket.connect(
             InternetAddress.loopbackIPv4,
-            carrierPort,
+            pickedPort,
             timeout: const Duration(milliseconds: 450),
           );
           sock.destroy();
