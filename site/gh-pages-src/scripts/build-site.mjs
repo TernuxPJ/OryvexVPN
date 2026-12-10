@@ -90,18 +90,18 @@ function compileTailwindCss() {
 
 const minCss = compileTailwindCss();
 const cssHash = shortHash(minCss);
-const cssHref = `/assets/css/site.${cssHash}.css`;
+const cssHref = `/assets/css/site.css?v=${cssHash}`;
 
 const rawJs =
   fs.readFileSync(path.join(SRC, 'js', 'alert.js'), 'utf8') +
   '\n' +
   fs.readFileSync(path.join(SRC, 'js', 'site.js'), 'utf8');
 const jsHash = shortHash(rawJs);
-const jsHref = `/assets/js/site.${jsHash}.js`;
+const jsHref = `/assets/js/site.js?v=${jsHash}`;
 
 const myipRawJs = fs.readFileSync(path.join(SRC, 'js', 'myip-page.js'), 'utf8');
 const myipJsHash = shortHash(myipRawJs);
-const myipJsHref = `/assets/js/myip.${myipJsHash}.js`;
+const myipJsHref = `/assets/js/myip.js?v=${myipJsHash}`;
 const themeInitHash = shortHash(fs.readFileSync(path.join(PUB, 'theme-init.js'), 'utf8'));
 
 const BUILD_DATE = new Date().toISOString().slice(0, 10);
@@ -115,8 +115,11 @@ const LIVE_WIN_URL = _pickSnapAsset(/\.(exe|msi)$/i) || 'https://github.com/Tern
 const LIVE_ANDROID_URL = _pickSnapAsset(/arm64.*\.apk$/i) || _pickSnapAsset(/\.apk$/i) || 'https://github.com/TernuxPJ/OryvexVirtualVP/releases/latest';
 
 const outputs = new Map();
+outputs.set('assets/css/site.css', minCss);
 outputs.set(`assets/css/site.${cssHash}.css`, minCss);
+outputs.set('assets/js/site.js', rawJs);
 outputs.set(`assets/js/site.${jsHash}.js`, rawJs);
+outputs.set('assets/js/myip.js', myipRawJs);
 outputs.set(`assets/js/myip.${myipJsHash}.js`, myipRawJs);
 outputs.set('CNAME', 'oryvex.top\n');
 outputs.set('.nojekyll', '');
