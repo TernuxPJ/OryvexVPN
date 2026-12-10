@@ -325,6 +325,7 @@ class AndroidBackend implements CoreBackend {
         final carrierSettings = CoreSettings.fromJson(settings.toJson())
           ..socksPort = carrierPort
           ..httpProxy = false
+          ..systemProxy = false
           ..shareLan = false;
         final carrierArgs = buildCoreArgs(
           carrierSettings,

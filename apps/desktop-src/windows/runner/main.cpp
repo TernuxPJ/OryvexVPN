@@ -139,6 +139,52 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
+  // Failsafe: always clear stuck local Windows system proxy on app exit even if
+  // the Dart isolate terminated before async dispose completed.
+  {
+    HKEY hKey = nullptr;
+    if (::RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            L"Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings",
+            0, KEY_QUERY_VALUE | KEY_SET_VALUE, &hKey) == ERROR_SUCCESS) {
+      DWORD enable = 0;
+      DWORD dwSize = sizeof(enable);
+      DWORD dwType = 0;
+      if (::RegQueryValueExW(hKey, L"ProxyEnable", nullptr, &dwType,
+                             reinterpret_cast<LPBYTE>(&enable), &dwSize) == ERROR_SUCCESS &&
+          enable == 1) {
+        wchar_t srv[512] = {};
+        DWORD srvBytes = sizeof(srv);
+        bool isLocal = true;
+        if (::RegQueryValueExW(hKey, L"ProxyServer", nullptr, &dwType,
+                               reinterpret_cast<LPBYTE>(srv), &srvBytes) == ERROR_SUCCESS &&
+            dwType == REG_SZ) {
+          std::wstring s(srv);
+          isLocal = (s.find(L"127.0.0.1") != std::wstring::npos ||
+                     s.find(L"localhost") != std::wstring::npos);
+        }
+        if (isLocal) {
+          DWORD zero = 0;
+          ::RegSetValueExW(hKey, L"ProxyEnable", 0, REG_DWORD,
+                           reinterpret_cast<const BYTE*>(&zero), sizeof(zero));
+          ::RegDeleteValueW(hKey, L"ProxyServer");
+          ::RegDeleteValueW(hKey, L"ProxyOverride");
+          if (HMODULE hWinInet = ::LoadLibraryW(L"wininet.dll")) {
+            using InternetSetOptionWFn = BOOL(WINAPI*)(void*, DWORD, void*, DWORD);
+            auto fn = reinterpret_cast<InternetSetOptionWFn>(
+                ::GetProcAddress(hWinInet, "InternetSetOptionW"));
+            if (fn != nullptr) {
+              fn(nullptr, 39 /* INTERNET_OPTION_SETTINGS_CHANGED */, nullptr, 0);
+              fn(nullptr, 37 /* INTERNET_OPTION_REFRESH */, nullptr, 0);
+            }
+            ::FreeLibrary(hWinInet);
+          }
+        }
+      }
+      ::RegCloseKey(hKey);
+    }
+  }
+
   ::CoUninitialize();
   return EXIT_SUCCESS;
 }

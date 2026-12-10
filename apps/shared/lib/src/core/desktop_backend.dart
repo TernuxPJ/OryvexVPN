@@ -504,7 +504,7 @@ try {
   void _restoreProxy(_Session s) {
     if (!Platform.isWindows) return;
     final wasApplied = s.proxyApplied;
-    final restored = (!wasApplied || WinProxy.hasBackup) && WinProxy.restore();
+    final restored = WinProxy.restore();
     if (restored) {
       s.proxyApplied = false;
       if (wasApplied) _emit(s, '[gui] restored the previous Windows system proxy');
@@ -580,7 +580,7 @@ try {
         await _stopSession(s);
       }
     } finally {
-      if (Platform.isWindows && WinProxy.hasBackup) {
+      if (Platform.isWindows) {
         WinProxy.restore();
       }
     }
@@ -676,6 +676,7 @@ try {
       final carrierSettings = CoreSettings.fromJson(settings.toJson())
         ..socksPort = pickedPort
         ..httpProxy = false
+        ..systemProxy = false
         ..shareLan = false;
       final carrierArgs = buildCoreArgs(
         carrierSettings,
@@ -694,32 +695,37 @@ try {
         throw BackendException('Could not start Astral carrier (${settings.astralCarrier}): ${e.message}');
       }
       unawaited(carrierProc.stdin.close().catchError((_) {}));
+      var carrierSignaled = false;
       for (final st in [carrierProc.stdout, carrierProc.stderr]) {
         unawaited(
           st.transform(const Utf8Decoder(allowMalformed: true))
               .transform(const LineSplitter())
               .listen((line) {
+            if (line.contains('socks5 server listening') || line.contains('listening on 127.0.0.1:$pickedPort')) {
+              carrierSignaled = true;
+            }
             if (_latestRun == run) _events.add(LineEvent(run, '[carrier] $line'));
           }).asFuture<void>().catchError((_) {}),
         );
       }
 
-      // Wait up to 25s for the outer carrier SOCKS5 listener to accept connections.
-      final deadline = DateTime.now().add(const Duration(seconds: 25));
+      // Wait up to 40s for the outer carrier to finish provisioning/connecting and open SOCKS5.
+      final deadline = DateTime.now().add(const Duration(seconds: 40));
       var carrierUp = false;
       while (DateTime.now().isBefore(deadline) && targetRun == _latestRun) {
-        try {
-          final sock = await Socket.connect(
-            InternetAddress.loopbackIPv4,
-            pickedPort,
-            timeout: const Duration(milliseconds: 450),
-          );
-          sock.destroy();
-          carrierUp = true;
-          break;
-        } catch (_) {
-          await Future<void>.delayed(const Duration(milliseconds: 350));
+        if (carrierSignaled) {
+          try {
+            final sock = await Socket.connect(
+              InternetAddress.loopbackIPv4,
+              pickedPort,
+              timeout: const Duration(milliseconds: 450),
+            );
+            sock.destroy();
+            carrierUp = true;
+            break;
+          } catch (_) {}
         }
+        await Future<void>.delayed(const Duration(milliseconds: 350));
       }
       if (!carrierUp || targetRun != _latestRun) {
         try {
@@ -780,28 +786,47 @@ try {
     unawaited(proc.stdin.close().catchError((_) {}));
     _emit(s, '[*] astral: starting Astral Core (${mode == 'only' ? 'Direct' : settings.astralCarrier.toUpperCase()} · ${region.isEmpty ? 'Auto' : region})');
 
+    final readyCompleter = Completer<bool>();
     for (final stream in [proc.stdout, proc.stderr]) {
       s.subs.add(stream
           .transform(const Utf8Decoder(allowMalformed: true))
           .transform(const LineSplitter())
           .listen(
-            (line) => _emit(s, line),
-            onDone: () => _streamDone(s),
+            (line) {
+              if (line.trimLeft().startsWith('{"data":') && line.contains('"noticeType":')) return;
+              _emit(s, line);
+              if (line.contains('astral core tunnel ready') && !readyCompleter.isCompleted) {
+                readyCompleter.complete(true);
+              }
+            },
+            onDone: () {
+              if (!readyCompleter.isCompleted) readyCompleter.complete(false);
+              _streamDone(s);
+            },
             onError: (_) {},
             cancelOnError: false,
           ));
     }
 
     if (!Platform.isWindows) {
-      unawaited(proc.exitCode.then((code) => _finish(s, code), onError: (_) => _finish(s, null)));
+      unawaited(proc.exitCode.then((code) {
+        if (!readyCompleter.isCompleted) readyCompleter.complete(false);
+        _finish(s, code);
+      }, onError: (_) {
+        if (!readyCompleter.isCompleted) readyCompleter.complete(false);
+        _finish(s, null);
+      }));
     }
 
-    final socksReady = await _waitForLocalTcpReady(s, settings.socksPort, timeout: const Duration(seconds: 60));
+    final tunnelReady = await readyCompleter.future.timeout(
+      const Duration(seconds: 100),
+      onTimeout: () => false,
+    );
     if (identical(_current, s) && s.alive) {
-      if (!socksReady) {
+      if (!tunnelReady) {
         await _stopSession(s);
         throw BackendException(
-          'Astral Core did not establish a tunnel within 60s. Try Auto region or another carrier.',
+          'Astral Core did not establish a tunnel within 100s. Try Auto region or another carrier.',
         );
       }
       if (wantHttp) {

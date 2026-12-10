@@ -221,9 +221,10 @@ class WinProxy {
     try {
       final curEnable = _query(key, 'ProxyEnable');
       final curServer = _query(key, 'ProxyServer');
-      if (curEnable == 1 && _isLocalOryvexProxy(curServer)) {
+      if (curEnable == 1 && (_isLocalOryvexProxy(curServer) || curServer == null)) {
         final ok1 = _setDword(key, 'ProxyEnable', 0);
         final ok2 = _delete(key, 'ProxyServer');
+        _delete(key, 'ProxyOverride');
         _broadcast();
         return ok1 && ok2;
       }

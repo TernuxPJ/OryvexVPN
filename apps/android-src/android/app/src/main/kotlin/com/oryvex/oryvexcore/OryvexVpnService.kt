@@ -736,25 +736,30 @@ class OryvexVpnService : VpnService() {
                 }
                 companionProcess = carrierProc
                 val cp = carrierProc
+                val carrierSignaled = java.util.concurrent.atomic.AtomicBoolean(false)
                 thread(name = "oryvex-astral-carrier-$run", isDaemon = true) {
                     try {
                         cp.inputStream.bufferedReader().forEachLine { line ->
+                            if (line.contains("socks5 server listening") || line.contains("listening on 127.0.0.1:$carrierPort")) {
+                                carrierSignaled.set(true)
+                            }
                             CoreBus.line(run, "[carrier] $line")
                         }
                     } catch (_: Throwable) {}
                 }
-                val deadline = System.currentTimeMillis() + 25_000L
+                val deadline = System.currentTimeMillis() + 45_000L
                 var carrierReady = false
                 while (System.currentTimeMillis() < deadline && !stopping) {
-                    try {
-                        java.net.Socket().use { s ->
-                            s.connect(InetSocketAddress("127.0.0.1", carrierPort), 400)
-                        }
-                        carrierReady = true
-                        break
-                    } catch (_: Throwable) {
-                        try { Thread.sleep(350L) } catch (_: Throwable) {}
+                    if (carrierSignaled.get()) {
+                        try {
+                            java.net.Socket().use { s ->
+                                s.connect(InetSocketAddress("127.0.0.1", carrierPort), 400)
+                            }
+                            carrierReady = true
+                            break
+                        } catch (_: Throwable) {}
                     }
+                    try { Thread.sleep(350L) } catch (_: Throwable) {}
                 }
                 if (!carrierReady || stopping) {
                     try { carrierProc.destroyForcibly() } catch (_: Throwable) {}
@@ -801,8 +806,12 @@ class OryvexVpnService : VpnService() {
             var tunSignaled = false
             try {
                 proc.inputStream.bufferedReader().forEachLine { line ->
+                    val trimmed = line.trimStart()
+                    if (trimmed.startsWith("{\"data\":") && trimmed.contains("\"noticeType\":")) {
+                        return@forEachLine
+                    }
                     CoreBus.line(run, line)
-                    if (!tunSignaled && (line.contains("astral core tunnel ready") || line.contains("socks5 server listening"))) {
+                    if (!tunSignaled && line.contains("astral core tunnel ready")) {
                         tunSignaled = true
                         main.post {
                             if (process === proc && !stopping) {

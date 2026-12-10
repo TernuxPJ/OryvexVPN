@@ -285,19 +285,45 @@ func main() {
 		fmt.Printf("[+] http proxy listening on %s\n", hl)
 	}
 
-	// Probe SOCKS5 readiness in background so the UI transitions cleanly to Connected
-	// as soon as Astral Core establishes its tunnel and opens the SOCKS5 listener.
+	// Probe real internet reachability through the local SOCKS5 listener so the UI
+	// only transitions to Connected after Astral Core's tunnel actually passes traffic.
 	go func() {
-		deadline := time.Now().Add(90 * time.Second)
+		targets := []struct {
+			addr string
+			host string
+		}{
+			{"cp.cloudflare.com:80", "cp.cloudflare.com"},
+			{"connectivitycheck.gstatic.com:80", "connectivitycheck.gstatic.com"},
+		}
+		deadline := time.Now().Add(110 * time.Second)
+		attempt := 0
 		for time.Now().Before(deadline) {
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(600 * time.Millisecond):
+			case <-time.After(1200 * time.Millisecond):
 			}
-			conn, err := net.DialTimeout("tcp", socksAP.String(), 400*time.Millisecond)
-			if err == nil {
-				_ = conn.Close()
+			dialer, err := proxy.SOCKS5("tcp", socksAP.String(), nil, &net.Dialer{Timeout: 5 * time.Second})
+			if err != nil {
+				continue
+			}
+			t := targets[attempt%len(targets)]
+			attempt++
+			conn, err := dialer.Dial("tcp", t.addr)
+			if err != nil {
+				continue
+			}
+			_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+			req := fmt.Sprintf("GET /generate_204 HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", t.host)
+			_, werr := conn.Write([]byte(req))
+			buf := make([]byte, 32)
+			n := 0
+			var rerr error
+			if werr == nil {
+				n, rerr = conn.Read(buf)
+			}
+			_ = conn.Close()
+			if werr == nil && rerr == nil && n > 0 && strings.HasPrefix(string(buf[:n]), "HTTP/") {
 				fmt.Printf("[+] socks5 server listening on %s\n", socksAP.String())
 				fmt.Println("[+] astral core tunnel ready")
 				return
