@@ -604,6 +604,8 @@ try {
       'tor.exe',
       'obfs4proxy.exe',
       'snowflake-client.exe',
+      'webtunnel-client.exe',
+      'lyrebird.exe',
     ];
     for (final img in staleImages) {
       try {
@@ -718,9 +720,9 @@ try {
 
     // Wait until Xray actually accepts TCP connections on its configured ports instead of a blind sleep.
     final wantHttp = settings.hasHttpProxyListener(android: false);
-    final socksReady = await _waitForLocalTcpReady(s, settings.socksPort, timeout: const Duration(seconds: 6));
+    final socksReady = await _waitForLocalTcpReady(s, settings.socksPort, timeout: const Duration(seconds: 12));
     final httpReady = !wantHttp ||
-        (socksReady && await _waitForLocalTcpReady(s, settings.httpPort, timeout: const Duration(seconds: 3)));
+        (socksReady && await _waitForLocalTcpReady(s, settings.httpPort, timeout: const Duration(seconds: 6)));
     if (identical(_current, s) && s.alive) {
       if (!socksReady || !httpReady) {
         final failedPort = !socksReady ? settings.socksPort : settings.httpPort;

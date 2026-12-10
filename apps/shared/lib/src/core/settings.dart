@@ -244,20 +244,22 @@ class CoreSettings {
   /// v4 | v6 | both
   String ip = 'v4';
 
-  int socksPort = 1819;
+  int socksPort = 10808;
   bool shareLan = false;
 
   bool httpProxy = false;
-  int httpPort = 1820;
+  int httpPort = 10809;
 
   bool fragment = false;
   bool quickReconnect = true;
+  /// When true, verifies real end-to-end internet traffic through the tunnel before marking Connected.
+  bool verifyRealConnection = true;
 
   /// off | tor (Tor through the tunnel). Plain Tor is the `tor` protocol.
   String chain = 'off';
 
   /// Where the extra Tor proxy listens with chain == tor. Kept clear of the HTTP port.
-  int torPort = 1822;
+  int torPort = 10810;
 
 
   String dns = '';
@@ -551,6 +553,7 @@ class CoreSettings {
         'httpPort': httpPort,
         'fragment': fragment,
         'quickReconnect': quickReconnect,
+        'verifyRealConnection': verifyRealConnection,
         'chain': chain,
         'torPort': torPort,
         'dns': dns,
@@ -732,6 +735,7 @@ class CoreSettings {
     s.httpPort = port('httpPort', s.httpPort);
     s.fragment = flag('fragment', s.fragment);
     s.quickReconnect = flag('quickReconnect', s.quickReconnect);
+    s.verifyRealConnection = flag('verifyRealConnection', s.verifyRealConnection);
     s.torPort = port('torPort', s.torPort);
 
     final chain = j['chain'];

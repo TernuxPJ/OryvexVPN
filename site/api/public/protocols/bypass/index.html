@@ -29,8 +29,8 @@
   <link rel="alternate" type="application/atom+xml" title="OryvexVPN Changelog" href="/api/changelog.xml">
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Inter-Regular.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/InterDisplay-Bold.woff2" crossorigin>
-  <script src="/theme-init.js?v=fe1602f1a6"></script>
-  <link rel="stylesheet" href="/assets/css/site.ef8ef7173b.css">
+  <script src="/theme-init.js?v=df6b632024"></script>
+  <link rel="stylesheet" href="/assets/css/site.css?v=ef8ef7173b">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"OryvexVPN","url":"https://oryvex.top","logo":"https://oryvex.top/assets/icons/icon-512.png","sameAs":["https://github.com/TernuxPJ/OryvexVPN"]}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"OryvexVPN","url":"https://oryvex.top"}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://oryvex.top/"},{"@type":"ListItem","position":2,"name":"Protocols","item":"https://oryvex.top/protocols/"},{"@type":"ListItem","position":3,"name":"DPI Bypass v2","item":"https://oryvex.top/protocols/bypass/"}]}</script>
@@ -146,7 +146,7 @@
       <section class="py-10">
         <div class="wrap">
           <div class="mb-5 flex flex-col gap-1.5"><span class="t-cap">Packet Path</span><h2 class="t-h2">How DPI Bypass v2 routes traffic</h2></div>
-          <div class="flow-diagram"><svg class="flow-svg" viewBox="0 0 720 108" role="img" aria-label="Traffic flow: Device to Local C11 Desync to Encrypted DoH to Direct Destination"><rect x="0" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="74" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Device</text><line x1="154" y1="54" x2="183" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="183,49 190,54 183,59" fill="var(--brand-ink)"/><rect x="191" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="265" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Local C11 Desync</text><line x1="345" y1="54" x2="373" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="373,49 380,54 373,59" fill="var(--brand-ink)"/><rect x="381" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="455" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Encrypted DoH</text><line x1="535" y1="54" x2="564" y2="54" class="flow-packet" stroke="var(--brand-ink)" stroke-width="2"/><polygon points="564,49 571,54 564,59" fill="var(--brand-ink)"/><rect x="572" y="25" width="148" height="58" rx="12" fill="var(--surface-1)" stroke="var(--ring-strong)" stroke-width="1.2"/><text x="646" y="58" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="600" font-family="Inter, system-ui, sans-serif">Direct Destination</text></svg></div>
+          <div class="flow-diagram" role="img" aria-label="Traffic flow: Device to Local C11 Desync to Encrypted DoH to Direct Target"><div class="flow-track"><div class="flow-node"><span class="flow-node-label">Device</span></div><span class="flow-arrow" aria-hidden="true"><svg class="h-4 w-4 rotate-90 md:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span><div class="flow-node"><span class="flow-node-label">Local C11 Desync</span></div><span class="flow-arrow" aria-hidden="true"><svg class="h-4 w-4 rotate-90 md:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span><div class="flow-node"><span class="flow-node-label">Encrypted DoH</span></div><span class="flow-arrow" aria-hidden="true"><svg class="h-4 w-4 rotate-90 md:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span><div class="flow-node"><span class="flow-node-label">Direct Target</span></div></div></div>
         </div>
       </section>
 
@@ -168,7 +168,7 @@
       <section class="py-10 sm:py-14">
         <div class="wrap">
           <div class="mb-6"><h2 class="t-h2">Related protocols</h2></div>
-          <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"><a class="card card-link" href="/protocols/auto/"><div class="proto-head"><img class="proto-icon" src="/assets/protocols/auto.svg" alt="" width="34" height="34" loading="lazy"><div><h3 class="t-h3">Auto</h3><span class="t-cap">Adaptive</span></div></div><p class="t-small">Smart multi-engine race and automatic failover</p></a><a class="card card-link" href="/protocols/wireguard/"><div class="proto-head"><img class="proto-icon" src="/assets/protocols/wg.svg" alt="" width="34" height="34" loading="lazy"><div><h3 class="t-h3">WireGuard</h3><span class="t-cap">Single-hop UDP</span></div></div><p class="t-small">Modern low-overhead UDP tunnel with endpoint scanning</p></a><a class="card card-link" href="/protocols/xray/"><div class="proto-head"><img class="proto-icon" src="/assets/protocols/xray.svg" alt="" width="34" height="34" loading="lazy"><div><h3 class="t-h3">Xray</h3><span class="t-cap">VLESS / Reality</span></div></div><p class="t-small">VLESS, VMess, Trojan, and Reality URI importer</p></a></div>
+          <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"><a class="card card-link" href="/protocols/auto/"><div class="proto-head"><img class="proto-icon" src="/assets/protocols/auto.svg" alt="" width="34" height="34" loading="lazy"><div><h3 class="t-h3">Auto</h3><span class="t-cap">Smart Failover</span></div></div><p class="t-small">Smart multi-engine race and automatic failover</p></a><a class="card card-link" href="/protocols/wireguard/"><div class="proto-head"><img class="proto-icon" src="/assets/protocols/wg.svg" alt="" width="34" height="34" loading="lazy"><div><h3 class="t-h3">WireGuard</h3><span class="t-cap">Single-hop UDP</span></div></div><p class="t-small">Modern low-overhead UDP tunnel with endpoint scanning</p></a><a class="card card-link" href="/protocols/xray/"><div class="proto-head"><img class="proto-icon" src="/assets/protocols/xray.svg" alt="" width="34" height="34" loading="lazy"><div><h3 class="t-h3">Xray</h3><span class="t-cap">VLESS / Reality</span></div></div><p class="t-small">VLESS, VMess, Trojan, and Reality URI importer</p></a></div>
         </div>
       </section>
   </main>
@@ -209,7 +209,7 @@
             <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="/faq/">FAQ</a></li>
             <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="/api/changelog.xml">Atom Feed</a></li>
             <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="https://myip.oryvex.top" rel="noopener noreferrer">MyIP Diagnostic</a></li>
-            <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="https://github.com/TernuxPJ/OryvexVPN/releases" rel="noopener noreferrer">GitHub Releases</a></li>
+            <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="https://github.com/TernuxPJ/OryvexVirtualVP/releases" rel="noopener noreferrer">GitHub Releases</a></li>
           </ul>
         </div>
       </div>
@@ -221,6 +221,6 @@
   </footer>
   <div id="ox-live" class="sr-only" aria-live="polite"></div>
   <div id="ox-toast" class="ox-toast" role="status" aria-live="polite"></div>
-  <script defer src="/assets/js/site.7bc9c5b27e.js"></script>
+  <script defer src="/assets/js/site.js?v=3022d81c61"></script>
 </body>
 </html>

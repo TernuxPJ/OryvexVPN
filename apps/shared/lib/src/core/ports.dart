@@ -39,3 +39,17 @@ Future<List<String>> waitForPorts(Map<String, int> ports,
   }
   return busy;
 }
+
+/// Asks the OS kernel for a guaranteed-free port outside Windows Hyper-V/WSL excluded ranges.
+Future<int?> pickFreePort({required bool shareLan, Set<int> avoid = const <int>{}}) async {
+  final host = shareLan ? InternetAddress.anyIPv4 : InternetAddress.loopbackIPv4;
+  for (var i = 0; i < 32; i++) {
+    try {
+      final s = await ServerSocket.bind(host, 0);
+      final p = s.port;
+      await s.close();
+      if (p >= 1024 && !avoid.contains(p)) return p;
+    } catch (_) {}
+  }
+  return null;
+}

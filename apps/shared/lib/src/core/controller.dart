@@ -820,7 +820,7 @@ class CoreController extends ChangeNotifier {
 
     try {
       // An earlier core may still be letting go of its ports: give it a moment, then say so.
-      final busy = await waitForPorts(
+      var busy = await waitForPorts(
         attempt.portsInUse(android: backend.isAndroid),
         shareLan: attempt.shareLan,
       );
@@ -829,22 +829,56 @@ class CoreController extends ChangeNotifier {
         return;
       }
       if (busy.isNotEmpty) {
-        final hasExcluded = busy.any((b) => b.contains('excludedportrange'));
-        if (hasExcluded) {
-          throw BackendException(
-              'Windows has reserved ${busy.join(' and ')} (excludedportrange). '
-              'Switch to a free port to connect.');
+        try {
+          await backend.stop();
+        } catch (_) {}
+        busy = await busyPorts(
+          attempt.portsInUse(android: backend.isAndroid),
+          shareLan: attempt.shareLan,
+        );
+      }
+      if (busy.isNotEmpty) {
+        final used = <int>{attempt.socksPort, attempt.httpPort, attempt.torPort};
+        var switched = false;
+        for (final entry in attempt.portsInUse(android: backend.isAndroid).entries) {
+          final stillBusy = await busyPorts(<String, int>{entry.key: entry.value}, shareLan: attempt.shareLan);
+          if (stillBusy.isEmpty) continue;
+          final free = await pickFreePort(shareLan: attempt.shareLan, avoid: used);
+          if (free != null) {
+            used.add(free);
+            if (entry.key == 'SOCKS5') {
+              attempt.socksPort = free;
+              settings.socksPort = free;
+            } else if (entry.key == 'HTTP') {
+              attempt.httpPort = free;
+              settings.httpPort = free;
+            } else if (entry.key == 'Tor') {
+              attempt.torPort = free;
+              settings.torPort = free;
+            }
+            switched = true;
+            _gui('[gui] ${entry.key} port ${entry.value} was reserved/busy; auto-switched to $free');
+          }
         }
-        throw BackendException(
-            '${busy.join(' and ')} ${busy.length == 1 ? 'is' : 'are'} already in use by another app. '
-            'Close it, or pick another port in Settings.');
+        if (switched) {
+          unawaited(backend.saveSettings(settings));
+        }
+        busy = await busyPorts(
+          attempt.portsInUse(android: backend.isAndroid),
+          shareLan: attempt.shareLan,
+        );
+        if (busy.isNotEmpty) {
+          throw BackendException(
+              '${busy.join(' and ')} ${busy.length == 1 ? 'is' : 'are'} still unavailable. '
+              'Try another port in Settings.');
+        }
       }
       if (isAuto) {
         _gui('[gui] auto: trying ${Choices.protocolLong(attempt.protocol)} '
             '(${autoIndex + 1} of ${_autoOrderForRun.length})');
       }
       await backend.start(attempt, run).timeout(
-        const Duration(seconds: 25),
+        const Duration(seconds: 35),
         onTimeout: () {
           unawaited(backend.stop());
           throw BackendException(
@@ -1662,7 +1696,9 @@ class CoreController extends ChangeNotifier {
     int? verifiedMs;
 
     try {
-      if (backend.platformLabel != 'test' && !settings.dnsOnly) {
+      if (backend.platformLabel != 'test' && !settings.dnsOnly && !settings.verifyRealConnection) {
+        _gui('[gui] real connection pre-test is OFF — connecting directly');
+      } else if (backend.platformLabel != 'test' && !settings.dnsOnly) {
         _gui('[gui] testing real internet connectivity through tunnel…');
         _notify();
 
@@ -1685,12 +1721,13 @@ class CoreController extends ChangeNotifier {
               ]
             : const <(String, String)>[
                 ('connectivitycheck.gstatic.com', '/generate_204'),
-                ('www.gstatic.com', '/generate_204'),
-                ('www.google.com', '/generate_204'),
-                ('clients3.google.com', '/generate_204'),
+                ('detectportal.firefox.com', '/canonical.html'),
                 ('cp.cloudflare.com', '/generate_204'),
+                ('www.gstatic.com', '/generate_204'),
+                ('example.com', '/'),
+                ('clients3.google.com', '/generate_204'),
               ];
-        final probeTimeout = usesTor ? const Duration(seconds: 15) : const Duration(seconds: 9);
+        final probeTimeout = usesTor ? const Duration(seconds: 16) : const Duration(seconds: 12);
         final maxOkStatus = usesTor ? 500 : 400;
 
         for (var round = 0; round < 2 && verifiedMs == null; round++) {

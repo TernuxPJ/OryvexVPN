@@ -1006,8 +1006,7 @@
     const winBtn = document.getElementById('ox-dl-win');
     const winMeta = document.getElementById('ox-dl-win-meta');
     if (winBtn) {
-      const href = assetHref(win) || relPageUrl;
-      winBtn.href = href;
+      winBtn.href = assetHref(win) || relPageUrl;
       winBtn.textContent = win ? `Download ${win.name}` : `Download Windows Installer (${tag || 'Latest'})`;
     }
     if (winMeta) {
@@ -1019,8 +1018,7 @@
     const andBtn = document.getElementById('ox-dl-android');
     const andMeta = document.getElementById('ox-dl-android-meta');
     if (andBtn) {
-      const href = assetHref(android) || relPageUrl;
-      andBtn.href = href;
+      andBtn.href = assetHref(android) || relPageUrl;
       andBtn.textContent = android ? `Download ${android.name}` : `Download Android APK (${tag || 'Latest'})`;
     }
     if (andMeta) {

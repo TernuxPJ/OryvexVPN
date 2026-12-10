@@ -462,6 +462,48 @@ class _Hero extends StatelessWidget {
           state: c.state,
           onTap: c.canToggle ? () => unawaited(handleConnectTap(context, c)) : null,
         ),
+        const SizedBox(height: 10),
+        InkWell(
+          borderRadius: BorderRadius.circular(99),
+          onTap: () => unawaited(
+            c.updateSettings((x) => x.verifyRealConnection = !x.verifyRealConnection),
+          ),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: s.verifyRealConnection ? Ox.blueWash : Ox.field,
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(
+                color: s.verifyRealConnection
+                    ? Ox.blue.withValues(alpha: 0.45)
+                    : Ox.hairlineSoft,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  s.verifyRealConnection
+                      ? Icons.verified_user_rounded
+                      : Icons.bolt_rounded,
+                  size: 15,
+                  color: s.verifyRealConnection ? Ox.blue : Ox.secondary,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  s.verifyRealConnection
+                      ? 'Test Real Connection: ON'
+                      : 'Test Real Connection: OFF',
+                  style: Ox.body(
+                    12.5,
+                    weight: FontWeight.w600,
+                    color: s.verifyRealConnection ? Ox.blue : Ox.secondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
         if (onOpenActivity != null) ...[
           const SizedBox(height: 14),
           OxLink('View Activity', onTap: onOpenActivity),
