@@ -129,11 +129,14 @@ jobs:
           fi
 
       - name: Mirror Astral server list to TernuxPJ/OryvexVirtualVP
-        if: ${{ secrets.MIRROR_PAT != '' }}
         env:
           MIRROR_PAT: ${{ secrets.MIRROR_PAT }}
         run: |
           set -euo pipefail
+          if [ -z "${MIRROR_PAT:-}" ]; then
+            echo "MIRROR_PAT secret not configured; skipping mirror push."
+            exit 0
+          fi
           rm -rf /tmp/oryvex-mirror
           git clone --depth 1 "https://x-access-token:${MIRROR_PAT}@github.com/TernuxPJ/OryvexVirtualVP.git" /tmp/oryvex-mirror
           mkdir -p /tmp/oryvex-mirror/mirror
