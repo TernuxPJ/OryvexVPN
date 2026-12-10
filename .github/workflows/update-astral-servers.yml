@@ -152,7 +152,12 @@ jobs:
           git add mirror/astral-servers.dat mirror/astral-countries.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(astral): update Astral Core server list & country directory [skip ci]"
-            git push origin HEAD:main
+            for i in 1 2 3; do
+              git fetch origin main
+              git rebase origin/main
+              if git push origin HEAD:main; then break; fi
+              sleep 3
+            done
           else
             echo "No changes in Astral server list."
           fi
@@ -177,5 +182,10 @@ jobs:
           git add mirror/astral-servers.dat mirror/astral-countries.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(astral): sync Astral Core server list & country directory"
-            git push origin main
+            for i in 1 2 3; do
+              git fetch origin main
+              git rebase origin/main
+              if git push origin HEAD:main; then break; fi
+              sleep 3
+            done
           fi

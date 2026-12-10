@@ -4,7 +4,7 @@
     "path": "/",
     "nav": "none",
     "title": "OryvexVPN — Adaptive Multi-Route Privacy Client",
-    "description": "Free multi-route VPN & DPI circumvention client for Windows and Android with 9 adaptive engines."
+    "description": "Free multi-route VPN & DPI circumvention client for Windows and Android with 11 adaptive engines."
   },
   {
     "id": "downloads",
@@ -19,8 +19,8 @@
     "path": "/protocols/",
     "nav": "product",
     "label": "Protocols",
-    "title": "Protocols — 9 Adaptive Routing Engines · OryvexVPN",
-    "description": "Explore all 9 OryvexVPN engines: Auto, WireGuard, MASQUE, MASQUE², Gool, DPI Bypass v2, Fox, Towix Core, and Xray."
+    "title": "Protocols — 11 Adaptive Routing Engines · OryvexVPN",
+    "description": "Explore all 11 OryvexVPN engines: Auto, WireGuard, MASQUE, MASQUE², Gool, DPI Bypass v2, Veylo, Fox, Towix Core, Xray, and Astral Core."
   },
   {
     "id": "locations",
@@ -36,7 +36,7 @@
     "nav": "product",
     "label": "Bypass List",
     "title": "Bypass List — Service Compatibility · OryvexVPN",
-    "description": "Check verified service compatibility across all 9 OryvexVPN routing engines."
+    "description": "Check verified service compatibility across all 11 OryvexVPN routing engines."
   },
   {
     "id": "changelog",

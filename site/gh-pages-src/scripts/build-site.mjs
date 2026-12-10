@@ -931,7 +931,7 @@ function buildDownloads() {
   );
 }
 
-// === 3. PROTOCOLS INDEX + 9 DETAIL PAGES ===
+// === 3. PROTOCOLS INDEX + 11 DETAIL PAGES ===
 function buildProtocols() {
   const r = routes.find((x) => x.id === 'protocols');
   const cards = protocols
@@ -1157,7 +1157,7 @@ function buildLocations() {
   }
 }
 
-// === 5. BYPASS INDEX + 9 ROUTE PAGES ===
+// === 5. BYPASS INDEX + 11 ROUTE PAGES ===
 function buildBypass() {
   const r = routes.find((x) => x.id === 'bypass');
 

@@ -499,7 +499,7 @@ jobs:
           Write-Host "[OK] Tor/Towix core verified cleanly on Windows!"
 
   verify-all-connections:
-    name: Verify All 10 Connections, Zero-Dallas Towix & Site Worker (E2E)
+    name: Verify All 11 Connections, Zero-Dallas Towix & Site Worker (E2E)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -507,7 +507,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
-      - name: Verify all 9 protocol icons, Zero-Dallas Towix mirror & Rust --tor-exclude-ips
+      - name: Verify all 11 protocol icons, Zero-Dallas Towix mirror & Rust --route-direct
         run: |
           python3 - <<'PY'
           import json
