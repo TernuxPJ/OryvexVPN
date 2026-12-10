@@ -202,8 +202,13 @@ jobs:
           git clone --depth 1 --branch main "https://x-access-token:${MIRROR_GITHUB_TOKEN}@github.com/${MIRROR_REPO}.git" /tmp/mirror-main
           cd /tmp/mirror-main
           for dir in notice maintenance changelogs mirror; do
-            rm -rf "$dir"
-            cp -R "${GITHUB_WORKSPACE}/${dir}" "$dir"
+            if [ -d "${GITHUB_WORKSPACE}/${dir}" ]; then
+              rm -rf "$dir"
+              cp -R "${GITHUB_WORKSPACE}/${dir}" "$dir"
+            elif [ -d "/tmp/oryvex-pages-dist/${dir}" ]; then
+              rm -rf "$dir"
+              cp -R "/tmp/oryvex-pages-dist/${dir}" "$dir"
+            fi
           done
           mkdir -p fox-relay towix-relay
           cp "${GITHUB_WORKSPACE}/fox-relay/worker.js" fox-relay/worker.js

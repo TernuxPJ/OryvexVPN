@@ -536,6 +536,7 @@ jobs:
         working-directory: site/gh-pages-src
         run: |
           npm ci --no-audit --no-fund
+          npm run build
           npm run build:check
           npm run check:assets
           echo "[OK] site/gh-pages-src static build & assets verified!"
