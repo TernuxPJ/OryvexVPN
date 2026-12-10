@@ -1,0 +1,1168 @@
+import 'dart:convert';
+
+import 'dns_engine.dart';
+import 'persistent_db.dart';
+import 'xray_engine.dart';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Every choice the GUI makes for the core. Each field maps onto CLI flags in `args.dart`.
+class CoreSettings {
+  CoreSettings();
+  static bool _loadedFromDisk = false;
+
+  /// auto | wg | masque | mim | gool | tor | bypass | fox.
+  ///
+  /// auto tries WireGuard, then MASQUE, then MASQUE², then Gool, and keeps the first one that
+  /// connects. tor skips the tunnel: the proxy (and on Android the device VPN) is plain Tor.
+  /// bypass skips it too: traffic leaves directly, with the first packets of each connection
+  /// reshaped so a filter cannot read the site name (no change of exit address).
+  String protocol = 'auto';
+
+  /// Bypass: resolve names with the engine's own anti-poisoning resolver.
+  bool bypassDoh = true;
+
+  /// Bypass: drop QUIC so browsers fall back to TCP, which the techniques cover.
+  bool bypassDropQuic = true;
+  /// Bypass auto-probe profile: balanced | aggressive | gaming.
+  String bypassProfile = 'balanced';
+  /// Bypass QUIC handling: drop | desync | keep.
+  String bypassQuicMode = 'drop';
+  /// Optional comma-separated custom DoH upstream URLs for multi-DoH racing.
+  String bypassDohUrls = '';
+
+  // --- Veylo (Serverless Local Shield: Per-App Firewall, Live Monitor, DNS, Blocklists) --------
+  bool veyloFirewallEnabled = true;
+  bool veyloBlockMetered = false;
+  bool veyloBlockBackground = false;
+  bool veyloBlockScreenOff = false;
+  List<String> veyloBlockedApps = <String>[];
+  List<String> veyloBypassApps = <String>[];
+  bool veyloMonitorEnabled = true;
+  /// Encrypted DNS protocol for Veylo: doh | dot | odoh | dnscrypt
+  String veyloDnsProtocol = 'doh';
+  String veyloDnsEndpoint = '';
+  String veyloOdohRelay = '';
+  List<String> veyloBlocklists = <String>['oisd_ads', 'hagezi_multi', 'malware_phishing'];
+  String veyloCustomDenylist = '';
+  String veyloCustomAllowlist = '';
+  bool veyloDesyncEnabled = true;
+
+  // --- Direct / DNS engine settings (ported from Blackdey GameDns + DirectEngine) -------------
+
+  /// Primary IPv4 resolver for DNS mode (empty = auto-selected via live race).
+  String dnsPrimary = '';
+
+  /// Optional secondary fallback IPv4 resolver for DNS mode.
+  String dnsSecondary = '';
+
+  /// Automatically race enabled resolvers and pick the fastest on connect.
+  bool dnsAutoSelect = true;
+
+  /// Custom user resolvers ("1.2.3.4 Name" per line, up to 64 servers).
+  String dnsUserList = '';
+
+  /// Domains raced by the live UDP port-53 DNS benchmark (one per line).
+  String dnsRaceDomains = DirectDnsEngine.defaultDomains.join('\n');
+
+  /// Built-in default resolver IPs toggled off by the user.
+  List<String> dnsDisabledDefaults = <String>[];
+
+  /// Direct: unfiltered DoH/DNS endpoint for anti-poisoning lookups.
+  String dnsUnfiltered = DirectDnsEngine.defaultUnfilteredDns;
+
+  /// Direct: domestic DNS resolver for local/Iran domains.
+  String dnsDomestic = DirectDnsEngine.defaultDomesticDns;
+
+  /// Direct: keep domestic Iran traffic direct.
+  bool dnsIranDirect = true;
+
+  /// Direct: scan mode (turbo | balanced | thorough).
+  String dnsScanMode = 'balanced';
+
+  /// Direct: block QUIC/UDP 443 so browsers fall back to TCP.
+  bool dnsBlockQuic = true;
+
+  /// Direct: enable IPv6 DNS resolution.
+  bool dnsIpv6 = false;
+
+  /// Direct: add UDP noise padding.
+  bool dnsUdpNoise = false;
+
+  /// Direct: enable TLS ClientHello fragmentation.
+  bool dnsFragmentEnabled = false;
+
+  /// Direct: TLS ClientHello fragment preset variant (A = 6,98,1 | B = 1,103,1).
+  String dnsFragmentVariant = DirectDnsEngine.variantA;
+
+  /// Direct: TLS ClientHello split lengths.
+  String dnsHelloLengths = DirectDnsEngine.helloLengthsA;
+
+  /// Direct: TLS ClientHello split delays (ms).
+  String dnsHelloDelays = '0';
+
+  /// Direct: TLS ClientHello max split count (0–1000).
+  int dnsHelloMaxSplit = 0;
+
+  /// Direct: enable second-stage fragmentation.
+  bool dnsSecondStageEnabled = true;
+
+  /// Direct: second-stage split lengths.
+  String dnsSecondLengths = '114,1';
+
+  /// Direct: second-stage split delays (ms).
+  String dnsSecondDelays = '1';
+
+  /// Direct: second-stage max split count (0–1000).
+  int dnsSecondMaxSplit = 11;
+
+  /// Direct: enable TCP stream fragmentation.
+  bool dnsTcpFragmentEnabled = false;
+
+  /// Direct: TCP fragment lengths.
+  String dnsTcpLengths = '1';
+
+  /// Direct: TCP fragment delays (ms).
+  String dnsTcpDelays = '1';
+
+  /// Direct: TCP fragment max split count (0–1000).
+  int dnsTcpMaxSplit = 201;
+
+  // --- Xray engine, server library & subscription settings (ported from Blackdey) -------------
+
+  /// Selected Xray profile ID (`xray:auto` = auto-pick fastest working server).
+  String xraySelectedId = XrayEngine.autoProfileId;
+
+  /// Saved user Xray profiles (VLESS, VMess, Trojan, Shadowsocks, SOCKS, HTTP, JSON).
+  List<XrayProfile> xrayProfiles = <XrayProfile>[];
+
+  /// Saved Xray subscription URLs.
+  List<XraySubscription> xraySubscriptions = <XraySubscription>[];
+
+  /// Epoch timestamp (ms) of the last user save so deletions never revert to older mirrors.
+  int savedAtMs = 0;
+
+  /// Global whitelist: keep domestic Iranian (.ir) and LAN traffic direct across ALL connections.
+  bool routeIranDirect = true;
+
+  /// Global whitelist: comma/newline-separated domains, suffixes, IPs, or CIDRs to route direct.
+  String routeDirectList = '';
+
+  /// Global blocklist: comma/newline-separated domains, IPs, or CIDRs to block across ALL connections.
+  String routeBlockList = '';
+
+  /// Xray: keep domestic Iranian (.ir) and LAN traffic direct.
+  bool xrayIranDirect = true;
+
+  /// Xray: block ads via geosite:category-ads-all.
+  bool xrayBlockAds = false;
+
+  /// Xray: block QUIC (UDP 443).
+  bool xrayBlockQuic = false;
+
+  /// Xray: enable inbound traffic sniffing (http, tls, quic).
+  bool xraySniffing = true;
+
+  /// Xray: DNS query & routing domain strategy (`UseIPv4` | `UseIP` | `AsIs`).
+  String xrayDomainStrategy = 'UseIPv4';
+
+  /// Xray: DoH resolver URL inside Xray config.
+  String xrayDohUrl = 'https://cloudflare-dns.com/dns-query';
+
+  /// Xray: TUN MTU (`1280` | `1350` | `1400` | `1500`).
+  int xrayTunMtu = 1280;
+
+  /// Xray: enable TCP Fast Open.
+  bool xrayTcpFastOpen = false;
+
+  /// Xray: enable large socket buffers.
+  bool xrayBigBuffers = false;
+
+  /// Xray: enable Mux multiplexing.
+  bool xrayMuxEnabled = false;
+
+  /// Xray: Mux concurrency (1–64).
+  int xrayMuxConcurrency = 8;
+
+  /// Xray: enable TLS ClientHello / packet fragmentation.
+  bool xrayFragmentEnabled = false;
+
+  /// Xray: fragment packets mode (`tlshello` | `1-3`).
+  String xrayFragmentPackets = 'tlshello';
+
+  /// Xray: fragment length range (e.g. `10-20` or `100-200`).
+  String xrayFragmentLength = '10-20';
+
+  /// Xray: fragment interval ms range (e.g. `10-20`).
+  String xrayFragmentInterval = '10-20';
+
+  /// Xray: global allowInsecure TLS override.
+  bool xrayAllowInsecure = false;
+
+  /// Xray: auto-update subscriptions on launch.
+  bool xrayAutoUpdateSubs = false;
+  /// Measure real end-to-end HTTP delay through Xray core (e.g. to google.com/generate_204).
+  bool xrayRealPing = true;
+  /// Target URL for Xray real delay testing.
+  String xrayPingUrl = 'https://www.google.com/generate_204';
+  /// Timeout per Xray real-ping test in milliseconds.
+  int xrayPingTimeoutMs = 4500;
+  /// Number of concurrent Xray real-ping workers.
+  int xrayPingConcurrency = 4;
+
+  /// Where Tor leaves from, for the Tor route and for "Tor via tunnel": auto (Tor picks by
+  /// bandwidth), fastest (the core measures the best-served countries) or a lowercase country
+  /// code such as de.
+  String torExit = 'auto';
+  /// Optional preferred city (e.g. 'Dallas', 'Frankfurt') inside the selected country.
+  String torExitCity = '';
+  /// Optional preferred exit node IP/nickname label for UI display.
+  String torExitNode = '';
+
+  /// Fail instead of leaving from another country when the chosen exit country does not answer.
+  bool torExitStrict = false;
+
+  /// With a country picked: measure several exit relays in that country and keep the quickest
+  /// circuit, instead of the first one Tor builds there.
+  bool torExitBest = true;
+  String torExitIps = '';
+
+  /// Optional Cloudflare Relay for Towix WebTunnel bridges (off by default).
+  bool towixRelayEnabled = false;
+  String towixRelayUrl = '';
+
+  /// Optional Cloudflare Relay for Astral ECH DoH & signed server list sync (off by default).
+  bool astralRelayEnabled = false;
+  String astralRelayUrl = '';
+
+  /// h2 | h3. Only the MASQUE carriers (masque, gool, mim) read it. HTTP/2 is the default: it
+  /// rides TCP and looks like ordinary HTTPS, so it gets through where QUIC/UDP is filtered.
+  String transport = 'h2';
+
+  /// turbo | balanced | thorough | verified | ironclad
+  String scan = 'balanced';
+
+  /// auto (core default) | off | light | firewall | balanced | gfw | aggressive
+  String noize = 'auto';
+
+  /// v4 | v6 | both
+  String ip = 'v4';
+
+  int socksPort = 10808;
+  bool shareLan = false;
+
+  bool httpProxy = false;
+  int httpPort = 10809;
+
+  bool fragment = false;
+  bool quickReconnect = true;
+  /// When true, verifies real end-to-end internet traffic through the tunnel before marking Connected.
+  bool verifyRealConnection = true;
+
+  /// off | tor (Tor through the tunnel). Plain Tor is the `tor` protocol.
+  String chain = 'off';
+
+  /// Where the extra Tor proxy listens with chain == tor. Kept clear of the HTTP port.
+  int torPort = 10810;
+
+  // --- Astral (Gool / MIM / WireGuard / MASQUE + Astral Core country chainer) -----------------
+  /// Outer carrier for Astral: masque | wg | gool | mim
+  String astralCarrier = 'masque';
+  /// MASQUE transport for Astral: h2 | h3
+  String astralTransport = 'h2';
+  /// MASQUE SNI hostname for Astral
+  String astralMasqueSni = 'chatgpt.com';
+  /// TLS ClientHello fragmentation for Astral
+  bool astralFragment = true;
+  String astralFragmentSize = '10-30';
+  String astralFragmentDelay = '10-20';
+  /// Scan mode for Astral carrier: turbo | balanced | thorough | verified | ironclad
+  String astralScan = 'balanced';
+  /// Obfuscation profile for Astral carrier: auto | off | light | firewall | balanced | gfw | aggressive
+  String astralNoize = 'auto';
+  /// IP stack for Astral carrier: v4 | v6 | both
+  String astralIp = 'v4';
+  /// Astral Core chaining mode: chain | reverse | only | off
+  String astralCoreMode = 'chain';
+  /// Astral Core exit region (empty = Auto, or 2-letter ISO code like DE, US, NL)
+  String astralRegion = '';
+  /// Astral Core transport: auto | cdn | direct
+  String astralCoreTransport = 'direct';
+  /// Selected CDN fronting sets for Astral Core
+  List<String> astralCdnSets = <String>['cloudflare', 'fastly', 'cloudfront'];
+
+
+  String dns = '';
+  String peer = '';
+
+  /// Dark appearance is the first-launch default.
+  bool darkTheme = true;
+  String accentTheme = 'royal_blue';
+  bool onboardingDone = false;
+
+  /// Android: route the whole phone through the core with a VpnService.
+  bool vpnMode = true;
+
+  /// Android: answer DNS inside the VPN with mapped addresses (no UDP needed for lookups).
+  bool fakeDns = true;
+
+  /// Android: also tunnel IPv6 in VPN mode.
+  bool vpnIpv6 = true;
+
+  /// Windows: point the system (WinINet) proxy at the core's HTTP proxy while connected.
+  /// Bypass enables this automatically, even when this preference is off.
+  bool systemProxy = false;
+
+  bool verbose = false;
+  String extraArgs = '';
+
+  // --- App behaviour --------------------------------------------------------------------------
+
+  /// Connect as soon as the app opens.
+  bool autoConnect = false;
+
+  /// Bring the tunnel back by itself when it drops after it was connected.
+  bool autoReconnect = true;
+
+  /// Windows: start OryvexVPN when you sign in (HKCU Run, shared with the installer).
+  bool launchAtStartup = false;
+
+  /// Windows: when started at sign-in, stay in the tray instead of opening the window.
+  bool startInTray = true;
+
+  /// Windows: what the close button does: ask | tray | quit.
+  String closeAction = 'ask';
+
+  // --- Updates and history --------------------------------------------------------------------
+
+  /// Look for a newer release on launch and every few hours after.
+  bool checkUpdates = true;
+
+  /// A release the user chose to skip: no badge or banner for it (Updates still lists it).
+  String skippedVersion = '';
+
+  /// Keep a short local list of past sessions (time, route, data). Never leaves the device.
+  bool keepHistory = true;
+
+  static const _key = 'oryvexcore.settings.v1';
+
+  /// Bumped when the default protocol changed. Settings saved before 2 kept MASQUE only because
+  /// it used to be the default, so they move to Auto once. 3 removed SSTP and made Tor a route.
+  static const _protocolVersion = 3;
+
+  /// Bumped when the default carrier changed. Settings saved before 1 kept HTTP/3 only because
+  /// it used to be the default, so they move to HTTP/2 once.
+  static const _carrierVersion = 1;
+
+  /// No tunnel: the main proxy is plain Tor.
+  bool get torOnly => protocol == 'tor';
+
+  /// No tunnel: Towix Core full-auto obfuscated engine with 30 top exit countries.
+  bool get towixOnly => protocol == 'towix';
+
+
+  /// No tunnel: the main proxy is the Bypass engine, going out directly.
+  bool get bypassOnly => protocol == 'bypass';
+
+  /// No tunnel: Veylo serverless local shield (Per-App Firewall + Live Monitor + Encrypted DNS + Blocklists).
+  bool get veyloOnly => protocol == 'veylo';
+
+  /// The Fox account-based VPN connection.
+  bool get foxOnly => protocol == 'fox';
+
+  /// Direct / DNS-only mode: zero-latency resolver switching & live DNS racing.
+  bool get dnsOnly => protocol == 'dns';
+
+  /// Xray-core route (VLESS, VMess, Trojan, Shadowsocks, Subscriptions).
+
+  bool get xrayOnly => protocol == 'xray';
+  bool get astralOnly => protocol == 'astral';
+
+  /// Goes out directly, with an engine of its own on the SOCKS5 port (Bypass / Veylo).
+  bool get directOnly => bypassOnly || veyloOnly;
+
+  /// Routes that manage their own dedicated engine rather than the standard direct edge tunnel.
+  bool get noTunnel => torOnly || towixOnly || bypassOnly || veyloOnly || foxOnly || dnsOnly || xrayOnly;
+
+  /// Tor's exit choice is in play for this configuration.
+  bool get usesTorExit => torOnly || towixOnly || chain == 'tor';
+
+  /// Whether the core starts its HTTP listener for the selected platform.
+  bool hasHttpProxyListener({required bool android}) =>
+      !foxOnly && !dnsOnly && (httpProxy || (!android && (systemProxy || directOnly)));
+
+  /// Resets all Direct / DNS settings to their clean defaults.
+  void resetDirectDnsDefaults() {
+    dnsPrimary = '';
+    dnsSecondary = '';
+    dnsAutoSelect = true;
+    dnsUserList = '';
+    dnsRaceDomains = DirectDnsEngine.defaultDomains.join('\n');
+    dnsDisabledDefaults = <String>[];
+    dnsUnfiltered = DirectDnsEngine.defaultUnfilteredDns;
+    dnsDomestic = DirectDnsEngine.defaultDomesticDns;
+    dnsIranDirect = true;
+    dnsScanMode = 'balanced';
+    dnsBlockQuic = true;
+    dnsIpv6 = false;
+    dnsUdpNoise = false;
+    dnsFragmentEnabled = false;
+    dnsFragmentVariant = DirectDnsEngine.variantA;
+    dnsHelloLengths = DirectDnsEngine.helloLengthsA;
+    dnsHelloDelays = '0';
+    dnsHelloMaxSplit = 0;
+    dnsSecondStageEnabled = true;
+    dnsSecondLengths = '114,1';
+    dnsSecondDelays = '1';
+    dnsSecondMaxSplit = 11;
+    dnsTcpFragmentEnabled = false;
+    dnsTcpLengths = '1';
+    dnsTcpDelays = '1';
+    dnsTcpMaxSplit = 201;
+  }
+
+  /// Resets all Xray engine tuning knobs to defaults (keeps user servers & subscriptions).
+  void resetXrayDefaults() {
+    routeIranDirect = true;
+    routeDirectList = '';
+    routeBlockList = '';
+    xrayIranDirect = true;
+    xrayBlockAds = false;
+    xrayBlockQuic = false;
+    xraySniffing = true;
+    xrayDomainStrategy = 'UseIPv4';
+    xrayDohUrl = 'https://cloudflare-dns.com/dns-query';
+    xrayTunMtu = 1280;
+    xrayTcpFastOpen = false;
+    xrayBigBuffers = false;
+    xrayMuxEnabled = false;
+    xrayMuxConcurrency = 8;
+    xrayFragmentEnabled = false;
+    xrayFragmentPackets = 'tlshello';
+    xrayFragmentLength = '10-20';
+    xrayFragmentInterval = '10-20';
+    xrayAllowInsecure = false;
+    xrayAutoUpdateSubs = false;
+    xrayRealPing = true;
+    xrayPingUrl = 'https://www.google.com/generate_204';
+    xrayPingTimeoutMs = 4500;
+    xrayPingConcurrency = 4;
+  }
+
+  static List<String> _splitRouteEntries(String raw) {
+    final out = <String>[];
+    for (final part in raw.split(RegExp(r'[,;\r\n]+'))) {
+      final cleaned = part.trim();
+      if (cleaned.isEmpty || cleaned.startsWith('#')) continue;
+      if (!out.contains(cleaned)) out.add(cleaned);
+    }
+    return out;
+  }
+
+  /// Parsed custom direct/whitelist entries for all connections.
+  List<String> get parsedRouteDirectEntries => _splitRouteEntries(routeDirectList);
+
+  /// Parsed custom blocklist entries for all connections.
+  List<String> get parsedRouteBlockEntries => _splitRouteEntries(routeBlockList);
+
+  /// Entries formatted for Windows WinINet `ProxyOverride` (in addition to loopback/LAN).
+  List<String> get windowsProxyOverrides {
+    final out = <String>[];
+    if (routeIranDirect) out.add('*.ir');
+    for (final entry in parsedRouteDirectEntries) {
+      var e = entry.trim();
+      if (e.contains(':')) {
+        final idx = e.indexOf(':');
+        final prefix = e.substring(0, idx).toLowerCase();
+        if (prefix == 'domain' || prefix == 'suffix' || prefix == 'full' || prefix == 'exact') {
+          e = e.substring(idx + 1).trim();
+        } else {
+          continue;
+        }
+      }
+      if (e.isEmpty || e.contains('/')) continue;
+      final clean = e.startsWith('.') ? '*$e' : (e.startsWith('*') ? e : '*.$e');
+      if (!out.contains(clean)) out.add(clean);
+      final bare = e.replaceFirst(RegExp(r'^\*?\.?'), '');
+      if (bare.isNotEmpty && !out.contains(bare)) out.add(bare);
+    }
+    return out;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'protocol': protocol,
+        'protocolVersion': _protocolVersion,
+        'bypassDoh': bypassDoh,
+        'bypassDropQuic': bypassDropQuic,
+        'bypassProfile': bypassProfile,
+        'bypassQuicMode': bypassQuicMode == 'desync' ? 'desync' : (bypassDropQuic ? 'drop' : 'keep'),
+        'bypassDohUrls': bypassDohUrls,
+        'veyloFirewallEnabled': veyloFirewallEnabled,
+        'veyloBlockMetered': veyloBlockMetered,
+        'veyloBlockBackground': veyloBlockBackground,
+        'veyloBlockScreenOff': veyloBlockScreenOff,
+        'veyloBlockedApps': veyloBlockedApps,
+        'veyloBypassApps': veyloBypassApps,
+        'veyloMonitorEnabled': veyloMonitorEnabled,
+        'veyloDnsProtocol': veyloDnsProtocol,
+        'veyloDnsEndpoint': veyloDnsEndpoint,
+        'veyloOdohRelay': veyloOdohRelay,
+        'veyloBlocklists': veyloBlocklists,
+        'veyloCustomDenylist': veyloCustomDenylist,
+        'veyloCustomAllowlist': veyloCustomAllowlist,
+        'veyloDesyncEnabled': veyloDesyncEnabled,
+        'torExitIps': torExitIps,
+        'dnsPrimary': dnsPrimary,
+        'dnsSecondary': dnsSecondary,
+        'dnsAutoSelect': dnsAutoSelect,
+        'dnsUserList': dnsUserList,
+        'dnsRaceDomains': dnsRaceDomains,
+        'dnsDisabledDefaults': dnsDisabledDefaults,
+        'dnsUnfiltered': dnsUnfiltered,
+        'dnsDomestic': dnsDomestic,
+        'dnsIranDirect': dnsIranDirect,
+        'dnsScanMode': dnsScanMode,
+        'dnsBlockQuic': dnsBlockQuic,
+        'dnsIpv6': dnsIpv6,
+        'dnsUdpNoise': dnsUdpNoise,
+        'dnsFragmentEnabled': dnsFragmentEnabled,
+        'dnsFragmentVariant': dnsFragmentVariant,
+        'dnsHelloLengths': dnsHelloLengths,
+        'dnsHelloDelays': dnsHelloDelays,
+        'dnsHelloMaxSplit': dnsHelloMaxSplit,
+        'dnsSecondStageEnabled': dnsSecondStageEnabled,
+        'dnsSecondLengths': dnsSecondLengths,
+        'dnsSecondDelays': dnsSecondDelays,
+        'dnsSecondMaxSplit': dnsSecondMaxSplit,
+        'dnsTcpFragmentEnabled': dnsTcpFragmentEnabled,
+        'dnsTcpLengths': dnsTcpLengths,
+        'dnsTcpDelays': dnsTcpDelays,
+        'dnsTcpMaxSplit': dnsTcpMaxSplit,
+        'xraySelectedId': xraySelectedId,
+        'xrayProfiles': xrayProfiles.map((e) => e.toJson()).toList(),
+        'xraySubscriptions': xraySubscriptions.map((e) => e.toJson()).toList(),
+        'savedAtMs': savedAtMs,
+        'routeIranDirect': routeIranDirect,
+        'routeDirectList': routeDirectList,
+        'routeBlockList': routeBlockList,
+        'xrayIranDirect': xrayIranDirect,
+        'xrayBlockAds': xrayBlockAds,
+        'xrayBlockQuic': xrayBlockQuic,
+        'xraySniffing': xraySniffing,
+        'xrayDomainStrategy': xrayDomainStrategy,
+        'xrayDohUrl': xrayDohUrl,
+        'xrayTunMtu': xrayTunMtu,
+        'xrayTcpFastOpen': xrayTcpFastOpen,
+        'xrayBigBuffers': xrayBigBuffers,
+        'xrayMuxEnabled': xrayMuxEnabled,
+        'xrayMuxConcurrency': xrayMuxConcurrency,
+        'xrayFragmentEnabled': xrayFragmentEnabled,
+        'xrayFragmentPackets': xrayFragmentPackets,
+        'xrayFragmentLength': xrayFragmentLength,
+        'xrayFragmentInterval': xrayFragmentInterval,
+        'xrayAllowInsecure': xrayAllowInsecure,
+        'xrayAutoUpdateSubs': xrayAutoUpdateSubs,
+        'xrayRealPing': xrayRealPing,
+        'xrayPingUrl': xrayPingUrl,
+        'xrayPingTimeoutMs': xrayPingTimeoutMs,
+        'xrayPingConcurrency': xrayPingConcurrency,
+        'torExit': torExit,
+        'torExitCity': torExitCity,
+        'torExitNode': torExitNode,
+        'torExitStrict': torExitStrict,
+        'torExitBest': torExitBest,
+        'towixRelayEnabled': towixRelayEnabled,
+        'towixRelayUrl': towixRelayUrl,
+        'astralRelayEnabled': astralRelayEnabled,
+        'astralRelayUrl': astralRelayUrl,
+        'transport': transport,
+        'carrierVersion': _carrierVersion,
+        'scan': scan,
+        'noize': noize,
+        'ip': ip,
+        'socksPort': socksPort,
+        'shareLan': shareLan,
+        'httpProxy': httpProxy,
+        'httpPort': httpPort,
+        'fragment': fragment,
+        'quickReconnect': quickReconnect,
+        'verifyRealConnection': verifyRealConnection,
+        'chain': chain,
+        'torPort': torPort,
+        'astralCarrier': astralCarrier,
+        'astralTransport': astralTransport,
+        'astralMasqueSni': astralMasqueSni,
+        'astralFragment': astralFragment,
+        'astralFragmentSize': astralFragmentSize,
+        'astralFragmentDelay': astralFragmentDelay,
+        'astralScan': astralScan,
+        'astralNoize': astralNoize,
+        'astralIp': astralIp,
+        'astralCoreMode': astralCoreMode,
+        'astralRegion': astralRegion,
+        'astralCoreTransport': astralCoreTransport,
+        'astralCdnSets': astralCdnSets,
+        'dns': dns,
+        'peer': peer,
+        'darkTheme': darkTheme,
+        'accentTheme': accentTheme,
+        'onboardingDone': onboardingDone,
+        'vpnMode': vpnMode,
+        'fakeDns': fakeDns,
+        'vpnIpv6': vpnIpv6,
+        'systemProxy': systemProxy,
+        'verbose': verbose,
+        'extraArgs': extraArgs,
+        'autoConnect': autoConnect,
+        'autoReconnect': autoReconnect,
+        'launchAtStartup': launchAtStartup,
+        'startInTray': startInTray,
+        'closeAction': closeAction,
+        'checkUpdates': checkUpdates,
+        'skippedVersion': skippedVersion,
+        'keepHistory': keepHistory,
+      };
+
+  static CoreSettings fromJson(Map<String, dynamic> j) {
+    final s = CoreSettings();
+    String str(String k, String d, [Map<String, String>? allowed]) {
+      final v = j[k];
+      if (v is! String) return d;
+      if (allowed != null && !allowed.containsKey(v)) return d;
+      return v;
+    }
+
+    bool flag(String k, bool d) => j[k] is bool ? j[k] as bool : d;
+    int port(String k, int d) {
+      final v = j[k];
+      return v is int && v > 0 && v < 65536 ? v : d;
+    }
+
+    // Unknown protocols (SSTP, removed in 3) fall back on Auto through the allowed list.
+    s.protocol = str('protocol', s.protocol, Choices.protocols);
+    if (s.protocol == 'dns') s.protocol = 'auto';
+    final version = j['protocolVersion'];
+    if ((version is! int || version < 2) && s.protocol == 'masque') s.protocol = 'auto';
+    s.bypassDoh = flag('bypassDoh', s.bypassDoh);
+    s.bypassDropQuic = flag('bypassDropQuic', s.bypassDropQuic);
+    s.bypassProfile = str('bypassProfile', s.bypassProfile, Choices.bypassProfiles);
+    final rawQuic = j['bypassQuicMode'];
+    if (rawQuic is String && Choices.bypassQuicModes.containsKey(rawQuic)) {
+      s.bypassQuicMode = rawQuic;
+      s.bypassDropQuic = rawQuic == 'drop';
+    } else {
+      s.bypassQuicMode = s.bypassDropQuic ? 'drop' : 'keep';
+    }
+    final rawDohUrls = j['bypassDohUrls'];
+    if (rawDohUrls is String) s.bypassDohUrls = rawDohUrls.trim();
+    s.veyloFirewallEnabled = flag('veyloFirewallEnabled', s.veyloFirewallEnabled);
+    s.veyloBlockMetered = flag('veyloBlockMetered', s.veyloBlockMetered);
+    s.veyloBlockBackground = flag('veyloBlockBackground', s.veyloBlockBackground);
+    s.veyloBlockScreenOff = flag('veyloBlockScreenOff', s.veyloBlockScreenOff);
+    final rawVeyloBlocked = j['veyloBlockedApps'];
+    if (rawVeyloBlocked is List) {
+      s.veyloBlockedApps = rawVeyloBlocked.whereType<String>().toList();
+    }
+    final rawVeyloBypass = j['veyloBypassApps'];
+    if (rawVeyloBypass is List) {
+      s.veyloBypassApps = rawVeyloBypass.whereType<String>().toList();
+    }
+    s.veyloMonitorEnabled = flag('veyloMonitorEnabled', s.veyloMonitorEnabled);
+    s.veyloDnsProtocol = str('veyloDnsProtocol', s.veyloDnsProtocol, const <String, String>{'doh': '', 'dot': '', 'odoh': '', 'dnscrypt': ''});
+    s.veyloDnsEndpoint = str('veyloDnsEndpoint', s.veyloDnsEndpoint);
+    s.veyloOdohRelay = str('veyloOdohRelay', s.veyloOdohRelay);
+    final rawVeyloLists = j['veyloBlocklists'];
+    if (rawVeyloLists is List) {
+      s.veyloBlocklists = rawVeyloLists.whereType<String>().toList();
+    }
+    s.veyloCustomDenylist = str('veyloCustomDenylist', s.veyloCustomDenylist);
+    s.veyloCustomAllowlist = str('veyloCustomAllowlist', s.veyloCustomAllowlist);
+    s.veyloDesyncEnabled = flag('veyloDesyncEnabled', s.veyloDesyncEnabled);
+    int boundedInt(String k, int d, int minV, int maxV) {
+      final v = j[k];
+      return v is int ? v.clamp(minV, maxV) : d;
+    }
+
+    s.torExitIps = str('torExitIps', s.torExitIps);
+    s.dnsPrimary = str('dnsPrimary', s.dnsPrimary);
+    s.dnsSecondary = str('dnsSecondary', s.dnsSecondary);
+    s.dnsAutoSelect = flag('dnsAutoSelect', s.dnsAutoSelect);
+    s.dnsUserList = str('dnsUserList', s.dnsUserList);
+    s.dnsRaceDomains = str('dnsRaceDomains', s.dnsRaceDomains);
+    final disabledRaw = j['dnsDisabledDefaults'];
+    if (disabledRaw is List) {
+      s.dnsDisabledDefaults = disabledRaw.whereType<String>().toList();
+    }
+    s.dnsUnfiltered = str('dnsUnfiltered', s.dnsUnfiltered);
+    s.dnsDomestic = str('dnsDomestic', s.dnsDomestic);
+    s.dnsIranDirect = flag('dnsIranDirect', s.dnsIranDirect);
+    s.dnsScanMode = str('dnsScanMode', s.dnsScanMode, DirectDnsEngine.scanModes);
+    s.dnsBlockQuic = flag('dnsBlockQuic', s.dnsBlockQuic);
+    s.dnsIpv6 = flag('dnsIpv6', s.dnsIpv6);
+    s.dnsUdpNoise = flag('dnsUdpNoise', s.dnsUdpNoise);
+    s.dnsFragmentEnabled = flag('dnsFragmentEnabled', s.dnsFragmentEnabled);
+    s.dnsFragmentVariant = str('dnsFragmentVariant', s.dnsFragmentVariant) == DirectDnsEngine.variantB
+        ? DirectDnsEngine.variantB
+        : DirectDnsEngine.variantA;
+    s.dnsHelloLengths = DirectDnsEngine.cleanRangeList(
+      str('dnsHelloLengths', s.dnsHelloLengths),
+      s.dnsFragmentVariant == DirectDnsEngine.variantB
+          ? DirectDnsEngine.helloLengthsB
+          : DirectDnsEngine.helloLengthsA,
+    );
+    s.dnsHelloDelays = DirectDnsEngine.cleanRangeList(str('dnsHelloDelays', s.dnsHelloDelays), '0');
+    s.dnsHelloMaxSplit = boundedInt('dnsHelloMaxSplit', s.dnsHelloMaxSplit, 0, 1000);
+    s.dnsSecondStageEnabled = flag('dnsSecondStageEnabled', s.dnsSecondStageEnabled);
+    s.dnsSecondLengths = DirectDnsEngine.cleanRangeList(str('dnsSecondLengths', s.dnsSecondLengths), '114,1');
+    s.dnsSecondDelays = DirectDnsEngine.cleanRangeList(str('dnsSecondDelays', s.dnsSecondDelays), '1');
+    s.dnsSecondMaxSplit = boundedInt('dnsSecondMaxSplit', s.dnsSecondMaxSplit, 0, 1000);
+    s.dnsTcpFragmentEnabled = flag('dnsTcpFragmentEnabled', s.dnsTcpFragmentEnabled);
+    s.dnsTcpLengths = DirectDnsEngine.cleanRangeList(str('dnsTcpLengths', s.dnsTcpLengths), '1');
+    s.dnsTcpDelays = DirectDnsEngine.cleanRangeList(str('dnsTcpDelays', s.dnsTcpDelays), '1');
+    s.dnsTcpMaxSplit = boundedInt('dnsTcpMaxSplit', s.dnsTcpMaxSplit, 0, 1000);
+    s.xraySelectedId = str('xraySelectedId', s.xraySelectedId);
+    final rawProfiles = j['xrayProfiles'];
+    if (rawProfiles is List) {
+      s.xrayProfiles = rawProfiles
+          .whereType<Map<String, dynamic>>()
+          .map(XrayProfile.fromJson)
+          .whereType<XrayProfile>()
+          .toList();
+    }
+    final rawSubs = j['xraySubscriptions'];
+    if (rawSubs is List) {
+      s.xraySubscriptions = rawSubs
+          .whereType<Map<String, dynamic>>()
+          .map(XraySubscription.fromJson)
+          .whereType<XraySubscription>()
+          .toList();
+    }
+    s.routeIranDirect = flag('routeIranDirect', s.routeIranDirect);
+    s.routeDirectList = str('routeDirectList', s.routeDirectList);
+    s.routeBlockList = str('routeBlockList', s.routeBlockList);
+    s.xrayIranDirect = flag('xrayIranDirect', s.xrayIranDirect);
+    s.xrayBlockAds = flag('xrayBlockAds', s.xrayBlockAds);
+    s.xrayBlockQuic = flag('xrayBlockQuic', s.xrayBlockQuic);
+    s.xraySniffing = flag('xraySniffing', s.xraySniffing);
+    s.xrayDomainStrategy = str('xrayDomainStrategy', s.xrayDomainStrategy, XrayEngine.domainStrategies);
+    s.xrayDohUrl = str('xrayDohUrl', s.xrayDohUrl);
+    s.xrayTunMtu = boundedInt('xrayTunMtu', s.xrayTunMtu, 1280, 1500);
+    s.xrayTcpFastOpen = flag('xrayTcpFastOpen', s.xrayTcpFastOpen);
+    s.xrayBigBuffers = flag('xrayBigBuffers', s.xrayBigBuffers);
+    s.xrayMuxEnabled = flag('xrayMuxEnabled', s.xrayMuxEnabled);
+    s.xrayMuxConcurrency = boundedInt('xrayMuxConcurrency', s.xrayMuxConcurrency, 1, 64);
+    s.xrayFragmentEnabled = flag('xrayFragmentEnabled', s.xrayFragmentEnabled);
+    s.xrayFragmentPackets = str('xrayFragmentPackets', s.xrayFragmentPackets, XrayEngine.fragmentPacketModes);
+    s.xrayFragmentLength = str('xrayFragmentLength', s.xrayFragmentLength);
+    s.xrayFragmentInterval = str('xrayFragmentInterval', s.xrayFragmentInterval);
+    s.xrayAllowInsecure = flag('xrayAllowInsecure', s.xrayAllowInsecure);
+    s.xrayAutoUpdateSubs = flag('xrayAutoUpdateSubs', s.xrayAutoUpdateSubs);
+    s.xrayRealPing = flag('xrayRealPing', s.xrayRealPing);
+    s.xrayPingUrl = str('xrayPingUrl', s.xrayPingUrl);
+    s.xrayPingTimeoutMs = boundedInt('xrayPingTimeoutMs', s.xrayPingTimeoutMs, 1500, 15000);
+    s.xrayPingConcurrency = boundedInt('xrayPingConcurrency', s.xrayPingConcurrency, 1, 10);
+    final exit = j['torExit'];
+    if (exit is String && Choices.isTorExit(exit)) s.torExit = exit;
+    s.torExitCity = str('torExitCity', s.torExitCity);
+    s.torExitNode = str('torExitNode', s.torExitNode);
+    s.torExitStrict = flag('torExitStrict', s.torExitStrict);
+    s.torExitBest = flag('torExitBest', s.torExitBest);
+    s.towixRelayEnabled = flag('towixRelayEnabled', s.towixRelayEnabled);
+    s.towixRelayUrl = str('towixRelayUrl', s.towixRelayUrl);
+    s.astralRelayEnabled = flag('astralRelayEnabled', s.astralRelayEnabled);
+    s.astralRelayUrl = str('astralRelayUrl', s.astralRelayUrl);
+    s.transport = str('transport', s.transport, Choices.transports);
+    final carrier = j['carrierVersion'];
+    if (carrier is! int || carrier < 1) s.transport = 'h2';
+    s.scan = str('scan', s.scan, Choices.scans);
+    s.noize = str('noize', s.noize, Choices.noizes);
+    s.ip = str('ip', s.ip, Choices.ips);
+    s.socksPort = port('socksPort', s.socksPort);
+    s.shareLan = flag('shareLan', s.shareLan);
+    s.httpProxy = flag('httpProxy', s.httpProxy);
+    s.httpPort = port('httpPort', s.httpPort);
+    s.fragment = flag('fragment', s.fragment);
+    s.quickReconnect = flag('quickReconnect', s.quickReconnect);
+    s.verifyRealConnection = flag('verifyRealConnection', s.verifyRealConnection);
+    s.torPort = port('torPort', s.torPort);
+    s.astralCarrier = str('astralCarrier', s.astralCarrier);
+    if (!const <String>{'masque', 'wg', 'gool', 'mim'}.contains(s.astralCarrier)) s.astralCarrier = 'masque';
+    s.astralTransport = str('astralTransport', s.astralTransport, Choices.transports);
+    s.astralMasqueSni = str('astralMasqueSni', s.astralMasqueSni);
+    if (s.astralMasqueSni.trim().isEmpty) s.astralMasqueSni = 'chatgpt.com';
+    s.astralFragment = flag('astralFragment', s.astralFragment);
+    s.astralFragmentSize = str('astralFragmentSize', s.astralFragmentSize);
+    s.astralFragmentDelay = str('astralFragmentDelay', s.astralFragmentDelay);
+    s.astralScan = str('astralScan', s.astralScan, Choices.scans);
+    s.astralNoize = str('astralNoize', s.astralNoize, Choices.noizes);
+    s.astralIp = str('astralIp', s.astralIp, Choices.ips);
+    s.astralCoreMode = str('astralCoreMode', s.astralCoreMode);
+    if (s.astralCoreMode == 'off' || s.astralCoreMode.isEmpty) s.astralCoreMode = 'chain';
+    if (!const <String>{'chain', 'reverse', 'only', 'off'}.contains(s.astralCoreMode)) s.astralCoreMode = 'chain';
+    s.astralRegion = str('astralRegion', s.astralRegion).trim().toUpperCase();
+    s.astralCoreTransport = str('astralCoreTransport', s.astralCoreTransport);
+    final rawAstralCdns = j['astralCdnSets'];
+    if (rawAstralCdns is List) {
+      final parsedCdns = rawAstralCdns.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
+      if (parsedCdns.isNotEmpty) s.astralCdnSets = parsedCdns;
+    }
+
+    final chain = j['chain'];
+    if (chain == 'tor-only') {
+      // Before 3, plain Tor was an "extra exit"; it is a route of its own now.
+      s.protocol = 'auto';
+    } else if (chain is String && Choices.chains.containsKey(chain)) {
+      s.chain = chain;
+    } else {
+      final tor = j['tor'];
+      if (tor == 'only') {
+        s.protocol = 'auto';
+      } else if (tor == 'chain') {
+        s.chain = 'off';
+      }
+    }
+
+    s.dns = str('dns', s.dns);
+    // 'exitLoc' (the exit-country check) is gone with the IP / country lookup: ignored if saved.
+    s.peer = str('peer', s.peer);
+    s.darkTheme = flag('darkTheme', s.darkTheme);
+    s.accentTheme = str('accentTheme', s.accentTheme);
+    s.onboardingDone = flag('onboardingDone', s.onboardingDone);
+    s.vpnMode = flag('vpnMode', s.vpnMode);
+    s.fakeDns = flag('fakeDns', s.fakeDns);
+    s.vpnIpv6 = flag('vpnIpv6', s.vpnIpv6);
+    s.systemProxy = flag('systemProxy', s.systemProxy);
+    s.verbose = flag('verbose', s.verbose);
+    s.extraArgs = str('extraArgs', s.extraArgs);
+    s.autoConnect = flag('autoConnect', s.autoConnect);
+    s.autoReconnect = flag('autoReconnect', s.autoReconnect);
+    s.launchAtStartup = flag('launchAtStartup', s.launchAtStartup);
+    s.startInTray = flag('startInTray', s.startInTray);
+    s.closeAction = str('closeAction', s.closeAction, Choices.closeActions);
+    s.checkUpdates = flag('checkUpdates', s.checkUpdates);
+    s.skippedVersion = str('skippedVersion', s.skippedVersion);
+    s.keepHistory = flag('keepHistory', s.keepHistory);
+    final saved = j['savedAtMs'];
+    if (saved is int && saved > 0) s.savedAtMs = saved;
+    return s;
+  }
+
+  CoreSettings copy() => fromJson(toJson());
+
+  /// Every local port this configuration will bind, with what it is for.
+  Map<String, int> portsInUse({required bool android}) {
+    if (dnsOnly) return const <String, int>{};
+    final ports = <String, int>{'SOCKS5': socksPort};
+    if (hasHttpProxyListener(android: android)) ports['HTTP'] = httpPort;
+    if (!noTunnel && chain == 'tor') ports['Tor'] = torPort;
+    return ports;
+  }
+
+  /// A human-readable reason this configuration cannot start, or null when it can.
+  String? problem({required bool android}) {
+    final seen = <int, String>{};
+    for (final e in portsInUse(android: android).entries) {
+      final other = seen[e.value];
+      if (other != null) {
+        return 'The $other and ${e.key} proxies both want port ${e.value}. Give each its own port in Settings.';
+      }
+      seen[e.value] = e.key;
+    }
+    final p = peer.trim();
+    if (!foxOnly && !dnsOnly && p.isNotEmpty && !RegExp(r'^(\[[0-9a-fA-F:.]+\]|[0-9a-zA-Z.\-:]+):\d{1,5}$').hasMatch(p)) {
+      return 'The forced peer must look like ip:port, for example 162.159.198.1:443.';
+    }
+    return null;
+  }
+
+  static int _richnessScore(CoreSettings s) {
+    var score = 0;
+    score += s.xrayProfiles.length * 100;
+    score += s.xraySubscriptions.length * 120;
+    if (s.dnsUserList.trim().isNotEmpty) score += 40;
+    if (s.dnsPrimary.trim().isNotEmpty) score += 20;
+    if (s.dnsSecondary.trim().isNotEmpty) score += 10;
+    if (s.torExit.trim().isNotEmpty) score += 10;
+    if (s.protocol != 'auto') score += 5;
+    return score;
+  }
+
+  static Future<CoreSettings> load() async {
+    final candidates = <CoreSettings>[];
+    String? prefsRaw;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      prefsRaw = prefs.getString(_key);
+      if (prefsRaw != null && prefsRaw.trim().isNotEmpty) {
+        final decoded = jsonDecode(prefsRaw);
+        if (decoded is Map<String, dynamic>) {
+          candidates.add(fromJson(decoded));
+        }
+      }
+    } catch (_) {}
+
+    final diskRaws = await OryvexDb.readAllCandidates('settings');
+    for (final raw in diskRaws) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          candidates.add(fromJson(decoded));
+        }
+      } catch (_) {}
+    }
+
+    CoreSettings chosen;
+    if (candidates.isEmpty) {
+      chosen = CoreSettings();
+    } else {
+      // Prefer the newest timestamped save so user deletions & edits always persist.
+      // Fall back to richness score only when migrating legacy files with savedAtMs == 0.
+      chosen = candidates.first;
+      for (var i = 1; i < candidates.length; i++) {
+        final cand = candidates[i];
+        if (cand.savedAtMs != chosen.savedAtMs) {
+          if (cand.savedAtMs > chosen.savedAtMs) chosen = cand;
+        } else if (_richnessScore(cand) > _richnessScore(chosen)) {
+          chosen = cand;
+        }
+      }
+    }
+
+    // Secondary safeguard: only recover Xray profiles/subscriptions from xray_configs.json
+    // when settings had no timestamp yet (fresh/legacy migration) OR xray_configs is strictly newer.
+    if (chosen.xrayProfiles.isEmpty && chosen.xraySubscriptions.isEmpty) {
+      final xrayRaws = await OryvexDb.readAllCandidates('xray_configs');
+      for (final raw in xrayRaws) {
+        try {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map<String, dynamic>) {
+            final xraySavedAt = decoded['savedAtMs'] is int ? decoded['savedAtMs'] as int : 0;
+            if (chosen.savedAtMs > 0 && xraySavedAt <= chosen.savedAtMs) continue;
+            final profs = decoded['xrayProfiles'];
+            final subs = decoded['xraySubscriptions'];
+            final parsedProfs = profs is List
+                ? profs.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).map(XrayProfile.fromJson).whereType<XrayProfile>().where((p) => p.id.isNotEmpty).toList()
+                : <XrayProfile>[];
+            final parsedSubs = subs is List
+                ? subs.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).map(XraySubscription.fromJson).whereType<XraySubscription>().where((sub) => sub.url.isNotEmpty).toList()
+                : <XraySubscription>[];
+            if (parsedProfs.isNotEmpty || parsedSubs.isNotEmpty) {
+              chosen.xrayProfiles = parsedProfs;
+              chosen.xraySubscriptions = parsedSubs;
+              final sel = decoded['xraySelectedId'];
+              if (sel is String && sel.isNotEmpty) chosen.xraySelectedId = sel;
+              break;
+            }
+          }
+        } catch (_) {}
+      }
+    }
+
+    // Re-sync recovered DB back to SharedPreferences & disk if either was missing/stale.
+    if ((prefsRaw == null || prefsRaw.trim().isEmpty) && candidates.isNotEmpty) {
+      await chosen.save();
+    } else if (diskRaws.isEmpty && candidates.isNotEmpty) {
+      await chosen.save();
+    }
+    _loadedFromDisk = true;
+    return chosen;
+  }
+
+  Future<void> save() async {
+    if (!_loadedFromDisk && xrayProfiles.isEmpty && xraySubscriptions.isEmpty) {
+      final existingDisk = await OryvexDb.readAllCandidates('settings');
+      if (existingDisk.isNotEmpty) return;
+    }
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    savedAtMs = nowMs > savedAtMs ? nowMs : savedAtMs + 1;
+    final fullPayload = jsonEncode(toJson());
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_key, fullPayload);
+    } catch (_) {}
+    await OryvexDb.writeRaw('settings', fullPayload);
+    final xrayPayload = jsonEncode(<String, dynamic>{
+      'savedAtMs': savedAtMs,
+      'xraySelectedId': xraySelectedId,
+      'xrayProfiles': xrayProfiles.map((e) => e.toJson()).toList(),
+      'xraySubscriptions': xraySubscriptions.map((e) => e.toJson()).toList(),
+    });
+    await OryvexDb.writeRaw('xray_configs', xrayPayload);
+  }
+}
+
+/// Labels for the choices, kept beside the values so the UI and the CLI never drift apart.
+class Choices {
+  Choices._();
+
+  static const bypassProfiles = <String, String>{
+    'balanced': 'Balanced',
+    'aggressive': 'Aggressive',
+    'gaming': 'Gaming',
+  };
+
+  static const bypassProfileHints = <String, String>{
+    'balanced': 'Universal auto-probe order with low overhead and cached per-network winners.',
+    'aggressive': 'Prioritizes RFC 7685 TLS padding, midsld record splits, micro-chop, and disorder for strict DPI.',
+    'gaming': 'Zero-wait TCP midsld splits while preserving non-QUIC UDP flows for voice and games.',
+  };
+
+  static const bypassQuicModes = <String, String>{
+    'drop': 'Drop (TCP)',
+    'desync': 'Desync',
+    'keep': 'Keep',
+  };
+
+  static const bypassQuicModeHints = <String, String>{
+    'drop': 'Fast Version Negotiation tells browsers to switch to TCP immediately. Non-QUIC UDP stays untouched.',
+    'desync': 'Sends a low-TTL decoy ahead of QUIC Initials, falling back to TCP if the handshake stalls.',
+    'keep': 'Lets QUIC datagrams pass directly without interference.',
+  };
+
+  /// What the window's close button does (Windows).
+  static const closeActions = <String, String>{'ask': 'Ask', 'tray': 'Tray', 'quit': 'Quit'};
+
+  static const closeActionHints = <String, String>{
+    'ask': 'Choose an action each time you close the window.',
+    'tray': 'Hide the window and keep OryvexVPN running in the system tray.',
+    'quit': 'Disconnect your VPN and exit OryvexVPN.',
+  };
+
+  static const protocols = <String, String>{
+    'auto': 'Auto',
+    'wg': 'WireGuard',
+    'masque': 'MASQUE',
+    'mim': 'MASQUE²',
+    'gool': 'Gool',
+    'bypass': 'Bypass',
+    'veylo': 'Veylo',
+    'fox': 'Fox',
+    'towix': 'Towix',
+    'xray': 'Xray',
+    'astral': 'Astral',
+  };
+
+  /// `auto`, `fastest` or a lowercase two-letter country code.
+  static bool isTorExit(String v) => v == 'auto' || v == 'fastest' || RegExp(r'^[a-z]{2}$').hasMatch(v);
+
+  /// The three ways to pick a Tor exit, for the segmented control.
+  static const torExitModes = <String, String>{'auto': 'Auto', 'fastest': 'Fastest', 'country': 'Location'};
+
+  static const torExitHints = <String, String>{
+    'auto': 'Let Towix Core choose the highest-bandwidth exit automatically.',
+    'fastest': 'Measure exits in the best-served countries each time you connect, then use the quickest.',
+    'country': 'Choose your exit country. Towix Core measures exit nodes and picks the fastest one.',
+  };
+
+  /// How many exit relays "Best exit node" measures in the chosen country (the core's own
+  /// number, kept here for the label).
+  static const torExitBestProbes = 4;
+
+  /// Which segment [torExit] belongs to.
+  static String torExitMode(String torExit) =>
+      torExit == 'auto' || torExit == 'fastest' ? torExit : 'country';
+
+  /// What Auto tries, in order. The first one that connects wins.
+  static const autoOrder = <String>['wg', 'masque', 'mim', 'gool'];
+
+  /// How long Auto gives [protocol] to come up before it moves on, in seconds. The deep scans
+  /// sweep whole ranges, so they get twice as long.
+  static int autoTimeout(String protocol, String scan) {
+    final base = switch (protocol) {
+      'wg' => 30,
+      'masque' => 40,
+      'mim' => 50,
+      _ => 60,
+    };
+    final deep = scan == 'thorough' || scan == 'ironclad';
+    return deep ? base * 2 : base;
+  }
+
+  static const protocolHints = <String, String>{
+    'auto': 'Try WireGuard, MASQUE, MASQUE², and Gool in order. Keep the first route that connects.',
+    'masque': 'Use an HTTP/3 or HTTP/2 tunnel that blends in with regular HTTPS traffic.',
+    'wg': 'Use WireGuard for speed when UDP traffic is allowed.',
+    'gool': 'Carry WireGuard inside MASQUE to use a different exit address.',
+    'mim': 'Carry MASQUE inside MASQUE to use a different exit address.',
+    'bypass': 'Go out directly and reshape the first packets of each connection so filters cannot read the site name. Your address does not change. Beats packet-by-packet filters and DNS blocking, not filters that block by address.',
+    'veylo': 'Serverless local shield with Per-App Firewall, Live Network Monitor, Encrypted DNS (DoH · DoT · ODoH · DNSCrypt), and curated Pi-hole style offline blocklists. Zero remote VPN server required.',
+    'fox': 'Connect through Mozilla’s unofficial Firefox VPN service with a Firefox Account. Manage sign-in and locations in the Route card.',
+    'towix': 'Towix Core full-auto route: disguises traffic as standard HTTPS with warm-cache fast resume, TLS-verified nodes, and 30 top exit countries with exit-node ping testing.',
+    'xray': 'Connect with VLESS, VMess, Trojan, Shadowsocks, custom JSON, or subscription links imported via Clipboard, QR Code, File, or URL.',
+    'astral': 'Astral Core multi-carrier engine: pair Gool, MIM, WireGuard, or MASQUE with 25+ Astral Core exit countries, TLS fragmentation, and CDN fronting.',
+  };
+
+  /// One-line taglines for the route cards on the Connect page.
+  static const protocolTaglines = <String, String>{
+    'auto': 'Try each route and keep the first that connects',
+    'wg': 'Fast when UDP traffic is allowed',
+    'masque': 'Blends in with regular HTTPS traffic',
+    'mim': 'MASQUE carried inside MASQUE',
+    'gool': 'WireGuard carried inside MASQUE',
+    'bypass': 'Direct route that slips past site-name filters',
+    'veylo': 'Serverless shield · Firewall, Live Monitor, DoH/DoT/ODoH/DNSCrypt & Blocklists',
+    'fox': 'Mozilla Firefox Account connection',
+    'towix': 'Towix Core · warm-cache fast resume + 30 top countries',
+    'xray': 'VLESS / VMess / Trojan / SS · Clipboard, QR & Subscriptions',
+    'astral': 'Gool · MIM · WireGuard · MASQUE + Astral Core 25+ countries',
+  };
+
+  /// HTTP/2 first: it is the default carrier.
+  static const transports = <String, String>{'h2': 'HTTP/2', 'h3': 'HTTP/3'};
+
+  static const transportHints = <String, String>{
+    'h2': 'Uses TCP and resembles regular HTTPS. A good choice when QUIC is blocked.',
+    'h3': 'Uses QUIC over UDP for a quick handshake when UDP traffic is available.',
+  };
+
+  static const scans = <String, String>{
+    'turbo': 'Turbo',
+    'balanced': 'Balanced',
+    'thorough': 'Thorough',
+    'verified': 'Verified',
+    'ironclad': 'Ironclad',
+  };
+
+  static const scanHints = <String, String>{
+    'turbo': 'Use the first gateway that responds.',
+    'balanced': 'Compare several gateways and use the fastest one.',
+    'thorough': 'Search wider address ranges when common routes are blocked.',
+    'verified': 'Try only gateways that have already passed a connectivity check.',
+    'ironclad': 'Verify each gateway with a real request before using it.',
+  };
+
+  static const noizes = <String, String>{
+    'auto': 'Auto',
+    'off': 'Off',
+    'light': 'Light',
+    'firewall': 'Firewall',
+    'balanced': 'Balanced',
+    'gfw': 'GFW',
+    'aggressive': 'Aggressive',
+  };
+
+  static const ips = <String, String>{'v4': 'IPv4', 'v6': 'IPv6', 'both': 'Both'};
+
+  static const chains = <String, String>{
+    'off': 'Off',
+  };
+
+
+  static const chainHints = <String, String>{
+    'off': 'Send traffic directly through the selected tunnel.',
+  };
+
+  static String protocolLong(String p) => switch (p) {
+        'auto' => 'Auto',
+        'masque' => 'MASQUE',
+        'wg' => 'WireGuard',
+        'gool' => 'WireGuard in MASQUE',
+        'mim' => 'MASQUE in MASQUE',
+        'bypass' => 'Bypass',
+        'fox' => 'Fox (Firefox Account)',
+        'towix' => 'Towix Core',
+        'xray' => 'Xray',
+        'astral' => 'Astral Core',
+        _ => p,
+      };
+}

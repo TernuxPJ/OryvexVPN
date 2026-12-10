@@ -1,0 +1,108 @@
+name: nightly
+
+# Scheduled Nightly Health & Infrastructure Verification:
+#   1. Live HTTP/TLS health checks for oryvex.top (GitHub Pages) & myip.oryvex.top (Worker)
+#   2. Xray-core upstream release availability check
+#   3. Live Towix/Tor consensus pre-bootstrap health check
+
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-health
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  live-endpoints-health:
+    name: Live Site & API Health Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe OryvexVPN production endpoints
+        run: |
+          set -euo pipefail
+          {
+            echo "## OryvexVPN Nightly Endpoint Health"
+            echo ""
+            echo "| Endpoint | HTTP Status | Latency (s) | Result |"
+            echo "| --- | --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          failed=0
+          for url in \
+            "https://oryvex.top/" \
+            "https://oryvex.top/downloads/" \
+            "https://oryvex.top/api/app-sync" \
+            "https://myip.oryvex.top/" \
+            "https://myip.oryvex.top/api"; do
+            out=$(curl -sS -o /dev/null -w "%{http_code} %{time_total}" --max-time 20 -L "$url" || echo "000 0")
+            code=$(echo "$out" | awk '{print $1}')
+            t=$(echo "$out" | awk '{print $2}')
+            if [[ "$code" =~ ^(200|204|301|302|401|403)$ ]]; then
+              echo "| \`$url\` | $code | ${t}s | PASS |" >> "$GITHUB_STEP_SUMMARY"
+            elif [[ "$code" == "429" ]]; then
+              echo "| \`$url\` | $code | ${t}s | WARN (rate-limited) |" >> "$GITHUB_STEP_SUMMARY"
+              echo "::warning::Endpoint $url returned HTTP 429 (Cloudflare Worker rate/quota limit)"
+            else
+              echo "| \`$url\` | $code | ${t}s | FAIL |" >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::Endpoint $url returned HTTP $code"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+  xray-upstream-health:
+    name: Xray-core Upstream Release Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify pinned Xray-core release URLs respond HTTP 200
+        run: |
+          set -euo pipefail
+          XRAY_VER="v25.3.6"
+          for asset in \
+            "Xray-windows-64.zip" \
+            "Xray-android-arm64-v8a.zip"; do
+            url="https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/${asset}"
+            code=$(curl -sSLI -o /dev/null -w "%{http_code}" --max-time 20 "$url")
+            echo "$asset -> HTTP $code"
+            test "$code" -eq 200
+          done
+
+  towix-consensus-health:
+    name: Towix Consensus Pre-Bootstrap Health
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: oryvexcore -> target
+          key: nightly-towix-linux
+
+      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+
+      - name: Build & test live Tor consensus pre-bootstrap
+        working-directory: oryvexcore
+        run: |
+          set -euo pipefail
+          bash scripts/build-core.sh cargo build --release
+          rm -rf /tmp/nightly-towix && mkdir -p /tmp/nightly-towix
+          timeout 150 ./target/release/oryvexcore --towix-seed-cache /tmp/nightly-towix
+          TOTAL_BYTES=$(du -sb /tmp/nightly-towix | awk '{print $1}')
+          echo "Seeded cache size: ${TOTAL_BYTES} bytes"
+          test "${TOTAL_BYTES}" -ge 262144
+          echo "Towix consensus pre-bootstrap healthy (${TOTAL_BYTES} bytes)." >> "$GITHUB_STEP_SUMMARY"

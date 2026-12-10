@@ -1,0 +1,30 @@
+name = "oryvex-core-api"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+workers_dev = false
+preview_urls = false
+
+# All static pages, notices, changelogs, maintenance, app-sync, relay scripts,
+# and Towix exits are hosted 100% on GitHub Pages / Mirror (TernuxPJ/OryvexVirtualVP).
+# This Cloudflare Worker ONLY serves myip.oryvex.top (live IP & GeoIP edge lookup).
+routes = [
+  { pattern = "myip.oryvex.top/*", zone_name = "oryvex.top" }
+]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+not_found_handling = "404-page"
+run_worker_first = [
+  "/*",
+  "!/assets/*",
+  "!/favicon.ico",
+  "!/theme-init.js",
+  "!/site.webmanifest",
+  "!/robots.txt",
+  "!/style.css",
+]
+
+[vars]
+SITE_DOMAIN = "oryvex.top"

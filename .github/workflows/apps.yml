@@ -1,0 +1,798 @@
+name: apps
+
+# Builds every OryvexCore GUI package:
+#
+#   OryvexVPN-android-arm64-v8a.apk     modern phones (64-bit ARM)
+#   OryvexVPN-android-armeabi-v7a.apk   older / low-end phones (32-bit ARM)
+#   (No x86 Android package; Universal combines ARM64 and ARMv7)
+#   OryvexVPN-android-universal.apk     all of the above in one file
+#   OryvexVPN-Setup-<version>-x64.exe   Windows 10 / 11 installer
+#
+# Runs on its own for pull requests (artifacts on the run page), and is called by release.yml
+# on a version tag (auto-release.yml makes one on every push to main).
+
+on:
+  # Pushes to main build through auto-release.yml -> release.yml, so they are not built twice here.
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.32.8"
+  # Fox's gomobile binding requires Android 7.0 / API 24.
+  ANDROID_API: "24"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # ------------------------------------------------------------------
+  # OryvexCore for each supported Android ABI, shipped as liboryvexcore_cli.so.
+  # ------------------------------------------------------------------
+  android-core:
+    name: Android core (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            target: aarch64-linux-android
+          - abi: armeabi-v7a
+            target: armv7-linux-androideabi
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: oryvexcore -> target
+          key: android-${{ matrix.abi }}
+
+      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+
+      - name: Install Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1
+        with:
+          ndk-version: r28c
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: Setup Go for Lyrebird (Towix Core PT)
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.26.3"
+          cache: false
+
+      - name: Build core
+        id: build_core
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: bash apps/android-src/tool/build_android_natives.sh core ${{ matrix.abi }}
+
+      # GitHub artifact uploads can fail transiently with ECONNRESET. Retry with
+      # distinct names so a partially completed first attempt can't block a retry.
+      - name: Upload Android core artifact (attempt 1)
+        id: upload_core_artifact_1
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-android-core-${{ matrix.abi }}-attempt-1
+          path: apps/android-src/android/app/src/main/jniLibs
+          if-no-files-found: error
+
+      - name: Upload Android core artifact (attempt 2)
+        id: upload_core_artifact_2
+        if: ${{ steps.upload_core_artifact_1.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-android-core-${{ matrix.abi }}-attempt-2
+          path: apps/android-src/android/app/src/main/jniLibs
+          if-no-files-found: error
+
+      - name: Upload Android core artifact (attempt 3)
+        id: upload_core_artifact_3
+        if: ${{ steps.upload_core_artifact_2.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-android-core-${{ matrix.abi }}-attempt-3
+          path: apps/android-src/android/app/src/main/jniLibs
+          if-no-files-found: error
+
+      - name: Verify Android core artifact upload
+        if: ${{ always() && steps.build_core.outcome == 'success' }}
+        env:
+          UPLOAD_1: ${{ steps.upload_core_artifact_1.outcome }}
+          UPLOAD_2: ${{ steps.upload_core_artifact_2.outcome }}
+          UPLOAD_3: ${{ steps.upload_core_artifact_3.outcome }}
+        run: |
+          if [[ "$UPLOAD_1" != "success" && "$UPLOAD_2" != "success" && "$UPLOAD_3" != "success" ]]; then
+            echo "::error::Android core artifact upload failed after three attempts."
+            exit 1
+          fi
+
+  # ------------------------------------------------------------------
+  # hev-socks5-tunnel (whole-device VPN mode) for every ABI, plus the
+  # Java binding generated from the exact source that was compiled.
+  # ------------------------------------------------------------------
+  android-tun:
+    name: Android VPN engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1
+        with:
+          ndk-version: r28c
+
+      - name: Build hev-socks5-tunnel
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: bash apps/android-src/tool/build_android_natives.sh tun arm64-v8a armeabi-v7a
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-android-tun
+          path: |
+            apps/android-src/android/app/src/main/jniLibs
+            apps/android-src/android/app/src/main/java/hev/htproxy/TProxyService.java
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------
+  # Flutter Android app: per-ABI APKs and one universal APK.
+  # ------------------------------------------------------------------
+  # ------------------------------------------------------------------
+  # Towix Pre-Bootstrap Consensus Cache (ubuntu-latest, ~15-30s).
+  # arti.sqlite3 is platform-independent SQLite3 and is bundled into
+  # both Windows (core/towix-cache) and Android (assets/towix-cache).
+  # ------------------------------------------------------------------
+  towix-seed:
+    name: Towix pre-bootstrap cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: oryvexcore
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: oryvexcore -> target
+          key: towix-prebootstrap-linux
+
+      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+
+      - name: Build oryvexcore (Linux)
+        run: bash scripts/build-core.sh cargo build --release
+
+      - name: Pre-bootstrap Towix Tor consensus cache
+        run: |
+          mkdir -p ../stage/towix-cache
+          timeout 180 ./target/release/oryvexcore --towix-seed-cache ../stage/towix-cache || echo "::notice::Towix pre-bootstrap skipped; app will bootstrap on device."
+          ls -lh ../stage/towix-cache || true
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: towix-seed-cache
+          path: stage/towix-cache
+          if-no-files-found: ignore
+
+  android-apk:
+    name: Android APKs
+    needs: [android-core, android-tun, towix-seed]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/android-src
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        working-directory: .
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk || true
+          df -h /
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install Android API 36
+        working-directory: .
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT" || { echo "Android SDK root is not set"; exit 1; }
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER" || { echo "sdkmanager not found at $SDKMANAGER"; exit 1; }
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install "platforms;android-36"
+
+      - name: Fetch core binaries
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: native-android-core-*
+          path: apps/android-src/android/app/src/main/jniLibs
+          merge-multiple: true
+
+      - name: Fetch VPN engine
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: native-android-tun
+          path: apps/android-src/android/app/src/main
+
+      - name: Fetch Towix pre-bootstrap cache
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: towix-seed-cache
+          path: apps/android-src/android/app/src/main/assets/towix-cache
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: fox/core/go.mod
+          cache-dependency-path: fox/core/go.sum
+
+      - name: Install Android NDK for Fox core
+        id: fox-ndk
+        uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1
+        with:
+          ndk-version: r28c
+
+      - name: Test Fox app-only API security
+        working-directory: fox/core
+        run: go test ./internal/service -run '^TestNativeClientHasNoWebPanel$' -count=1
+
+      - name: Build Fox Android core binding
+        working-directory: fox/core
+        env:
+          ANDROID_NDK_HOME: ${{ steps.fox-ndk.outputs.ndk-path }}
+          ANDROID_NDK_ROOT: ${{ steps.fox-ndk.outputs.ndk-path }}
+        run: |
+          set -euo pipefail
+          mkdir -p ../../apps/android-src/android/app/libs
+          mobile_version="$(go list -m -f '{{.Version}}' golang.org/x/mobile)"
+          go install "golang.org/x/mobile/cmd/gomobile@${mobile_version}"
+          go install "golang.org/x/mobile/cmd/gobind@${mobile_version}"
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          gomobile init
+          gomobile bind -target=android/arm,android/arm64 -androidapi 24 -o ../../apps/android-src/android/app/libs/foxcore.aar ./mobile
+
+      - name: Setup Go 1.24.3 for Astral Core
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.24.3"
+          cache: false
+
+      - name: Build Astral Core (Android arm64-v8a & armeabi-v7a)
+        working-directory: astral/core
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          set -euo pipefail
+          go version
+          go mod tidy
+          mkdir -p ../../apps/android-src/android/app/src/main/jniLibs/arm64-v8a ../../apps/android-src/android/app/src/main/jniLibs/armeabi-v7a
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o ../../apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_astral.so .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o ../../apps/android-src/android/app/src/main/jniLibs/armeabi-v7a/liboryvex_astral.so .
+          chmod +x ../../apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_astral.so ../../apps/android-src/android/app/src/main/jniLibs/armeabi-v7a/liboryvex_astral.so
+
+      - name: Bundle OryvexPulse-style Aether + Psiphon Core & Signed Server List (Android arm64-v8a)
+        working-directory: .
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/aether-android apps/android-src/android/app/src/main/jniLibs/arm64-v8a apps/android-src/android/app/src/main/assets
+          bash tools/fetch-aether-bundle.sh linux-arm64 /tmp/aether-android
+          cp /tmp/aether-android/core/oryvex-core apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_aether.so
+          [ -f /tmp/aether-android/core/psiphon-tunnel-core ] && cp /tmp/aether-android/core/psiphon-tunnel-core apps/android-src/android/app/src/main/jniLibs/arm64-v8a/libpsiphon_tunnel_core.so
+          cp /tmp/aether-android/psiphon_servers.dat apps/android-src/android/app/src/main/assets/psiphon_servers.dat
+          chmod 755 apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_aether.so apps/android-src/android/app/src/main/jniLibs/arm64-v8a/libpsiphon_tunnel_core.so || true
+          rm -rf /tmp/aether-android
+
+      - name: Clean Fox build caches before Gradle
+        working-directory: .
+        run: |
+          go clean -cache -modcache || true
+          rm -rf "${{ steps.fox-ndk.outputs.ndk-path }}" || true
+          df -h /
+
+      - name: Download Xray-core (Android arm64-v8a & armeabi-v7a)
+        run: |
+          set -euo pipefail
+          XRAY_VER="v25.3.6"
+          mkdir -p /tmp/xray-android
+          curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-android-arm64-v8a.zip" -o /tmp/xray-android/arm64.zip
+          unzip -o -j /tmp/xray-android/arm64.zip xray -d /tmp/xray-android/arm64
+          cp /tmp/xray-android/arm64/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
+          chmod +x android/app/src/main/jniLibs/arm64-v8a/libxray.so
+          if ! curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-android-arm32-v7a.zip" -o /tmp/xray-android/arm32.zip; then
+            curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-linux-arm32-v7a.zip" -o /tmp/xray-android/arm32.zip
+          fi
+          unzip -o -j /tmp/xray-android/arm32.zip xray -d /tmp/xray-android/arm32
+          cp /tmp/xray-android/arm32/xray android/app/src/main/jniLibs/armeabi-v7a/libxray.so
+          chmod +x android/app/src/main/jniLibs/armeabi-v7a/libxray.so
+
+      - name: Check native libraries
+        run: |
+          find android/app/src/main/jniLibs -type f -exec ls -l {} \;
+          for abi in arm64-v8a armeabi-v7a; do
+            test -f "android/app/src/main/jniLibs/$abi/liboryvexcore_cli.so" || { echo "missing core for $abi"; exit 1; }
+            test -f "android/app/src/main/jniLibs/$abi/liboryvex_bypass.so" || { echo "missing bypass engine for $abi"; exit 1; }
+            test -f "android/app/src/main/jniLibs/$abi/libhev-socks5-tunnel.so" || { echo "missing VPN tunnel engine for $abi"; exit 1; }
+            test -f "android/app/src/main/jniLibs/$abi/liblyrebird.so" || { echo "missing Towix Core PT (liblyrebird.so) for $abi"; exit 1; }
+            test -f "android/app/src/main/jniLibs/$abi/libxray.so" || { echo "missing Xray core (libxray.so) for $abi"; exit 1; }
+            test -f "android/app/src/main/jniLibs/$abi/liboryvex_astral.so" || { echo "missing Astral Core (liboryvex_astral.so) for $abi"; exit 1; }
+          done
+          test -f android/app/src/main/java/hev/htproxy/TProxyService.java || { echo "missing hev-socks5-tunnel binding"; exit 1; }
+          ls -l android/app/src/main/java/hev/htproxy/TProxyService.java
+
+      - name: Configure release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            umask 077
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.jks
+            {
+              echo "storeFile=release.jks"
+              echo "storePassword=$KEYSTORE_PASSWORD"
+              echo "keyAlias=$KEY_ALIAS"
+              echo "keyPassword=$KEY_PASSWORD"
+            } > android/key.properties
+            keytool -list -keystore android/app/release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          elif [ "$REF_TYPE" = "tag" ]; then
+            echo "::notice::ANDROID_KEYSTORE_* secrets are not set. Signing with the consistent repository keystore (oryvex-default.jks) so APK updates install in place without uninstalling."
+          else
+            echo "No private signing key configured; signing with the consistent repository keystore (oryvex-default.jks) for in-place updates."
+          fi
+
+      - name: Bootstrap Flutter project
+        run: bash tool/bootstrap.sh
+
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ hashFiles('apps/android-src/android/**/*.gradle*', 'apps/android-src/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-android-
+
+      - name: Configure Gradle Google Maven Central mirror
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/maven-central-mirror.gradle" <<'EOF'
+          def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2"
+          def rewriteMavenCentral = { RepositoryHandler repos ->
+              repos.all { repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                      def u = repo.url.toString()
+                      if (u.startsWith("https://repo.maven.apache.org/maven2") || u.startsWith("https://repo1.maven.org/maven2")) {
+                          repo.setUrl(mirrorUrl)
+                      }
+                  }
+              }
+          }
+          gradle.settingsEvaluated { settings ->
+              rewriteMavenCentral(settings.pluginManagement.repositories)
+              rewriteMavenCentral(settings.dependencyResolutionManagement.repositories)
+          }
+          gradle.beforeProject { project ->
+              rewriteMavenCentral(project.buildscript.repositories)
+              rewriteMavenCentral(project.repositories)
+          }
+          gradle.afterProject { project ->
+              rewriteMavenCentral(project.buildscript.repositories)
+              rewriteMavenCentral(project.repositories)
+          }
+          EOF
+
+      - name: Unit tests
+        run: |
+          set -euo pipefail
+          node ../../tools/tests/test_fox_webchannel.js
+          node ../../tools/tests/test_cloudflare_worker.mjs
+          (cd ../shared && flutter pub get && flutter test)
+          flutter test
+          for attempt in 1 2 3; do
+            if (cd android && ./gradlew :app:testDebugUnitTest --no-daemon); then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "Gradle unit test attempt $attempt failed, retrying in 15s..."
+            sleep 15
+          done
+
+      - name: Build APKs (uniform versionCode across universal, arm64 & armv7)
+        run: |
+          set -euo pipefail
+          mkdir -p ../../dist
+          out=build/app/outputs/flutter-apk
+
+          run_apk_build() {
+            for attempt in 1 2 3; do
+              if flutter build apk --release "$@"; then
+                return 0
+              fi
+              if [ "$attempt" -eq 3 ]; then return 1; fi
+              echo "flutter build apk attempt $attempt failed, retrying in 15s..."
+              sleep 15
+            done
+          }
+
+          # Build each target without --split-per-abi so all 3 APKs share the exact same
+          # versionCode (prevents Android "App not installed" downgrade errors when switching
+          # between in-app arm64 updates and manual website universal downloads).
+          run_apk_build --target-platform android-arm,android-arm64
+          cp "$out/app-release.apk" ../../dist/OryvexVPN-android-universal.apk
+
+          run_apk_build --target-platform android-arm64
+          cp "$out/app-release.apk" ../../dist/OryvexVPN-android-arm64-v8a.apk
+
+          run_apk_build --target-platform android-arm
+          cp "$out/app-release.apk" ../../dist/OryvexVPN-android-armeabi-v7a.apk
+
+      - name: Verify APKs (signature, ABIs, minSdk)
+        run: |
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for f in ../../dist/*.apk; do
+            echo "== $f"
+            "$bt/apksigner" verify --verbose "$f" | grep -E "Verifies|v1 scheme|v2 scheme|v3 scheme"
+            "$bt/aapt" dump badging "$f" | grep -E "^sdkVersion|native-code"
+          done
+          universal=../../dist/OryvexVPN-android-universal.apk
+          for abi in arm64-v8a armeabi-v7a; do
+            "$bt/aapt" dump badging "$universal" | grep '^native-code:' | grep -q "$abi" || { echo "universal APK has no $abi"; exit 1; }
+            for lib in liboryvexcore_cli.so liboryvex_bypass.so libhev-socks5-tunnel.so liblyrebird.so libxray.so liboryvex_astral.so; do
+              unzip -l "$universal" "lib/$abi/$lib" | grep -q "lib/$abi/$lib" || { echo "universal APK is missing $abi/$lib"; exit 1; }
+            done
+          done
+          for lib in liboryvex_aether.so libpsiphon_tunnel_core.so; do
+            unzip -l "$universal" "lib/arm64-v8a/$lib" | grep -q "lib/arm64-v8a/$lib" || { echo "universal APK is missing arm64-v8a/$lib"; exit 1; }
+          done
+          unzip -l "$universal" "assets/psiphon_servers.dat" | grep -q "assets/psiphon_servers.dat" || { echo "universal APK is missing assets/psiphon_servers.dat"; exit 1; }
+          "$bt/aapt" dump badging "$universal" | grep "^sdkVersion:'24'" || { echo "minSdk is not 24"; exit 1; }
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: OryvexVPN-android-apks
+          path: dist/*.apk
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------
+  # Windows x64 core with Tor transports, for the Flutter app.
+  # ------------------------------------------------------------------
+  windows-core:
+    name: Windows core (x64)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: oryvexcore
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: oryvexcore -> target
+          key: windows-x64
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.26.3"
+          # The Go tools are downloaded by the build scripts, not managed by a root go.mod.
+          cache: false
+
+      - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
+
+      - uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1
+
+      - name: Build pluggable transports
+        shell: bash
+        run: bash scripts/pt-build.sh windows amd64 "$PWD/pt" "" "$PWD/LICENSES"
+
+
+      - uses: mlugg/setup-zig@53fc45b17fe98b52f92ee5ea08ff48a85a3e7eb7 # v1
+        with:
+          version: 0.13.0
+
+      - name: Build bypass engine
+        shell: bash
+        run: bash bypass/build.sh windows x86_64 "$PWD/bypass-out"
+
+      - name: Build core
+        shell: bash
+        run: bash scripts/build-core.sh cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Collect licenses
+        shell: bash
+        run: |
+          cp ../LICENSE LICENSES/oryvexcore-LICENSE.txt
+          python -m unittest discover -s scripts/tests -v
+          python scripts/third-party-notices.py --target x86_64-pc-windows-msvc --features "${CORE_FEATURES_USED:-tor}" --output LICENSES/THIRD-PARTY-NOTICES.txt
+
+      - name: Stage
+        shell: bash
+        run: |
+          mkdir -p ../stage/core
+          cp target/x86_64-pc-windows-msvc/release/oryvexcore.exe ../stage/core/
+          cp bypass-out/oryvex-bypass.exe ../stage/core/
+          XRAY_VER="v25.3.6"
+          curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-windows-64.zip" -o xray-win64.zip
+          python -c "import zipfile, pathlib; z=zipfile.ZipFile('xray-win64.zip'); [pathlib.Path('../stage/core', pathlib.Path(n).name).write_bytes(z.read(n)) for n in z.namelist() if pathlib.Path(n).name in ('xray.exe','geoip.dat','geosite.dat')]"
+          rm -f xray-win64.zip
+          test -s ../stage/core/xray.exe && test -s ../stage/core/geoip.dat && test -s ../stage/core/geosite.dat
+          cp -R pt LICENSES ../stage/core/
+
+      - name: Setup Go 1.24.3 for Astral Core (Windows)
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.24.3"
+          cache: false
+
+      - name: Build & Smoke-Test Astral Core (Windows x64)
+        working-directory: astral/core
+        shell: bash
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          set -euo pipefail
+          go version
+          go mod tidy
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../../stage/core/oryvex-astral.exe .
+          test -s ../../stage/core/oryvex-astral.exe
+          OUT="$(../../stage/core/oryvex-astral.exe -h 2>&1 || true)"
+          echo "$OUT"
+          if echo "$OUT" | grep -qi "panic:"; then
+            echo "ERROR: oryvex-astral.exe panicked on startup!"
+            exit 1
+          fi
+
+      - name: Bundle OryvexPulse-style Aether + Psiphon Core & Signed Server List (Windows x64)
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .aether-win-tmp stage/core
+          bash tools/fetch-aether-bundle.sh windows-64 .aether-win-tmp
+          cp .aether-win-tmp/core/oryvex-core.exe stage/core/oryvex-aether.exe
+          cp .aether-win-tmp/core/psiphon-tunnel-core.exe stage/core/psiphon-tunnel-core.exe
+          cp .aether-win-tmp/psiphon_servers.dat stage/core/psiphon_servers.dat
+          test -s stage/core/oryvex-aether.exe && test -s stage/core/psiphon-tunnel-core.exe && test -s stage/core/psiphon_servers.dat
+          rm -rf .aether-win-tmp
+
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-windows-core-x64
+          path: stage/core
+          if-no-files-found: error
+
+
+
+
+  # ------------------------------------------------------------------
+  # Fox is a separate Go service. Keep it beside the Oryvex core, with
+  # its original GPL notices, under the non-upstream executable name.
+  # ------------------------------------------------------------------
+  fox-windows-core:
+    name: Fox core (Windows x64)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: fox/core/go.mod
+          cache-dependency-path: fox/core/go.sum
+
+      - name: Build Fox core and stage its notices
+        working-directory: fox/core
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ../../stage/core/LICENSES | Out-Null
+          $line = (Get-Content ../../apps/desktop-src/pubspec.yaml | Where-Object { $_ -match '^version:' } | Select-Object -First 1)
+          if ($line -notmatch '^version:\s*([0-9]+\.[0-9]+\.[0-9]+)') { throw "Cannot read app version" }
+          $env:APP_VERSION = $Matches[1]
+          go generate ./cmd/fox-core
+          if ($LASTEXITCODE -ne 0) { throw "Fox Windows resources failed" }
+          go build -trimpath -ldflags="-s -w" -o ../../stage/core/fox-core.exe ./cmd/fox-core
+          if ($LASTEXITCODE -ne 0) { throw "Fox core build failed" }
+          Copy-Item LICENSE ../../stage/core/LICENSES/fox-core-GPL-3.0.txt
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-windows-fox-core
+          path: stage/core
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------
+  # Flutter desktop app for Windows 10 / 11 x64, with the core bundled.
+  # ------------------------------------------------------------------
+  windows-app:
+    name: Windows app (x64)
+    needs: [windows-core, fox-windows-core, towix-seed]
+    # windows-latest now ships only Visual Studio 2026, which Flutter older than 3.38.2 cannot
+    # drive (CMake falls back to "Visual Studio 16 2019" and finds nothing). windows-2022 has
+    # VS 2022. If GitHub retires that image, bump FLUTTER_VERSION to 3.38.2+ and use windows-latest.
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/desktop-src
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Ensure unzip is available for flutter-action
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "C:\Program Files\Git\usr\bin",
+            "C:\msys64\usr\bin",
+            "C:\ProgramData\chocolatey\bin"
+          )
+          $foundDir = $null
+          foreach ($d in $candidates) {
+            if (Test-Path (Join-Path $d "unzip.exe")) {
+              $foundDir = $d
+              break
+            }
+          }
+          if (-not $foundDir) {
+            choco install unzip -y --no-progress
+            $foundDir = "C:\ProgramData\chocolatey\bin"
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $foundDir
+          Write-Host "Added $foundDir to GITHUB_PATH for unzip"
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Fetch core
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: native-windows-core-x64
+          path: apps/desktop-src/core-bundle
+
+      - name: Fetch Fox core
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: native-windows-fox-core
+          path: apps/desktop-src/core-bundle
+
+      - name: Fetch Towix pre-bootstrap cache
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: towix-seed-cache
+          path: apps/desktop-src/core-bundle/towix-cache
+
+      - name: Set up NuGet for WebView2
+        uses: NuGet/setup-nuget@d105a947828025cd7a980103c35ba2bfae586d0f # v2
+
+      - name: Bootstrap Flutter project
+        shell: pwsh
+        run: ./tool/bootstrap.ps1
+
+      - name: WebChannel fixture checks
+        run: node ../../tools/tests/test_fox_webchannel.js
+
+      - name: Shared Flutter tests
+        shell: pwsh
+        run: |
+          Push-Location ../shared
+          try { flutter pub get; if ($LASTEXITCODE -ne 0) { throw "pub get failed" }; flutter test; if ($LASTEXITCODE -ne 0) { throw "Flutter tests failed" } }
+          finally { Pop-Location }
+
+      - name: Build
+        run: |
+          Add-Content -Path "windows/runner/CMakeLists.txt" -Value 'target_link_options(${BINARY_NAME} PRIVATE "/MANIFESTUAC:level=''requireAdministrator'' uiAccess=''false''")'
+          flutter build windows --release
+
+      - name: Stage installer contents
+        shell: pwsh
+        run: |
+          $rel = "build/windows/x64/runner/Release"
+          if (-not (Test-Path "$rel/OryvexVPN.exe")) { Get-ChildItem $rel; throw "OryvexVPN.exe not found" }
+          New-Item -ItemType Directory -Force "$rel/core" | Out-Null
+          Copy-Item -Recurse -Force core-bundle/* "$rel/core/"
+          # Flutter's engine links the MSVC runtime dynamically: ship it beside the exe so a
+          # fresh Windows without the Visual C++ Redistributable still starts the app.
+          foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
+            Copy-Item -Force "$env:WINDIR/System32/$dll" "$rel/"
+          }
+          Copy-Item ../../LICENSE "$rel/LICENSE.txt"
+          New-Item -ItemType Directory -Force ../../dist | Out-Null
+          Get-ChildItem "$rel/core"
+
+      - name: Sign first-party Windows executables
+        shell: pwsh
+        env:
+          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+        run: ../../installer/windows/sign-release.ps1 -Stage payload -Path build/windows/x64/runner/Release
+
+      - name: Build Windows 10/11 x64 installer + Portable ZIP
+        shell: pwsh
+        run: |
+          ../../installer/windows/build-installer.ps1 -Source build/windows/x64/runner/Release -OutDir ../../dist
+          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "../../dist/OryvexVPN-windows-x64.zip" -Force
+          Get-ChildItem ../../dist
+
+      - name: Sign Windows installers
+        shell: pwsh
+        env:
+          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+        run: ../../installer/windows/sign-release.ps1 -Stage installer -Path ../../dist
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: OryvexVPN-Setup-x64.exe
+          path: |
+            dist/OryvexVPN-Setup-*-x64.exe
+            dist/OryvexVPN-windows-x64.zip
+          if-no-files-found: error
