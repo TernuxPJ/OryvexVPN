@@ -22,11 +22,26 @@ case "$PLATFORM" in
   *) echo "Unsupported platform: $PLATFORM" >&2; exit 1 ;;
 esac
 
-PY="python3"
-command -v "$PY" >/dev/null 2>&1 || PY="python"
+PY=""
+for cand in python python3 py; do
+  if command -v "$cand" >/dev/null 2>&1 && "$cand" -c "import sys" >/dev/null 2>&1; then
+    PY="$cand"
+    break
+  fi
+done
+if [[ -z "$PY" ]]; then
+  echo "Python 3 is required to bundle Aether + Psiphon." >&2
+  exit 1
+fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+WORK_PY="$WORK"
+OUT_PY="$OUT_BIN"
+if command -v cygpath >/dev/null 2>&1; then
+  WORK_PY="$(cygpath -m "$WORK")"
+  OUT_PY="$(cygpath -m "$OUT_BIN")"
+fi
 
 echo "[oryvexpulse] Resolving latest upstream core release tag..."
 FINAL_URL="$(curl -fsSLI --retry 3 --retry-delay 5 -o /dev/null -w '%{url_effective}' "$AETHER_REPO/releases/latest")"
@@ -35,7 +50,7 @@ echo "[oryvexpulse] Latest upstream core tag: $TAG ($ASSET)"
 
 curl -fsSL --retry 3 --retry-delay 5 -o "$WORK/$ASSET" "$AETHER_REPO/releases/download/$TAG/$ASSET"
 if curl -fsSL --retry 2 --retry-delay 3 -o "$WORK/$ASSET.sha256" "$AETHER_REPO/releases/download/$TAG/$ASSET.sha256"; then
-  "$PY" - "$WORK/$ASSET" "$WORK/$ASSET.sha256" << 'PYEOF'
+  "$PY" - "$WORK_PY/$ASSET" "$WORK_PY/$ASSET.sha256" << 'PYEOF'
 import hashlib, sys
 data = open(sys.argv[1], "rb").read()
 actual = hashlib.sha256(data).hexdigest().lower()
@@ -47,7 +62,7 @@ PYEOF
 fi
 
 mkdir -p "$OUT_BIN/core"
-"$PY" - "$WORK/$ASSET" "$OUT_BIN/core" "$IS_WIN" << 'PYEOF'
+"$PY" - "$WORK_PY/$ASSET" "$OUT_PY/core" "$IS_WIN" << 'PYEOF'
 import os, stat, sys, tarfile, zipfile
 from pathlib import Path
 
@@ -84,7 +99,7 @@ PYEOF
 echo "[oryvexpulse] Downloading official signed Psiphon server list..."
 curl -fsSL --retry 3 --retry-delay 5 --max-time 180 -o "$WORK/psiphon_servers.dat" "$PSIPHON_URL"
 
-"$PY" - "$WORK/psiphon_servers.dat" "$WORK/key.pem" "$WORK/sig.bin" "$WORK/data.bin" << 'PYEOF'
+"$PY" - "$WORK_PY/psiphon_servers.dat" "$WORK_PY/key.pem" "$WORK_PY/sig.bin" "$WORK_PY/data.bin" << 'PYEOF'
 import base64, hashlib, json, sys, zlib
 
 KEY_B64 = (

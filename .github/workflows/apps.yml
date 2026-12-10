@@ -397,12 +397,22 @@ jobs:
       - name: Bootstrap Flutter project
         run: bash tool/bootstrap.sh
 
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ hashFiles('apps/android-src/android/**/*.gradle*', 'apps/android-src/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-android-
+
       - name: Configure Gradle Google Maven Central mirror
         run: |
           mkdir -p "$HOME/.gradle/init.d"
           cat > "$HOME/.gradle/init.d/maven-central-mirror.gradle" <<'EOF'
           def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2"
-          def rewriteRepos = { RepositoryHandler repos ->
+          def patchRepos = { RepositoryHandler repos ->
               repos.all { repo ->
                   if (repo instanceof MavenArtifactRepository) {
                       def u = repo.url.toString()
@@ -411,54 +421,75 @@ jobs:
                       }
                   }
               }
+              def hasMirrorFirst = !repos.isEmpty() &&
+                  repos.first() instanceof MavenArtifactRepository &&
+                  repos.first().url.toString().startsWith(mirrorUrl)
+              if (!hasMirrorFirst) {
+                  def m = repos.maven {
+                      name = "GoogleMavenCentralMirror"
+                      url = mirrorUrl
+                  }
+                  repos.remove(m)
+                  repos.addFirst(m)
+              }
           }
-          beforeSettings { settings ->
-              settings.pluginManagement {
-                  repositories {
-                      rewriteRepos(it)
-                  }
-              }
-              settings.dependencyResolutionManagement {
-                  repositories {
-                      rewriteRepos(it)
-                  }
-              }
+          gradle.settingsEvaluated { settings ->
+              patchRepos(settings.pluginManagement.repositories)
+              patchRepos(settings.dependencyResolutionManagement.repositories)
           }
-          allprojects {
-              buildscript {
-                  repositories {
-                      rewriteRepos(it)
-                  }
-              }
-              repositories {
-                  rewriteRepos(it)
-              }
+          gradle.beforeProject { project ->
+              patchRepos(project.buildscript.repositories)
+              patchRepos(project.repositories)
+          }
+          gradle.afterProject { project ->
+              patchRepos(project.buildscript.repositories)
+              patchRepos(project.repositories)
           }
           EOF
 
       - name: Unit tests
         run: |
+          set -euo pipefail
           node ../../tools/tests/test_fox_webchannel.js
           node ../../tools/tests/test_cloudflare_worker.mjs
           (cd ../shared && flutter pub get && flutter test)
           flutter test
-          (cd android && ./gradlew :app:testDebugUnitTest)
+          for attempt in 1 2 3; do
+            if (cd android && ./gradlew :app:testDebugUnitTest --no-daemon); then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "Gradle unit test attempt $attempt failed, retrying in 15s..."
+            sleep 15
+          done
 
       - name: Build APKs (uniform versionCode across universal, arm64 & armv7)
         run: |
+          set -euo pipefail
           mkdir -p ../../dist
           out=build/app/outputs/flutter-apk
+
+          run_apk_build() {
+            for attempt in 1 2 3; do
+              if flutter build apk --release "$@"; then
+                return 0
+              fi
+              if [ "$attempt" -eq 3 ]; then return 1; fi
+              echo "flutter build apk attempt $attempt failed, retrying in 15s..."
+              sleep 15
+            done
+          }
 
           # Build each target without --split-per-abi so all 3 APKs share the exact same
           # versionCode (prevents Android "App not installed" downgrade errors when switching
           # between in-app arm64 updates and manual website universal downloads).
-          flutter build apk --release --target-platform android-arm,android-arm64
+          run_apk_build --target-platform android-arm,android-arm64
           cp "$out/app-release.apk" ../../dist/OryvexVPN-android-universal.apk
 
-          flutter build apk --release --target-platform android-arm64
+          run_apk_build --target-platform android-arm64
           cp "$out/app-release.apk" ../../dist/OryvexVPN-android-arm64-v8a.apk
 
-          flutter build apk --release --target-platform android-arm
+          run_apk_build --target-platform android-arm
           cp "$out/app-release.apk" ../../dist/OryvexVPN-android-armeabi-v7a.apk
 
       - name: Verify APKs (signature, ABIs, minSdk)
@@ -476,6 +507,10 @@ jobs:
               unzip -l "$universal" "lib/$abi/$lib" | grep -q "lib/$abi/$lib" || { echo "universal APK is missing $abi/$lib"; exit 1; }
             done
           done
+          for lib in liboryvex_aether.so libpsiphon_tunnel_core.so; do
+            unzip -l "$universal" "lib/arm64-v8a/$lib" | grep -q "lib/arm64-v8a/$lib" || { echo "universal APK is missing arm64-v8a/$lib"; exit 1; }
+          done
+          unzip -l "$universal" "assets/psiphon_servers.dat" | grep -q "assets/psiphon_servers.dat" || { echo "universal APK is missing assets/psiphon_servers.dat"; exit 1; }
           "$bt/aapt" dump badging "$universal" | grep "^sdkVersion:'24'" || { echo "minSdk is not 24"; exit 1; }
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -584,12 +619,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p /tmp/aether-win stage/core
-          bash tools/fetch-aether-bundle.sh windows-64 /tmp/aether-win
-          cp /tmp/aether-win/core/oryvex-core.exe stage/core/oryvex-aether.exe
-          [ -f /tmp/aether-win/core/psiphon-tunnel-core.exe ] && cp /tmp/aether-win/core/psiphon-tunnel-core.exe stage/core/psiphon-tunnel-core.exe
-          cp /tmp/aether-win/psiphon_servers.dat stage/core/psiphon_servers.dat
-          rm -rf /tmp/aether-win
+          mkdir -p .aether-win-tmp stage/core
+          bash tools/fetch-aether-bundle.sh windows-64 .aether-win-tmp
+          cp .aether-win-tmp/core/oryvex-core.exe stage/core/oryvex-aether.exe
+          cp .aether-win-tmp/core/psiphon-tunnel-core.exe stage/core/psiphon-tunnel-core.exe
+          cp .aether-win-tmp/psiphon_servers.dat stage/core/psiphon_servers.dat
+          test -s stage/core/oryvex-aether.exe && test -s stage/core/psiphon-tunnel-core.exe && test -s stage/core/psiphon_servers.dat
+          rm -rf .aether-win-tmp
 
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -774,7 +774,33 @@ class OryvexVpnService : VpnService() {
 
                     val proc = pb.start()
                     main.post { process = proc }
-                    var tunSignaled = false
+                    val tunSignaled = java.util.concurrent.atomic.AtomicBoolean(false)
+                    thread(name = "oryvex-astral-probe-$run", isDaemon = true) {
+                        try {
+                            Thread.sleep(3000)
+                            val deadline = System.currentTimeMillis() + 115_000L
+                            while (!tunSignaled.get() && !stopping && System.currentTimeMillis() < deadline) {
+                                try {
+                                    val sock = java.net.Socket()
+                                    sock.connect(java.net.InetSocketAddress("127.0.0.1", req.socksPort), 600)
+                                    sock.soTimeout = 600
+                                    sock.getOutputStream().write(byteArrayOf(0x05, 0x01, 0x00))
+                                    val r = ByteArray(2)
+                                    val n = sock.getInputStream().read(r)
+                                    sock.close()
+                                    if (n == 2 && r[0] == 0x05.toByte() && r[1] == 0x00.toByte()) {
+                                        if (tunSignaled.compareAndSet(false, true)) {
+                                            main.post {
+                                                if (process === proc && !stopping) onTunnelUp(proc)
+                                            }
+                                        }
+                                        break
+                                    }
+                                } catch (_: Throwable) {}
+                                Thread.sleep(1200)
+                            }
+                        } catch (_: Throwable) {}
+                    }
                     proc.inputStream.bufferedReader().forEachLine { line ->
                         val clean = line
                             .replace("Aether v", "Astral Engine v")
@@ -784,10 +810,11 @@ class OryvexVpnService : VpnService() {
                             .replace("psiphon", "astral")
                         CoreBus.line(run, clean)
                         val low = line.lowercase()
-                        if (!tunSignaled && (low.contains("psiphon is ready") || (low.contains("psiphon") && low.contains("connected")) || low.contains("tunnel established"))) {
-                            tunSignaled = true
-                            main.post {
-                                if (process === proc && !stopping) onTunnelUp(proc)
+                        if (!tunSignaled.get() && (low.contains("psiphon is ready") || (low.contains("psiphon") && low.contains("connected")) || (low.contains("psiphon") && low.contains("listening on")) || low.contains("socks5 proxy listening") || low.contains("socks5 server listening") || low.contains("tunnel established"))) {
+                            if (tunSignaled.compareAndSet(false, true)) {
+                                main.post {
+                                    if (process === proc && !stopping) onTunnelUp(proc)
+                                }
                             }
                         }
                     }

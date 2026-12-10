@@ -784,6 +784,9 @@ try {
               if (!readyCompleter.isCompleted &&
                   (low.contains('psiphon is ready') ||
                       (low.contains('psiphon') && low.contains('connected')) ||
+                      (low.contains('psiphon') && low.contains('listening on')) ||
+                      low.contains('socks5 proxy listening') ||
+                      low.contains('socks5 server listening') ||
                       low.contains('tunnel established'))) {
                 readyCompleter.complete(true);
               }
@@ -815,6 +818,24 @@ try {
         _finish(s, null);
       }));
     }
+
+    unawaited(() async {
+      await Future<void>.delayed(const Duration(seconds: 3));
+      final deadline = DateTime.now().add(const Duration(seconds: 115));
+      while (!readyCompleter.isCompleted && s.alive && DateTime.now().isBefore(deadline)) {
+        try {
+          final sock = await Socket.connect('127.0.0.1', settings.socksPort, timeout: const Duration(milliseconds: 600));
+          sock.add(const [0x05, 0x01, 0x00]);
+          final resp = await sock.first.timeout(const Duration(milliseconds: 600));
+          sock.destroy();
+          if (resp.length >= 2 && resp[0] == 0x05 && resp[1] == 0x00) {
+            if (!readyCompleter.isCompleted) readyCompleter.complete(true);
+            return;
+          }
+        } catch (_) {}
+        await Future<void>.delayed(const Duration(milliseconds: 1200));
+      }
+    }());
 
     var timedOut = false;
     final tunnelReady = await readyCompleter.future.timeout(
