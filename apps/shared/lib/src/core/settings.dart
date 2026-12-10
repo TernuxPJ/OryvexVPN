@@ -283,7 +283,7 @@ class CoreSettings {
   /// Astral Core exit region (empty = Auto, or 2-letter ISO code like DE, US, NL)
   String astralRegion = '';
   /// Astral Core transport: auto | cdn | direct
-  String astralCoreTransport = 'auto';
+  String astralCoreTransport = 'direct';
   /// Selected CDN fronting sets for Astral Core
   List<String> astralCdnSets = <String>['cloudflare', 'fastly', 'cloudfront'];
 

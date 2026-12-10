@@ -667,6 +667,9 @@ try {
       final pickedPort = await _pickRandomFreePort(
         avoid: <int>{settings.socksPort, settings.httpPort, settings.torPort},
       );
+      if (pickedPort == null) {
+        throw BackendException('Could not allocate a free local port for Astral carrier.');
+      }
       carrierPort = pickedPort;
       if (targetRun != _latestRun) return;
 
