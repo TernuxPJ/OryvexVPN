@@ -52,6 +52,7 @@ jobs:
         working-directory: site/gh-pages-src
         run: |
           npm ci --no-audit --no-fund
+          npm run snapshot || true
           npm run build
           npm run check:assets
 

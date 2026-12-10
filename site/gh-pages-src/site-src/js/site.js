@@ -194,7 +194,9 @@
       ? data.assets.map((a) => ({
           name: a.name || '',
           size: Number(a.size || 0),
-          url: a.browser_download_url || a.url || '',
+          url: a.browser_download_url || a.downloadUrl || a.download_url || a.url || '',
+          downloadUrl: a.browser_download_url || a.downloadUrl || a.download_url || a.url || '',
+          browser_download_url: a.browser_download_url || a.downloadUrl || a.download_url || a.url || '',
         }))
       : [];
     return {
@@ -228,7 +230,7 @@
 
   function pickDownloadAssets(assets) {
     const list = Array.isArray(assets) ? assets : [];
-    const valid = list.filter((a) => a && a.name && safeHref(a.downloadUrl || a.download_url));
+    const valid = list.filter((a) => a && a.name && safeHref(a.downloadUrl || a.download_url || a.browser_download_url || a.url));
     const downloads = valid.filter((a) => !isChecksumOrSource(a.name) && /\.(exe|msi|apk)$/i.test(a.name));
     const checksums = valid.filter((a) => /\.(sha256|sha512|sig|asc)$/i.test(a.name));
     const win = downloads.find((a) => /\.(exe|msi)$/i.test(a.name)) || null;
@@ -969,10 +971,10 @@
     const heroNote = document.getElementById('ox-hero-os-note');
     if (heroBtn) {
       if (os === 'windows' && win) {
-        const href = safeHref(win.downloadUrl || win.download_url);
+        const href = safeHref(win.downloadUrl || win.download_url || win.browser_download_url || win.url);
         if (href) { heroBtn.href = href; heroBtn.textContent = `Download for Windows ${tag ? `(${tag})` : ''}`.trim(); }
       } else if (os === 'android' && android) {
-        const href = safeHref(android.downloadUrl || android.download_url);
+        const href = safeHref(android.downloadUrl || android.download_url || android.browser_download_url || android.url);
         if (href) { heroBtn.href = href; heroBtn.textContent = `Download for Android ${tag ? `(${tag})` : ''}`.trim(); }
       } else {
         heroBtn.href = '/downloads/';
@@ -987,14 +989,14 @@
     const winBtn = document.getElementById('ox-dl-win');
     const winMeta = document.getElementById('ox-dl-win-meta');
     if (winBtn && win) {
-      const href = safeHref(win.downloadUrl || win.download_url);
+      const href = safeHref(win.downloadUrl || win.download_url || win.browser_download_url || win.url);
       if (href) { winBtn.href = href; winBtn.textContent = `Download ${win.name}`; }
       if (winMeta) winMeta.textContent = [tag, fmtBytes(win.size)].filter(Boolean).join(' · ');
     }
     const andBtn = document.getElementById('ox-dl-android');
     const andMeta = document.getElementById('ox-dl-android-meta');
     if (andBtn && android) {
-      const href = safeHref(android.downloadUrl || android.download_url);
+      const href = safeHref(android.downloadUrl || android.download_url || android.browser_download_url || android.url);
       if (href) { andBtn.href = href; andBtn.textContent = `Download ${android.name}`; }
       if (andMeta) andMeta.textContent = [tag, fmtBytes(android.size)].filter(Boolean).join(' · ');
     }
@@ -1003,7 +1005,7 @@
     if (chkList && checksums.length) {
       chkList.innerHTML = '';
       checksums.forEach((c) => {
-        const href = safeHref(c.downloadUrl || c.download_url);
+        const href = safeHref(c.downloadUrl || c.download_url || c.browser_download_url || c.url);
         if (!href) return;
         const a = document.createElement('a');
         a.className = 'btn btn-ghost btn-sm';
@@ -1033,6 +1035,12 @@
     try {
       const res = await fetchJson('/api/boot', { bust: false });
       const data = await readJsonStrict(res);
+      if (!data?.release?.assets || !data.release.assets.length) {
+        const liveRel = await fetchMirrorRelease().catch(() => null);
+        if (liveRel && Array.isArray(liveRel.assets) && liveRel.assets.length) {
+          data.release = liveRel;
+        }
+      }
       writeCachedJson(BOOT_CACHE_KEY, data);
       applyBootPayload(data);
       return;

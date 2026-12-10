@@ -105,7 +105,14 @@ const myipJsHref = `/assets/js/myip.${myipJsHash}.js`;
 const themeInitHash = shortHash(fs.readFileSync(path.join(PUB, 'theme-init.js'), 'utf8'));
 
 const BUILD_DATE = new Date().toISOString().slice(0, 10);
-const LIVE_VER = '…';
+const LIVE_VER = (snapshot?.release?.tag && String(snapshot.release.tag).trim()) || '…';
+const SNAP_ASSETS = Array.isArray(snapshot?.release?.assets) ? snapshot.release.assets : [];
+const _pickSnapAsset = (re) => {
+  const a = SNAP_ASSETS.find((x) => x && x.name && re.test(x.name));
+  return a ? (a.browser_download_url || a.downloadUrl || a.download_url || '') : '';
+};
+const LIVE_WIN_URL = _pickSnapAsset(/\.(exe|msi)$/i) || 'https://github.com/TernuxPJ/OryvexVirtualVP/releases/latest';
+const LIVE_ANDROID_URL = _pickSnapAsset(/arm64.*\.apk$/i) || _pickSnapAsset(/\.apk$/i) || 'https://github.com/TernuxPJ/OryvexVirtualVP/releases/latest';
 
 const outputs = new Map();
 outputs.set(`assets/css/site.${cssHash}.css`, minCss);
@@ -253,7 +260,7 @@ function renderFooter() {
             <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="/faq/">FAQ</a></li>
             <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="/api/changelog.xml">Atom Feed</a></li>
             <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="https://myip.oryvex.top" rel="noopener noreferrer">MyIP Diagnostic</a></li>
-            <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="https://github.com/TernuxPJ/OryvexVPN/releases" rel="noopener noreferrer">GitHub Releases</a></li>
+            <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="https://github.com/TernuxPJ/OryvexVirtualVP/releases" rel="noopener noreferrer">GitHub Releases</a></li>
           </ul>
         </div>
       </div>
@@ -814,7 +821,7 @@ function buildDownloads() {
               <p id="ox-dl-win-meta" class="t-small mono"><span class="skel skel-line-sm" aria-label="Loading"></span></p>
             </div>
             <div class="pt-4">
-              <a id="ox-dl-win" class="btn btn-primary w-full sm:w-auto" href="/download/latest/windows">Download Windows Installer</a>
+              <a id="ox-dl-win" class="btn btn-primary w-full sm:w-auto" href="${esc(LIVE_WIN_URL)}" rel="noopener noreferrer">Download Windows Installer</a>
             </div>
           </article>
           <article class="card justify-between hover:border-brand-border">
@@ -825,7 +832,7 @@ function buildDownloads() {
               <p id="ox-dl-android-meta" class="t-small mono"><span class="skel skel-line-sm" aria-label="Loading"></span></p>
             </div>
             <div class="pt-4">
-              <a id="ox-dl-android" class="btn btn-primary w-full sm:w-auto" href="/download/latest/android">Download Android APK</a>
+              <a id="ox-dl-android" class="btn btn-primary w-full sm:w-auto" href="${esc(LIVE_ANDROID_URL)}" rel="noopener noreferrer">Download Android APK</a>
             </div>
           </article>
         </div>
@@ -840,7 +847,7 @@ function buildDownloads() {
           <p class="t-small max-w-2xl">Checksum manifests are listed separately from installer buttons. Download the SHA-256 file below and compare it against your local binary.</p>
         </div>
         <div id="ox-checksum-list" class="flex flex-wrap gap-3">
-          <a class="btn btn-ghost btn-sm" href="https://github.com/TernuxPJ/OryvexVPN/releases/latest" rel="noopener noreferrer">View SHA-256 checksums on GitHub Releases</a>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/TernuxPJ/OryvexVirtualVP/releases/latest" rel="noopener noreferrer">View SHA-256 checksums on GitHub Releases</a>
         </div>
         <div class="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
           <div class="card">
@@ -863,7 +870,7 @@ function buildDownloads() {
             <thead><tr><th>Platform</th><th>Minimum OS</th><th>Architecture</th><th>Archive</th></tr></thead>
             <tbody>
               <tr><td data-label="Platform" class="font-medium text-ink">Windows</td><td data-label="Minimum OS">Windows 10 (1903+) / 11</td><td data-label="Architecture" class="mono">x86_64</td><td data-label="Archive"><a class="text-brand-ink hover:underline" href="/changelog/">Changelog &amp; history</a></td></tr>
-              <tr><td data-label="Platform" class="font-medium text-ink">Android</td><td data-label="Minimum OS">Android 7.0 (API 24+)</td><td data-label="Architecture" class="mono">arm64-v8a / armeabi-v7a</td><td data-label="Archive"><a class="text-brand-ink hover:underline" href="https://github.com/TernuxPJ/OryvexVPN/releases" rel="noopener noreferrer">All GitHub Releases</a></td></tr>
+              <tr><td data-label="Platform" class="font-medium text-ink">Android</td><td data-label="Minimum OS">Android 7.0 (API 24+)</td><td data-label="Architecture" class="mono">arm64-v8a / armeabi-v7a</td><td data-label="Archive"><a class="text-brand-ink hover:underline" href="https://github.com/TernuxPJ/OryvexVirtualVP/releases" rel="noopener noreferrer">All GitHub Releases</a></td></tr>
             </tbody>
           </table>
         </div>
@@ -1371,7 +1378,7 @@ function buildAbout() {
           <h2 class="t-h2" data-setting="creator_name" dir="auto">Built by Muvixo</h2>
           <p class="t-lead" data-setting="creator_bio" dir="auto">Independent privacy engineering focused on reliable, privacy-first tools for users behind restrictive firewalls.</p>
           <div class="mt-2 flex flex-wrap gap-3">
-            <a class="btn btn-primary" href="https://github.com/TernuxPJ/OryvexVPN/releases" rel="noopener noreferrer">GitHub Releases</a>
+            <a class="btn btn-primary" href="https://github.com/TernuxPJ/OryvexVirtualVP/releases" rel="noopener noreferrer">GitHub Releases</a>
             <a class="btn btn-ghost" href="/downloads/">Download Client</a>
           </div>
         </div>
@@ -1629,14 +1636,21 @@ function buildStaticApiAndRepoMirror() {
   const tag = String(snapRel.tag || (changelogs[0] ? `v${changelogs[0].version}` : '')).trim();
   const mirrorRepo = 'TernuxPJ/OryvexVirtualVP';
   const releaseAssets = Array.isArray(snapRel.assets)
-    ? snapRel.assets.map((a) => ({
-        id: a.id || 0,
-        name: a.name || '',
-        size: a.size || 0,
-        browser_download_url:
+    ? snapRel.assets.map((a) => {
+        const dlUrl =
           a.browser_download_url ||
-          (tag && a.name ? `https://github.com/${mirrorRepo}/releases/download/${tag}/${a.name}` : ''),
-      }))
+          a.downloadUrl ||
+          a.download_url ||
+          (tag && a.name ? `https://github.com/${mirrorRepo}/releases/download/${tag}/${a.name}` : '');
+        return {
+          id: a.id || 0,
+          name: a.name || '',
+          size: a.size || 0,
+          downloadUrl: dlUrl,
+          download_url: dlUrl,
+          browser_download_url: dlUrl,
+        };
+      })
     : [];
   const releaseObj = {
     ok: true,
