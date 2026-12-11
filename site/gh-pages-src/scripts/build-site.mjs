@@ -1468,7 +1468,7 @@ function buildMyIp() {
     domain: ORIGIN,
     hosting: 'GitHub Pages (zero Cloudflare Worker)',
     flags_base_url: `${ORIGIN}/assets/flags/`,
-        providers: [
+    providers: [
       { id: 'seeip', name: 'SeeIP GeoIP', host: 'api.seeip.org', path: '/geoip', url: 'https://api.seeip.org/geoip', cors: true, key_required: false },
       { id: 'ipquery', name: 'IPQuery', host: 'api.ipquery.io', path: '/?format=json', url: 'https://api.ipquery.io/?format=json', cors: true, key_required: false },
       { id: 'ipwhois', name: 'ipwho.is', host: 'ipwho.is', path: '/', url: 'https://ipwho.is/', cors: true, key_required: false },
@@ -1484,168 +1484,113 @@ function buildMyIp() {
   outputs.set('api/providers.json', providersJson);
 
   const dashboardBody = `
-  <section id="myip-root" data-myip-mode="dashboard" class="max-w-5xl mx-auto px-4 sm:px-6 pt-12 pb-20">
-    <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8">
-      <div>
-        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs font-mono text-sky-300 mb-3">
-          <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
-          <span id="myip-status-pill">Detecting IP &amp; GeoIP…</span>
-        </div>
-        <h1 class="text-3xl sm:text-4xl font-semibold tracking-tight text-white">Your IP &amp; Connection</h1>
-        <p class="mt-2 text-sm text-zinc-400">Live IPv4, IPv6, country flag, city, ISP, ASN, and WebRTC check — zero server logging.</p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <button id="myip-refresh-btn" type="button" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition">Refresh</button>
-        <button id="myip-copy-ip-btn" type="button" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm font-medium transition">Copy IP</button>
-        <a href="/myip/api/" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 text-sm font-medium transition">JSON API</a>
-      </div>
-    </div>
-
-    <!-- Primary Public IP + Country Flag Banner -->
-    <div class="rounded-2xl bg-zinc-950/90 border border-white/10 p-6 sm:p-8 mb-6">
-      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
-        <div>
-          <div class="text-xs uppercase tracking-wider text-zinc-400 font-medium">Public IP Address</div>
-          <div id="myip-main-ip" class="mt-1.5 text-2xl sm:text-4xl font-mono font-semibold text-white break-all">Detecting…</div>
-        </div>
-        <div class="flex items-center gap-3.5 px-4 py-3 rounded-xl bg-white/5 border border-white/10">
-          <img id="myip-flag" src="/assets/flags/us.png" alt="Country flag" class="hidden h-7 w-10 rounded border border-white/15 object-cover shrink-0">
-          <div>
-            <div class="text-xs uppercase tracking-wider text-zinc-400">Country</div>
-            <div id="myip-country" class="text-base font-semibold text-white">Detecting…</div>
+    <div id="myip-root" data-myip-mode="dashboard">
+      <section class="py-12 sm:py-16">
+        <div class="wrap">
+          <div class="mb-8 flex flex-col items-start gap-3">
+            <span class="pill pill-brand"><span class="dot" aria-hidden="true"></span><span id="myip-status-pill">Checking connection…</span></span>
+            <h1 class="t-h1">MyIP Edge Diagnostic</h1>
+            <p class="t-lead">Instant diagnostic for your public IPv4/IPv6 address, country flag, city, ISP/ASN, timezone, and WebRTC status — zero server logging.</p>
+          </div>
+          <div class="card items-start gap-5 border-line bg-surface-1 p-7 sm:p-10">
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="t-cap">Public IP Address</span>
+              <span class="inline-flex items-center gap-2 rounded-pill border border-line bg-surface-2 px-3 py-0.5 text-xs font-medium text-ink">
+                <img id="myip-flag" src="/assets/flags/us.png" alt="Country flag" class="hidden h-5 w-7 rounded-md object-cover" width="24" height="16">
+                <span id="myip-country">Detecting…</span>
+              </span>
+            </div>
+            <div id="myip-main-ip" class="font-mono text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-ink break-all">Checking…</div>
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+              <button type="button" id="myip-copy-ip-btn" class="btn btn-primary">Copy IP</button>
+              <button type="button" id="myip-refresh-btn" class="btn btn-secondary">Recheck</button>
+              <a class="btn btn-ghost" href="/myip/api/">JSON API</a>
+              <a class="btn btn-ghost" href="/downloads/">Download OryvexVPN</a>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
+
+      <section class="py-6 sm:py-10">
+        <div class="wrap grid grid-cols-1 gap-6 md:grid-cols-2">
+          <article class="card">
+            <span class="t-cap">Location</span>
+            <h2 class="t-h3">Country, City &amp; Coordinates</h2>
+            <p class="font-display text-lg font-semibold text-ink"><span id="myip-city">—</span>, <span id="myip-region">—</span> <span class="text-muted text-sm" id="myip-postal"></span></p>
+            <p class="t-small mono">Timezone: <span id="myip-timezone">—</span> · <span id="myip-coords">—</span></p>
+            <p class="t-small">Currency &amp; Dial: <span id="myip-currency">—</span> · <span id="myip-calling">—</span></p>
+          </article>
+
+          <article class="card">
+            <span class="t-cap">Network</span>
+            <h2 class="t-h3">ISP / ASN &amp; Reverse PTR</h2>
+            <p class="font-display text-lg font-semibold text-ink"><span id="myip-isp">—</span> · <span id="myip-asn">—</span></p>
+            <p class="t-small">Organization: <span id="myip-org">—</span></p>
+            <p class="t-small mono break-all">PTR: <span id="myip-ptr">—</span> · Source: <span id="myip-source">—</span></p>
+          </article>
+
+          <article class="card">
+            <span class="t-cap">Dual-Stack</span>
+            <h2 class="t-h3">IPv4 &amp; IPv6 Detection</h2>
+            <p class="font-display text-lg font-semibold text-ink">Active: <span id="myip-version">—</span></p>
+            <p class="t-small mono break-all">IPv4: <span id="myip-ipv4">—</span></p>
+            <p class="t-small mono break-all">IPv6: <span id="myip-ipv6">—</span></p>
+          </article>
+
+          <article class="card">
+            <span class="t-cap">Privacy &amp; Client</span>
+            <h2 class="t-h3">WebRTC Leak &amp; Browser</h2>
+            <p class="font-display text-lg font-semibold text-ink" id="myip-webrtc">Checking…</p>
+            <p class="t-small">Network Type: <span id="myip-security">—</span></p>
+            <p id="myip-ua" class="t-small break-words text-muted">—</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="py-6 sm:py-10">
+        <div class="wrap">
+          <div class="card">
+            <h2 class="t-h3">Privacy notice</h2>
+            <p class="t-small">All IP, dual-stack, and GeoIP checks run directly from your browser with zero server-side logging and zero Cloudflare Worker dependency. See our <a class="text-brand-ink hover:underline" href="/privacy/">Privacy Policy</a> for details.</p>
+          </div>
+        </div>
+      </section>
     </div>
-
-    <!-- 4 Focused Parameter Cards -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-      <!-- Dual-Stack -->
-      <div class="rounded-2xl bg-zinc-950/80 border border-white/10 p-6">
-        <h2 class="text-sm font-semibold uppercase tracking-wider text-sky-400 mb-4">Dual-Stack (IPv4 &amp; IPv6)</h2>
-        <dl class="space-y-3 text-sm">
-          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
-            <dt class="text-zinc-400">IPv4 Address</dt>
-            <dd id="myip-ipv4" class="font-mono text-white text-right break-all">—</dd>
-          </div>
-          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
-            <dt class="text-zinc-400">IPv6 Address</dt>
-            <dd id="myip-ipv6" class="font-mono text-white text-right break-all">—</dd>
-          </div>
-          <div class="flex items-center justify-between gap-4">
-            <dt class="text-zinc-400">Active Protocol</dt>
-            <dd id="myip-version" class="font-mono text-zinc-200 text-right">—</dd>
-          </div>
-        </dl>
-      </div>
-
-      <!-- Location -->
-      <div class="rounded-2xl bg-zinc-950/80 border border-white/10 p-6">
-        <h2 class="text-sm font-semibold uppercase tracking-wider text-sky-400 mb-4">Location Details</h2>
-        <dl class="space-y-3 text-sm">
-          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
-            <dt class="text-zinc-400">City</dt>
-            <dd id="myip-city" class="text-white font-medium text-right">—</dd>
-          </div>
-          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
-            <dt class="text-zinc-400">Region / Postal</dt>
-            <dd class="text-zinc-200 text-right"><span id="myip-region">—</span> · <span id="myip-postal">—</span></dd>
-          </div>
-          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
-            <dt class="text-zinc-400">Timezone</dt>
-            <dd id="myip-timezone" class="font-mono text-zinc-200 text-right">—</dd>
-          </div>
-          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
-            <dt class="text-zinc-400">Coordinates</dt>
-            <dd id="myip-coords" class="font-mono text-zinc-200 text-right">—</dd>
-          </div>
-          <div class="flex items-center justify-between gap-4">
-            <dt class="text-zinc-400">Currency / Dial</dt>
-            <dd class="text-zinc-200 text-right"><span id="myip-currency">—</span> · <span id="myip-calling">—</span></dd>
-          </div>
-        </dl>
-      </div>
-
-      <!-- Network & ISP -->
-      <div class="rounded-2xl bg-zinc-950/80 border border-white/10 p-6">
-        <h2 class="text-sm font-semibold uppercase tracking-wider text-sky-400 mb-4">Network &amp; ISP</h2>
-        <dl class="space-y-3 text-sm">
-          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
-            <dt class="text-zinc-400">ISP</dt>
-            <dd id="myip-isp" class="text-white font-medium text-right">—</dd>
-          </div>
-          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
-            <dt class="text-zinc-400">Organization</dt>
-            <dd id="myip-org" class="text-zinc-200 text-right">—</dd>
-          </div>
-          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
-            <dt class="text-zinc-400">ASN</dt>
-            <dd id="myip-asn" class="font-mono text-zinc-200 text-right">—</dd>
-          </div>
-          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
-            <dt class="text-zinc-400">Reverse PTR</dt>
-            <dd id="myip-ptr" class="font-mono text-zinc-300 text-right break-all">—</dd>
-          </div>
-          <div class="flex items-center justify-between gap-4">
-            <dt class="text-zinc-400">GeoIP Source</dt>
-            <dd id="myip-source" class="text-zinc-300 text-right">—</dd>
-          </div>
-        </dl>
-      </div>
-
-      <!-- Privacy & WebRTC -->
-      <div class="rounded-2xl bg-zinc-950/80 border border-white/10 p-6">
-        <h2 class="text-sm font-semibold uppercase tracking-wider text-sky-400 mb-4">Privacy &amp; Client</h2>
-        <dl class="space-y-3 text-sm">
-          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
-            <dt class="text-zinc-400">WebRTC ICE IP</dt>
-            <dd id="myip-webrtc" class="font-mono text-zinc-200 text-right break-all">Checking…</dd>
-          </div>
-          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
-            <dt class="text-zinc-400">Network Type</dt>
-            <dd id="myip-security" class="text-zinc-200 text-right">—</dd>
-          </div>
-          <div class="pt-1">
-            <dt class="text-zinc-400 mb-1">User-Agent</dt>
-            <dd id="myip-ua" class="font-mono text-xs text-zinc-400 break-all">—</dd>
-          </div>
-        </dl>
-      </div>
-    </div>
-  </section>
-  ${myipScriptTag}
+    ${myipScriptTag}
   `;
 
   outputs.set(
     'myip/index.html',
     renderLayout({
-      title: 'My IP & Connection · OryvexVPN',
-      description: 'Instant IPv4, IPv6, country flag, city, ISP, ASN, and WebRTC check hosted on GitHub Pages with zero tracking.',
+      title: 'MyIP Diagnostic — What is my IP · OryvexVPN',
+      description: 'Check your public IPv4/IPv6 address, country flag, city, ISP/ASN, timezone, and WebRTC status with OryvexVPN MyIP.',
       urlPath: '/myip/',
       bodyHtml: dashboardBody,
     })
   );
 
   const apiBody = `
-  <section id="myip-root" data-myip-mode="api" class="max-w-4xl mx-auto px-4 sm:px-6 pt-12 pb-20">
-    <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
-      <div>
-        <div id="myip-api-status" class="text-xs font-mono text-sky-300 mb-2">Loading live JSON…</div>
-        <h1 class="text-2xl sm:text-3xl font-semibold text-white">Live MyIP JSON API</h1>
-        <p class="mt-1.5 text-sm text-zinc-400">Normalized visitor IP, country flag URL, dual-stack IPv4/IPv6, city, ISP, and ASN payload.</p>
+    <section id="myip-root" data-myip-mode="api" class="py-12 sm:py-16">
+      <div class="wrap">
+        <div class="mb-8 flex flex-col items-start gap-3">
+          <span class="pill pill-brand"><span class="dot" aria-hidden="true"></span><span id="myip-api-status">Loading live JSON…</span></span>
+          <h1 class="t-h1">Live MyIP JSON API</h1>
+          <p class="t-lead">Normalized visitor IP, country flag URL, dual-stack IPv4/IPv6, city, ISP, and ASN payload.</p>
+        </div>
+        <div class="card gap-5">
+          <div class="flex flex-wrap items-center gap-3">
+            <a class="btn btn-secondary btn-sm" href="/myip/">Back to MyIP</a>
+            <button id="myip-api-refresh-btn" type="button" class="btn btn-primary btn-sm">Refresh</button>
+            <button id="myip-api-copy-btn" type="button" class="btn btn-secondary btn-sm">Copy JSON</button>
+            <button id="myip-api-download-btn" type="button" class="btn btn-ghost btn-sm">Download .json</button>
+            <a class="btn btn-ghost btn-sm" href="/myip/api/?format=raw">Raw View</a>
+            <a class="btn btn-ghost btn-sm" href="/myip/api/providers.json">providers.json</a>
+          </div>
+          <pre id="myip-json-pre" class="overflow-x-auto rounded-ctrl border border-line bg-surface-2 p-5 font-mono text-xs sm:text-sm text-ink">{}</pre>
+        </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <a href="/myip/" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm transition">My IP View</a>
-        <button id="myip-api-refresh-btn" type="button" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition">Refresh</button>
-        <button id="myip-api-copy-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm transition">Copy JSON</button>
-        <button id="myip-api-download-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm transition">Download .json</button>
-        <a href="/myip/api/?format=raw" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm transition">Raw View</a>
-        <a href="/myip/api/providers.json" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm transition">providers.json</a>
-      </div>
-    </div>
-    <pre id="myip-json-pre" class="rounded-2xl bg-zinc-950 border border-white/10 p-5 text-xs sm:text-sm font-mono text-sky-200 overflow-x-auto leading-relaxed">{}</pre>
-  </section>
-  ${myipScriptTag}
+    </section>
+    ${myipScriptTag}
   `;
 
   outputs.set(

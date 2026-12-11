@@ -111,25 +111,27 @@
   <main id="main-content" class="min-h-[60vh]">
     
     
-  <section id="myip-root" data-myip-mode="api" class="max-w-4xl mx-auto px-4 sm:px-6 pt-12 pb-20">
-    <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
-      <div>
-        <div id="myip-api-status" class="text-xs font-mono text-sky-300 mb-2">Loading live JSON…</div>
-        <h1 class="text-2xl sm:text-3xl font-semibold text-white">Live MyIP JSON API</h1>
-        <p class="mt-1.5 text-sm text-zinc-400">Normalized visitor IP, country flag URL, dual-stack IPv4/IPv6, city, ISP, and ASN payload.</p>
+    <section id="myip-root" data-myip-mode="api" class="py-12 sm:py-16">
+      <div class="wrap">
+        <div class="mb-8 flex flex-col items-start gap-3">
+          <span class="pill pill-brand"><span class="dot" aria-hidden="true"></span><span id="myip-api-status">Loading live JSON…</span></span>
+          <h1 class="t-h1">Live MyIP JSON API</h1>
+          <p class="t-lead">Normalized visitor IP, country flag URL, dual-stack IPv4/IPv6, city, ISP, and ASN payload.</p>
+        </div>
+        <div class="card gap-5">
+          <div class="flex flex-wrap items-center gap-3">
+            <a class="btn btn-secondary btn-sm" href="/myip/">Back to MyIP</a>
+            <button id="myip-api-refresh-btn" type="button" class="btn btn-primary btn-sm">Refresh</button>
+            <button id="myip-api-copy-btn" type="button" class="btn btn-secondary btn-sm">Copy JSON</button>
+            <button id="myip-api-download-btn" type="button" class="btn btn-ghost btn-sm">Download .json</button>
+            <a class="btn btn-ghost btn-sm" href="/myip/api/?format=raw">Raw View</a>
+            <a class="btn btn-ghost btn-sm" href="/myip/api/providers.json">providers.json</a>
+          </div>
+          <pre id="myip-json-pre" class="overflow-x-auto rounded-ctrl border border-line bg-surface-2 p-5 font-mono text-xs sm:text-sm text-ink">{}</pre>
+        </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <a href="/myip/" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm transition">My IP View</a>
-        <button id="myip-api-refresh-btn" type="button" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition">Refresh</button>
-        <button id="myip-api-copy-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm transition">Copy JSON</button>
-        <button id="myip-api-download-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm transition">Download .json</button>
-        <a href="/myip/api/?format=raw" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm transition">Raw View</a>
-        <a href="/myip/api/providers.json" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm transition">providers.json</a>
-      </div>
-    </div>
-    <pre id="myip-json-pre" class="rounded-2xl bg-zinc-950 border border-white/10 p-5 text-xs sm:text-sm font-mono text-sky-200 overflow-x-auto leading-relaxed">{}</pre>
-  </section>
-  <script src="/assets/js/myip.59694d70e4.js" defer></script>
+    </section>
+    <script src="/assets/js/myip.59694d70e4.js" defer></script>
   
   </main>
   
