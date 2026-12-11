@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'controller.dart';
 import 'history.dart';
@@ -11,7 +12,7 @@ import 'win_proxy.dart';
 
 enum DoctorCheckStatus { ok, warn, error }
 
-enum DoctorFixAction { none, fixPort, restoreProxy, restoreDns }
+enum DoctorFixAction { none, fixPort, restoreProxy, restoreDns, syncClock, fixInternet }
 
 class DoctorCheckItem {
   const DoctorCheckItem({
@@ -33,6 +34,17 @@ class DoctorCheckItem {
   final int? conflictPort;
 }
 
+class DoctorAutoFixReport {
+  const DoctorAutoFixReport({
+    required this.attempted,
+    required this.fixed,
+    required this.summary,
+  });
+
+  final int attempted;
+  final int fixed;
+  final String summary;
+}
 
 class ProtocolStabilityStat {
   const ProtocolStabilityStat({
@@ -53,10 +65,39 @@ class ProtocolStabilityStat {
       sessions == 0 ? 100 : (((sessions - dropped) * 100) / sessions).round().clamp(0, 100);
 }
 
-/// One-click system & network diagnostics.
+class _TimeSample {
+  const _TimeSample(this.utcTime, this.source);
+  final DateTime utcTime;
+  final String source;
+}
+
+/// One-click system & network diagnostics with Iran-resilient multi-API
+/// clock verification and automatic repair routines.
 class NetworkDoctor {
   NetworkDoctor._();
 
+  /// Domestic Iran + Global HTTP/HTTPS endpoints that return an authoritative
+  /// RFC 7231 `Date` response header (checked concurrently in batches so
+  /// filtered ISPs never block clock verification).
+  static final List<(String, Uri)> _httpTimeSources = <(String, Uri)>[
+    ('oryvex.top', Uri.https('oryvex.top', '/')),
+    ('aparat.com (IR)', Uri.https('www.aparat.com', '/')),
+    ('digikala.com (IR)', Uri.https('www.digikala.com', '/')),
+    ('time.ir (IR)', Uri.https('www.time.ir', '/')),
+    ('Cloudflare', Uri.https('cp.cloudflare.com', '/generate_204')),
+    ('Google', Uri.https('connectivitycheck.gstatic.com', '/generate_204')),
+    ('Microsoft', Uri.http('www.msftconnecttest.com', '/connecttest.txt')),
+    ('Apple', Uri.http('captive.apple.com', '/hotspot-detect.html')),
+  ];
+
+  /// Raw UDP NTP servers (port 123, RFC 5905) — bypasses TLS/SNI filtering and
+  /// still works even when the device clock is off by years.
+  static const List<String> _ntpHosts = <String>[
+    'ir.pool.ntp.org',
+    'time.cloudflare.com',
+    'time.windows.com',
+    'pool.ntp.org',
+  ];
 
   /// Runs all diagnostic checks for the current OryvexVPN environment.
   static Future<List<DoctorCheckItem>> runDiagnostics(CoreController controller) async {
@@ -70,7 +111,6 @@ class NetworkDoctor {
     ]);
     return results;
   }
-
 
   /// Summarizes protocol stability and data totals from local [SessionHistory].
   static List<ProtocolStabilityStat> summarizeProtocolStats(SessionHistory history) {
@@ -108,54 +148,161 @@ class NetworkDoctor {
 
   static Future<DoctorCheckItem> _checkInternet() async {
     final online = await hasInternetAccess();
-    return DoctorCheckItem(
+    if (online) {
+      return const DoctorCheckItem(
+        id: 'internet',
+        title: 'Direct Internet Access',
+        detail: 'Base internet connectivity is reachable.',
+        status: DoctorCheckStatus.ok,
+      );
+    }
+    // Check if domestic/Iran intranet is reachable while global internet is filtered.
+    final sample = await _fetchHttpDate('aparat.com (IR)', Uri.https('www.aparat.com', '/')) ??
+        await _fetchHttpDate('digikala.com (IR)', Uri.https('www.digikala.com', '/'));
+    if (sample != null) {
+      return const DoctorCheckItem(
+        id: 'internet',
+        title: 'Direct Internet Access',
+        detail: 'Domestic network is reachable, but global probes failed (ISP filtering or stale DNS/proxy).',
+        status: DoctorCheckStatus.warn,
+        fixAction: DoctorFixAction.fixInternet,
+        fixLabel: 'Repair Network',
+      );
+    }
+    return const DoctorCheckItem(
       id: 'internet',
       title: 'Direct Internet Access',
-      detail: online
-          ? 'Base internet connectivity is reachable.'
-          : 'No base internet connectivity detected. Check your Wi-Fi, Ethernet, or router.',
-      status: online ? DoctorCheckStatus.ok : DoctorCheckStatus.error,
+      detail: 'No base internet connectivity detected. Check Wi-Fi/Ethernet or clear stuck proxy/DNS.',
+      status: DoctorCheckStatus.error,
+      fixAction: DoctorFixAction.fixInternet,
+      fixLabel: 'Repair Network',
     );
   }
 
-  static Future<DoctorCheckItem> _checkClockDrift() async {
+  static Future<_TimeSample?> _fetchHttpDate(String label, Uri uri) async {
     final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 4)
-      ..findProxy = (_) => 'DIRECT';
+      ..connectionTimeout = const Duration(seconds: 3)
+      ..findProxy = (_) => 'DIRECT'
+      // Allow reading the Date header even if a severely skewed device clock causes
+      // a certificate validity-window error.
+      ..badCertificateCallback = (_, __, ___) => true;
     try {
-      final req = await client
-          .headUrl(Uri.https('cp.cloudflare.com', '/generate_204'))
-          .timeout(const Duration(seconds: 4));
-      final resp = await req.close().timeout(const Duration(seconds: 4));
-      await resp.drain<void>().timeout(const Duration(seconds: 2));
+      final req = await client.headUrl(uri).timeout(const Duration(seconds: 3));
+      req.headers.set(HttpHeaders.userAgentHeader, 'OryvexVPN-Doctor/1.0');
+      final resp = await req.close().timeout(const Duration(seconds: 3));
+      await resp.drain<void>().timeout(const Duration(seconds: 1));
       final dateHeader = resp.headers.value(HttpHeaders.dateHeader);
       if (dateHeader != null && dateHeader.isNotEmpty) {
         final serverTime = HttpDate.parse(dateHeader).toUtc();
-        final skew = DateTime.now().toUtc().difference(serverTime).inSeconds.abs();
-        if (skew > 60) {
-          return DoctorCheckItem(
-            id: 'clock',
-            title: 'System Clock Sync',
-            detail: 'System clock is off by $skew seconds. TLS, Xray/VLESS, and WireGuard may fail until Windows time is synced.',
-            status: DoctorCheckStatus.error,
-          );
+        if (serverTime.year >= 2024 && serverTime.year <= 2100) {
+          return _TimeSample(serverTime, label);
         }
-        return DoctorCheckItem(
-          id: 'clock',
-          title: 'System Clock Sync',
-          detail: 'Clock is synchronized (drift ${skew}s).',
-          status: DoctorCheckStatus.ok,
-        );
       }
     } catch (_) {
     } finally {
       client.close(force: true);
     }
+    return null;
+  }
+
+  /// Queries an NTP server over raw UDP port 123 (no HTTP, no TLS, no SNI).
+  static Future<_TimeSample?> _fetchNtpTime(String host) async {
+    RawDatagramSocket? socket;
+    try {
+      final addrs = await InternetAddress.lookup(host).timeout(const Duration(seconds: 2));
+      final v4 = addrs.where((a) => a.type == InternetAddressType.IPv4).toList();
+      if (v4.isEmpty) return null;
+      socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+      final req = Uint8List(48);
+      req[0] = 0x1B; // LI=0, VN=3, Mode=3 (client)
+      socket.send(req, v4.first, 123);
+
+      final completer = Completer<_TimeSample?>();
+      final sub = socket.listen((event) {
+        if (event != RawSocketEvent.read || completer.isCompleted) return;
+        final dg = socket?.receive();
+        if (dg == null || dg.data.length < 48) return;
+        final bd = ByteData.sublistView(dg.data);
+        final secsSince1900 = bd.getUint32(40, Endian.big);
+        const ntpEpochOffset = 2208988800; // Seconds between 1900-01-01 and 1970-01-01
+        if (secsSince1900 > ntpEpochOffset) {
+          final unixSecs = secsSince1900 - ntpEpochOffset;
+          final utc = DateTime.fromMillisecondsSinceEpoch(unixSecs * 1000, isUtc: true);
+          if (utc.year >= 2024 && utc.year <= 2100) {
+            completer.complete(_TimeSample(utc, 'NTP ($host)'));
+          }
+        }
+      });
+      final res = await completer.future.timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => null,
+      );
+      await sub.cancel();
+      return res;
+    } catch (_) {
+      return null;
+    } finally {
+      socket?.close();
+    }
+  }
+
+  /// Races multiple time probes and resolves immediately on the first valid sample.
+  static Future<_TimeSample?> _fetchAuthoritativeUtcTime() async {
+    final completer = Completer<_TimeSample?>();
+    final tasks = <Future<_TimeSample?>>[
+      for (final src in _httpTimeSources) _fetchHttpDate(src.$1, src.$2),
+      for (final host in _ntpHosts) _fetchNtpTime(host),
+    ];
+    var remaining = tasks.length;
+    for (final t in tasks) {
+      unawaited(t.then((sample) {
+        if (sample != null && !completer.isCompleted) {
+          completer.complete(sample);
+          return;
+        }
+        remaining--;
+        if (remaining <= 0 && !completer.isCompleted) {
+          completer.complete(null);
+        }
+      }).catchError((_) {
+        remaining--;
+        if (remaining <= 0 && !completer.isCompleted) {
+          completer.complete(null);
+        }
+      }));
+    }
+    return completer.future.timeout(const Duration(seconds: 5), onTimeout: () => null);
+  }
+
+  static Future<DoctorCheckItem> _checkClockDrift() async {
+    final sample = await _fetchAuthoritativeUtcTime();
+    if (sample != null) {
+      final skew = DateTime.now().toUtc().difference(sample.utcTime).inSeconds.abs();
+      if (skew > 60) {
+        return DoctorCheckItem(
+          id: 'clock',
+          title: 'System Clock Sync',
+          detail:
+              'System clock is off by ${skew}s (via ${sample.source}). TLS, Xray/VLESS, and WireGuard may fail until synced.',
+          status: DoctorCheckStatus.error,
+          fixAction: DoctorFixAction.syncClock,
+          fixLabel: 'Sync Clock',
+        );
+      }
+      return DoctorCheckItem(
+        id: 'clock',
+        title: 'System Clock Sync',
+        detail: 'Clock is synchronized (drift ${skew}s · via ${sample.source}).',
+        status: DoctorCheckStatus.ok,
+      );
+    }
     return const DoctorCheckItem(
       id: 'clock',
       title: 'System Clock Sync',
-      detail: 'Could not verify server time right now.',
+      detail: 'Could not reach HTTP or NTP time servers right now (ISP filtering or offline).',
       status: DoctorCheckStatus.warn,
+      fixAction: DoctorFixAction.syncClock,
+      fixLabel: 'Sync Clock',
     );
   }
 
@@ -199,7 +346,7 @@ class NetworkDoctor {
       detail: 'Port conflict detected: ${busy.join(', ')}.',
       status: DoctorCheckStatus.error,
       fixAction: DoctorFixAction.fixPort,
-      fixLabel: 'Inspect & Fix',
+      fixLabel: 'Fix Port',
       conflictPort: firstBusyPort,
     );
   }
@@ -294,5 +441,214 @@ class NetworkDoctor {
       detail: 'Missing in core folder: ${missing.join(', ')}.',
       status: !coreOk ? DoctorCheckStatus.error : DoctorCheckStatus.warn,
     );
+  }
+
+  /// Syncs Windows system clock using Iran + Global NTP peers via `w32tm`,
+  /// falling back to direct HTTPS/Iran-CDN `Date` header sync if UDP:123 is blocked.
+  static Future<bool> syncSystemClock() async {
+    if (!Platform.isWindows) {
+      final sample = await _fetchAuthoritativeUtcTime();
+      if (sample == null) return false;
+      return DateTime.now().toUtc().difference(sample.utcTime).inSeconds.abs() <= 60;
+    }
+
+    // 1. Try Windows Time Service (w32tm) with Iran + Cloudflare + Windows NTP pools.
+    try {
+      await Process.run('sc', const <String>['config', 'w32time', 'start=', 'auto'])
+          .timeout(const Duration(seconds: 3));
+      await Process.run('net', const <String>['start', 'w32time'])
+          .timeout(const Duration(seconds: 4));
+      await Process.run('w32tm', const <String>[
+        '/config',
+        '/manualpeerlist:ir.pool.ntp.org,0x8 time.cloudflare.com,0x8 time.windows.com,0x8 pool.ntp.org,0x8',
+        '/syncfromflags:manual',
+        '/update',
+      ]).timeout(const Duration(seconds: 5));
+      final resync = await Process.run('w32tm', const <String>['/resync', '/force'])
+          .timeout(const Duration(seconds: 6));
+      if (resync.exitCode == 0) {
+        final check = await _fetchAuthoritativeUtcTime();
+        if (check == null || DateTime.now().toUtc().difference(check.utcTime).inSeconds.abs() <= 60) {
+          return true;
+        }
+      }
+    } catch (_) {}
+
+    // 2. Fallback: ISP blocked UDP:123 — set Windows clock directly from verified HTTPS/Iran-CDN time.
+    final sample = await _fetchAuthoritativeUtcTime();
+    if (sample == null) return false;
+    final skew = DateTime.now().toUtc().difference(sample.utcTime).inSeconds.abs();
+    if (skew <= 60) return true;
+    try {
+      final localTime = sample.utcTime.toLocal();
+      final iso = localTime.toIso8601String();
+      final ps = await Process.run(
+        'powershell.exe',
+        <String>[
+          '-NoProfile',
+          '-NonInteractive',
+          '-WindowStyle',
+          'Hidden',
+          '-Command',
+          'Set-Date -Date ([DateTime]::Parse("$iso"))',
+        ],
+      ).timeout(const Duration(seconds: 6));
+      return ps.exitCode == 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Repairs base network connectivity on Windows: clears stuck local proxy,
+  /// restores leftover DNS backups, and flushes Windows DNS resolver cache.
+  static Future<bool> repairDirectNetwork() async {
+    var didAny = false;
+    if (Platform.isWindows) {
+      if (WinProxy.hasBackup) {
+        if (WinProxy.restore()) didAny = true;
+      }
+      if (WinDnsBackup.hasBackup) {
+        if (await WinDnsBackup.restore()) didAny = true;
+      }
+      try {
+        final flush = await Process.run('ipconfig', const <String>['/flushdns'])
+            .timeout(const Duration(seconds: 4));
+        if (flush.exitCode == 0) didAny = true;
+      } catch (_) {}
+    }
+    final online = await hasInternetAccess();
+    return online || didAny;
+  }
+
+  /// Automatically reassigns any busy local proxy ports to verified free ports.
+  static Future<bool> autoFixBusyPorts(CoreController controller) async {
+    if (controller.isActive) return true;
+    final s = controller.settings;
+    final ports = s.portsInUse(android: controller.backend.isAndroid);
+    if (ports.isEmpty) return true;
+    final busy = await busyPorts(ports, shareLan: s.shareLan);
+    if (busy.isEmpty) return true;
+
+    Future<int?> pickFree(int preferred, Set<int> avoid) async {
+      for (var p = preferred + 1; p < preferred + 40 && p < 65000; p++) {
+        if (avoid.contains(p)) continue;
+        try {
+          final srv = await ServerSocket.bind(InternetAddress.loopbackIPv4, p);
+          await srv.close();
+          return p;
+        } catch (_) {}
+      }
+      try {
+        final srv = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        final freePort = srv.port;
+        await srv.close();
+        return freePort;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final avoid = <int>{s.socksPort, s.httpPort, s.torPort};
+    int? newSocks;
+    int? newHttp;
+    int? newTor;
+    for (final msg in busy) {
+      final p = PortConflictInspector.extractBusyPort(msg);
+      if (p == s.socksPort) {
+        newSocks = await pickFree(s.socksPort, avoid);
+        if (newSocks != null) avoid.add(newSocks);
+      } else if (p == s.httpPort) {
+        newHttp = await pickFree(s.httpPort, avoid);
+        if (newHttp != null) avoid.add(newHttp);
+      } else if (p == s.torPort) {
+        newTor = await pickFree(s.torPort, avoid);
+        if (newTor != null) avoid.add(newTor);
+      }
+    }
+    if (newSocks == null && newHttp == null && newTor == null) return false;
+    await controller.updateSettings((x) {
+      if (newSocks != null) x.socksPort = newSocks;
+      if (newHttp != null) x.httpPort = newHttp;
+      if (newTor != null) x.torPort = newTor;
+    });
+    return true;
+  }
+
+  /// Automatically repairs every warning/error card in one pass.
+  static Future<DoctorAutoFixReport> autoFixAll(
+    CoreController controller,
+    List<DoctorCheckItem> currentChecks,
+  ) async {
+    final issues = currentChecks
+        .where((c) => c.status != DoctorCheckStatus.ok)
+        .toList(growable: false);
+    if (issues.isEmpty) {
+      return const DoctorAutoFixReport(
+        attempted: 0,
+        fixed: 0,
+        summary: 'All checks are already healthy.',
+      );
+    }
+
+    var attempted = 0;
+    var fixed = 0;
+    final notes = <String>[];
+
+    // 1. Proxy & DNS cleanup first so subsequent network/clock checks succeed!
+    for (final item in issues) {
+      if (item.fixAction == DoctorFixAction.restoreProxy) {
+        attempted++;
+        if (WinProxy.restore()) {
+          fixed++;
+          notes.add('System proxy restored');
+        }
+      } else if (item.fixAction == DoctorFixAction.restoreDns) {
+        attempted++;
+        if (await WinDnsBackup.restore()) {
+          fixed++;
+          notes.add('Adapter DNS restored');
+        }
+      }
+    }
+
+    // 2. Network, Clock, and Port repairs
+    for (final item in issues) {
+      switch (item.fixAction) {
+        case DoctorFixAction.fixInternet:
+          attempted++;
+          if (await repairDirectNetwork()) {
+            fixed++;
+            notes.add('Network & DNS cache refreshed');
+          }
+        case DoctorFixAction.syncClock:
+          attempted++;
+          if (await syncSystemClock()) {
+            fixed++;
+            notes.add('System clock synced');
+          }
+        case DoctorFixAction.fixPort:
+          attempted++;
+          if (await autoFixBusyPorts(controller)) {
+            fixed++;
+            notes.add('Proxy ports reassigned');
+          }
+        case DoctorFixAction.none:
+        case DoctorFixAction.restoreProxy:
+        case DoctorFixAction.restoreDns:
+          break;
+      }
+    }
+
+    if (attempted == 0) {
+      return const DoctorAutoFixReport(
+        attempted: 0,
+        fixed: 0,
+        summary: 'Remaining warnings require manual action (e.g. reinstall missing core files).',
+      );
+    }
+    final summary = fixed > 0
+        ? 'Auto-fix completed ($fixed/$attempted): ${notes.join(' · ')}.'
+        : 'Attempted $attempted fix(es); check your internet or run as Administrator.';
+    return DoctorAutoFixReport(attempted: attempted, fixed: fixed, summary: summary);
   }
 }

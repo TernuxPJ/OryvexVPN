@@ -522,7 +522,7 @@ class CoreController extends ChangeNotifier {
     }
     if (s.veyloOnly) return 'Veylo · serverless shield (${VeyloCatalog.dnsProtocols[s.veyloDnsProtocol] ?? 'DoH'})';
     if (s.astralOnly) {
-      final labels = const <String, String>{'masque': 'MASQUE', 'wg': 'WireGuard', 'gool': 'Gool', 'mim': 'MIM'};
+      const labels = <String, String>{'masque': 'MASQUE', 'wg': 'WireGuard', 'gool': 'Gool', 'mim': 'MIM'};
       final car = s.astralCarrier == 'auto'
           ? (activeAstralCarrier != null ? 'Auto · ${labels[activeAstralCarrier] ?? 'MASQUE'}' : 'Auto')
           : (labels[s.astralCarrier] ?? 'MASQUE');

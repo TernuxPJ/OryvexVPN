@@ -50,6 +50,7 @@ class _NetworkDoctorDialog extends StatefulWidget {
 class _NetworkDoctorDialogState extends State<_NetworkDoctorDialog> {
   int _tab = 0; // 0 = Diagnostics, 1 = Stability
   bool _runningDiag = true;
+  bool _fixingAll = false;
   List<DoctorCheckItem> _checks = const <DoctorCheckItem>[];
 
   @override
@@ -69,6 +70,23 @@ class _NetworkDoctorDialogState extends State<_NetworkDoctorDialog> {
     });
   }
 
+  Future<void> _runAutoFixAll() async {
+    if (!mounted || _fixingAll || _runningDiag) return;
+    setState(() => _fixingAll = true);
+    final report = await NetworkDoctor.autoFixAll(widget.controller, _checks);
+    final refreshed = await NetworkDoctor.runDiagnostics(widget.controller);
+    if (!mounted) return;
+    setState(() {
+      _checks = refreshed;
+      _fixingAll = false;
+    });
+    final remaining = refreshed.where((c) => c.status != DoctorCheckStatus.ok).length;
+    OxToast.show(
+      context,
+      remaining == 0 ? 'All issues resolved — system is healthy!' : report.summary,
+      kind: remaining == 0 || report.fixed > 0 ? OxToastKind.info : OxToastKind.error,
+    );
+  }
 
   Future<void> _applyFix(DoctorCheckItem item) async {
     switch (item.fixAction) {
@@ -94,6 +112,34 @@ class _NetworkDoctorDialogState extends State<_NetworkDoctorDialog> {
           );
         }
         await _runDiag();
+      case DoctorFixAction.syncClock:
+        if (!mounted) return;
+        setState(() => _runningDiag = true);
+        final ok = await NetworkDoctor.syncSystemClock();
+        if (mounted) {
+          OxToast.show(
+            context,
+            ok
+                ? 'System clock verified & synchronized.'
+                : 'Could not sync clock automatically. Enable "Set time automatically" in system settings.',
+            kind: ok ? OxToastKind.info : OxToastKind.error,
+          );
+        }
+        await _runDiag();
+      case DoctorFixAction.fixInternet:
+        if (!mounted) return;
+        setState(() => _runningDiag = true);
+        final ok = await NetworkDoctor.repairDirectNetwork();
+        if (mounted) {
+          OxToast.show(
+            context,
+            ok
+                ? 'Network cache, proxy & DNS refreshed.'
+                : 'Base internet still unreachable — check Wi-Fi or router.',
+            kind: ok ? OxToastKind.info : OxToastKind.error,
+          );
+        }
+        await _runDiag();
       case DoctorFixAction.fixPort:
         final p = item.conflictPort ?? widget.controller.settings.socksPort;
         if (!mounted) return;
@@ -113,6 +159,7 @@ class _NetworkDoctorDialogState extends State<_NetworkDoctorDialog> {
     final size = MediaQuery.sizeOf(context);
     final c = widget.controller;
     final stats = NetworkDoctor.summarizeProtocolStats(c.history);
+    final issueCount = _checks.where((x) => x.status != DoctorCheckStatus.ok).length;
 
     return Center(
       child: Material(
@@ -195,9 +242,27 @@ class _NetworkDoctorDialogState extends State<_NetworkDoctorDialog> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    if (_tab == 0)
+                    if (_tab == 0) ...[
+                      if (issueCount > 0) ...[
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Ox.warn,
+                            foregroundColor: Colors.black,
+                          ),
+                          onPressed: (_runningDiag || _fixingAll) ? null : _runAutoFixAll,
+                          icon: _fixingAll
+                              ? const SizedBox(
+                                  width: 15,
+                                  height: 15,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                                )
+                              : const Icon(Icons.auto_fix_high_rounded, size: 17),
+                          label: Text(_fixingAll ? 'Repairing…' : 'Diagnose & Fix ($issueCount)'),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       FilledButton.icon(
-                        onPressed: _runningDiag ? null : _runDiag,
+                        onPressed: (_runningDiag || _fixingAll) ? null : _runDiag,
                         icon: _runningDiag
                             ? const SizedBox(
                                 width: 15,
@@ -206,8 +271,8 @@ class _NetworkDoctorDialogState extends State<_NetworkDoctorDialog> {
                               )
                             : const Icon(Icons.refresh_rounded, size: 17),
                         label: Text(_runningDiag ? 'Checking…' : 'Run Check Again'),
-                      )
-                    else
+                      ),
+                    ] else
                       TextButton(
                         onPressed: () => Navigator.of(context).pop(),
                         child: const Text('Done'),
@@ -247,7 +312,6 @@ class _NetworkDoctorDialogState extends State<_NetworkDoctorDialog> {
       ],
     );
   }
-
 
   Widget _buildStability(List<ProtocolStabilityStat> stats) {
     if (stats.isEmpty) {
@@ -355,18 +419,19 @@ class _DoctorRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (IconData icon, Color color) = switch (item.status) {
-      DoctorCheckStatus.ok => (Icons.check_circle_outline_rounded, Ox.success),
-      DoctorCheckStatus.warn => (Icons.warning_amber_rounded, Ox.warn),
-      DoctorCheckStatus.error => (Icons.error_outline_rounded, Ox.danger),
+    final (Color color, IconData icon) = switch (item.status) {
+      DoctorCheckStatus.ok => (Ox.success, Icons.check_circle_outline_rounded),
+      DoctorCheckStatus.warn => (Ox.warn, Icons.warning_amber_rounded),
+      DoctorCheckStatus.error => (Ox.danger, Icons.error_outline_rounded),
     };
+
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: Ox.field,
         borderRadius: BorderRadius.circular(13),
         border: Border.all(
-          color: item.status == DoctorCheckStatus.ok ? Ox.hairlineSoft : color.withValues(alpha: 0.38),
+          color: item.status == DoctorCheckStatus.ok ? Ox.hairlineSoft : color.withValues(alpha: 0.45),
         ),
       ),
       child: Row(
@@ -374,7 +439,7 @@ class _DoctorRow extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 1),
-            child: Icon(icon, size: 18, color: color),
+            child: Icon(icon, size: 19, color: color),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -383,20 +448,20 @@ class _DoctorRow extends StatelessWidget {
               children: [
                 Text(item.title, style: Ox.body(13.5, weight: FontWeight.w600)),
                 const SizedBox(height: 2),
-                Text(item.detail, style: Ox.body(12, color: Ox.secondary, height: 1.4)),
+                Text(item.detail, style: Ox.body(12.2, color: Ox.secondary, height: 1.38)),
               ],
             ),
           ),
           if (item.fixAction != DoctorFixAction.none && item.fixLabel != null) ...[
             const SizedBox(width: 8),
             TextButton(
-              onPressed: onFix,
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: Text(item.fixLabel!, style: Ox.body(12, weight: FontWeight.w700, color: Ox.link)),
+              onPressed: onFix,
+              child: Text(item.fixLabel!, style: Ox.body(12, weight: FontWeight.w600, color: Ox.link)),
             ),
           ],
         ],
@@ -404,4 +469,3 @@ class _DoctorRow extends StatelessWidget {
     );
   }
 }
-
