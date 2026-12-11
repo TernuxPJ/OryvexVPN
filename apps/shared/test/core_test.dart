@@ -639,5 +639,8 @@ class _TestBackend implements CoreBackend {
   Future<Map<String, dynamic>> foxRequest(String method, String path, [Map<String, dynamic>? body]) async => <String, dynamic>{};
 
   @override
+  Future<int> resetWarpIdentity() async => 0;
+
+  @override
   Future<void> shutdown() async {}
 }

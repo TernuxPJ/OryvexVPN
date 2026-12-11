@@ -450,6 +450,34 @@ class AndroidBackend implements CoreBackend {
   }
 
   @override
+  Future<int> resetWarpIdentity() async {
+    var removed = 0;
+    try {
+      final dir = await _method.invokeMethod<String>('configDir') ?? '';
+      if (dir.isEmpty) return 0;
+      final candidates = <String>[
+        '$dir/oryvexcore.toml',
+        '$dir/aether.toml',
+        '$dir/aether-masque.toml',
+        '$dir/aether-masque-gool.toml',
+        '$dir/astral/aether.toml',
+        '$dir/astral/aether-masque.toml',
+        '$dir/astral/aether-masque-gool.toml',
+      ];
+      for (final p in candidates) {
+        try {
+          final f = File(p);
+          if (await f.exists()) {
+            await f.delete();
+            removed++;
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return removed;
+  }
+
+  @override
   Future<void> shutdown() async {}
 
   /// Not part of [CoreBackend]: lets tests and hot restarts drop the native subscription.

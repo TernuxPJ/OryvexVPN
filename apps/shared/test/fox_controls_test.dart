@@ -203,5 +203,8 @@ class _FoxBackend implements CoreBackend {
   }
 
   @override
+  Future<int> resetWarpIdentity() async => 0;
+
+  @override
   Future<void> shutdown() async {}
 }
