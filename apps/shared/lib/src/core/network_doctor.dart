@@ -180,12 +180,11 @@ class NetworkDoctor {
   }
 
   static Future<_TimeSample?> _fetchHttpDate(String label, Uri uri) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 3)
-      ..findProxy = (_) => 'DIRECT'
-      // Allow reading the Date header even if a severely skewed device clock causes
-      // a certificate validity-window error.
-      ..badCertificateCallback = (_, __, ___) => true;
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+    client.findProxy = (_) => 'DIRECT';
+    // Allow reading the Date header even if a severely skewed device clock causes
+    // a certificate validity-window error.
+    client.badCertificateCallback = (_, __, ___) => true;
     try {
       final req = await client.headUrl(uri).timeout(const Duration(seconds: 3));
       req.headers.set(HttpHeaders.userAgentHeader, 'OryvexVPN-Doctor/1.0');
