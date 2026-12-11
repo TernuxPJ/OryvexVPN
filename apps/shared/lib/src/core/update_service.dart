@@ -1090,7 +1090,11 @@ public static class OxJobBreakaway {
         _notify();
         return;
       }
-      downloadError = 'Could not open Android Package Installer.';
+      if (outcome.startsWith('error:') && outcome.length > 6) {
+        downloadError = 'Could not open Android Package Installer: ${outcome.substring(6)}';
+      } else {
+        downloadError = 'Could not open Android Package Installer.';
+      }
       downloadPhase = UpdateDownloadPhase.failed;
       _notify();
       return;

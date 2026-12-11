@@ -621,6 +621,9 @@ try {
       'oryvex-bypass.exe',
       'fox-core.exe',
       'oryvex-astral.exe',
+      'oryvex-aether.exe',
+      'astral_core.exe',
+      'psiphon-tunnel-core.exe',
       'xray.exe',
       'tor.exe',
       'obfs4proxy.exe',
@@ -869,9 +872,12 @@ try {
 
     final cDir = File(coreExe).parent.path;
     final aetherName = Platform.isWindows ? 'oryvex-aether.exe' : 'oryvex-aether';
-    final psiphonName = Platform.isWindows ? 'psiphon-tunnel-core.exe' : 'psiphon-tunnel-core';
     final aetherBin = '$cDir$_sep$aetherName';
-    final psiphonBin = '$cDir$_sep$psiphonName';
+    final preferredCore = Platform.isWindows ? 'astral_core.exe' : 'astral_core';
+    final legacyCore = Platform.isWindows ? 'psiphon-tunnel-core.exe' : 'psiphon-tunnel-core';
+    final psiphonBin = File('$cDir$_sep$preferredCore').existsSync()
+        ? '$cDir$_sep$preferredCore'
+        : '$cDir$_sep$legacyCore';
     if (File(aetherBin).existsSync() && File(psiphonBin).existsSync()) {
       await _startAstralPulseSession(settings, run, targetRun, aetherBin, psiphonBin, astralDir, cDir);
       return;

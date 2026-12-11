@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 
@@ -6,7 +7,6 @@ import '../../core/settings.dart';
 import '../../core/tor_exits.dart';
 import '../theme.dart';
 import 'motion.dart';
-import 'country_picker_modal.dart';
 import 'section.dart';
 
 /// "Auto exit", "Fastest exit", "Exit in Germany": what the Tor route is set to leave from.
@@ -146,6 +146,160 @@ class _Countries extends StatelessWidget {
   final CoreController controller;
   final int quickCount;
 
+  Future<void> _openCountryPicker(BuildContext context, CoreController c) async {
+    final all = c.torExits.countries;
+    final selected = c.settings.torExit.trim().toLowerCase();
+    final queryCtrl = TextEditingController();
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Ox.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            final q = queryCtrl.text.trim().toLowerCase();
+            final filtered = all.where((item) {
+              if (q.isEmpty) return true;
+              return item.name.toLowerCase().contains(q) ||
+                  item.code.toLowerCase().contains(q);
+            }).toList();
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  14,
+                  16,
+                  MediaQuery.viewInsetsOf(ctx).bottom + 16,
+                ),
+                child: SizedBox(
+                  height: MediaQuery.sizeOf(ctx).height * 0.68,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Towix Exit Country',
+                              style: Ox.body(17, weight: FontWeight.w700),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.of(ctx).pop(),
+                            icon: Icon(Icons.close_rounded, color: Ox.secondary),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: queryCtrl,
+                        onChanged: (_) => setModalState(() {}),
+                        decoration: InputDecoration(
+                          hintText: 'Search country or code (e.g. DE, US, Germany)…',
+                          prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                          isDense: true,
+                          filled: true,
+                          fillColor: Ox.field,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: Ox.hairlineSoft),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Expanded(
+                        child: ListView(
+                          children: [
+                            if (q.isEmpty) ...[
+                              ListTile(
+                                dense: true,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                tileColor: selected == 'auto' ? Ox.blueWash : Colors.transparent,
+                                leading: Container(
+                                  width: 28,
+                                  height: 20,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: Ox.blueWash,
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: Icon(Icons.public_rounded, size: 15, color: Ox.blue),
+                                ),
+                                title: Text('Auto (Automatic Exit)', style: Ox.body(14, weight: FontWeight.w600)),
+                                subtitle: Text('Towix selects the best available exit', style: Ox.body(12, color: Ox.secondary)),
+                                trailing: selected == 'auto'
+                                    ? Icon(Icons.check_circle_rounded, color: Ox.blue, size: 18)
+                                    : null,
+                                onTap: () => Navigator.of(ctx).pop('auto'),
+                              ),
+                              const SizedBox(height: 2),
+                              ListTile(
+                                dense: true,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                tileColor: selected == 'fastest' ? Ox.blueWash : Colors.transparent,
+                                leading: Container(
+                                  width: 28,
+                                  height: 20,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: Ox.blueWash,
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: Icon(Icons.bolt_rounded, size: 15, color: Ox.blue),
+                                ),
+                                title: Text('Fastest Exit', style: Ox.body(14, weight: FontWeight.w600)),
+                                subtitle: Text('Probe circuits for the lowest latency exit', style: Ox.body(12, color: Ox.secondary)),
+                                trailing: selected == 'fastest'
+                                    ? Icon(Icons.check_circle_rounded, color: Ox.blue, size: 18)
+                                    : null,
+                                onTap: () => Navigator.of(ctx).pop('fastest'),
+                              ),
+                              const SizedBox(height: 4),
+                            ],
+                            for (final item in filtered)
+                              ListTile(
+                                dense: true,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                tileColor: selected == item.code.toLowerCase() ? Ox.blueWash : Colors.transparent,
+                                leading: CountryFlag(code: item.code.toLowerCase(), size: 24),
+                                title: Text(item.name, style: Ox.body(14, weight: FontWeight.w600)),
+                                subtitle: Text(
+                                  item.relays > 0
+                                      ? '${item.code.toUpperCase()} · ${item.relays} Towix nodes'
+                                      : item.code.toUpperCase(),
+                                  style: Ox.body(12, color: Ox.secondary),
+                                ),
+                                trailing: selected == item.code.toLowerCase()
+                                    ? Icon(Icons.check_circle_rounded, color: Ox.blue, size: 18)
+                                    : null,
+                                onTap: () => Navigator.of(ctx).pop(item.code.toLowerCase()),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    queryCtrl.dispose();
+    if (picked != null && picked.isNotEmpty) {
+      unawaited(c.updateSettings((x) {
+        x.torExit = picked;
+        x.torExitCity = '';
+        x.torExitNode = '';
+        x.torExitIps = '';
+      }));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = controller;
@@ -172,50 +326,33 @@ class _Countries extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () async {
-                final picked = await showCountryPickerModal(
-                  context,
-                  title: 'Towix Exit Country',
-                  subtitle: '${all.length} countries available · Exit-node ping enabled',
-                  selectedCode: chosen,
-                  options: [
-                    for (final item in all)
-                      CountryOption(
-                        code: item.code,
-                        name: item.name,
-                        badge: item.relays > 0 ? '${item.relays} nodes' : item.code.toUpperCase(),
-                      ),
-                  ],
-                );
-                if (picked != null && picked.isNotEmpty) pick(picked);
-              },
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => unawaited(_openCountryPicker(context, c)),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: Ox.field,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Ox.blue.withValues(alpha: 0.35)),
+                  color: Ox.card,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Ox.hairlineSoft),
                 ),
                 child: Row(
                   children: [
-                    CountryFlag(code: chosen, size: 26),
+                    CountryFlag(code: chosen.toLowerCase(), size: 22),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${c.torExits.nameOf(chosen)} · Auto',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Ox.body(14.5, weight: FontWeight.w600),
-                          ),
-                          Text('Tap to search all ${all.length} countries', style: Ox.body(12, color: Ox.tertiary)),
-                        ],
+                      child: Text(
+                        c.torExits.nameOf(chosen),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Ox.body(13.5, weight: FontWeight.w600),
                       ),
                     ),
-                    Icon(Icons.unfold_more_rounded, size: 20, color: Ox.link),
+                    Text(
+                      '${all.length} countries',
+                      style: Ox.body(11.5, color: Ox.secondary),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(Icons.chevron_right_rounded, size: 18, color: Ox.secondary),
                   ],
                 ),
               ),

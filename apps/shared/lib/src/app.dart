@@ -13,6 +13,7 @@ import 'core/xray_engine.dart';
 import 'core/internet_check.dart';
 import 'core/maintenance_service.dart';
 import 'core/update_service.dart';
+import 'core/win_tray_popup.dart';
 import 'ui/home_page.dart';
 import 'ui/logs_page.dart';
 import 'ui/changelog_page.dart';
@@ -199,12 +200,91 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
       _systemTray.registerSystemTrayEventHandler((eventName) {
         if (eventName == kSystemTrayEventClick) unawaited(_showWindow());
         if (eventName == kSystemTrayEventRightClick) {
-          unawaited(_rebuildTrayMenu().then((_) => _systemTray.popUpContextMenu()));
+          unawaited(_openCustomOrNativeTrayMenu());
         }
       });
     } catch (_) {
       _trayReady = false;
       if (!await windowManager.isVisible()) unawaited(_showWindow());
+    }
+  }
+
+  Future<void> _openCustomOrNativeTrayMenu() async {
+    if (!Platform.isWindows) {
+      await _rebuildTrayMenu();
+      await _systemTray.popUpContextMenu();
+      return;
+    }
+    final c = widget.controller;
+    final s = c.settings;
+    final u = widget.updates;
+    final connected = c.state == CoreState.connected;
+    final busy = c.state == CoreState.starting || c.state == CoreState.stopping;
+    final stateStr = connected ? 'connected' : (busy ? 'busy' : 'disconnected');
+    final routeName = Choices.protocols[c.activeProtocol ?? s.protocol] ?? 'Auto';
+    final locParts = <String>[
+      if ((c.connectedCity ?? '').trim().isNotEmpty) c.connectedCity!.trim(),
+      if ((c.connectedCountryLabel ?? '').trim().isNotEmpty) c.connectedCountryLabel!.trim(),
+    ];
+    final locStr = locParts.join(', ').replaceAll('|', ' ').replaceAll('\n', ' ');
+    final updateAvailable = u.shouldNotify && u.latest != null;
+    final updateVer = updateAvailable ? 'v${u.latest!.version}' : '';
+
+    final buf = StringBuffer()
+      ..writeln('STATUS|$stateStr|$routeName|$locStr|${s.httpPort}|${s.systemProxy ? 1 : 0}|$updateVer|${updateAvailable ? 1 : 0}');
+    for (final entry in Choices.protocols.entries) {
+      final cleanLabel = entry.value.replaceAll('|', ' ').replaceAll('\n', ' ');
+      buf.writeln('ROUTE|${entry.key}|$cleanLabel|${s.protocol == entry.key ? 1 : 0}');
+    }
+    if (s.xrayProfiles.isNotEmpty) {
+      buf.writeln('XRAY|${XrayEngine.autoProfileId}|Auto (Fastest)|${s.xraySelectedId == XrayEngine.autoProfileId ? 1 : 0}');
+      for (final p in s.xrayProfiles.take(30)) {
+        final name = p.name.replaceAll('|', ' ').replaceAll('\n', ' ');
+        final shortName = name.length > 34 ? '${name.substring(0, 34)}…' : name;
+        buf.writeln('XRAY|${p.id}|$shortName|${s.xraySelectedId == p.id ? 1 : 0}');
+      }
+    }
+
+    final action = showCustomWindowsTrayPopup(buf.toString());
+    if (action == null) {
+      await _rebuildTrayMenu();
+      await _systemTray.popUpContextMenu();
+      return;
+    }
+    if (action.isEmpty) return;
+
+    if (action == 'toggle') {
+      unawaited(c.toggle());
+    } else if (action == 'sysproxy') {
+      unawaited(c.updateSettings((st) => st.systemProxy = !st.systemProxy));
+    } else if (action.startsWith('route:')) {
+      final key = action.substring(6);
+      unawaited(c.updateSettings((st) => st.protocol = key));
+    } else if (action.startsWith('xray:')) {
+      final id = action.substring(5);
+      unawaited(c.updateSettings((st) {
+        st.protocol = 'xray';
+        st.xraySelectedId = id;
+      }));
+    } else if (action == 'copy_proxy') {
+      final proxyAddr = 'http://127.0.0.1:${s.httpPort}';
+      unawaited(Clipboard.setData(ClipboardData(text: proxyAddr)));
+      unawaited(c.backend.showNotification(
+        id: 4102,
+        title: 'Proxy Address Copied',
+        body: proxyAddr,
+      ));
+    } else if (action == 'updates') {
+      if (updateAvailable) {
+        unawaited(_showWindow());
+        u.requestDownloadModal();
+      } else {
+        unawaited(u.check());
+      }
+    } else if (action == 'show') {
+      unawaited(_showWindow());
+    } else if (action == 'quit') {
+      unawaited(_quitFromTray());
     }
   }
 
@@ -1882,12 +1962,7 @@ Future<void> _showUpdateAvailableModal(
   bool fromMirror = false,
   required VoidCallback onStartUpdate,
 }) {
-  final rawNotes = release.notes
-      .split('\n')
-      .map((l) => l.trim().replaceFirst(RegExp(r'^[-*#]+\s*'), ''))
-      .where((l) => l.isNotEmpty)
-      .take(4)
-      .toList(growable: false);
+  final fullNotes = release.notes.trim();
 
   return showGeneralDialog<void>(
     context: context,
@@ -1957,49 +2032,24 @@ Future<void> _showUpdateAvailableModal(
                     ],
                   ),
                   const SizedBox(height: 16),
-                  if (rawNotes.isNotEmpty) ...[
+                  if (fullNotes.isNotEmpty) ...[
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: Ox.darkMode ? const Color(0xFF0C1424) : Ox.canvas,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: Ox.hairline),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (var i = 0; i < rawNotes.length; i++) ...[
-                            if (i > 0) const SizedBox(height: 6),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Padding(
-                                  padding: EdgeInsets.only(top: 6),
-                                  child: Container(
-                                    width: 5,
-                                    height: 5,
-                                    decoration: BoxDecoration(
-                                      color: Ox.blue,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text.rich(
-                                    _formatRichInline(
-                                      rawNotes[i],
-                                      Ox.body(12.5, color: Ox.secondary, height: 1.35),
-                                    ),
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ],
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 320),
+                        child: Scrollbar(
+                          thumbVisibility: true,
+                          radius: const Radius.circular(8),
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(14),
+                            child: _buildFormattedReleaseNotes(fullNotes),
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 18),
@@ -2822,14 +2872,188 @@ class _TabItem extends StatelessWidget {
   }
 }
 
-/// Parses inline Markdown/LaTeX-style tokens (`**bold**`, `*italic*`, `` `code` ``,
-/// `[label](url)`, `$expr$`) into styled [TextSpan]s so release notes and changelogs
-/// never display raw `**` or backticks.
+/// Renders full Markdown-formatted release notes (headings, bullet/numbered lists,
+/// dividers, paragraphs, and nested inline styles) without truncating any lines.
+Widget _buildFormattedReleaseNotes(String markdown) {
+  final lines = markdown.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
+  final blocks = <Widget>[];
+  final bodyStyle = Ox.body(12.5, color: Ox.secondary, height: 1.45);
+  var inCodeBlock = false;
+  final codeLines = <String>[];
+
+  void flushCodeBlock() {
+    if (codeLines.isEmpty) return;
+    if (blocks.isNotEmpty) blocks.add(const SizedBox(height: 8));
+    blocks.add(
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: Ox.darkMode ? const Color(0xFF070C16) : Ox.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Ox.hairline),
+        ),
+        child: Text(
+          codeLines.join('\n'),
+          style: Ox.body(11.5, color: Ox.link, height: 1.4).copyWith(fontFamily: Ox.mono),
+        ),
+      ),
+    );
+    codeLines.clear();
+  }
+
+  for (final rawLine in lines) {
+    final trimmed = rawLine.trim();
+    if (trimmed.startsWith('```')) {
+      if (inCodeBlock) {
+        flushCodeBlock();
+        inCodeBlock = false;
+      } else {
+        inCodeBlock = true;
+      }
+      continue;
+    }
+    if (inCodeBlock) {
+      codeLines.add(rawLine);
+      continue;
+    }
+    if (trimmed.isEmpty) {
+      if (blocks.isNotEmpty) blocks.add(const SizedBox(height: 6));
+      continue;
+    }
+
+    // Horizontal rule (---, ***, ___)
+    if (RegExp(r'^([-*_])\1{2,}$').hasMatch(trimmed)) {
+      if (blocks.isNotEmpty) blocks.add(const SizedBox(height: 8));
+      blocks.add(Container(height: 1, color: Ox.hairline));
+      blocks.add(const SizedBox(height: 8));
+      continue;
+    }
+
+    // Markdown headings (#, ##, ###, ...)
+    final headingMatch = RegExp(r'^(#{1,6})\s+(.+)$').firstMatch(trimmed);
+    if (headingMatch != null) {
+      final level = headingMatch.group(1)!.length;
+      final title = headingMatch.group(2)!.trim();
+      if (blocks.isNotEmpty) blocks.add(SizedBox(height: level <= 2 ? 12 : 9));
+      final hSize = level == 1 ? 14.5 : (level == 2 ? 13.5 : 13.0);
+      blocks.add(
+        Text.rich(
+          _formatRichInline(
+            title,
+            Ox.body(hSize, weight: FontWeight.w700, color: Ox.text, height: 1.35),
+          ),
+        ),
+      );
+      blocks.add(const SizedBox(height: 4));
+      continue;
+    }
+
+    // Unordered bullet (- , * , • )
+    final bulletMatch = RegExp(r'^[-*•]\s+(.+)$').firstMatch(trimmed);
+    if (bulletMatch != null) {
+      final content = bulletMatch.group(1)!.trim();
+      final leadingSpaces = rawLine.length - rawLine.trimLeft().length;
+      final indent = leadingSpaces >= 2 ? 14.0 : 0.0;
+      if (blocks.isNotEmpty) blocks.add(const SizedBox(height: 6));
+      blocks.add(
+        Padding(
+          padding: EdgeInsets.only(left: indent),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 6.5),
+                child: Container(
+                  width: indent > 0 ? 4.5 : 5.5,
+                  height: indent > 0 ? 4.5 : 5.5,
+                  decoration: BoxDecoration(
+                    color: indent > 0 ? Ox.tertiary : Ox.blue,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text.rich(_formatRichInline(content, bodyStyle)),
+              ),
+            ],
+          ),
+        ),
+      );
+      continue;
+    }
+
+    // Numbered list item (1. , 2. )
+    final numMatch = RegExp(r'^(\d+[.)])\s+(.+)$').firstMatch(trimmed);
+    if (numMatch != null) {
+      final marker = numMatch.group(1)!;
+      final content = numMatch.group(2)!.trim();
+      if (blocks.isNotEmpty) blocks.add(const SizedBox(height: 6));
+      blocks.add(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 22,
+              child: Text(
+                marker,
+                style: Ox.body(12, weight: FontWeight.w700, color: Ox.blue, height: 1.45),
+              ),
+            ),
+            Expanded(
+              child: Text.rich(_formatRichInline(content, bodyStyle)),
+            ),
+          ],
+        ),
+      );
+      continue;
+    }
+
+    // Blockquote (> ...)
+    final quoteMatch = RegExp(r'^>\s*(.+)$').firstMatch(trimmed);
+    if (quoteMatch != null) {
+      if (blocks.isNotEmpty) blocks.add(const SizedBox(height: 6));
+      blocks.add(
+        Container(
+          padding: const EdgeInsets.only(left: 10, top: 2, bottom: 2),
+          decoration: BoxDecoration(
+            border: Border(left: BorderSide(color: Ox.blue.withValues(alpha: 0.65), width: 2.5)),
+          ),
+          child: Text.rich(
+            _formatRichInline(
+              quoteMatch.group(1)!.trim(),
+              bodyStyle.copyWith(fontStyle: FontStyle.italic),
+            ),
+          ),
+        ),
+      );
+      continue;
+    }
+
+    // Regular paragraph line
+    if (blocks.isNotEmpty) blocks.add(const SizedBox(height: 5));
+    blocks.add(Text.rich(_formatRichInline(trimmed, bodyStyle)));
+  }
+
+  flushCodeBlock();
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: blocks,
+  );
+}
+
+/// Recursively parses inline Markdown/LaTeX-style tokens (`**bold**`, `__bold__`,
+/// `*italic*`, `` `code` ``, `~~strike~~`, `[label](url)`, `$expr$`) into styled
+/// [TextSpan]s so nested tokens like `**Astral (`Astral Core`)**` render cleanly
+/// with zero raw Markdown symbols.
 TextSpan _formatRichInline(String input, TextStyle base) {
   final cleaned = input
       .replaceAll(RegExp(r'^\s*#{1,6}\s+'), '')
       .replaceAllMapped(RegExp(r'\$\$([^$]+)\$\$|\$([^$]+)\$'), (m) => (m.group(1) ?? m.group(2) ?? '').trim());
-  final tokenRe = RegExp(r'\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?://[^)]+)\)|\*([^*]+)\*');
+  final tokenRe = RegExp(
+    r'\*\*(.+?)\*\*|__(.+?)__|`([^`]+)`|\[([^\]]+)\]\((https?://[^)]+)\)|~~(.+?)~~|\*([^*\s][^*]*?)\*',
+  );
   final spans = <InlineSpan>[];
   var cursor = 0;
 
@@ -2837,30 +3061,53 @@ TextSpan _formatRichInline(String input, TextStyle base) {
     if (m.start > cursor) {
       spans.add(TextSpan(text: cleaned.substring(cursor, m.start)));
     }
-    if (m.group(1) != null) {
-      spans.add(TextSpan(
-        text: m.group(1),
-        style: base.copyWith(fontWeight: FontWeight.w700, color: Ox.text),
-      ));
-    } else if (m.group(2) != null) {
-      spans.add(TextSpan(
-        text: m.group(2),
-        style: base.copyWith(
-          fontFamily: Ox.mono,
-          fontWeight: FontWeight.w600,
-          color: Ox.link,
+    if (m.group(1) != null || m.group(2) != null) {
+      final boldText = m.group(1) ?? m.group(2)!;
+      spans.add(
+        _formatRichInline(
+          boldText,
+          base.copyWith(fontWeight: FontWeight.w700, color: Ox.text),
         ),
-      ));
+      );
     } else if (m.group(3) != null) {
-      spans.add(TextSpan(
-        text: m.group(3),
-        style: base.copyWith(color: Ox.link, fontWeight: FontWeight.w600),
-      ));
-    } else if (m.group(5) != null) {
-      spans.add(TextSpan(
-        text: m.group(5),
-        style: base.copyWith(fontStyle: FontStyle.italic),
-      ));
+      spans.add(
+        TextSpan(
+          text: ' ${m.group(3)!} ',
+          style: base.copyWith(
+            fontFamily: Ox.mono,
+            fontSize: (base.fontSize ?? 12.5) - 0.5,
+            fontWeight: FontWeight.w600,
+            color: Ox.link,
+            backgroundColor: Ox.blueWash,
+          ),
+        ),
+      );
+    } else if (m.group(4) != null) {
+      spans.add(
+        TextSpan(
+          text: m.group(4),
+          style: base.copyWith(
+            color: Ox.link,
+            fontWeight: FontWeight.w600,
+            decoration: TextDecoration.underline,
+            decorationColor: Ox.link.withValues(alpha: 0.6),
+          ),
+        ),
+      );
+    } else if (m.group(6) != null) {
+      spans.add(
+        _formatRichInline(
+          m.group(6)!,
+          base.copyWith(decoration: TextDecoration.lineThrough, color: Ox.tertiary),
+        ),
+      );
+    } else if (m.group(7) != null) {
+      spans.add(
+        _formatRichInline(
+          m.group(7)!,
+          base.copyWith(fontStyle: FontStyle.italic),
+        ),
+      );
     }
     cursor = m.end;
   }

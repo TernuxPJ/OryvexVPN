@@ -204,27 +204,71 @@ class MainActivity : FlutterActivity() {
 
 
     private fun installDownloadedApk(apkPath: String): String {
-        if (apkPath.isBlank()) return "error"
+        if (apkPath.isBlank()) return "error:Empty APK path"
         val file = File(apkPath)
-        if (!file.exists() || !file.isFile) return "error"
+        if (!file.exists() || !file.isFile || file.length() < 1024L) {
+            return "error:Downloaded APK file is missing or incomplete"
+        }
+        try {
+            file.inputStream().use { ins ->
+                val b0 = ins.read()
+                val b1 = ins.read()
+                if (b0 != 0x50 || b1 != 0x4B) {
+                    return "error:Downloaded file is not a valid APK package"
+                }
+            }
+        } catch (e: Throwable) {
+            return "error:Could not read APK (${e.message ?: e.javaClass.simpleName})"
+        }
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-                val permIntent = Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    android.net.Uri.parse("package:$packageName"),
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(permIntent)
+                try {
+                    val permIntent = Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        android.net.Uri.parse("package:$packageName"),
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(permIntent)
+                } catch (_: Throwable) {
+                    val fallbackPerm = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:$packageName"),
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(fallbackPerm)
+                }
                 return "permission_required"
             }
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            startActivity(intent)
-            "launched"
-        } catch (_: Throwable) {
-            "error"
+            // Explicitly grant URI read permission to every resolved installer package (MIUI/HyperOS/ColorOS/OneUI).
+            try {
+                val resInfo = packageManager.queryIntentActivities(viewIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                for (info in resInfo) {
+                    grantUriPermission(
+                        info.activityInfo.packageName,
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
+            } catch (_: Throwable) {}
+            try {
+                startActivity(viewIntent)
+                return "launched"
+            } catch (_: Throwable) {
+                @Suppress("DEPRECATION")
+                val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                    data = uri
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                    putExtra(Intent.EXTRA_RETURN_RESULT, false)
+                }
+                startActivity(installIntent)
+                return "launched"
+            }
+        } catch (e: Throwable) {
+            "error:${e.message ?: e.javaClass.simpleName}"
         }
     }
 

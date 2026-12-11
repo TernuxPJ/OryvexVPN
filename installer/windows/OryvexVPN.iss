@@ -42,7 +42,7 @@ WizardSmallImageFile=assets\inno-small.bmp
 Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=yes
-CloseApplicationsFilter=OryvexVPN.exe,oryvexcore.exe,oryvex-astral.exe,oryvex-aether.exe,psiphon-tunnel-core.exe,xray.exe,fox-core.exe,oryvex-bypass.exe
+CloseApplicationsFilter=OryvexVPN.exe,oryvexcore.exe,oryvex-astral.exe,oryvex-aether.exe,astral_core.exe,psiphon-tunnel-core.exe,xray.exe,fox-core.exe,oryvex-bypass.exe
 RestartApplications=no
 ChangesEnvironment=no
 MinVersion=10.0
@@ -66,7 +66,7 @@ Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Win
 Filename: "{app}\OryvexVPN.exe"; Description: "Launch OryvexVPN"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]
-Filename: "taskkill.exe"; Parameters: "/F /IM OryvexVPN.exe /IM oryvexcore.exe /IM oryvex-astral.exe /IM oryvex-aether.exe /IM psiphon-tunnel-core.exe /IM xray.exe /IM fox-core.exe /IM oryvex-bypass.exe"; Flags: runhidden; RunOnceId: "KillOryvexOnUninstall"
+Filename: "taskkill.exe"; Parameters: "/F /IM OryvexVPN.exe /IM oryvexcore.exe /IM oryvex-astral.exe /IM oryvex-aether.exe /IM astral_core.exe /IM psiphon-tunnel-core.exe /IM xray.exe /IM fox-core.exe /IM oryvex-bypass.exe"; Flags: runhidden; RunOnceId: "KillOryvexOnUninstall"
 
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -76,7 +76,7 @@ begin
   Result := '';
   Exec(
     ExpandConstant('{sys}\taskkill.exe'),
-    '/F /IM OryvexVPN.exe /IM oryvexcore.exe /IM oryvex-astral.exe /IM oryvex-aether.exe /IM psiphon-tunnel-core.exe /IM xray.exe /IM fox-core.exe /IM oryvex-bypass.exe',
+    '/F /IM OryvexVPN.exe /IM oryvexcore.exe /IM oryvex-astral.exe /IM oryvex-aether.exe /IM astral_core.exe /IM psiphon-tunnel-core.exe /IM xray.exe /IM fox-core.exe /IM oryvex-bypass.exe',
     '',
     SW_HIDE,
     ewWaitUntilTerminated,

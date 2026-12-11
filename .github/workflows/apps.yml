@@ -646,9 +646,9 @@ jobs:
           mkdir -p .aether-win-tmp stage/core
           bash tools/fetch-aether-bundle.sh windows-64 .aether-win-tmp
           cp .aether-win-tmp/core/oryvex-core.exe stage/core/oryvex-aether.exe
-          cp .aether-win-tmp/core/psiphon-tunnel-core.exe stage/core/psiphon-tunnel-core.exe
+          cp .aether-win-tmp/core/psiphon-tunnel-core.exe stage/core/astral_core.exe
           cp .aether-win-tmp/psiphon_servers.dat stage/core/psiphon_servers.dat
-          test -s stage/core/oryvex-aether.exe && test -s stage/core/psiphon-tunnel-core.exe && test -s stage/core/psiphon_servers.dat
+          test -s stage/core/oryvex-aether.exe && test -s stage/core/astral_core.exe && test -s stage/core/psiphon_servers.dat
           rm -rf .aether-win-tmp
 
 
@@ -802,6 +802,42 @@ jobs:
           Copy-Item ../../LICENSE "$rel/LICENSE.txt"
           New-Item -ItemType Directory -Force ../../dist | Out-Null
           Get-ChildItem "$rel/core"
+
+      - name: Patch core Windows binaries to GUI subsystem (zero CMD console windows)
+        shell: pwsh
+        run: |
+          $coreDir = "build/windows/x64/runner/Release/core"
+          $py = @"
+          import pathlib, struct, sys
+
+          root = pathlib.Path(sys.argv[1])
+          patched = 0
+          for exe in sorted(root.rglob("*.exe")):
+              data = bytearray(exe.read_bytes())
+              if len(data) < 0x40 or data[:2] != b"MZ":
+                  continue
+              pe_off = struct.unpack_from("<I", data, 0x3C)[0]
+              if pe_off + 0x60 > len(data) or data[pe_off:pe_off+4] != b"PE\x00\x00":
+                  continue
+              opt_off = pe_off + 24
+              magic = struct.unpack_from("<H", data, opt_off)[0]
+              if magic not in (0x10B, 0x20B):
+                  continue
+              subsys_off = opt_off + 68
+              checksum_off = opt_off + 64
+              subsys = struct.unpack_from("<H", data, subsys_off)[0]
+              if subsys == 3:  # IMAGE_SUBSYSTEM_WINDOWS_CUI -> IMAGE_SUBSYSTEM_WINDOWS_GUI (2)
+                  struct.pack_into("<H", data, subsys_off, 2)
+                  struct.pack_into("<I", data, checksum_off, 0)
+                  exe.write_bytes(data)
+                  patched += 1
+                  print(f"[GUI-PATCH] {exe.relative_to(root)}: CUI(3) -> GUI(2)")
+              else:
+                  print(f"[GUI-SKIP]  {exe.relative_to(root)}: subsystem={subsys}")
+          print(f"Total core binaries patched to GUI subsystem: {patched}")
+          "@
+          $py | python - $coreDir
+          if ($LASTEXITCODE -ne 0) { throw "PE GUI subsystem patch failed" }
 
       - name: Sign first-party Windows executables
         shell: pwsh
