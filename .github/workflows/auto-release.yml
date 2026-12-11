@@ -13,17 +13,10 @@ name: auto-release
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "site/**"
-      - "fox-relay/**"
-      - "towix-relay/**"
-      - ".github/**"
-      - "tools/**"
-      - "mirror/**"
-      - "docs/**"
-      - "branding/**"
-      - "**.md"
-      - "**.txt"
+    paths:
+      - "apps/**"
+      - "oryvexcore/**"
+      - "fox/**"
   workflow_dispatch:
     inputs:
       prerelease:

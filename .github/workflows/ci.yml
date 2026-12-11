@@ -11,9 +11,15 @@ on:
   push:
     branches: [main, master]
     paths-ignore:
+      - "site/**"
+      - "mirror/**"
+      - "notice/**"
+      - "maintenance/**"
+      - "changelogs/**"
       - "docs/**"
       - "branding/**"
       - "**.md"
+      - "**.txt"
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -30,8 +36,53 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  changes:
+    name: Detect Changed Components
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apps: ${{ steps.filter.outputs.apps }}
+      desktop: ${{ steps.filter.outputs.desktop }}
+      rust: ${{ steps.filter.outputs.rust }}
+      go: ${{ steps.filter.outputs.go }}
+      site: ${{ steps.filter.outputs.site }}
+      repo: ${{ steps.filter.outputs.repo }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "workflow_call" ]; then
+            for k in apps desktop rust go site repo; do echo "$k=true" >> "$GITHUB_OUTPUT"; done
+            exit 0
+          fi
+          BASE="${{ github.event.pull_request.base.sha || github.event.before || '' }}"
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            BASE="HEAD~1"
+          fi
+          CHANGED=$(git diff --name-only "$BASE" HEAD 2>/dev/null || echo "ALL")
+          echo "Changed files:"
+          echo "$CHANGED"
+          has() { echo "$CHANGED" | grep -qE "$1"; }
+          if [ "$CHANGED" = "ALL" ] || has '^\.github/workflows/ci\.yml$'; then
+            for k in apps desktop rust go site repo; do echo "$k=true" >> "$GITHUB_OUTPUT"; done
+            exit 0
+          fi
+          has '^apps/' && echo "apps=true" >> "$GITHUB_OUTPUT" || echo "apps=false" >> "$GITHUB_OUTPUT"
+          has '^apps/(desktop-src|shared)/' && echo "desktop=true" >> "$GITHUB_OUTPUT" || echo "desktop=false" >> "$GITHUB_OUTPUT"
+          has '^oryvexcore/' && echo "rust=true" >> "$GITHUB_OUTPUT" || echo "rust=false" >> "$GITHUB_OUTPUT"
+          has '^fox/' && echo "go=true" >> "$GITHUB_OUTPUT" || echo "go=false" >> "$GITHUB_OUTPUT"
+          has '^site/' && echo "site=true" >> "$GITHUB_OUTPUT" || echo "site=false" >> "$GITHUB_OUTPUT"
+          has '^(apps|oryvexcore|fox|site|tools|\.github)/' && echo "repo=true" >> "$GITHUB_OUTPUT" || echo "repo=false" >> "$GITHUB_OUTPUT"
+
   repo-and-worker-checks:
     name: Repo, Icons, Detection, Worker & D1 Audit
+    needs: [changes]
+    if: ${{ needs.changes.outputs.repo == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -219,6 +270,8 @@ jobs:
 
   rust-and-bypass-tests:
     name: Rust Core & C Bypass (ubuntu-latest)
+    needs: [changes]
+    if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -244,6 +297,8 @@ jobs:
 
   go-fox-and-lite-tests:
     name: Go Fox Core
+    needs: [changes]
+    if: ${{ needs.changes.outputs.go == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -264,6 +319,8 @@ jobs:
 
   flutter-shared-and-android:
     name: Flutter Shared, Android & Desktop Analyze + Tests
+    needs: [changes]
+    if: ${{ needs.changes.outputs.apps == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -303,6 +360,8 @@ jobs:
 
   windows-installer-check:
     name: Windows PowerShell & Inno Setup 6 Live Compile Check
+    needs: [changes]
+    if: ${{ needs.changes.outputs.desktop == 'true' }}
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -350,6 +409,8 @@ jobs:
 
   xray-download-verification:
     name: Verify Windows & Android Xray-core Downloads
+    needs: [changes]
+    if: ${{ needs.changes.outputs.apps == 'true' || needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -386,6 +447,8 @@ jobs:
 
   tor-towix-android-ci-test:
     name: Tor / Towix Core Live Pre-Bootstrap & Android Verification
+    needs: [changes]
+    if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -428,6 +491,8 @@ jobs:
 
   tor-towix-windows-ci-test:
     name: Tor / Towix Core Live Test (Windows)
+    needs: [changes]
+    if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -500,6 +565,8 @@ jobs:
 
   verify-all-connections:
     name: Verify All 11 Connections, Zero-Dallas Towix & Site Worker (E2E)
+    needs: [changes]
+    if: ${{ needs.changes.outputs.apps == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.go == 'true' || needs.changes.outputs.site == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

@@ -16,8 +16,6 @@ on:
       - "maintenance/**"
       - "changelogs/**"
       - "mirror/**"
-      - "fox-relay/**"
-      - "towix-relay/**"
       - ".github/workflows/deploy-site.yml"
   workflow_dispatch:
     inputs:
@@ -121,7 +119,7 @@ jobs:
           git config user.email "oryvex-bot@users.noreply.github.com"
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "Deploy oryvex.top + WhatIsMyIPAddress (/myip/) to GitHub Pages"
+            git commit -m "Deploy oryvex.top + WhatIsMyIPAddress (/myip/) to GitHub Pages [skip ci]"
             git push origin HEAD:gh-pages --force
           fi
 
@@ -143,7 +141,7 @@ jobs:
           git config user.email "oryvex-bot@users.noreply.github.com"
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "Sync OryvexVPN mirror data + all site/flag assets"
+            git commit -m "Sync OryvexVPN mirror data + all site/flag assets [skip ci]"
             git push origin HEAD:main
           fi
 
@@ -187,7 +185,7 @@ jobs:
           git config user.email "oryvex-bot@users.noreply.github.com"
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "Deploy standalone WhatIsMyIPAddress (myip.oryvex.top) to GitHub Pages"
+            git commit -m "Deploy standalone WhatIsMyIPAddress (myip.oryvex.top) to GitHub Pages [skip ci]"
             git push origin HEAD:gh-pages --force
           fi
 
