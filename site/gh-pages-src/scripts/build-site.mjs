@@ -115,7 +115,10 @@ const _pickSnapAsset = (re) => {
 const LIVE_WIN_URL = _pickSnapAsset(/\.(exe|msi)$/i) || 'https://github.com/TernuxPJ/OryvexVirtualVP/releases/latest';
 const LIVE_ANDROID_URL = _pickSnapAsset(/arm64.*\.apk$/i) || _pickSnapAsset(/\.apk$/i) || 'https://github.com/TernuxPJ/OryvexVirtualVP/releases/latest';
 
+const SITE_BUILD_HASH = shortHash(`${cssHash}:${jsHash}:${myipJsHash}:${LIVE_VER}`);
+
 const outputs = new Map();
+outputs.set('version.json', JSON.stringify({ ok: true, build: SITE_BUILD_HASH, release: LIVE_VER }, null, 2) + '\n');
 outputs.set('assets/css/site.css', minCss);
 outputs.set(`assets/css/site.${cssHash}.css`, minCss);
 outputs.set('assets/js/site.js', rawJs);
@@ -324,6 +327,7 @@ function renderLayout({ title, description, urlPath, bodyHtml, breadcrumbs = nul
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
+  <meta name="ox-build" content="${SITE_BUILD_HASH}">
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(description)}">
   ${noindex ? '<meta name="robots" content="noindex, nofollow">' : `<link rel="canonical" href="${esc(canonical)}">`}

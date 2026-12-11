@@ -3,6 +3,73 @@
 
   const THEME_KEY = 'oryvex-site-theme-v2';
   const BOOT_CACHE_KEY = 'oryvex-boot-v12';
+
+  // Auto-update: detect new GitHub Pages deploys without requiring Ctrl+Shift+R
+  (function initAutoSiteUpdate() {
+    try {
+      const u = new URL(window.location.href);
+      if (u.searchParams.has('_v')) {
+        u.searchParams.delete('_v');
+        window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      }
+    } catch (_) {}
+
+    const metaEl = document.querySelector('meta[name="ox-build"]');
+    const currentBuild = metaEl ? String(metaEl.getAttribute('content') || '').trim() : '';
+    if (!currentBuild) return;
+
+    let checking = false;
+    async function checkSiteUpdate() {
+      if (checking) return;
+      checking = true;
+      try {
+        const res = await fetch(`/version.json?_=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const info = await res.json();
+        const remoteBuild = String(info?.build || '').trim();
+        if (!remoteBuild || remoteBuild === currentBuild) return;
+
+        // Guard against reload loop for the same build
+        const reloadKey = `oryvex-reloaded-${remoteBuild}`;
+        if (sessionStorage.getItem(reloadKey) === '1') return;
+        sessionStorage.setItem(reloadKey, '1');
+
+        // Purge stale boot caches, Cache Storage & legacy Service Workers
+        try {
+          Object.keys(localStorage).forEach((k) => {
+            if (k.startsWith('oryvex-boot-')) localStorage.removeItem(k);
+          });
+        } catch (_) {}
+        if ('caches' in window && caches.keys) {
+          try {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((k) => caches.delete(k)));
+          } catch (_) {}
+        }
+        if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+          try {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map((r) => r.unregister()));
+          } catch (_) {}
+        }
+
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set('_v', remoteBuild);
+        window.location.replace(nextUrl.toString());
+      } catch (_) {
+        // Offline or transient network error — stay silent
+      } finally {
+        checking = false;
+      }
+    }
+
+    setTimeout(checkSiteUpdate, 800);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkSiteUpdate();
+    });
+  })();
+
+
   const BOOT_CACHE_TTL_MS = 5 * 60 * 1000;
   const BYPASS_CACHE_PREFIX = 'oryvex-bypass-v1:';
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -1085,6 +1152,8 @@
       const data = bootRes || {};
       if (liveRel && liveRel.tag) {
         data.release = liveRel;
+      } else if (data.release && !isStableRelease(data.release)) {
+        data.release = null;
       }
       writeCachedJson(BOOT_CACHE_KEY, data);
       applyBootPayload(data);
