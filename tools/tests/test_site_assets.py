@@ -79,8 +79,12 @@ class SiteAssets(unittest.TestCase):
                 self.assertTrue(target.is_file(), path)
 
     def test_fonts_flags_and_protocol_icons_match_app(self):
-        # Location flags were intentionally removed from the worker site.
-        self.assertFalse((SITE / 'assets/flags').exists(), 'oryvex-site-worker/public/assets/flags should remain removed')
+        # All 258 country flags from the app are bundled for MyIP & GitHub Pages mirror parity.
+        app_flags = sorted((ROOT / 'apps/shared/assets/flags').glob('*.png'))
+        self.assertGreaterEqual(len(app_flags), 250)
+        self.assertTrue((SITE / 'assets/flags').is_dir(), 'site/gh-pages-src/public/assets/flags must exist')
+        for flag in app_flags:
+            self.assertTrue((SITE / 'assets/flags' / flag.name).is_file(), f'Missing site flag: {flag.name}')
         for name in sorted(ACTIVE_PROTOCOLS):
             src = ROOT / 'apps/shared/assets/protocols' / name
             target = SITE / 'assets/protocols' / name

@@ -1,0 +1,82 @@
+{
+  "ok": true,
+  "service": "WhatIsMyIPAddress",
+  "domain": "https://oryvex.top",
+  "myip_domain": "https://myip.oryvex.top",
+  "hosting": "GitHub Pages (zero Cloudflare Worker)",
+  "flags_base_url": "https://oryvex.top/assets/flags/",
+  "providers": [
+    {
+      "id": "seeip",
+      "name": "SeeIP GeoIP",
+      "host": "api.seeip.org",
+      "path": "/geoip",
+      "url": "https://api.seeip.org/geoip",
+      "cors": true,
+      "key_required": false
+    },
+    {
+      "id": "ipquery",
+      "name": "IPQuery",
+      "host": "api.ipquery.io",
+      "path": "/?format=json",
+      "url": "https://api.ipquery.io/?format=json",
+      "cors": true,
+      "key_required": false
+    },
+    {
+      "id": "ipwhois",
+      "name": "ipwho.is",
+      "host": "ipwho.is",
+      "path": "/",
+      "url": "https://ipwho.is/",
+      "cors": true,
+      "key_required": false
+    },
+    {
+      "id": "freeipapi",
+      "name": "FreeIPAPI",
+      "host": "freeipapi.com",
+      "path": "/api/json",
+      "url": "https://freeipapi.com/api/json",
+      "cors": true,
+      "key_required": false
+    },
+    {
+      "id": "geojs",
+      "name": "GeoJS",
+      "host": "get.geojs.io",
+      "path": "/v1/ip/geo.json",
+      "url": "https://get.geojs.io/v1/ip/geo.json",
+      "cors": true,
+      "key_required": false
+    },
+    {
+      "id": "ipsb",
+      "name": "IP.SB",
+      "host": "api.ip.sb",
+      "path": "/geoip",
+      "url": "https://api.ip.sb/geoip",
+      "cors": true,
+      "key_required": false
+    },
+    {
+      "id": "ipify4",
+      "name": "ipify IPv4",
+      "host": "api.ipify.org",
+      "path": "/?format=json",
+      "url": "https://api.ipify.org?format=json",
+      "cors": true,
+      "key_required": false
+    },
+    {
+      "id": "ipify6",
+      "name": "ipify IPv6",
+      "host": "api6.ipify.org",
+      "path": "/?format=json",
+      "url": "https://api6.ipify.org?format=json",
+      "cors": true,
+      "key_required": false
+    }
+  ]
+}

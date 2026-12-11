@@ -1461,12 +1461,11 @@ function buildMyIp() {
   const providersCatalog = {
     ok: true,
     service: 'WhatIsMyIPAddress',
-    domain: SITE_URL,
+    domain: ORIGIN,
     myip_domain: 'https://myip.oryvex.top',
     hosting: 'GitHub Pages (zero Cloudflare Worker)',
-    flags_base_url: `${SITE_URL}/assets/flags/`,
-    updated_at: new Date().toISOString(),
-    providers: [
+    flags_base_url: `${ORIGIN}/assets/flags/`,
+        providers: [
       { id: 'seeip', name: 'SeeIP GeoIP', host: 'api.seeip.org', path: '/geoip', url: 'https://api.seeip.org/geoip', cors: true, key_required: false },
       { id: 'ipquery', name: 'IPQuery', host: 'api.ipquery.io', path: '/?format=json', url: 'https://api.ipquery.io/?format=json', cors: true, key_required: false },
       { id: 'ipwhois', name: 'ipwho.is', host: 'ipwho.is', path: '/', url: 'https://ipwho.is/', cors: true, key_required: false },
@@ -1616,12 +1615,11 @@ function buildMyIp() {
 
   outputs.set(
     'myip/index.html',
-    layout({
+    renderLayout({
       title: 'My IP & Connection · OryvexVPN',
       description: 'Instant IPv4, IPv6, country flag, city, ISP, ASN, and WebRTC check hosted on GitHub Pages with zero tracking.',
-      canonicalPath: '/myip/',
-      activeNav: 'myip',
-      body: dashboardBody,
+      urlPath: '/myip/',
+      bodyHtml: dashboardBody,
     })
   );
 
@@ -1649,12 +1647,11 @@ function buildMyIp() {
 
   outputs.set(
     'myip/api/index.html',
-    layout({
+    renderLayout({
       title: 'Live JSON API · MyIP · OryvexVPN',
       description: 'Live normalized JSON IP, GeoIP, flag, dual-stack, and ASN payload on GitHub Pages.',
-      canonicalPath: '/myip/api/',
-      activeNav: 'myip',
-      body: apiBody,
+      urlPath: '/myip/api/',
+      bodyHtml: apiBody,
     })
   );
 }
