@@ -306,6 +306,39 @@ class _SettingsPageState extends State<SettingsPage> {
               value: s.quickReconnect,
               onChanged: (v) => set((x) => x.quickReconnect = v),
             ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('WARP Key (Auto + Manual)', style: Ox.body(14, weight: FontWeight.w600)),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Auto-generated for every WARP connection. Use this to manually generate a fresh WARP key.',
+                          style: Ox.body(12, color: Ox.secondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final msg = await c.regenerateWarpKey();
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(msg)),
+                      );
+                    },
+                    icon: const Icon(Icons.key_rounded, size: 16),
+                    label: const Text('Regenerate'),
+                  ),
+                ],
+              ),
+            ),
           ],
         );
 

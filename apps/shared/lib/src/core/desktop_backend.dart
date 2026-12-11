@@ -587,6 +587,30 @@ try {
   }
 
   @override
+  Future<int> resetWarpIdentity() async {
+    var removed = 0;
+    final candidates = <String>[
+      '$dataDir${_sep}oryvexcore.toml',
+      '$dataDir${_sep}aether.toml',
+      '$dataDir${_sep}aether-masque.toml',
+      '$dataDir${_sep}aether-masque-gool.toml',
+      '$dataDir${_sep}astral${_sep}aether.toml',
+      '$dataDir${_sep}astral${_sep}aether-masque.toml',
+      '$dataDir${_sep}astral${_sep}aether-masque-gool.toml',
+    ];
+    for (final p in candidates) {
+      try {
+        final f = File(p);
+        if (await f.exists()) {
+          await f.delete();
+          removed++;
+        }
+      } catch (_) {}
+    }
+    return removed;
+  }
+
+  @override
   Future<void> shutdown() async {
     await stop();
     await _stopFoxDaemon();
@@ -784,13 +808,16 @@ try {
                   .replaceAll('psiphon', 'astral');
               _emit(s, clean);
               final low = line.toLowerCase();
-              if (!readyCompleter.isCompleted &&
-                  (low.contains('psiphon is ready') ||
-                      (low.contains('psiphon') && low.contains('connected')) ||
-                      (low.contains('psiphon') && low.contains('listening on')) ||
-                      low.contains('socks5 proxy listening') ||
-                      low.contains('socks5 server listening') ||
-                      low.contains('tunnel established'))) {
+              final socksPortTag = ':${settings.socksPort}';
+              final isAstralReady = low.contains('psiphon is ready') ||
+                  low.contains('astral is ready') ||
+                  low.contains('psiphon http proxy on') ||
+                  low.contains('astral http proxy on') ||
+                  ((low.contains('psiphon') || low.contains('astral')) &&
+                      low.contains('listening on') &&
+                      low.contains(socksPortTag)) ||
+                  (low.contains('socks5 server listening') && low.contains(socksPortTag));
+              if (!readyCompleter.isCompleted && isAstralReady) {
                 readyCompleter.complete(true);
               }
             },
@@ -823,8 +850,8 @@ try {
     }
 
     unawaited(() async {
-      await Future<void>.delayed(const Duration(seconds: 3));
-      final deadline = DateTime.now().add(const Duration(seconds: 115));
+      await Future<void>.delayed(const Duration(seconds: 10));
+      final deadline = DateTime.now().add(const Duration(seconds: 105));
       while (!readyCompleter.isCompleted && s.alive && DateTime.now().isBefore(deadline)) {
         try {
           final sock = await Socket.connect('127.0.0.1', settings.socksPort, timeout: const Duration(milliseconds: 600));
@@ -836,7 +863,7 @@ try {
             return;
           }
         } catch (_) {}
-        await Future<void>.delayed(const Duration(milliseconds: 1200));
+        await Future<void>.delayed(const Duration(seconds: 3));
       }
     }());
 

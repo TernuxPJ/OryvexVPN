@@ -78,6 +78,10 @@ abstract class CoreBackend {
   /// Lists installed apps on Android for Veylo Per-App Firewall (empty on Desktop).
   Future<List<Map<Object?, Object?>>> listInstalledApps() async => const <Map<Object?, Object?>>[];
 
+  /// Clears cached WARP / MASQUE / Gool identity files so a fresh WARP key
+  /// is automatically provisioned on the next connection.
+  Future<int> resetWarpIdentity() async => 0;
+
   /// Called when the app is closing; must leave nothing running behind on desktop.
   Future<void> shutdown();
 }

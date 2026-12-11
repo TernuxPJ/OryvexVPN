@@ -116,11 +116,13 @@ class ConnectionPlan {
           starts: const ['provisioning', 'registering', 'enrolling'],
           finishes: _identity,
           idle: 'Loading your WARP identity…'));
+      final carrierIdle = carrier.isNotEmpty ? 'Connecting over $carrier…' : 'Opening encrypted tunnel…';
       final (scanTitle, tunnelTitle, tunnelIdle) = switch (s.protocol) {
         'wg' => ('Find an endpoint', 'Verify the tunnel', 'Checking the WireGuard handshake and data'),
         'gool' => ('Find a gateway', 'WireGuard in MASQUE', 'Opening the inner WireGuard hop…'),
         'mim' => ('Find the outer gateway', 'Inner MASQUE hop', 'Opening the inner MASQUE hop…'),
-        _ => ('Find a gateway', 'Open the tunnel', 'Connecting over $carrier…'),
+        'astral' => ('Find a gateway', 'Open Astral tunnel', 'Connecting via Astral…'),
+        _ => ('Find a gateway', 'Open the tunnel', carrierIdle),
       };
       steps.add(ConnStep('scan', scanTitle,
           starts: _scanStarts, finishes: _scanDone, idle: '${Choices.scans[s.scan]} scan…'));
@@ -217,10 +219,23 @@ class ConnectionPlan {
     steps.first.status = StepStatus.active;
   }
 
+  static String _doneFallback(ConnStep st) {
+    if (st.detail != st.idle && !st.detail.endsWith('…') && !st.detail.endsWith('...')) {
+      return st.detail;
+    }
+    return switch (st.id) {
+      'identity' => 'WARP identity ready',
+      'scan' => 'Gateway selected',
+      'tunnel' => 'Tunnel established',
+      _ => st.detail,
+    };
+  }
+
   void _activate(int i, {String? detail}) {
     for (var k = 0; k < i; k++) {
       if (steps[k].status != StepStatus.done) {
         steps[k].status = StepStatus.done;
+        steps[k].detail = _doneFallback(steps[k]);
       }
     }
     if (steps[i].status != StepStatus.done) {

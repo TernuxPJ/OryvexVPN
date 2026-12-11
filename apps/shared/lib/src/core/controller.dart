@@ -912,8 +912,11 @@ class CoreController extends ChangeNotifier {
       } else if (connectAttempt > 1) {
         _gui('[gui] retry attempt $connectAttempt/$maxConnectAttempts…');
       }
+      final startTimeout = (attempt.astralOnly || attempt.towixOnly || attempt.torOnly)
+          ? const Duration(seconds: 95)
+          : const Duration(seconds: 45);
       await backend.start(attempt, run).timeout(
-        const Duration(seconds: 35),
+        startTimeout,
         onTimeout: () {
           unawaited(backend.stop());
           throw BackendException(
@@ -1637,11 +1640,11 @@ class CoreController extends ChangeNotifier {
     logRevision++;
 
     final coreVerifyMatch = RegExp(
-      r'live (?:throughput|traffic) verified(?:\s+in)?\s*\(?(\d+)\s*ms\)?',
+      r'(?:live (?:throughput|traffic) verified(?:\s+in)?\s*\(?(\d+)\s*ms\)?|astral through the tunnel exit:.*?(\d+)\s*ms to cloudflare)',
       caseSensitive: false,
     ).firstMatch(msg);
     if (coreVerifyMatch != null) {
-      _coreVerifiedMs = int.tryParse(coreVerifyMatch.group(1)!);
+      _coreVerifiedMs = int.tryParse(coreVerifyMatch.group(1) ?? coreVerifyMatch.group(2) ?? '');
     }
 
     if (plan.ingest(msg) &&
@@ -1810,6 +1813,25 @@ class CoreController extends ChangeNotifier {
     });
   }
 
+  /// Resets cached WARP/MASQUE/Gool keys so a brand-new WARP identity is
+  /// automatically generated on the next connection (normal connections also
+  /// provision a WARP key automatically whenever one is missing).
+  Future<String> regenerateWarpKey() async {
+    if (state != CoreState.stopped) {
+      await stop();
+    }
+    final removed = await backend.resetWarpIdentity();
+    _gui(
+      removed > 0
+          ? '[gui] cleared $removed saved WARP identity file(s) — a fresh WARP key will be generated automatically on next connect'
+          : '[gui] WARP identity reset — a fresh WARP key will be generated automatically on next connect',
+    );
+    _notify();
+    return removed > 0
+        ? 'WARP key reset ($removed cached identity file${removed == 1 ? '' : 's'} cleared). A fresh key will be generated automatically on your next connect.'
+        : 'Ready — a fresh WARP key will be generated automatically on your next connect.';
+  }
+
   Future<void> shutdown() async {
     if (_session != null) {
       _closeSession(SessionEnd.appClosed);
@@ -1861,7 +1883,7 @@ class CoreController extends ChangeNotifier {
                 ('example.com', '/'),
                 ('clients3.google.com', '/generate_204'),
               ];
-        final probeTimeout = usesTor ? const Duration(seconds: 16) : const Duration(seconds: 12);
+        final probeTimeout = (usesTor || settings.astralOnly) ? const Duration(seconds: 16) : const Duration(seconds: 12);
         final maxOkStatus = usesTor ? 500 : 400;
 
         for (var round = 0; round < 2 && verifiedMs == null; round++) {
@@ -1907,9 +1929,9 @@ class CoreController extends ChangeNotifier {
           return false;
         }
 
-        if (verifiedMs == null && usesTor && _coreVerifiedMs != null) {
+        if (verifiedMs == null && (usesTor || settings.astralOnly) && _coreVerifiedMs != null) {
           verifiedMs = _coreVerifiedMs;
-          _gui('[gui] using core-verified Towix throughput ($verifiedMs ms)');
+          _gui('[gui] using core-verified ${settings.astralOnly ? 'Astral' : 'Towix'} throughput ($verifiedMs ms)');
         }
 
         if (verifiedMs == null) {
