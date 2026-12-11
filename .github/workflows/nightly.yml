@@ -41,8 +41,8 @@ jobs:
             "https://oryvex.top/" \
             "https://oryvex.top/downloads/" \
             "https://oryvex.top/api/app-sync" \
-            "https://myip.oryvex.top/" \
-            "https://myip.oryvex.top/api"; do
+            "https://oryvex.top/myip/" \
+            "https://oryvex.top/myip/api/providers.json"; do
             out=$(curl -sS -o /dev/null -w "%{http_code} %{time_total}" --max-time 20 -L "$url" || echo "000 0")
             code=$(echo "$out" | awk '{print $1}')
             t=$(echo "$out" | awk '{print $2}')

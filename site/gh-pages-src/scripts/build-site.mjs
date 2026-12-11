@@ -173,7 +173,7 @@ function renderHeader(currentPath) {
             <a class="flex flex-col gap-0.5 rounded-ctrl px-3.5 py-2.5 text-ink no-underline transition-colors hover:bg-surface-2" href="/about/"${cur('/about/')}><strong class="text-sm font-semibold text-ink">About</strong><small class="text-xs text-muted">Architecture &amp; principles</small></a>
             <a class="flex flex-col gap-0.5 rounded-ctrl px-3.5 py-2.5 text-ink no-underline transition-colors hover:bg-surface-2" href="/faq/"${cur('/faq/')}><strong class="text-sm font-semibold text-ink">FAQ</strong><small class="text-xs text-muted">Common questions</small></a>
             <a class="flex flex-col gap-0.5 rounded-ctrl px-3.5 py-2.5 text-ink no-underline transition-colors hover:bg-surface-2" href="/privacy/"${cur('/privacy/')}><strong class="text-sm font-semibold text-ink">Privacy</strong><small class="text-xs text-muted">Data &amp; retention policy</small></a>
-            <a class="flex flex-col gap-0.5 rounded-ctrl px-3.5 py-2.5 text-ink no-underline transition-colors hover:bg-surface-2" href="https://myip.oryvex.top" rel="noopener noreferrer"><strong class="text-sm font-semibold text-ink">MyIP Diagnostic</strong><small class="text-xs text-muted">Check exit IP &amp; ASN</small></a>
+            <a class="flex flex-col gap-0.5 rounded-ctrl px-3.5 py-2.5 text-ink no-underline transition-colors hover:bg-surface-2" href="/myip/"><strong class="text-sm font-semibold text-ink">MyIP Diagnostic</strong><small class="text-xs text-muted">Check exit IP &amp; ASN</small></a>
           </div>
         </div>
       </nav>
@@ -207,7 +207,7 @@ function renderHeader(currentPath) {
       <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="/faq/"${cur('/faq/')}>FAQ</a>
       <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="/about/"${cur('/about/')}>About</a>
       <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="/privacy/"${cur('/privacy/')}>Privacy Policy</a>
-      <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="https://myip.oryvex.top" rel="noopener noreferrer">MyIP Diagnostic</a>
+      <a class="drawer-link flex min-h-[44px] items-center rounded-ctrl px-3.5 text-sm font-medium text-ink-2 no-underline transition-colors hover:bg-surface-2 hover:text-ink" href="/myip/">MyIP Diagnostic</a>
     </div>
     <div class="mt-auto pt-2">
       <a class="btn btn-primary w-full" href="/downloads/">Get Oryvex VPN</a>
@@ -263,7 +263,7 @@ function renderFooter() {
           <ul class="flex flex-col gap-2.5 list-none p-0 m-0 text-sm">
             <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="/faq/">FAQ</a></li>
             <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="/api/changelog.xml">Atom Feed</a></li>
-            <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="https://myip.oryvex.top" rel="noopener noreferrer">MyIP Diagnostic</a></li>
+            <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="/myip/">MyIP Diagnostic</a></li>
             <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="https://github.com/TernuxPJ/OryvexVirtualVP/releases" rel="noopener noreferrer">GitHub Releases</a></li>
           </ul>
         </div>
@@ -1438,84 +1438,256 @@ function buildAbout() {
   );
 }
 
-// === 11. MYIP DIAGNOSTIC (myip.oryvex.top -> public/myip/index.html) ===
+// === 11. WHATISMYIPADDRESS FULL DIAGNOSTIC SUITE (oryvex.top/myip/ & myip.oryvex.top — GitHub Pages, Zero Worker) ===
 function buildMyIp() {
+  const providersCatalog = {
+    ok: true,
+    service: 'WhatIsMyIPAddress',
+    domain: 'https://oryvex.top',
+    myip_domain: 'https://myip.oryvex.top',
+    hosting: 'GitHub Pages (Zero Worker, Zero Server Logging)',
+    creator: { name: 'Muvixo', account: '@TernuxPJ', license: 'MIT' },
+    routes: [
+      { route: '/myip/', type: 'Dashboard', description: 'Full interactive My IP, RDAP, DoH, JSON API, WebRTC & Latency suite' },
+      { route: '/myip/api/', type: 'Interactive JSON', description: 'Live normalized JSON viewer for visitor IP (dual-stack, GeoIP, ASN, RDAP, Risk)' },
+      { route: '/myip/api/?format=raw', type: 'Raw Browser JSON', description: 'Full-screen raw JSON output with zero UI chrome' },
+      { route: '/myip/api/?ip=1.1.1.1', type: 'Parameterized', description: 'Normalized JSON report for any arbitrary IPv4 or IPv6 address' },
+      { route: '/myip/api/providers.json', type: 'Static JSON (cURL-ready)', description: 'Machine-readable JSON catalog of all zero-key HTTPS CORS providers' }
+    ],
+    providers: [
+      { id: 'seeip', name: 'SeeIP GeoIP', url: 'https://api.seeip.org/geoip', lookup_template: 'https://api.seeip.org/geoip/{ip}', cors: true, auth: 'none', features: ['ipv4', 'ipv6', 'geoip', 'asn'] },
+      { id: 'ipquery', name: 'IPQuery (Geo & Risk)', url: 'https://api.ipquery.io/?format=json', lookup_template: 'https://api.ipquery.io/{ip}?format=json', cors: true, auth: 'none', features: ['geoip', 'asn', 'risk', 'vpn_detect'] },
+      { id: 'ipwho', name: 'ipwho.is', url: 'https://ipwho.is/', lookup_template: 'https://ipwho.is/{ip}', cors: true, auth: 'none', features: ['geoip', 'asn', 'timezone'] },
+      { id: 'freeipapi', name: 'FreeIPAPI', url: 'https://freeipapi.com/api/json', lookup_template: 'https://freeipapi.com/api/json/{ip}', cors: true, auth: 'none', features: ['geoip', 'proxy_detect'] },
+      { id: 'geojs', name: 'GeoJS', url: 'https://get.geojs.io/v1/ip/geo.json', lookup_template: 'https://get.geojs.io/v1/ip/geo/{ip}.json', cors: true, auth: 'none', features: ['geoip', 'asn'] },
+      { id: 'ipsb', name: 'IP.SB', url: 'https://api.ip.sb/geoip', cors: true, auth: 'none', features: ['geoip', 'asn'] },
+      { id: 'countryis', name: 'Country.is', url: 'https://api.country.is/', cors: true, auth: 'none', features: ['country'] },
+      { id: 'ipify_v4', name: 'ipify IPv4', url: 'https://api4.ipify.org?format=json', cors: true, auth: 'none', features: ['ipv4'] },
+      { id: 'ipify_v6', name: 'ipify IPv6', url: 'https://api6.ipify.org?format=json', cors: true, auth: 'none', features: ['ipv6'] },
+      { id: 'rdap', name: 'RDAP Bootstrap', url: 'https://rdap.org/ip/{ip}', cors: true, auth: 'none', features: ['rdap', 'cidr', 'registry'] },
+      { id: 'cf_doh', name: 'Cloudflare DoH', url: 'https://cloudflare-dns.com/dns-query', cors: true, auth: 'none', features: ['doh', 'ptr', 'dns'] },
+      { id: 'google_doh', name: 'Google DoH', url: 'https://dns.google/resolve', cors: true, auth: 'none', features: ['doh', 'dns'] }
+    ]
+  };
+
+  const providersJson = JSON.stringify(providersCatalog, null, 2) + '\n';
+  outputs.set('myip/api/providers.json', providersJson);
+  outputs.set('api/providers.json', providersJson);
+
   const bodyHtml = `
-    <section class="py-12 sm:py-16">
+    <section class="py-10 sm:py-14">
       <div class="wrap">
-        <div class="mb-8 flex flex-col items-start gap-3">
+        <div class="mb-6 flex flex-col items-start gap-3">
           <span id="myip-status" class="pill pill-brand"><span class="dot" aria-hidden="true"></span>Checking connection…</span>
-          <h1 class="t-h1">MyIP Edge Diagnostic</h1>
-          <p class="t-lead">Instant edge diagnostic for your public IP address, country, city, ISP/ASN, Cloudflare edge colo, and timezone.</p>
+          <h1 class="t-h1">WhatIsMyIPAddress</h1>
+          <p class="t-lead">Open-source, zero-tracker IPv4/IPv6, GeoIP, ASN, RDAP, DNS-over-HTTPS, WebRTC, and Live JSON API diagnostic suite hosted purely on GitHub Pages (zero Worker, zero logging).</p>
         </div>
-        <div class="card items-start gap-5 border-line bg-surface-1 p-7 sm:p-10">
-          <span class="t-cap">Public IP Address</span>
-          <div id="myip-value" class="font-mono text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-ink break-all">Checking…</div>
-          <div class="flex flex-wrap items-center gap-3 pt-1">
-            <button type="button" id="myip-copy" class="btn btn-primary" data-copy="">Copy IP</button>
-            <button type="button" id="myip-retry" class="btn btn-secondary">Recheck</button>
-            <a class="btn btn-ghost" href="${ORIGIN}/downloads/">Download OryvexVPN</a>
+
+        <div class="mb-8 flex flex-wrap gap-2" role="tablist" aria-label="Diagnostic tools">
+          <button type="button" role="tab" data-myip-tab="myip" class="btn btn-primary text-xs sm:text-sm">My IP</button>
+          <button type="button" role="tab" data-myip-tab="rdap" class="btn btn-secondary text-xs sm:text-sm">IP &amp; RDAP</button>
+          <button type="button" role="tab" data-myip-tab="doh" class="btn btn-secondary text-xs sm:text-sm">DNS (DoH)</button>
+          <button type="button" role="tab" data-myip-tab="api" class="btn btn-secondary text-xs sm:text-sm">API (JSON)</button>
+          <button type="button" role="tab" data-myip-tab="latency" class="btn btn-secondary text-xs sm:text-sm">Latency</button>
+          <button type="button" role="tab" data-myip-tab="creator" class="btn btn-secondary text-xs sm:text-sm">Creator</button>
+        </div>
+
+        <!-- TAB 1: MY IP DASHBOARD -->
+        <div data-myip-panel="myip" class="flex flex-col gap-6">
+          <div class="card items-start gap-5 border-line bg-surface-1 p-7 sm:p-10">
+            <span class="t-cap">Public IP Address</span>
+            <div id="myip-value" class="font-mono text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-ink break-all">Checking…</div>
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+              <button type="button" id="myip-copy" class="btn btn-primary" data-copy="">Copy IP</button>
+              <button type="button" id="myip-retry" class="btn btn-secondary">Recheck</button>
+              <a id="api-raw-link" class="btn btn-ghost" href="/myip/api/?format=raw" target="_blank" rel="noopener noreferrer">Open Raw JSON ↗</a>
+              <a class="btn btn-ghost" href="${ORIGIN}/downloads/">Download OryvexVPN</a>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <article class="card">
+              <span class="t-cap">Location</span>
+              <h2 class="t-h3">Country, City &amp; Coordinates</h2>
+              <p id="myip-loc" class="font-display text-lg font-semibold text-ink">Loading…</p>
+              <p id="myip-tz" class="t-small mono">Timezone: —</p>
+            </article>
+            <article class="card">
+              <span class="t-cap">Network</span>
+              <h2 class="t-h3">ISP / ASN &amp; Reverse PTR</h2>
+              <p id="myip-net" class="font-display text-lg font-semibold text-ink">Loading…</p>
+              <p id="myip-colo" class="t-small mono">PTR: —</p>
+            </article>
+            <article class="card">
+              <span class="t-cap">Dual-Stack</span>
+              <h2 class="t-h3">IPv4 &amp; IPv6 Detection</h2>
+              <p id="myip-conn" class="font-display text-base font-semibold text-ink break-all">Loading…</p>
+            </article>
+            <article class="card">
+              <span class="t-cap">Privacy &amp; WebRTC</span>
+              <h2 class="t-h3">WebRTC Leak &amp; Client</h2>
+              <p id="myip-webrtc" class="font-mono text-sm font-semibold text-brand-ink">Checking WebRTC…</p>
+              <p id="myip-browser" class="t-small break-words">Loading…</p>
+            </article>
           </div>
         </div>
-      </div>
-    </section>
-    <section class="py-6 sm:py-10">
-      <div class="wrap grid grid-cols-1 gap-6 md:grid-cols-2">
-        <article class="card">
-          <span class="t-cap">Location</span>
-          <h2 class="t-h3">Country, City &amp; Region</h2>
-          <p id="myip-loc" class="font-display text-lg font-semibold text-ink">Loading…</p>
-          <p id="myip-tz" class="t-small mono">Timezone: —</p>
-        </article>
-        <article class="card">
-          <span class="t-cap">Network</span>
-          <h2 class="t-h3">ISP / ASN &amp; Edge Colo</h2>
-          <p id="myip-net" class="font-display text-lg font-semibold text-ink">Loading…</p>
-          <p id="myip-colo" class="t-small mono">Cloudflare Colo: —</p>
-        </article>
-        <article class="card">
-          <span class="t-cap">Transport</span>
-          <h2 class="t-h3">Protocol &amp; IP Version</h2>
-          <p id="myip-conn" class="font-display text-lg font-semibold text-ink">Loading…</p>
-        </article>
-        <article class="card">
-          <span class="t-cap">Client</span>
-          <h2 class="t-h3">Browser &amp; Language</h2>
-          <p id="myip-browser" class="t-small break-words">Loading…</p>
-        </article>
-      </div>
-    </section>
-    <section class="py-6 sm:py-10">
-      <div class="wrap">
-        <div class="card">
-          <h2 class="t-h3">Privacy notice</h2>
-          <p class="t-small">Location estimates are derived from Cloudflare edge IP geolocation and are approximate. Diagnostic responses are served with <code>Cache-Control: no-store</code>. See our <a class="text-brand-ink hover:underline" href="${ORIGIN}/privacy/">Privacy Policy</a> for Worker operational retention details.</p>
+
+        <!-- TAB 2: IP & RDAP LOOKUP -->
+        <div data-myip-panel="rdap" hidden class="flex flex-col gap-5">
+          <div class="card gap-4">
+            <h2 class="t-h3">IP &amp; RDAP Registry Lookup</h2>
+            <p class="t-small">Query any arbitrary IPv4 or IPv6 address for GeoIP, ASN, PTR, and official RDAP CIDR allocation.</p>
+            <div class="flex flex-wrap gap-3">
+              <input id="rdap-ip-input" type="text" placeholder="e.g. 1.1.1.1 or 2606:4700:4700::1111" class="flex-1 min-w-[220px] rounded-ctrl border border-line bg-surface-2 px-3.5 py-2.5 font-mono text-sm text-ink">
+              <button type="button" id="rdap-run-btn" class="btn btn-primary">Lookup IP &amp; RDAP</button>
+            </div>
+            <p id="rdap-status" class="font-mono text-xs text-brand-ink">Ready.</p>
+            <pre id="rdap-out" class="max-h-[420px] overflow-auto rounded-ctrl border border-line bg-surface-0 p-4 font-mono text-xs text-ink-2"></pre>
+          </div>
+        </div>
+
+        <!-- TAB 3: DNS-OVER-HTTPS INSPECTOR -->
+        <div data-myip-panel="doh" hidden class="flex flex-col gap-5">
+          <div class="card gap-4">
+            <h2 class="t-h3">DNS-over-HTTPS (DoH) Inspector</h2>
+            <p class="t-small">Query live DNS records directly from Cloudflare DoH with automatic Google DoH fallback.</p>
+            <div class="flex flex-wrap gap-3">
+              <input id="doh-host-input" type="text" value="oryvex.top" placeholder="Domain name (e.g. oryvex.top)" class="flex-1 min-w-[200px] rounded-ctrl border border-line bg-surface-2 px-3.5 py-2.5 font-mono text-sm text-ink">
+              <select id="doh-type-select" class="rounded-ctrl border border-line bg-surface-2 px-3 py-2.5 font-mono text-sm text-ink">
+                <option value="A">A</option>
+                <option value="AAAA">AAAA</option>
+                <option value="CNAME">CNAME</option>
+                <option value="MX">MX</option>
+                <option value="TXT">TXT</option>
+                <option value="NS">NS</option>
+                <option value="SOA">SOA</option>
+                <option value="CAA">CAA</option>
+              </select>
+              <button type="button" id="doh-run-btn" class="btn btn-primary">Resolve DoH</button>
+            </div>
+            <p id="doh-status" class="font-mono text-xs text-brand-ink">Ready.</p>
+            <pre id="doh-out" class="max-h-[420px] overflow-auto rounded-ctrl border border-line bg-surface-0 p-4 font-mono text-xs text-ink-2"></pre>
+          </div>
+        </div>
+
+        <!-- TAB 4: LIVE JSON API & STATIC ENDPOINTS -->
+        <div data-myip-panel="api" hidden class="flex flex-col gap-6">
+          <div class="card gap-4">
+            <h2 class="t-h3">Live JSON API &amp; Static Endpoints</h2>
+            <p class="t-small">Inspect your live normalized IP, GeoIP, ASN, RDAP, and risk payload as JSON, query any address via <code>?ip=</code>, open pure JSON via <code>?format=raw</code>, or fetch static provider metadata directly from GitHub Pages.</p>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <input id="api-ip-input" type="text" placeholder="Optional IP (e.g. 1.1.1.1)" class="min-w-[190px] flex-1 rounded-ctrl border border-line bg-surface-2 px-3 py-2 font-mono text-xs text-ink">
+              <button type="button" id="api-fetch-btn" class="btn btn-primary text-xs">Fetch JSON</button>
+              <button type="button" id="api-myip-btn" class="btn btn-secondary text-xs">My IP</button>
+              <button type="button" id="api-copy-btn" class="btn btn-secondary text-xs">Copy JSON</button>
+              <button type="button" id="api-download-btn" class="btn btn-secondary text-xs">Download .json</button>
+              <a id="api-providers-link" class="btn btn-ghost text-xs" href="/myip/api/providers.json" target="_blank" rel="noopener noreferrer">providers.json ↗</a>
+            </div>
+            <p id="myip-json-status" class="font-mono text-xs text-brand-ink">Loading JSON…</p>
+            <pre id="myip-json-out" class="max-h-[460px] overflow-auto rounded-ctrl border border-line bg-surface-0 p-4 font-mono text-xs text-ink-2">{}</pre>
+          </div>
+
+          <div class="card gap-4">
+            <h3 class="t-h3">Available GitHub Pages JSON Routes</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs sm:text-sm">
+                <thead>
+                  <tr class="border-b border-line text-muted">
+                    <th class="py-2 pr-4 font-mono">Route</th>
+                    <th class="py-2 pr-4">Type</th>
+                    <th class="py-2">Description</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-line text-ink-2">
+                  <tr><td class="py-2.5 pr-4 font-mono text-brand-ink">/myip/api/</td><td class="py-2.5 pr-4">Interactive JSON</td><td class="py-2.5">Live normalized JSON viewer for visitor IP (dual-stack, GeoIP, ASN, RDAP, Risk)</td></tr>
+                  <tr><td class="py-2.5 pr-4 font-mono text-brand-ink">/myip/api/?format=raw</td><td class="py-2.5 pr-4">Raw Browser JSON</td><td class="py-2.5">Full-screen raw JSON output with zero UI chrome</td></tr>
+                  <tr><td class="py-2.5 pr-4 font-mono text-brand-ink">/myip/api/?ip=1.1.1.1</td><td class="py-2.5 pr-4">Parameterized</td><td class="py-2.5">Normalized JSON report for any arbitrary IPv4 or IPv6 address</td></tr>
+                  <tr><td class="py-2.5 pr-4 font-mono text-brand-ink">/myip/api/providers.json</td><td class="py-2.5 pr-4">Static JSON (cURL-ready)</td><td class="py-2.5">Direct machine-readable JSON catalog of all zero-key HTTPS CORS providers</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2 pt-2">
+              <div class="rounded-ctrl border border-line bg-surface-2 p-3.5">
+                <div class="mb-1.5 flex items-center justify-between gap-2">
+                  <span class="text-xs font-semibold text-ink">cURL Static Providers Catalog</span>
+                  <button type="button" data-copy-target="curl-providers-cmd" class="btn btn-ghost px-2 py-1 text-xs">Copy</button>
+                </div>
+                <code id="curl-providers-cmd" class="block break-all font-mono text-xs text-brand-ink">curl.exe -s "https://oryvex.top/myip/api/providers.json"</code>
+              </div>
+              <div class="rounded-ctrl border border-line bg-surface-2 p-3.5">
+                <div class="mb-1.5 flex items-center justify-between gap-2">
+                  <span class="text-xs font-semibold text-ink">cURL Direct Zero-Key Live IP JSON</span>
+                  <button type="button" data-copy-target="curl-live-cmd" class="btn btn-ghost px-2 py-1 text-xs">Copy</button>
+                </div>
+                <code id="curl-live-cmd" class="block break-all font-mono text-xs text-brand-ink">curl.exe -s "https://api.seeip.org/geoip"</code>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: EDGE LATENCY -->
+        <div data-myip-panel="latency" hidden class="flex flex-col gap-5">
+          <div class="card gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="t-h3">Edge Latency &amp; Free Public APIs</h2>
+                <p class="t-small">Live browser round-trip test across all zero-key HTTPS CORS providers.</p>
+              </div>
+              <button type="button" id="latency-run-btn" class="btn btn-primary text-xs sm:text-sm">Run Latency Test</button>
+            </div>
+            <div id="latency-list" class="grid grid-cols-1 gap-3 sm:grid-cols-2"></div>
+          </div>
+        </div>
+
+        <!-- TAB 6: CREATOR & ABOUT -->
+        <div data-myip-panel="creator" hidden class="flex flex-col gap-5">
+          <div class="card gap-4">
+            <h2 class="t-h3">About WhatIsMyIPAddress</h2>
+            <p class="t-small">Open-source, zero-tracker IPv4/IPv6, GeoIP, ASN, RDAP, DNS-over-HTTPS, and WebRTC diagnostic suite hosted purely on GitHub Pages — zero Cloudflare Workers, zero server logging, self-hosted fonts and flags.</p>
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-2">
+              <div class="rounded-ctrl border border-line bg-surface-2 p-4">
+                <span class="t-cap">Creator</span>
+                <p class="font-display text-base font-bold text-ink">Muvixo</p>
+              </div>
+              <div class="rounded-ctrl border border-line bg-surface-2 p-4">
+                <span class="t-cap">GitHub Account</span>
+                <p class="font-mono text-sm font-semibold text-brand-ink">@TernuxPJ</p>
+              </div>
+              <div class="rounded-ctrl border border-line bg-surface-2 p-4">
+                <span class="t-cap">License</span>
+                <p class="font-display text-base font-bold text-ink">MIT License</p>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>`;
 
-  let html = renderLayout({
-    title: 'MyIP Diagnostic — What is my IP · OryvexVPN',
-    description: 'Check your public IPv4/IPv6 address, country, city, ISP/ASN, Cloudflare colo, and timezone with OryvexVPN MyIP.',
-    urlPath: '/',
-    bodyHtml,
-  });
+  function renderMyIpPage(title, urlPath) {
+    let html = renderLayout({
+      title,
+      description: 'Open-source, zero-tracker IPv4/IPv6, GeoIP, ASN, RDAP, DNS-over-HTTPS, WebRTC, and Live JSON API diagnostic suite on GitHub Pages.',
+      urlPath,
+      bodyHtml,
+    });
+    html = html
+      .replaceAll('href="/downloads/"', `href="${ORIGIN}/downloads/"`)
+      .replaceAll('href="/protocols/"', `href="${ORIGIN}/protocols/"`)
+      .replaceAll('href="/locations/"', `href="${ORIGIN}/locations/"`)
+      .replaceAll('href="/bypass/"', `href="${ORIGIN}/bypass/"`)
+      .replaceAll('href="/changelog/"', `href="${ORIGIN}/changelog/"`)
+      .replaceAll('href="/api/changelog.xml"', `href="${ORIGIN}/api/changelog.xml"`)
+      .replaceAll('href="/status/"', `href="${ORIGIN}/status/"`)
+      .replaceAll('href="/faq/"', `href="${ORIGIN}/faq/"`)
+      .replaceAll('href="/about/"', `href="${ORIGIN}/about/"`)
+      .replaceAll('href="/privacy/"', `href="${ORIGIN}/privacy/"`)
+      .replaceAll('href="/"', `href="${ORIGIN}/"`)
+      .replace('</body>', `  <script defer src="${myipJsHref}"></script>\n</body>`);
+    return html;
+  }
 
-  html = html
-    .replaceAll('href="/downloads/"', `href="${ORIGIN}/downloads/"`)
-    .replaceAll('href="/protocols/"', `href="${ORIGIN}/protocols/"`)
-    .replaceAll('href="/locations/"', `href="${ORIGIN}/locations/"`)
-    .replaceAll('href="/bypass/"', `href="${ORIGIN}/bypass/"`)
-    .replaceAll('href="/changelog/"', `href="${ORIGIN}/changelog/"`)
-    .replaceAll('href="/api/changelog.xml"', `href="${ORIGIN}/api/changelog.xml"`)
-    .replaceAll('href="/status/"', `href="${ORIGIN}/status/"`)
-    .replaceAll('href="/faq/"', `href="${ORIGIN}/faq/"`)
-    .replaceAll('href="/about/"', `href="${ORIGIN}/about/"`)
-    .replaceAll('href="/privacy/"', `href="${ORIGIN}/privacy/"`)
-    .replaceAll('href="/"', `href="${ORIGIN}/"`)
-    .replace('</body>', `  <script defer src="${myipJsHref}"></script>\n</body>`);
-
-  outputs.set('myip/index.html', html);
+  outputs.set('myip/index.html', renderMyIpPage('WhatIsMyIPAddress — My IP, RDAP, DoH & JSON API · OryvexVPN', '/myip/'));
+  outputs.set('myip/api/index.html', renderMyIpPage('Live JSON API — WhatIsMyIPAddress · OryvexVPN', '/myip/api/'));
 }
 
 // === 12. ERROR PAGES (404, 500, 503) ===
