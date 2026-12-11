@@ -80,6 +80,7 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final SystemTray _systemTray = SystemTray();
   bool _trayReady = false;
+  bool _trayPopupOpen = false;
   bool _closeDialogOpen = false;
   bool _offlineDialogOpen = false;
   Timer? _trayRebuildDebounce;
@@ -217,6 +218,11 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
       await _systemTray.popUpContextMenu();
       return;
     }
+    if (_trayPopupOpen) {
+      closeCustomWindowsTrayPopup();
+      return;
+    }
+    _trayPopupOpen = true;
     final c = widget.controller;
     final s = c.settings;
     final u = widget.updates;
@@ -247,7 +253,13 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
       }
     }
 
-    final action = showCustomWindowsTrayPopup(buf.toString());
+    String? action;
+    try {
+      action = await showCustomWindowsTrayPopup(buf.toString());
+    } finally {
+      _trayPopupOpen = false;
+    }
+    if (!mounted) return;
     if (action == null) {
       await _rebuildTrayMenu();
       await _systemTray.popUpContextMenu();
@@ -400,6 +412,7 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
   Future<void> _quitFromTray() async {
     // Hide the window immediately so the user never sees a frozen frame during shutdown.
     if (Platform.isWindows) {
+      closeCustomWindowsTrayPopup();
       unawaited(windowManager.hide().catchError((_) {}));
     }
     try {

@@ -4,14 +4,81 @@
 #include <windows.h>
 #include <dwmapi.h>
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <cwchar>
+#include <initializer_list>
+#include <mutex>
 #include <string>
 #include <vector>
 
 #pragma comment(lib, "dwmapi.lib")
 
 namespace oryvex_tray {
+
+inline std::atomic<HWND> g_active_popup{nullptr};
+inline std::once_flag g_fonts_once;
+inline std::once_flag g_class_once;
+inline bool g_class_registered = false;
+
+inline void RegisterFontsInDirectory(const std::wstring& dir) {
+  std::wstring pattern = dir + L"\\*.ttf";
+  WIN32_FIND_DATAW fd{};
+  HANDLE h = ::FindFirstFileW(pattern.c_str(), &fd);
+  if (h == INVALID_HANDLE_VALUE) return;
+  do {
+    if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+      std::wstring full = dir + L"\\" + fd.cFileName;
+      ::AddFontResourceExW(full.c_str(), FR_PRIVATE, nullptr);
+    }
+  } while (::FindNextFileW(h, &fd));
+  ::FindClose(h);
+}
+
+inline void EnsureBundledFontsLoaded() {
+  std::call_once(g_fonts_once, []() {
+    wchar_t exe_path[MAX_PATH] = {};
+    DWORD len = ::GetModuleFileNameW(nullptr, exe_path, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH) return;
+    std::wstring exe_dir(exe_path, len);
+    size_t slash = exe_dir.find_last_of(L"\\/");
+    if (slash == std::wstring::npos) return;
+    exe_dir.resize(slash);
+
+    // Flutter Windows bundles shared package fonts under:
+    //   <exe_dir>\data\flutter_assets\packages\oryvex_shared\fonts\*.ttf
+    RegisterFontsInDirectory(
+        exe_dir + L"\\data\\flutter_assets\\packages\\oryvex_shared\\fonts");
+    RegisterFontsInDirectory(exe_dir + L"\\data\\flutter_assets\\fonts");
+  });
+}
+
+inline int CALLBACK CheckFontEnumProc(const LOGFONTW*, const TEXTMETRICW*,
+                                      DWORD, LPARAM lp) {
+  auto* found = reinterpret_cast<bool*>(lp);
+  if (found) *found = true;
+  return 0;  // stop enumeration once found
+}
+
+inline bool FontFaceExists(HDC hdc, const wchar_t* face) {
+  if (!hdc || !face || !face[0]) return false;
+  LOGFONTW lf{};
+  lf.lfCharSet = DEFAULT_CHARSET;
+  wcsncpy_s(lf.lfFaceName, LF_FACESIZE, face, _TRUNCATE);
+  bool found = false;
+  ::EnumFontFamiliesExW(hdc, &lf, CheckFontEnumProc,
+                         reinterpret_cast<LPARAM>(&found), 0);
+  return found;
+}
+
+inline const wchar_t* PickFontFace(HDC hdc,
+                                   const std::initializer_list<const wchar_t*>& candidates,
+                                   const wchar_t* fallback) {
+  for (const wchar_t* face : candidates) {
+    if (FontFaceExists(hdc, face)) return face;
+  }
+  return fallback;
+}
 
 struct MenuItem {
   std::wstring id;
@@ -115,6 +182,7 @@ struct PopupState {
   int scroll_offset = 0;
   int max_scroll = 0;
   POINT anchor_pos{};
+  ULONGLONG opened_tick = 0;
   bool done = false;
   std::wstring result_action;
   std::vector<HitRow> rows;
@@ -134,18 +202,42 @@ struct PopupState {
   int Sc(int px) const { return MulDiv(px, dpi, 96); }
 
   void CreateFonts() {
+    EnsureBundledFontsLoaded();
+    HDC hdc = ::GetDC(nullptr);
+
+    // Match exact TTF Name Table ID1 values bundled in packages/oryvex_shared/fonts/
+    const wchar_t* face_title =
+        PickFontFace(hdc, {L"Inter Display", L"Inter", L"Geist"}, L"Segoe UI");
+    const wchar_t* face_sub =
+        PickFontFace(hdc, {L"Inter", L"Geist"}, L"Segoe UI");
+    const wchar_t* face_med =
+        PickFontFace(hdc, {L"Inter Medium", L"Inter", L"Geist"}, L"Segoe UI");
+    const wchar_t* face_semi =
+        PickFontFace(hdc, {L"Inter SemiBold", L"Inter", L"Geist"}, L"Segoe UI");
+    const wchar_t* face_mono =
+        PickFontFace(hdc, {L"JetBrains Mono Medium", L"JetBrains Mono", L"Geist Mono"}, L"Consolas");
+
+    if (hdc) ::ReleaseDC(nullptr, hdc);
+
     auto mk = [&](int pt, int weight, const wchar_t* face) -> HFONT {
       return ::CreateFontW(
           -MulDiv(pt, dpi, 72), 0, 0, 0, weight, FALSE, FALSE, FALSE,
-          DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+          DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
           CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
     };
-    f_title = mk(11, FW_BOLD, L"Segoe UI");
-    f_sub = mk(9, FW_NORMAL, L"Segoe UI");
-    f_item = mk(10, FW_MEDIUM, L"Segoe UI");
-    f_item_bold = mk(10, FW_SEMIBOLD, L"Segoe UI");
-    f_badge = mk(8, FW_SEMIBOLD, L"Segoe UI");
-    f_mono = mk(8, FW_MEDIUM, L"Consolas");
+
+    // Static-weight subfamilies ("Inter Medium", "Inter SemiBold", "JetBrains Mono Medium")
+    // have Regular style in their TTF name table, so use FW_NORMAL to avoid faux-bolding.
+    const int med_w = (wcscmp(face_med, L"Inter Medium") == 0) ? FW_NORMAL : FW_MEDIUM;
+    const int semi_w = (wcscmp(face_semi, L"Inter SemiBold") == 0) ? FW_NORMAL : FW_SEMIBOLD;
+    const int mono_w = (wcscmp(face_mono, L"JetBrains Mono Medium") == 0) ? FW_NORMAL : FW_MEDIUM;
+
+    f_title = mk(11, FW_BOLD, face_title);
+    f_sub = mk(9, FW_NORMAL, face_sub);
+    f_item = mk(10, med_w, face_med);
+    f_item_bold = mk(10, semi_w, face_semi);
+    f_badge = mk(8, semi_w, face_semi);
+    f_mono = mk(8, mono_w, face_mono);
   }
 
   void DestroyFonts() {
@@ -327,6 +419,7 @@ inline void DrawPopup(HWND hwnd, PopupState* st) {
   HDC mem = ::CreateCompatibleDC(hdc);
   HBITMAP bmp = ::CreateCompatibleBitmap(hdc, cw, ch);
   HGDIOBJ old_bmp = ::SelectObject(mem, bmp);
+  HGDIOBJ old_font = ::SelectObject(mem, st->f_item);
 
   // Palette (Oryvex Dark Obsidian + Electric Blue)
   const COLORREF kBg = RGB(7, 12, 22);
@@ -512,6 +605,7 @@ inline void DrawPopup(HWND hwnd, PopupState* st) {
   }
 
   ::BitBlt(hdc, 0, 0, cw, ch, mem, 0, 0, SRCCOPY);
+  ::SelectObject(mem, old_font);
   ::SelectObject(mem, old_bmp);
   ::DeleteObject(bmp);
   ::DeleteDC(mem);
@@ -536,6 +630,13 @@ inline void RepositionPopup(HWND hwnd, PopupState* st, POINT anchor) {
                  SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 
+inline void DismissPopup(HWND hwnd, PopupState* st) {
+  if (st) st->done = true;
+  if (::IsWindow(hwnd)) {
+    ::DestroyWindow(hwnd);
+  }
+}
+
 inline LRESULT CALLBACK PopupWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   auto* st = reinterpret_cast<PopupState*>(::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
   switch (msg) {
@@ -545,6 +646,8 @@ inline LRESULT CALLBACK PopupWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         return 0;
       }
       break;
+    case WM_ERASEBKGND:
+      return 1;
     case WM_MOUSEMOVE:
       if (st) {
         POINT pt{static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp))};
@@ -592,14 +695,12 @@ inline LRESULT CALLBACK PopupWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         if (st->page == Page::kMain) {
           if (::PtInRect(&st->footer_show, pt)) {
             st->result_action = L"show";
-            st->done = true;
-            ::DestroyWindow(hwnd);
+            DismissPopup(hwnd, st);
             return 0;
           }
           if (::PtInRect(&st->footer_quit, pt)) {
             st->result_action = L"quit";
-            st->done = true;
-            ::DestroyWindow(hwnd);
+            DismissPopup(hwnd, st);
             return 0;
           }
         }
@@ -630,8 +731,7 @@ inline LRESULT CALLBACK PopupWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
               return 0;
             }
             st->result_action = r.action;
-            st->done = true;
-            ::DestroyWindow(hwnd);
+            DismissPopup(hwnd, st);
             return 0;
           }
         }
@@ -643,23 +743,51 @@ inline LRESULT CALLBACK PopupWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
           st->page = Page::kMain;
           st->scroll_offset = 0;
           st->BuildLayout();
+          RepositionPopup(hwnd, st, st->anchor_pos);
           ::InvalidateRect(hwnd, nullptr, FALSE);
         } else {
-          st->done = true;
-          ::DestroyWindow(hwnd);
+          DismissPopup(hwnd, st);
+        }
+        return 0;
+      }
+      break;
+    case WM_TIMER:
+      if (wp == 1 && st && !st->done) {
+        // Watchdog: if user clicked another window (including the main Flutter
+        // window or taskbar) and Windows suppressed WM_ACTIVATE, dismiss cleanly.
+        if (::GetTickCount64() - st->opened_tick > 250 &&
+            ::GetForegroundWindow() != hwnd) {
+          DismissPopup(hwnd, st);
         }
         return 0;
       }
       break;
     case WM_ACTIVATE:
       if (LOWORD(wp) == WA_INACTIVE && st && !st->done) {
-        st->done = true;
-        ::DestroyWindow(hwnd);
+        DismissPopup(hwnd, st);
         return 0;
       }
       break;
-    case WM_DESTROY:
+    case WM_KILLFOCUS:
+    case WM_CANCELMODE:
+      if (st && !st->done) {
+        DismissPopup(hwnd, st);
+        return 0;
+      }
+      break;
+    case WM_CLOSE:
+      DismissPopup(hwnd, st);
+      return 0;
+    case WM_DESTROY: {
+      ::KillTimer(hwnd, 1);
+      HWND expected = hwnd;
+      g_active_popup.compare_exchange_strong(expected, nullptr);
       if (st) st->done = true;
+      ::PostQuitMessage(0);
+      return 0;
+    }
+    case WM_NCDESTROY:
+      ::SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
       return 0;
   }
   return ::DefWindowProcW(hwnd, msg, wp, lp);
@@ -667,14 +795,30 @@ inline LRESULT CALLBACK PopupWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
 
 }  // namespace oryvex_tray
 
+extern "C" __declspec(dllexport) void __stdcall OryvexCloseTrayMenu() {
+  HWND prev = oryvex_tray::g_active_popup.load();
+  if (prev != nullptr && ::IsWindow(prev)) {
+    ::PostMessageW(prev, WM_CLOSE, 0, 0);
+  }
+}
+
 extern "C" __declspec(dllexport) int __stdcall OryvexShowTrayMenu(
     const wchar_t* spec_str,
     wchar_t* out_action,
     int out_capacity) {
+  // If a previous tray popup is still open, close it cleanly first so we never
+  // stack popups or deadlock on rapid right-clicks.
+  HWND existing = oryvex_tray::g_active_popup.load();
+  if (existing != nullptr && ::IsWindow(existing)) {
+    ::PostMessageW(existing, WM_CLOSE, 0, 0);
+    for (int i = 0; i < 25 && oryvex_tray::g_active_popup.load() != nullptr; ++i) {
+      ::Sleep(10);
+    }
+  }
+
   static const wchar_t* kClassName = L"OryvexCustomTrayPopupClass";
-  static bool registered = false;
   HINSTANCE hinst = ::GetModuleHandleW(nullptr);
-  if (!registered) {
+  std::call_once(oryvex_tray::g_class_once, [hinst]() {
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = oryvex_tray::PopupWndProc;
@@ -682,10 +826,11 @@ extern "C" __declspec(dllexport) int __stdcall OryvexShowTrayMenu(
     wc.hCursor = ::LoadCursorW(nullptr, IDC_ARROW);
     wc.lpszClassName = kClassName;
     if (::RegisterClassExW(&wc) || ::GetLastError() == ERROR_CLASS_ALREADY_EXISTS) {
-      registered = true;
-    } else {
-      return 0;
+      oryvex_tray::g_class_registered = true;
     }
+  });
+  if (!oryvex_tray::g_class_registered) {
+    return 0;
   }
 
   oryvex_tray::PopupState state;
@@ -716,6 +861,8 @@ extern "C" __declspec(dllexport) int __stdcall OryvexShowTrayMenu(
     return 0;
   }
 
+  oryvex_tray::g_active_popup.store(hwnd);
+  state.opened_tick = ::GetTickCount64();
   ::SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&state));
 
   // Windows 11 native rounded corners + subtle cosmic border + drop shadow
@@ -725,16 +872,42 @@ extern "C" __declspec(dllexport) int __stdcall OryvexShowTrayMenu(
   ::DwmSetWindowAttribute(hwnd, 34 /* DWMWA_BORDER_COLOR */, &border_col, sizeof(border_col));
 
   oryvex_tray::RepositionPopup(hwnd, &state, anchor);
+
+  // Attach briefly to the foreground window's input queue so SetForegroundWindow
+  // succeeds reliably even when invoked from a background worker thread while
+  // the main OryvexVPN window or taskbar owns focus.
+  HWND fg = ::GetForegroundWindow();
+  DWORD fg_tid = fg ? ::GetWindowThreadProcessId(fg, nullptr) : 0;
+  DWORD cur_tid = ::GetCurrentThreadId();
+  bool attached = false;
+  if (fg_tid != 0 && fg_tid != cur_tid) {
+    attached = (::AttachThreadInput(fg_tid, cur_tid, TRUE) != FALSE);
+  }
   ::ShowWindow(hwnd, SW_SHOW);
+  ::BringWindowToTop(hwnd);
   ::SetForegroundWindow(hwnd);
+  ::SetActiveWindow(hwnd);
   ::SetFocus(hwnd);
+  if (attached) {
+    ::AttachThreadInput(fg_tid, cur_tid, FALSE);
+  }
+
   ::InvalidateRect(hwnd, nullptr, TRUE);
+  ::SetTimer(hwnd, 1, 100, nullptr);
 
   MSG msg{};
-  while (!state.done && ::GetMessageW(&msg, nullptr, 0, 0)) {
+  while (!state.done) {
+    BOOL gm = ::GetMessageW(&msg, nullptr, 0, 0);
+    if (gm <= 0) break;
     ::TranslateMessage(&msg);
     ::DispatchMessageW(&msg);
   }
+
+  if (::IsWindow(hwnd)) {
+    ::DestroyWindow(hwnd);
+  }
+  HWND expected = hwnd;
+  oryvex_tray::g_active_popup.compare_exchange_strong(expected, nullptr);
 
   state.DestroyFonts();
 
