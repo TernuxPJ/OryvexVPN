@@ -1,0 +1,1786 @@
+import 'dart:io';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../core/android_backend.dart';
+import '../core/controller.dart';
+import '../core/dns_engine.dart';
+import '../core/xray_engine.dart';
+import '../core/astral_engine.dart';
+import '../core/platform_links.dart';
+import '../core/settings.dart';
+import '../core/update_check.dart';
+import '../core/update_service.dart';
+import 'theme.dart';
+import 'widgets/brand.dart';
+import '../core/veylo_engine.dart';
+import 'widgets/veylo_controls.dart';
+import 'widgets/astral_controls.dart';
+import 'widgets/changelogs_dialog.dart';
+import 'widgets/cloudflare_relay_setup.dart';
+import 'widgets/motion.dart';
+import 'widgets/ox_toast.dart';
+import 'widgets/rich_markdown_text.dart';
+import 'widgets/route_about.dart';
+import 'widgets/section.dart';
+import 'widgets/tor_exit_picker.dart';
+
+enum _SettingsCategory {
+  all('All', 'Every setting organized by topic', Icons.grid_view_rounded),
+  general('General', 'Appearance, launch & window behavior', Icons.widgets_outlined),
+  whitelist('Whitelist', 'Direct .ir & custom domain/IP bypass for all connections', Icons.alt_route_rounded),
+  towix('Towix', 'Exit location, Strict mode, fastest exit & personal relay', Icons.public_rounded),
+  tunnel('Tunnel', 'WG · MASQUE · Gool protocol, carrier, scan & obfuscation', Icons.bolt_rounded),
+  bypass('DPI Bypass', 'Encrypted DNS, bypass profile, QUIC & strategy cache', Icons.shield_outlined),
+  fox('Fox', 'Fox connection & personal Cloudflare relay', Icons.cloud_outlined),
+  xray('Xray', 'VLESS/VMess/Trojan routing, DoH, MTU, Mux & Fragment', Icons.hub_rounded),
+  astral('Astral', 'Astral Core carrier (WG/MASQUE/Gool/MIM), SNI, fragment & countries', Icons.auto_awesome_rounded),
+  proxyVpn('Proxy & VPN', 'Local ports, Android VPN & system proxy', Icons.lan_rounded),
+  advanced('Advanced', 'Peer override, tunnel DNS & logs', Icons.code_rounded),
+  system('System', 'Changelogs, updates & about OryvexVPN', Icons.info_outline_rounded);
+
+  const _SettingsCategory(this.label, this.subtitle, this.icon);
+  final String label;
+  final String subtitle;
+  final IconData icon;
+}
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key, required this.controller, this.updates});
+
+  final CoreController controller;
+  final UpdateService? updates;
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  _SettingsCategory _category = _SettingsCategory.all;
+  double _categoryDir = 1.0;
+  final ScrollController _scroll = ScrollController();
+
+  void _selectCategory(_SettingsCategory next) {
+    if (next == _category) return;
+    setState(() {
+      _categoryDir = next.index >= _category.index ? 1.0 : -1.0;
+      _category = next;
+    });
+    if (_scroll.hasClients && _scroll.offset > 60) {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final c = widget.controller;
+        final s = c.settings;
+        void set(void Function(CoreSettings x) edit) => c.updateSettings(edit);
+        int port(String v, int fallback) {
+          final p = int.tryParse(v.trim());
+          return p != null && p > 0 && p < 65536 ? p : fallback;
+        }
+
+        int boundedInt(String v, int fallback, int minV, int maxV) {
+          final n = int.tryParse(v.trim());
+          return n != null ? n.clamp(minV, maxV) : fallback;
+        }
+
+        bool show(_SettingsCategory cat) => _category == _SettingsCategory.all || _category == cat;
+
+        final activeThemePreset = Ox.presetById(s.accentTheme);
+        final appearanceSection = OxSection(
+          title: 'Appearance & Dark Themes',
+          icon: Icons.palette_outlined,
+          footer: 'Always Dark Obsidian canvas with 20 selectable accent color palettes (${activeThemePreset.name}).',
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 460;
+                  final cols = compact ? 2 : (constraints.maxWidth < 720 ? 3 : 4);
+                  final tileW = ((constraints.maxWidth - (cols - 1) * 8) / cols).floorToDouble();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final p in Ox.accentPresets)
+                            InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () {
+                                Ox.applyAccentTheme(p.id);
+                                c.updateSettings((x) => x.accentTheme = p.id);
+                              },
+                              child: Container(
+                                width: tileW,
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                                decoration: BoxDecoration(
+                                  color: activeThemePreset.id == p.id
+                                      ? p.primary.withValues(alpha: 0.16)
+                                      : Ox.field,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: activeThemePreset.id == p.id ? p.primary : Ox.hairlineSoft,
+                                    width: activeThemePreset.id == p.id ? 1.5 : 1.0,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 18,
+                                      height: 18,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        gradient: LinearGradient(colors: [p.hi, p.primary]),
+                                        border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+                                      ),
+                                      child: activeThemePreset.id == p.id
+                                          ? Icon(Icons.check_rounded, size: 12, color: Colors.white)
+                                          : null,
+                                    ),
+                                    const SizedBox(width: 7),
+                                    Expanded(
+                                      child: Text(
+                                        p.name.replaceAll(' & Black', ''),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Ox.body(12, weight: FontWeight.w600, color: Ox.text),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton.icon(
+                          onPressed: () => c.updateSettings((x) => x.onboardingDone = false),
+                          icon: Icon(Icons.auto_awesome_rounded, size: 16, color: activeThemePreset.hi),
+                          label: Text(
+                            'Run Initial Setup Wizard',
+                            style: Ox.body(13, weight: FontWeight.w600, color: activeThemePreset.hi),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: activeThemePreset.primary.withValues(alpha: 0.5)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+
+        final generalSection = OxSection(
+          title: 'App behavior',
+          icon: Icons.widgets_outlined,
+          children: [
+            SwitchRow(
+              title: 'Connect on launch',
+              subtitle: 'Connect automatically when OryvexVPN starts.',
+              value: s.autoConnect,
+              onChanged: (v) => set((x) => x.autoConnect = v),
+            ),
+            SwitchRow(
+              title: 'Automatic reconnect',
+              subtitle: 'Retry the connection up to five times if the tunnel drops.',
+              value: s.autoReconnect,
+              onChanged: (v) => set((x) => x.autoReconnect = v),
+            ),
+            if (Platform.isWindows) ...[
+              SwitchRow(
+                title: 'Launch at Windows sign-in',
+                subtitle: 'Start OryvexVPN when you sign in to Windows.',
+                value: s.launchAtStartup,
+                onChanged: (v) => set((x) => x.launchAtStartup = v),
+              ),
+              if (s.launchAtStartup)
+                SwitchRow(
+                  title: 'Start minimized to the system tray',
+                  subtitle: 'Keep the window hidden when OryvexVPN starts at sign-in.',
+                  value: s.startInTray,
+                  onChanged: (v) => set((x) => x.startInTray = v),
+                ),
+              ChoiceRow(
+                label: 'When closing the window',
+                options: Choices.closeActions,
+                value: s.closeAction,
+                hint: Choices.closeActionHints[s.closeAction],
+                onChanged: (v) => set((x) => x.closeAction = v),
+              ),
+            ],
+          ],
+        );
+
+        final connectionSection = OxSection(
+          title: 'Route & protocol',
+          icon: Icons.alt_route_rounded,
+          footer: 'Connection changes take effect the next time you connect.',
+          children: [
+            ChoiceRow(
+              label: 'Protocol',
+              icons: protocolIcons,
+              options: Choices.protocols,
+              value: s.protocol,
+              hint: Choices.protocolHints[s.protocol],
+              onChanged: (v) => set((x) => x.protocol = v),
+            ),
+            NavRow(
+              title: 'About this connection',
+              value: 'How ${Choices.protocols[s.protocol] ?? 'it'} works',
+              icon: Icons.info_outline_rounded,
+              onTap: () => showRouteAbout(context, s.protocol),
+            ),
+          ],
+        );
+
+        final tunnelEnginesSection = OxSection(
+          title: 'Tunnel engines (WG · MASQUE · Gool)',
+          icon: Icons.tune_rounded,
+          footer: 'Applies to Auto, WireGuard, MASQUE, MASQUE², and Gool connections.',
+          children: [
+            ChoiceRow(
+              label: 'MASQUE carrier',
+              segmented: true,
+              options: Choices.transports,
+              value: s.transport,
+              hint: Choices.transportHints[s.transport],
+              onChanged: (v) => set((x) => x.transport = v),
+            ),
+            ChoiceRow(
+              label: 'Endpoint scan',
+              options: Choices.scans,
+              value: s.scan,
+              hint: Choices.scanHints[s.scan],
+              onChanged: (v) => set((x) => x.scan = v),
+            ),
+            ChoiceRow(
+              label: 'Obfuscation',
+              options: Choices.noizes,
+              value: s.noize,
+              hint: 'Try this when the default route is blocked or unreliable.',
+              onChanged: (v) => set((x) => x.noize = v),
+            ),
+            ChoiceRow(
+              label: 'IP version',
+              segmented: true,
+              options: Choices.ips,
+              value: s.ip,
+              onChanged: (v) => set((x) => x.ip = v),
+            ),
+            SwitchRow(
+              title: 'Fragment the TLS ClientHello',
+              subtitle: 'Can help when a firewall resets the TLS handshake.',
+              value: s.fragment,
+              onChanged: (v) => set((x) => x.fragment = v),
+            ),
+            SwitchRow(
+              title: 'Prefer the last working gateway',
+              subtitle: 'Try the most recently successful gateway first.',
+              value: s.quickReconnect,
+              onChanged: (v) => set((x) => x.quickReconnect = v),
+            ),
+          ],
+        );
+
+        final bypassSection = OxSection(
+          title: 'DPI Bypass',
+          icon: Icons.shield_outlined,
+          footer: 'Controls zero-hop DPI Bypass strategy, encrypted DNS, and QUIC handling.',
+          children: [
+            SwitchRow(
+              title: 'Own DNS resolver',
+              subtitle: 'Look names up through encrypted DNS, so a blocked or poisoned answer cannot send you astray.',
+              value: s.bypassDoh,
+              onChanged: (v) => set((x) => x.bypassDoh = v),
+            ),
+            ChoiceRow(
+              label: 'Bypass profile',
+              segmented: true,
+              options: Choices.bypassProfiles,
+              value: s.bypassProfile,
+              onChanged: (v) => set((x) => x.bypassProfile = v),
+            ),
+            ChoiceRow(
+              label: 'QUIC handling',
+              segmented: true,
+              options: Choices.bypassQuicModes,
+              value: s.bypassQuicMode,
+              onChanged: (v) => set((x) {
+                x.bypassQuicMode = v;
+                x.bypassDropQuic = v == 'drop';
+              }),
+            ),
+            FieldRow(
+              label: 'Custom DoH URLs (optional)',
+              hint: 'https://cloudflare-dns.com/dns-query',
+              value: s.bypassDohUrls,
+              mono: true,
+              onChanged: (v) => set((x) => x.bypassDohUrls = v.trim()),
+            ),
+            NavRow(
+              title: 'Reset learned strategy cache',
+              value: '${c.bypassCachedStrategies} cached',
+              icon: Icons.restart_alt_rounded,
+              onTap: () async {
+                await c.resetBypassCache();
+                if (context.mounted) {
+                  OxToast.show(context, 'Learned Bypass strategy cache cleared.');
+                }
+              },
+            ),
+          ],
+        );
+
+        final veyloSection = OxSection(
+          title: 'Veylo (Serverless Shield)',
+          icon: Icons.verified_user_outlined,
+          footer: 'Per-App Firewall, Live Network Monitor, Encrypted DNS (DoH · DoT · ODoH · DNSCrypt), and curated Pi-hole style offline blocklists. Zero remote server required.',
+          children: [
+            SwitchRow(
+              title: 'Enable Per-App Firewall',
+              subtitle: 'Control app-level routing & blocking rules for Veylo.',
+              value: s.veyloFirewallEnabled,
+              onChanged: (v) => set((x) => x.veyloFirewallEnabled = v),
+            ),
+            if (s.veyloFirewallEnabled) ...[
+              SwitchRow(
+                title: 'Block on metered networks',
+                subtitle: 'Restrict background/metered traffic while Veylo Firewall is active.',
+                value: s.veyloBlockMetered,
+                onChanged: (v) => set((x) => x.veyloBlockMetered = v),
+              ),
+              SwitchRow(
+                title: 'Block background app traffic',
+                subtitle: 'Deny internet access to backgrounded apps under Veylo Firewall.',
+                value: s.veyloBlockBackground,
+                onChanged: (v) => set((x) => x.veyloBlockBackground = v),
+              ),
+              SwitchRow(
+                title: 'Block when screen is off',
+                subtitle: 'Pause non-essential app connections while the screen is locked.',
+                value: s.veyloBlockScreenOff,
+                onChanged: (v) => set((x) => x.veyloBlockScreenOff = v),
+              ),
+              NavRow(
+                title: 'Manage per-app rules',
+                value: '${s.veyloBlockedApps.length} blocked · ${s.veyloBypassApps.length} bypass',
+                icon: Icons.apps_rounded,
+                onTap: () => showVeyloFirewallModal(context, c),
+              ),
+            ],
+            SwitchRow(
+              title: 'Enable Live Network Monitor',
+              subtitle: 'Record real-time DNS queries and connections with 1-click domain blocking.',
+              value: s.veyloMonitorEnabled,
+              onChanged: (v) => set((x) => x.veyloMonitorEnabled = v),
+            ),
+            NavRow(
+              title: 'Open Live Network Monitor',
+              value: '${c.veyloMonitor.totalCount} events (${c.veyloMonitor.blockedCount} blocked)',
+              icon: Icons.monitor_heart_outlined,
+              onTap: () => showVeyloMonitorModal(context, c),
+            ),
+            ChoiceRow(
+              label: 'Encrypted DNS protocol',
+              segmented: true,
+              options: VeyloCatalog.dnsProtocols,
+              value: s.veyloDnsProtocol,
+              hint: VeyloCatalog.dnsProtocolHints[s.veyloDnsProtocol],
+              onChanged: (v) => set((x) => x.veyloDnsProtocol = v),
+            ),
+            FieldRow(
+              label: 'Custom DNS endpoint / stamp (optional)',
+              hint: VeyloCatalog.defaultDnsEndpoints[s.veyloDnsProtocol] ?? '',
+              value: s.veyloDnsEndpoint,
+              mono: true,
+              onChanged: (v) => set((x) => x.veyloDnsEndpoint = v.trim()),
+            ),
+            if (s.veyloDnsProtocol == 'odoh')
+              FieldRow(
+                label: 'ODoH Oblivious Relay URL (optional)',
+                hint: VeyloCatalog.defaultOdohRelay,
+                value: s.veyloOdohRelay,
+                mono: true,
+                onChanged: (v) => set((x) => x.veyloOdohRelay = v.trim()),
+              ),
+            SwitchRow(
+              title: 'Local DPI packet desync',
+              subtitle: 'Reshape initial TLS/HTTP packets locally to bypass SNI censorship without a VPN server.',
+              value: s.veyloDesyncEnabled,
+              onChanged: (v) => set((x) => x.veyloDesyncEnabled = v),
+            ),
+            for (final pack in VeyloCatalog.blocklistPacks)
+              SwitchRow(
+                title: pack.name,
+                subtitle: pack.subtitle,
+                value: s.veyloBlocklists.contains(pack.id),
+                onChanged: (enabled) => set((x) {
+                  final next = List<String>.from(x.veyloBlocklists);
+                  if (enabled) {
+                    if (!next.contains(pack.id)) next.add(pack.id);
+                  } else {
+                    next.remove(pack.id);
+                  }
+                  x.veyloBlocklists = next;
+                }),
+              ),
+            NavRow(
+              title: 'Update offline blocklists',
+              value: '${VeyloCatalog.buildEffectiveBlockRules(s, cachedPackDomains: c.veyloMonitor.cachedPacks).length} active rules',
+              icon: Icons.sync_rounded,
+              onTap: () async {
+                final count = await c.veyloMonitor.refreshBlocklists(s.veyloBlocklists);
+                if (context.mounted) {
+                  OxToast.show(
+                    context,
+                    count > 0
+                        ? 'Updated $count fresh Veylo blocklist rules.'
+                        : 'Using built-in offline Veylo blocklists.',
+                  );
+                }
+              },
+            ),
+            FieldRow(
+              label: 'Veylo custom denylist (domains / IPs)',
+              hint: 'ads.example.com, tracker.net',
+              value: s.veyloCustomDenylist,
+              mono: true,
+              onChanged: (v) => set((x) => x.veyloCustomDenylist = v.trim()),
+            ),
+            FieldRow(
+              label: 'Veylo custom allowlist (exceptions)',
+              hint: 'trusted.example.com',
+              value: s.veyloCustomAllowlist,
+              mono: true,
+              onChanged: (v) => set((x) => x.veyloCustomAllowlist = v.trim()),
+            ),
+          ],
+        );
+
+        final whitelistSection = OxSection(
+          title: 'Global Whitelist & Direct Routing (All Connections)',
+          icon: Icons.alt_route_rounded,
+          footer: 'Applies across every connection mode (Towix, WG, MASQUE, Gool, Bypass, Fox & Xray). Reconnect to apply changes.',
+          children: [
+            SwitchRow(
+              title: 'Keep Iran domestic traffic direct (.ir & LAN)',
+              subtitle: 'Bypass the VPN for all .ir websites and private local networks across every connection.',
+              value: s.routeIranDirect,
+              onChanged: (v) => set((x) {
+                x.routeIranDirect = v;
+                x.xrayIranDirect = v;
+              }),
+            ),
+            FieldRow(
+              label: 'Whitelisted domains & IPs (direct)',
+              hint: 'digikala.com, snapp.ir, 192.168.0.0/16',
+              value: s.routeDirectList,
+              mono: true,
+              onChanged: (v) => set((x) => x.routeDirectList = v.trim()),
+            ),
+            FieldRow(
+              label: 'Blocked domains & IPs (optional)',
+              hint: 'ads.example.com, tracker.example.org',
+              value: s.routeBlockList,
+              mono: true,
+              onChanged: (v) => set((x) => x.routeBlockList = v.trim()),
+            ),
+            NavRow(
+              title: 'Reset whitelist & routing rules',
+              value: s.routeDirectList.isEmpty && s.routeBlockList.isEmpty
+                  ? (s.routeIranDirect ? '.ir direct' : 'Default')
+                  : '${s.parsedRouteDirectEntries.length + s.parsedRouteBlockEntries.length} custom',
+              icon: Icons.restart_alt_rounded,
+              onTap: () {
+                set((x) {
+                  x.routeIranDirect = true;
+                  x.xrayIranDirect = true;
+                  x.routeDirectList = '';
+                  x.routeBlockList = '';
+                });
+                OxToast.show(context, 'Global whitelist & routing rules reset.');
+              },
+            ),
+          ],
+        );
+
+        final torExitSection = OxSection(
+          title: 'Towix Core & Exit Location',
+          icon: Icons.public_rounded,
+          footer: 'Configure Towix exit location (Auto or Country), strict country matching, fastest-exit probing, and your personal Cloudflare Towix Relay.',
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
+              child: TorExitPicker(controller: c),
+            ),
+            SwitchRow(
+              title: 'Strict exit country',
+              subtitle: 'Fail instead of falling back to another country if the chosen exit country does not answer.',
+              value: s.torExitStrict,
+              onChanged: (v) => set((x) => x.torExitStrict = v),
+            ),
+            SwitchRow(
+              title: 'Pick fastest exit automatically',
+              subtitle: 'Probe multiple circuits in the chosen country and select the lowest-latency exit.',
+              value: s.torExitBest,
+              onChanged: (v) => set((x) => x.torExitBest = v),
+            ),
+            SwitchRow(
+              title: 'Use personal Towix Relay',
+              subtitle: 'Route bridge discovery, WebTunnel bootstrap, and exit GeoIP through your own Cloudflare Worker.',
+              value: s.towixRelayEnabled,
+              onChanged: (v) => set((x) => x.towixRelayEnabled = v),
+            ),
+            FieldRow(
+              label: 'Towix Relay URL',
+              hint: 'https://oryvex-towix-xxxx.workers.dev/?secret=...',
+              value: s.towixRelayUrl,
+              mono: true,
+              onChanged: (v) => set((x) => x.towixRelayUrl = v.trim()),
+            ),
+            SwitchRow(
+              title: 'Use personal Astral Relay (Optional)',
+              subtitle: 'Route Astral ECH DoH (--ech-dns) and signed server list sync through your own Cloudflare Worker.',
+              value: s.astralRelayEnabled,
+              onChanged: (v) => set((x) => x.astralRelayEnabled = v),
+            ),
+            FieldRow(
+              label: 'Astral Relay URL',
+              hint: 'https://oryvex-astral-xxxx.workers.dev/?secret=...',
+              value: s.astralRelayUrl,
+              mono: true,
+              onChanged: (v) => set((x) => x.astralRelayUrl = v.trim()),
+            ),
+          ],
+        );
+
+        final foxSection = OxSection(
+          title: 'Fox Connection',
+          icon: Icons.bolt_rounded,
+          footer: 'A personal relay carries Fox control-plane requests only. It does not carry general VPN traffic.',
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+              child: Text(
+                'If Mozilla is blocked on your network, deploy a restricted Cloudflare Worker you control. The relay can see Fox sign-in and account requests, so use only your own Cloudflare account.',
+                style: Ox.body(14, color: Ox.secondary),
+              ),
+            ),
+            NavRow(
+              title: 'Deploy Cloudflare relay',
+              value: 'Cloudflare token',
+              icon: Icons.cloud_upload_outlined,
+              onTap: () => showCloudflareRelaySetup(context, backend: c.backend),
+            ),
+          ],
+        );
+
+        final xrayRoutingSection = OxSection(
+          title: 'Xray routing & DNS',
+          icon: Icons.hub_rounded,
+          footer: 'Controls how Xray resolves domains, routes domestic Iran traffic, and blocks ads/QUIC.',
+          children: [
+            SwitchRow(
+              title: 'Keep Iran domestic traffic direct',
+              subtitle: 'Route .ir domains and private local networks directly without the proxy.',
+              value: s.xrayIranDirect,
+              onChanged: (v) => set((x) => x.xrayIranDirect = v),
+            ),
+            SwitchRow(
+              title: 'Block ads',
+              subtitle: 'Drop ad domains using geosite:category-ads-all.',
+              value: s.xrayBlockAds,
+              onChanged: (v) => set((x) => x.xrayBlockAds = v),
+            ),
+            SwitchRow(
+              title: 'Block QUIC (UDP 443)',
+              subtitle: 'Force browsers onto TCP/TLS for smoother Xray routing.',
+              value: s.xrayBlockQuic,
+              onChanged: (v) => set((x) => x.xrayBlockQuic = v),
+            ),
+            SwitchRow(
+              title: 'Traffic sniffing',
+              subtitle: 'Detect HTTP, TLS, and QUIC hostnames for accurate domain routing.',
+              value: s.xraySniffing,
+              onChanged: (v) => set((x) => x.xraySniffing = v),
+            ),
+            ChoiceRow(
+              label: 'Domain strategy',
+              options: XrayEngine.domainStrategies,
+              value: s.xrayDomainStrategy,
+              onChanged: (v) => set((x) => x.xrayDomainStrategy = v),
+            ),
+            ChoiceRow(
+              label: 'Xray DoH resolver',
+              options: XrayEngine.dohPresets,
+              value: XrayEngine.dohPresets.containsKey(s.xrayDohUrl)
+                  ? s.xrayDohUrl
+                  : 'https://cloudflare-dns.com/dns-query',
+              onChanged: (v) => set((x) => x.xrayDohUrl = v),
+            ),
+            FieldRow(
+              label: 'Custom DoH URL',
+              hint: 'https://cloudflare-dns.com/dns-query',
+              value: s.xrayDohUrl,
+              mono: true,
+              onChanged: (v) => set((x) => x.xrayDohUrl = v.trim().isEmpty ? 'https://cloudflare-dns.com/dns-query' : v.trim()),
+            ),
+          ],
+        );
+
+        final xrayTransportSection = OxSection(
+          title: 'Xray speed, fragment & subscriptions',
+          icon: Icons.bolt_rounded,
+          children: [
+            ChoiceRow(
+              label: 'TUN MTU',
+              options: XrayEngine.mtuChoices,
+              value: XrayEngine.mtuChoices.containsKey('${s.xrayTunMtu}') ? '${s.xrayTunMtu}' : '1280',
+              onChanged: (v) => set((x) => x.xrayTunMtu = int.tryParse(v) ?? 1280),
+            ),
+            SwitchRow(
+              title: 'TCP Fast Open',
+              subtitle: 'Reduce handshake latency on supported networks.',
+              value: s.xrayTcpFastOpen,
+              onChanged: (v) => set((x) => x.xrayTcpFastOpen = v),
+            ),
+            SwitchRow(
+              title: 'Big socket buffers',
+              subtitle: 'Increase transfer buffers for high-bandwidth streaming.',
+              value: s.xrayBigBuffers,
+              onChanged: (v) => set((x) => x.xrayBigBuffers = v),
+            ),
+            SwitchRow(
+              title: 'Enable Mux multiplexing',
+              subtitle: 'Share one TCP connection across multiple requests (skipped for XTLS Vision).',
+              value: s.xrayMuxEnabled,
+              onChanged: (v) => set((x) => x.xrayMuxEnabled = v),
+            ),
+            if (s.xrayMuxEnabled)
+              FieldRow(
+                label: 'Mux concurrency (1–64)',
+                value: '${s.xrayMuxConcurrency}',
+                number: true,
+                onChanged: (v) => set((x) => x.xrayMuxConcurrency = boundedInt(v, 8, 1, 64)),
+              ),
+            SwitchRow(
+              title: 'Enable TLS / packet fragmentation',
+              subtitle: 'Split initial TLS ClientHello packets through fragment-out to bypass DPI.',
+              value: s.xrayFragmentEnabled,
+              onChanged: (v) => set((x) => x.xrayFragmentEnabled = v),
+            ),
+            if (s.xrayFragmentEnabled) ...[
+              ChoiceRow(
+                label: 'Fragment packets',
+                segmented: true,
+                options: XrayEngine.fragmentPacketModes,
+                value: s.xrayFragmentPackets,
+                onChanged: (v) => set((x) => x.xrayFragmentPackets = v),
+              ),
+              FieldRow(
+                label: 'Fragment length',
+                hint: '10-20',
+                value: s.xrayFragmentLength,
+                mono: true,
+                onChanged: (v) => set((x) => x.xrayFragmentLength = DirectDnsEngine.cleanRangeList(v, '10-20')),
+              ),
+              FieldRow(
+                label: 'Fragment interval (ms)',
+                hint: '10-20',
+                value: s.xrayFragmentInterval,
+                mono: true,
+                onChanged: (v) => set((x) => x.xrayFragmentInterval = DirectDnsEngine.cleanRangeList(v, '10-20')),
+              ),
+            ],
+            SwitchRow(
+              title: 'Allow insecure TLS globally',
+              subtitle: 'Skip TLS certificate verification for self-signed servers.',
+              value: s.xrayAllowInsecure,
+              onChanged: (v) => set((x) => x.xrayAllowInsecure = v),
+            ),
+            SwitchRow(
+              title: 'Auto-update subscriptions on launch',
+              subtitle: 'Refresh saved subscription URLs automatically when OryvexVPN opens.',
+              value: s.xrayAutoUpdateSubs,
+              onChanged: (v) => set((x) => x.xrayAutoUpdateSubs = v),
+            ),
+            SwitchRow(
+              title: 'Real Delay Ping (via Xray Core)',
+              subtitle: 'Tests actual end-to-end latency through each config to the target URL instead of raw TCP.',
+              value: s.xrayRealPing,
+              onChanged: (v) => set((x) => x.xrayRealPing = v),
+            ),
+            if (s.xrayRealPing) ...[
+              FieldRow(
+                label: 'Real Ping Test URL',
+                hint: 'https://www.google.com/generate_204',
+                value: s.xrayPingUrl,
+                mono: true,
+                onChanged: (v) => set((x) => x.xrayPingUrl = v.trim().isEmpty
+                    ? 'https://www.google.com/generate_204'
+                    : v.trim()),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final preset in const <(String, String)>[
+                      ('Google 204', 'https://www.google.com/generate_204'),
+                      ('Cloudflare', 'https://cp.cloudflare.com/generate_204'),
+                      ('GStatic', 'https://www.gstatic.com/generate_204'),
+                    ])
+                      Pressable(
+                        onTap: () => set((x) => x.xrayPingUrl = preset.$2),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: s.xrayPingUrl == preset.$2
+                                ? Ox.accent.withValues(alpha: 0.20)
+                                : Ox.field,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: s.xrayPingUrl == preset.$2
+                                  ? Ox.accent
+                                  : Ox.hairline,
+                            ),
+                          ),
+                          child: Text(
+                            preset.$1,
+                            style: Ox.body(
+                              11.5,
+                              weight: FontWeight.w600,
+                              color: s.xrayPingUrl == preset.$2 ? Colors.white : Ox.secondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              ChoiceRow(
+                label: 'Real Ping Timeout',
+                hint: 'Maximum wait per server before marking Fail.',
+                value: s.xrayPingTimeoutMs.toString(),
+                options: const <String, String>{
+                  '2500': '2.5s',
+                  '4500': '4.5s',
+                  '7000': '7s',
+                  '10000': '10s',
+                },
+                onChanged: (v) => set((x) => x.xrayPingTimeoutMs = int.tryParse(v) ?? 4500),
+              ),
+              ChoiceRow(
+                label: 'Parallel Ping Workers',
+                hint: 'How many Xray configs to test at the same time.',
+                value: s.xrayPingConcurrency.toString(),
+                options: const <String, String>{
+                  '2': '2',
+                  '4': '4',
+                  '6': '6',
+                  '8': '8',
+                },
+                onChanged: (v) => set((x) => x.xrayPingConcurrency = int.tryParse(v) ?? 4),
+              ),
+            ],
+            NavRow(
+              title: 'Reset Xray settings',
+              value: 'Keep saved servers',
+              icon: Icons.restart_alt_rounded,
+              onTap: () {
+                set((x) => x.resetXrayDefaults());
+                OxToast.show(context, 'Xray settings reset to defaults');
+              },
+            ),
+          ],
+        );
+
+        final androidVpnSection = c.backend.supportsVpn
+            ? OxSection(
+                title: 'Android VPN',
+                icon: Icons.phone_android_rounded,
+                children: [
+                  SwitchRow(
+                    title: 'Whole-device VPN',
+                    subtitle: s.dnsOnly
+                        ? 'DNS-only VPN: routes only port-53 lookups so game traffic stays direct.'
+                        : s.towixOnly
+                            ? 'Route every app through Towix Core. DNS is answered locally.'
+                            : s.torOnly
+                                ? 'Route every app through Tor. DNS is answered locally.'
+                                : s.bypassOnly
+                                    ? 'Route every app through the bypass engine, with its first packets reshaped.'
+                                    : 'When off, only apps configured to use the proxy are routed.',
+                    value: s.vpnMode,
+                    onChanged: (v) => set((x) => x.vpnMode = v),
+                  ),
+                  SwitchRow(
+                    title: 'Fake DNS',
+                    subtitle: 'Resolve domain names through the tunnel without UDP.',
+                    value: s.fakeDns,
+                    enabled: s.vpnMode && !s.dnsOnly,
+                    onChanged: (v) => set((x) => x.fakeDns = v),
+                  ),
+                  SwitchRow(
+                    title: 'Tunnel IPv6',
+                    subtitle: 'Prevent IPv6 traffic from bypassing the VPN.',
+                    value: s.vpnIpv6,
+                    enabled: s.vpnMode && !s.dnsOnly,
+                    onChanged: (v) => set((x) => x.vpnIpv6 = v),
+                  ),
+                  if (Platform.isAndroid && c.backend is AndroidBackend)
+                    NavRow(
+                      title: 'Quick Settings tile',
+                      value: 'Add to panel',
+                      icon: Icons.dashboard_customize_outlined,
+                      onTap: () => _addQuickSettingsTile(context, c.backend as AndroidBackend),
+                    ),
+                ],
+              )
+            : null;
+
+        final localProxySection = OxSection(
+          title: 'Local proxy',
+          icon: Icons.lan_rounded,
+          children: [
+            FieldRow(
+              label: 'SOCKS5 port',
+              value: '${s.socksPort}',
+              number: true,
+              onChanged: (v) => set((x) => x.socksPort = port(v, 1819)),
+            ),
+            if (!s.foxOnly && !s.dnsOnly)
+              SwitchRow(
+                title: 'HTTP proxy',
+                subtitle: 'Provide an HTTP CONNECT proxy alongside SOCKS5.',
+                value: s.httpProxy,
+                onChanged: (v) => set((x) => x.httpProxy = v),
+              ),
+            if (!s.foxOnly &&
+                !s.dnsOnly &&
+                (s.httpProxy || (c.backend.supportsSystemProxy && (s.systemProxy || s.directOnly))))
+              FieldRow(
+                label: 'HTTP port',
+                value: '${s.httpPort}',
+                number: true,
+                onChanged: (v) => set((x) => x.httpPort = port(v, 1820)),
+              ),
+            if (c.backend.supportsSystemProxy && !s.foxOnly && !s.dnsOnly)
+              SwitchRow(
+                title: '${c.backend.platformLabel} system proxy',
+                subtitle: s.directOnly
+                    ? 'Automatically on for Bypass. Apps that use ${c.backend.platformLabel} proxy settings follow it; your previous setting is restored when disconnected.'
+                    : 'Apply while connected and restore your previous setting when disconnected.',
+                value: s.systemProxy || s.directOnly,
+                enabled: !s.directOnly,
+                onChanged: (v) => set((x) => x.systemProxy = v),
+              ),
+            SwitchRow(
+              title: 'Share the proxy on your local network',
+              subtitle: 'Listens on all network interfaces without a password. Use only on trusted networks.',
+              value: s.shareLan,
+              onChanged: (v) => set((x) => x.shareLan = v),
+            ),
+          ],
+        );
+
+        final advancedSection = OxSection(
+          title: 'Core overrides & diagnostics',
+          icon: Icons.code_rounded,
+          children: [
+            FieldRow(
+              label: 'Force peer (IP:port)',
+              hint: 'Skip the scan, e.g. 162.159.198.1:443',
+              value: s.peer,
+              mono: true,
+              onChanged: (v) => set((x) => x.peer = v),
+            ),
+            FieldRow(
+              label: 'DNS servers inside the tunnel',
+              hint: '1.1.1.1,1.0.0.1',
+              value: s.dns,
+              mono: true,
+              onChanged: (v) => set((x) => x.dns = v),
+            ),
+            FieldRow(
+              label: 'Extra core arguments',
+              hint: '--masque-sni www.cloudflare.com',
+              value: s.extraArgs,
+              mono: true,
+              onChanged: (v) => set((x) => x.extraArgs = v),
+            ),
+            SwitchRow(
+              title: 'Verbose logs',
+              subtitle: 'Show more detail in Activity to help troubleshoot connection issues.',
+              value: s.verbose,
+              onChanged: (v) => set((x) => x.verbose = v),
+            ),
+          ],
+        );
+
+        final changelogsSection = OxSection(
+          title: 'Changelogs',
+          icon: Icons.history_rounded,
+          footer: 'Release notes loaded live from /changelogs/changelog.txt.',
+          children: [
+            NavRow(
+              title: 'Changelogs',
+              value: 'View release notes',
+              icon: Icons.article_outlined,
+              onTap: () => showChangelogs(
+                context,
+                socksPort: c.state == CoreState.connected && !s.dnsOnly ? s.socksPort : null,
+              ),
+            ),
+          ],
+        );
+
+        final astralSection = OxSection(
+          title: 'Astral Core Engine',
+          icon: Icons.auto_awesome_rounded,
+          footer: 'Configure Astral Core carrier (MASQUE, WireGuard, Gool, MIM), MASQUE SNI, TLS fragmentation, scan profile, CDN fronting, and exit country.',
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: AstralControls(controller: c),
+            ),
+            FieldRow(
+              label: 'MASQUE SNI Hostname',
+              hint: 'chatgpt.com',
+              value: s.astralMasqueSni,
+              mono: true,
+              onChanged: (v) => set((x) => x.astralMasqueSni = v.trim().isEmpty ? 'chatgpt.com' : v.trim()),
+            ),
+            FieldRow(
+              label: 'TLS Fragment Size',
+              hint: '10-30',
+              value: s.astralFragmentSize,
+              mono: true,
+              onChanged: (v) => set((x) => x.astralFragmentSize = v.trim().isEmpty ? '10-30' : v.trim()),
+            ),
+            FieldRow(
+              label: 'TLS Fragment Delay (ms)',
+              hint: '10-20',
+              value: s.astralFragmentDelay,
+              mono: true,
+              onChanged: (v) => set((x) => x.astralFragmentDelay = v.trim().isEmpty ? '10-20' : v.trim()),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Carrier Scan Mode', style: Ox.body(13.5, weight: FontWeight.w600, color: Ox.secondary)),
+                  const SizedBox(height: 8),
+                  ChoicePills(
+                    options: Choices.scans,
+                    value: s.astralScan,
+                    onChanged: (v) => set((x) => x.astralScan = v),
+                  ),
+                  const SizedBox(height: 12),
+                  Text('Obfuscation Profile', style: Ox.body(13.5, weight: FontWeight.w600, color: Ox.secondary)),
+                  const SizedBox(height: 8),
+                  ChoicePills(
+                    options: Choices.noizes,
+                    value: s.astralNoize,
+                    onChanged: (v) => set((x) => x.astralNoize = v),
+                  ),
+                  const SizedBox(height: 12),
+                  Text('IP Stack', style: Ox.body(13.5, weight: FontWeight.w600, color: Ox.secondary)),
+                  const SizedBox(height: 8),
+                  Segmented(
+                    options: Choices.ips,
+                    value: s.astralIp,
+                    onChanged: (v) => set((x) => x.astralIp = v),
+                  ),
+                  const SizedBox(height: 12),
+                  Text('Astral Core Transport', style: Ox.body(13.5, weight: FontWeight.w600, color: Ox.secondary)),
+                  const SizedBox(height: 8),
+                  Segmented(
+                    options: AstralCatalog.coreTransports,
+                    value: s.astralCoreTransport,
+                    onChanged: (v) => set((x) => x.astralCoreTransport = v),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+
+        final leftColumn = <Widget>[
+          if (show(_SettingsCategory.general)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.general),
+            appearanceSection,
+            generalSection,
+          ],
+          if (show(_SettingsCategory.whitelist)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.whitelist),
+            whitelistSection,
+          ],
+          if (show(_SettingsCategory.towix)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.towix),
+            torExitSection,
+          ],
+          if (show(_SettingsCategory.tunnel)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.tunnel),
+            connectionSection,
+            tunnelEnginesSection,
+          ],
+          if (show(_SettingsCategory.bypass)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.bypass),
+            bypassSection,
+            veyloSection,
+          ],
+          if (show(_SettingsCategory.fox)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.fox),
+            foxSection,
+          ],
+          if (show(_SettingsCategory.xray)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.xray),
+            xrayRoutingSection,
+            xrayTransportSection,
+          ],
+          if (show(_SettingsCategory.astral)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.astral),
+            astralSection,
+          ],
+        ];
+
+        final rightColumn = <Widget>[
+          if (show(_SettingsCategory.proxyVpn)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.proxyVpn),
+            if (androidVpnSection != null) androidVpnSection,
+            localProxySection,
+          ],
+          if (show(_SettingsCategory.advanced)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.advanced),
+            advancedSection,
+          ],
+          if (show(_SettingsCategory.system)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.system),
+            changelogsSection,
+            _Updates(controller: c, updates: widget.updates),
+          ],
+        ];
+
+        final allSections = <Widget>[...leftColumn, ...rightColumn];
+
+        return LayoutBuilder(
+          builder: (context, box) {
+            final wide = box.maxWidth >= 900 && _category == _SettingsCategory.all;
+            return CustomScrollView(
+              controller: _scroll,
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    wide ? 32 : 16,
+                    pad.top + 16,
+                    wide ? 32 : 16,
+                    12,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: Ox.contentMax),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text('Settings', style: Ox.headline(28)),
+                            const SizedBox(height: 14),
+                            _CategoryRail(
+                              selected: _category,
+                              onSelect: _selectCategory,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    wide ? 32 : 16,
+                    4,
+                    wide ? 32 : 16,
+                    pad.bottom + 36,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: Ox.contentMax),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, anim) => FadeTransition(
+                            opacity: anim,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: Offset(0.03 * _categoryDir, 0),
+                                end: Offset.zero,
+                              ).animate(anim),
+                              child: child,
+                            ),
+                          ),
+                          child: wide
+                              ? Row(
+                                  key: ValueKey<String>('wide-${_category.name}'),
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          for (final w in leftColumn) ...[w, const SizedBox(height: 16)],
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 20),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          for (final w in rightColumn) ...[w, const SizedBox(height: 16)],
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Column(
+                                  key: ValueKey<String>('narrow-${_category.name}'),
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (final w in allSections) ...[w, const SizedBox(height: 16)],
+                                  ],
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _addQuickSettingsTile(BuildContext context, AndroidBackend backend) async {
+    try {
+      final res = await backend.requestAddQuickTile();
+      if (!context.mounted) return;
+      final msg = switch (res) {
+        'added' => 'OryvexVPN tile added to Quick Settings',
+        'already_added' => 'OryvexVPN tile is already in Quick Settings',
+        'unsupported' => 'Open your Quick Settings edit menu to add the OryvexVPN tile',
+        _ => 'Quick Settings tile request finished',
+      };
+      OxToast.show(context, msg);
+    } catch (_) {
+      if (!context.mounted) return;
+      OxToast.show(context, 'Could not request Quick Settings tile', kind: OxToastKind.error);
+    }
+  }
+}
+
+class _CategoryRail extends StatefulWidget {
+  const _CategoryRail({required this.selected, required this.onSelect});
+  final _SettingsCategory selected;
+  final ValueChanged<_SettingsCategory> onSelect;
+
+  @override
+  State<_CategoryRail> createState() => _CategoryRailState();
+}
+
+class _CategoryRailState extends State<_CategoryRail> {
+  final ScrollController _sc = ScrollController();
+
+  @override
+  void dispose() {
+    _sc.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerSignal: (event) {
+        if (event is PointerScrollEvent && _sc.hasClients) {
+          final delta = event.scrollDelta.dy != 0 ? event.scrollDelta.dy : event.scrollDelta.dx;
+          if (delta != 0) {
+            final next = (_sc.offset + delta).clamp(0.0, _sc.position.maxScrollExtent);
+            _sc.jumpTo(next);
+          }
+        }
+      },
+      child: Container(
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(
+          color: Ox.darkMode ? const Color(0xFF070C16) : Ox.field,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Ox.hairlineSoft),
+        ),
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            dragDevices: const <PointerDeviceKind>{
+              PointerDeviceKind.touch,
+              PointerDeviceKind.mouse,
+              PointerDeviceKind.trackpad,
+            },
+            scrollbars: false,
+          ),
+          child: SingleChildScrollView(
+            controller: _sc,
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final cat in _SettingsCategory.values) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(11),
+                      onTap: () => widget.onSelect(cat),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOutCubic,
+                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: widget.selected == cat ? Ox.blue : Colors.transparent,
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: widget.selected == cat ? Ox.blue : Colors.transparent,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              cat.icon,
+                              size: 15,
+                              color: widget.selected == cat ? Colors.white : Ox.secondary,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              cat.label,
+                              style: Ox.body(
+                                13,
+                                weight: FontWeight.w600,
+                                color: widget.selected == cat ? Colors.white : Ox.text,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CategoryBanner extends StatelessWidget {
+  const _CategoryBanner({required this.category});
+  final _SettingsCategory category;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(top: 10, bottom: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Ox.darkMode ? const Color(0xFF0A1120) : Ox.tile,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: Ox.hairlineSoft),
+      ),
+      child: Row(
+        children: [
+          Icon(category.icon, size: 15, color: Ox.blue),
+          const SizedBox(width: 8),
+          Text(category.label, style: Ox.body(13.5, weight: FontWeight.w700, color: Ox.text)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              category.subtitle,
+              style: Ox.body(12, color: Ox.secondary),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Full-featured Updates card bound to [UpdateService] (with standalone fallback).
+class _Updates extends StatefulWidget {
+  const _Updates({required this.controller, this.updates});
+
+  final CoreController controller;
+  final UpdateService? updates;
+
+  @override
+  State<_Updates> createState() => _UpdatesState();
+}
+
+class _UpdatesState extends State<_Updates> {
+  bool _fallbackChecking = false;
+  bool _fallbackChecked = false;
+  UpdateInfo? _fallbackInfo;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.updates == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _checkFallback());
+    }
+  }
+
+  Future<void> _checkFallback() async {
+    if (_fallbackChecking) return;
+    setState(() => _fallbackChecking = true);
+    final info = await checkForUpdate(kAppVersion);
+    if (!mounted) return;
+    setState(() {
+      _fallbackChecking = false;
+      _fallbackChecked = true;
+      _fallbackInfo = info;
+    });
+  }
+
+  String _formatCheckedAt(DateTime? dt) {
+    if (dt == null) return 'Never';
+    final diff = DateTime.now().difference(dt);
+    if (diff.inSeconds < 45) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final u = widget.updates;
+    if (u == null) {
+      final i = _fallbackInfo;
+      final statusText = _fallbackChecking
+          ? 'Checking…'
+          : (!_fallbackChecked
+              ? 'Version $kAppVersion'
+              : (i == null
+                  ? 'Update check failed. Try again.'
+                  : (i.updateAvailable ? 'Version ${i.latestVersion} is available' : 'Up to date')));
+      return OxSection(
+        title: 'Updates',
+        icon: Icons.system_update_alt_rounded,
+        footer: 'The latest official releases are available at oryvex.top/downloads.',
+        children: [
+          NavRow(
+            title: 'Check for updates',
+            value: statusText,
+            icon: i?.updateAvailable == true ? Icons.new_releases_rounded : Icons.system_update_alt_rounded,
+            iconColor: i?.updateAvailable == true ? Ox.warn : null,
+            onTap: _fallbackChecking ? null : _checkFallback,
+          ),
+          if (i != null && i.updateAvailable)
+            NavRow(
+              title: 'Download version ${i.latestVersion}',
+              value: 'Open release',
+              icon: Icons.new_releases_rounded,
+              iconColor: Ox.warn,
+              onTap: () => openExternal(i.releaseUrl),
+            ),
+          if (i != null && i.updateAvailable)
+            NavRow(
+              title: 'Copy download link',
+              value: 'v${i.latestVersion}',
+              icon: Icons.link_rounded,
+              onTap: () {
+                Clipboard.setData(ClipboardData(text: i.releaseUrl));
+                OxToast.show(context, 'Release link copied');
+              },
+            ),
+        ],
+      );
+    }
+
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[u, widget.controller]),
+      builder: (context, _) {
+        final latest = u.latest;
+        final checking = u.status == UpdateStatus.checking;
+        final hasUpdate = u.updateAvailable && latest != null;
+        final skipped = u.isSkipped;
+        final phase = u.downloadPhase;
+        final isDownloading = phase == UpdateDownloadPhase.downloading;
+        final isPaused = phase == UpdateDownloadPhase.paused;
+        final isDownloaded = phase == UpdateDownloadPhase.downloaded;
+        final isInstalling = phase == UpdateDownloadPhase.installing;
+        final isFailed = phase == UpdateDownloadPhase.failed;
+        final asset = u.bestAsset;
+        final assetSize = u.formattedAssetSize;
+
+        final statusLabel = switch (u.status) {
+          UpdateStatus.checking => 'Checking…',
+          UpdateStatus.available => skipped
+              ? 'v${latest?.version ?? ''} available (Skipped)'
+              : 'v${latest?.version ?? ''} available',
+          UpdateStatus.upToDate => 'Up to date (v$kAppVersion)',
+          UpdateStatus.failed => u.error ?? 'Update check failed',
+          UpdateStatus.idle => 'Version $kAppVersion',
+        };
+
+        final accent = hasUpdate
+            ? (isDownloaded || isInstalling
+                ? Ox.success
+                : (isPaused ? Ox.warn : (isFailed ? Ox.danger : Ox.blue)))
+            : (u.status == UpdateStatus.failed ? Ox.danger : Ox.ok);
+
+        return OxSection(
+          title: 'Updates',
+          icon: Icons.system_update_alt_rounded,
+          footer: 'Current version: v$kAppVersion · Last checked: ${_formatCheckedAt(u.checkedAt)}'
+              '${latest != null ? ' · Source: ${u.resolvedFromMirror ? 'Mirror' : 'oryvex.top'}' : ''}',
+          children: [
+            NavRow(
+              title: 'Check for updates',
+              value: statusLabel,
+              icon: hasUpdate
+                  ? Icons.new_releases_rounded
+                  : (checking ? Icons.sync_rounded : Icons.system_update_alt_rounded),
+              iconColor: hasUpdate ? accent : (u.status == UpdateStatus.failed ? Ox.danger : null),
+              onTap: checking ? null : () => u.check(force: true),
+            ),
+            SwitchRow(
+              title: 'Check automatically',
+              subtitle: 'Look for new releases on launch and every 6 hours',
+              value: widget.controller.settings.checkUpdates,
+              onChanged: (v) => u.setAutoCheck(v),
+            ),
+            if (hasUpdate) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Ox.darkMode ? const Color(0xFF0A1120) : Ox.canvas,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: accent.withValues(alpha: 0.42), width: 1.1),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: accent.withValues(alpha: 0.4)),
+                            ),
+                            child: Text(
+                              'v${latest.version}',
+                              style: Ox.code(11.5, weight: FontWeight.w700, color: accent),
+                            ),
+                          ),
+                          if (u.resolvedFromMirror)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: Ox.blueWash,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: Ox.blue.withValues(alpha: 0.35)),
+                              ),
+                              child: Text(
+                                'Mirror',
+                                style: Ox.body(10.5, weight: FontWeight.w600, color: Ox.link),
+                              ),
+                            ),
+                          if (skipped)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: Ox.warn.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: Ox.warn.withValues(alpha: 0.35)),
+                              ),
+                              child: Text(
+                                'Skipped',
+                                style: Ox.body(10.5, weight: FontWeight.w600, color: Ox.warn),
+                              ),
+                            ),
+                          if (latest.formattedPublishedDate != null)
+                            Text(
+                              latest.formattedPublishedDate!,
+                              style: Ox.code(11, color: Ox.tertiary),
+                            ),
+                        ],
+                      ),
+                      if (asset != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          assetSize.isNotEmpty ? '${asset.name} · $assetSize' : asset.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Ox.code(11, color: Ox.secondary),
+                        ),
+                      ],
+                      if (latest.notes.trim().isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          constraints: const BoxConstraints(maxHeight: 165),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Ox.darkMode ? const Color(0xFF060A13) : Ox.surface,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Ox.hairline),
+                          ),
+                          child: SingleChildScrollView(
+                            child: RichMarkdownBlock(
+                              latest.notes.trim(),
+                              baseStyle: Ox.body(12.5, color: Ox.secondary, height: 1.45),
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (isDownloading || isPaused || isDownloaded || isInstalling) ...[
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Text(
+                              isDownloaded || isInstalling
+                                  ? '100%'
+                                  : (u.downloadPercent != null ? '${u.downloadPercent}%' : '…'),
+                              style: Ox.code(13, weight: FontWeight.w700, color: accent),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                u.formattedDownloadSize,
+                                style: Ox.code(11.5, color: Ox.secondary),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Text(
+                              isDownloaded || isInstalling
+                                  ? 'Ready'
+                                  : (isPaused ? 'Paused' : u.formattedDownloadSpeed),
+                              style: Ox.code(11.5, weight: FontWeight.w600, color: accent),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: (isDownloaded || isInstalling) ? 1.0 : u.downloadProgress,
+                            minHeight: 6,
+                            backgroundColor: Ox.darkMode ? const Color(0xFF172236) : Ox.hairline,
+                            valueColor: AlwaysStoppedAnimation<Color>(accent),
+                          ),
+                        ),
+                      ],
+                      if (isFailed && (u.downloadError ?? '').isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          u.downloadError!,
+                          style: Ox.body(12, color: Ox.danger),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (isDownloading) ...[
+                            _UpdateCardButton(
+                              label: 'View Progress',
+                              icon: Icons.open_in_full_rounded,
+                              color: Ox.blue,
+                              filled: true,
+                              onTap: u.requestDownloadModal,
+                            ),
+                            _UpdateCardButton(
+                              label: 'Pause',
+                              icon: Icons.pause_rounded,
+                              color: Ox.warn,
+                              onTap: u.pauseDownload,
+                            ),
+                          ] else if (isPaused) ...[
+                            _UpdateCardButton(
+                              label: 'Resume',
+                              icon: Icons.play_arrow_rounded,
+                              color: Ox.blue,
+                              filled: true,
+                              onTap: () => u.resumeDownload(),
+                            ),
+                            _UpdateCardButton(
+                              label: 'Cancel',
+                              icon: Icons.close_rounded,
+                              color: Ox.secondary,
+                              onTap: u.cancelDownload,
+                            ),
+                          ] else if (isDownloaded || isInstalling) ...[
+                            _UpdateCardButton(
+                              label: Platform.isAndroid ? 'Install APK' : 'Open Installer',
+                              icon: Platform.isAndroid ? Icons.install_mobile_rounded : Icons.open_in_new_rounded,
+                              color: Ox.success,
+                              filled: true,
+                              onTap: isInstalling ? null : () => u.openDownloadedInstaller(),
+                            ),
+                            if (!Platform.isAndroid)
+                              _UpdateCardButton(
+                                label: 'Folder',
+                                icon: Icons.folder_open_rounded,
+                                color: Ox.secondary,
+                                onTap: () => u.openDownloadedFolder(),
+                              ),
+                          ] else ...[
+                            _UpdateCardButton(
+                              label: isFailed ? 'Retry Download' : 'Download & Install',
+                              icon: isFailed ? Icons.refresh_rounded : Icons.download_rounded,
+                              color: Ox.blue,
+                              filled: true,
+                              onTap: () {
+                                if (isFailed) {
+                                  u.startDownload(forceRestart: true);
+                                }
+                                u.requestDownloadModal();
+                              },
+                            ),
+                            _UpdateCardButton(
+                              label: 'Full Notes',
+                              icon: Icons.article_outlined,
+                              color: Ox.secondary,
+                              onTap: u.requestUpdateModal,
+                            ),
+                            _UpdateCardButton(
+                              label: skipped ? 'Unskip' : 'Skip v${latest.version}',
+                              icon: skipped ? Icons.notifications_active_outlined : Icons.notifications_off_outlined,
+                              color: skipped ? Ox.warn : Ox.secondary,
+                              onTap: () => skipped ? u.unskip() : u.skipLatest(),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              NavRow(
+                title: 'Open release page',
+                value: 'v${latest.version}',
+                icon: Icons.open_in_new_rounded,
+                onTap: () => u.openReleasePage(),
+              ),
+              NavRow(
+                title: 'Copy download link',
+                value: asset?.name ?? 'v${latest.version}',
+                icon: Icons.link_rounded,
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: u.directDownloadUrl));
+                  OxToast.show(context, 'Download link copied');
+                },
+              ),
+              if (latest.checksumUrl != null)
+                NavRow(
+                  title: 'Verify SHA-256 checksums',
+                  value: 'SHA256SUMS.txt',
+                  icon: Icons.verified_user_outlined,
+                  onTap: () => u.openChecksumPage(),
+                ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _UpdateCardButton extends StatelessWidget {
+  const _UpdateCardButton({
+    required this.label,
+    required this.icon,
+    required this.color,
+    this.filled = false,
+    this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final bool filled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: filled ? color : color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(10),
+          border: filled ? null : Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: filled ? Colors.white : color),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: Ox.body(
+                12.5,
+                weight: FontWeight.w600,
+                color: filled ? Colors.white : color,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

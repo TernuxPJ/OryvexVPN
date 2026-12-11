@@ -1,0 +1,81 @@
+[
+  {
+    "id": "home",
+    "path": "/",
+    "nav": "none",
+    "title": "OryvexVPN — Adaptive Multi-Route Privacy Client",
+    "description": "Free multi-route VPN & DPI circumvention client for Windows and Android with 11 adaptive engines."
+  },
+  {
+    "id": "downloads",
+    "path": "/downloads/",
+    "nav": "primary",
+    "label": "Downloads",
+    "title": "Downloads — OryvexVPN for Windows & Android",
+    "description": "Download verified Windows x64 and Android APK builds of OryvexVPN with SHA-256 checksums and verification commands."
+  },
+  {
+    "id": "protocols",
+    "path": "/protocols/",
+    "nav": "product",
+    "label": "Protocols",
+    "title": "Protocols — 11 Adaptive Routing Engines · OryvexVPN",
+    "description": "Explore all 11 OryvexVPN engines: Auto, WireGuard, MASQUE, MASQUE², Gool, DPI Bypass v2, Veylo, Fox, Towix Core, Xray, and Astral Core."
+  },
+  {
+    "id": "locations",
+    "path": "/locations/",
+    "nav": "product",
+    "label": "Locations",
+    "title": "Locations — Towix Exit Directory · OryvexVPN",
+    "description": "Browse Towix Core exit countries and cities with live relay counts and honest city-targeting details."
+  },
+  {
+    "id": "bypass",
+    "path": "/bypass/",
+    "nav": "product",
+    "label": "Bypass List",
+    "title": "Bypass List — Service Compatibility · OryvexVPN",
+    "description": "Check verified service compatibility across all 11 OryvexVPN routing engines."
+  },
+  {
+    "id": "changelog",
+    "path": "/changelog/",
+    "nav": "primary",
+    "label": "Changelog",
+    "title": "Changelog — Release History · OryvexVPN",
+    "description": "Complete OryvexVPN release timeline with feature additions, improvements, fixes, and Atom feed."
+  },
+  {
+    "id": "status",
+    "path": "/status/",
+    "nav": "primary",
+    "label": "Status",
+    "title": "System Status — Live Edge & D1 Health · OryvexVPN",
+    "description": "Real-time operational health for the OryvexVPN edge worker, D1 database, release pipeline, Towix exits, and MyIP."
+  },
+  {
+    "id": "about",
+    "path": "/about/",
+    "nav": "more",
+    "label": "About",
+    "title": "About — OryvexVPN Architecture & Principles",
+    "description": "Learn how OryvexVPN is built, its privacy-first architecture, and the team behind it."
+  },
+  {
+    "id": "faq",
+    "path": "/faq/",
+    "nav": "more",
+    "label": "FAQ",
+    "title": "FAQ — Frequently Asked Questions · OryvexVPN",
+    "description": "Answers to common questions about OryvexVPN protocols, privacy, downloads, and troubleshooting."
+  },
+  {
+    "id": "privacy",
+    "path": "/privacy/",
+    "nav": "more",
+    "label": "Privacy",
+    "title": "Privacy Policy — OryvexVPN",
+    "description": "Transparent privacy policy detailing what OryvexVPN does and does not store, including Worker D1 retention periods."
+  }
+]

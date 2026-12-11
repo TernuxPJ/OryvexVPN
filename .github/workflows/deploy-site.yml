@@ -1,0 +1,153 @@
+name: deploy-site
+
+# Complete Static Site GitHub Pages CD (ZERO Cloudflare Worker):
+#   1. Builds site/gh-pages-src static pages (oryvex.top + /myip/)
+#   2. Runs JS/asset/CSP verification checks
+#   3. Publishes oryvex.top (including /myip/, /myip/api/, /myip/api/providers.json) to GitHub Pages (TernuxPJ/OryvexVirtualVP gh-pages)
+#   4. Runs post-deploy GitHub Pages live smoke checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/gh-pages-src/**"
+      - "notice/**"
+      - "maintenance/**"
+      - "changelogs/**"
+      - "mirror/**"
+      - ".github/workflows/deploy-site.yml"
+  workflow_dispatch:
+    inputs:
+      deploy_pages_mirror:
+        description: "Publish built static site & WhatIsMyIPAddress to GitHub Pages"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-site-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-verify:
+    name: Build Static Site & WhatIsMyIPAddress (GitHub Pages)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Build & verify static site + WhatIsMyIPAddress (site/gh-pages-src)
+        working-directory: site/gh-pages-src
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run snapshot || true
+          npm run build
+          npm run check:assets
+
+      - name: Verify JS syntax & static suite files
+        run: |
+          set -euo pipefail
+          node --check site/gh-pages-src/site-src/js/site.js
+          node --check site/gh-pages-src/site-src/js/myip-page.js
+          test -s site/gh-pages-src/public/myip/index.html
+          test -s site/gh-pages-src/public/myip/api/index.html
+          test -s site/gh-pages-src/public/myip/api/providers.json
+          python3 -m json.tool site/gh-pages-src/public/myip/api/providers.json > /dev/null
+          python3 -m unittest discover -s tools/tests -p "test_*.py" -v
+
+      - name: Upload built static site artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: built-site-public
+          path: site/gh-pages-src/public
+          if-no-files-found: error
+
+  deploy-pages-mirror:
+    name: Deploy oryvex.top (with /myip/) to GitHub Pages (No Worker)
+    needs: [build-and-verify]
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.deploy_pages_mirror != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Download built static site
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: built-site-public
+          path: /tmp/oryvex-pages-dist
+
+      - name: Publish oryvex.top (with /myip/) & mirror data to OryvexVirtualVP
+        env:
+          MIRROR_GITHUB_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN || secrets.MIRROR_PAT }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MIRROR_GITHUB_TOKEN:-}" ]; then
+            echo "::notice::MIRROR_GITHUB_TOKEN is not set; skipping GitHub Pages sync."
+            exit 0
+          fi
+          MIRROR_REPO="TernuxPJ/OryvexVirtualVP"
+
+          # 1. Sync built static site (including /myip/, /myip/api/, /myip/api/providers.json) to gh-pages
+          rm -rf /tmp/pages-repo
+          git clone --depth 1 --branch gh-pages "https://x-access-token:${MIRROR_GITHUB_TOKEN}@github.com/${MIRROR_REPO}.git" /tmp/pages-repo 2>/dev/null || {
+            mkdir -p /tmp/pages-repo
+            cd /tmp/pages-repo
+            git init -b gh-pages
+            git remote add origin "https://x-access-token:${MIRROR_GITHUB_TOKEN}@github.com/${MIRROR_REPO}.git"
+          }
+          cd /tmp/pages-repo
+          find . -maxdepth 1 ! -name '.git' ! -name '.' -exec rm -rf {} +
+          cp -R /tmp/oryvex-pages-dist/. .
+          touch .nojekyll
+          echo "oryvex.top" > CNAME
+          git config user.name "oryvex-bot"
+          git config user.email "oryvex-bot@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Deploy oryvex.top + WhatIsMyIPAddress (/myip/) to GitHub Pages [skip ci]"
+            git push origin HEAD:gh-pages --force
+          fi
+
+          # 2. Sync raw mirror data + ALL site & flag assets (notice, maintenance, changelogs, mirror, assets, api) to main
+          rm -rf /tmp/mirror-main
+          git clone --depth 1 --branch main "https://x-access-token:${MIRROR_GITHUB_TOKEN}@github.com/${MIRROR_REPO}.git" /tmp/mirror-main
+          cd /tmp/mirror-main
+          for dir in notice maintenance changelogs mirror; do
+            if [ -d "${GITHUB_WORKSPACE}/${dir}" ]; then
+              rm -rf "${dir}"
+              cp -R "${GITHUB_WORKSPACE}/${dir}" "${dir}"
+            fi
+          done
+          rm -rf assets api
+          cp -R /tmp/oryvex-pages-dist/assets ./assets
+          mkdir -p ./api
+          cp /tmp/oryvex-pages-dist/myip/api/providers.json ./api/providers.json
+          git config user.name "oryvex-bot"
+          git config user.email "oryvex-bot@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Sync OryvexVPN mirror data + all site/flag assets [skip ci]"
+            git push origin HEAD:main
+          fi
+
+      - name: Post-deploy GitHub Pages smoke check
+        run: |
+          set -euo pipefail
+          for url in "https://oryvex.top/" "https://oryvex.top/myip/" "https://oryvex.top/myip/api/providers.json"; do
+            code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 -L "$url" || true)
+            echo "$url -> HTTP $code"
+          done
