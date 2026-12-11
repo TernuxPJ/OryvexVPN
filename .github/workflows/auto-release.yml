@@ -78,7 +78,9 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           IFS=. read -r v_maj v_min v_pat <<< "$version"
-          sem_code=$((v_maj * 1000000 + v_min * 10000 + v_pat * 100 + 1))
+          # Use 10M scale (e.g., 3.0.75 -> 30075001) so versionCode is strictly higher than all
+          # legacy --split-per-abi builds (+1000/+2000/+4000), preventing INSTALL_FAILED_VERSION_DOWNGRADE.
+          sem_code=$((v_maj * 10000000 + v_min * 100000 + v_pat * 1000 + 1))
           next_build=$((build + 1))
           if [ "$sem_code" -gt "$next_build" ]; then next_build="$sem_code"; fi
           echo "build=$next_build" >> "$GITHUB_OUTPUT"

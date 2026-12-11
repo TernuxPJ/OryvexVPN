@@ -186,7 +186,7 @@ class _AstralControlsState extends State<AstralControls> {
     final c = widget.controller;
     final s = c.settings;
     final regionCode = s.astralRegion.trim().toUpperCase();
-    final isMasqueCarrier = s.astralCarrier == 'masque' || s.astralCarrier == 'gool' || s.astralCarrier == 'mim';
+    final isMasqueCarrier = s.astralCarrier == 'auto' || s.astralCarrier == 'masque' || s.astralCarrier == 'gool' || s.astralCarrier == 'mim';
 
     return Container(
       padding: const EdgeInsets.all(14),

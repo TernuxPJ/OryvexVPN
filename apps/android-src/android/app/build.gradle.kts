@@ -1,3 +1,4 @@
+import org.gradle.api.GradleException
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -32,6 +33,12 @@ android {
         jvmTarget = JavaVersion.VERSION_11.toString()
     }
 
+    val requestedAbis = ((project.findProperty("targetAbis") as String?) ?: "")
+        .split(",")
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .ifEmpty { listOf("arm64-v8a", "armeabi-v7a") }
+
     defaultConfig {
         applicationId = "com.oryvex.oryvexcore"
         // Fox's gomobile binding is built for API 24; ARMv7 remains supported on older devices.
@@ -39,6 +46,13 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Strictly filter native libraries (jniLibs + foxcore.aar + Flutter) to ONLY the target
+        // ABI(s) being built. Without this, arm64-v8a / armeabi-v7a APKs bundle the opposite ABI's
+        // jniLibs without libflutter.so, causing Android "App not installed" / ABI mismatch failures.
+        ndk {
+            abiFilters.clear()
+            abiFilters.addAll(requestedAbis)
+        }
     }
 
     signingConfigs {
@@ -70,12 +84,13 @@ android {
 
     buildTypes {
         release {
-            signingConfig = if (keystorePropertiesFile.exists()) {
-                signingConfigs.getByName("release")
-            } else if (file("oryvex-default.jks").exists()) {
-                signingConfigs.getByName("consistent")
-            } else {
-                signingConfigs.getByName("debug")
+            signingConfig = when {
+                keystorePropertiesFile.exists() -> signingConfigs.getByName("release")
+                file("oryvex-default.jks").exists() -> signingConfigs.getByName("consistent")
+                else -> throw GradleException(
+                    "Missing release signing keystore (key.properties or oryvex-default.jks). " +
+                        "Refusing to fall back to ephemeral debug keystore so APK updates never fail."
+                )
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -101,6 +116,11 @@ android {
             keepDebugSymbols.add("**/liboryvexcore_cli.so")
             keepDebugSymbols.add("**/liboryvex_bypass.so")
             keepDebugSymbols.add("**/liblyrebird.so")
+            keepDebugSymbols.add("**/liboryvex_astral.so")
+            keepDebugSymbols.add("**/liboryvex_aether.so")
+            keepDebugSymbols.add("**/libpsiphon_tunnel_core.so")
+            keepDebugSymbols.add("**/libxray.so")
+            keepDebugSymbols.add("**/libhev-socks5-tunnel.so")
         }
     }
 }

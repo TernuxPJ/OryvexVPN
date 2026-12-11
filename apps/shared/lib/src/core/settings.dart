@@ -266,8 +266,8 @@ class CoreSettings {
   int torPort = 10810;
 
   // --- Astral (Gool / MIM / WireGuard / MASQUE + Astral Core country chainer) -----------------
-  /// Outer carrier for Astral: masque | wg | gool | mim
-  String astralCarrier = 'masque';
+  /// Outer carrier for Astral: auto | masque | wg | gool | mim
+  String astralCarrier = 'auto';
   /// MASQUE transport for Astral: h2 | h3
   String astralTransport = 'h2';
   /// MASQUE SNI hostname for Astral
@@ -786,7 +786,7 @@ class CoreSettings {
     s.verifyRealConnection = flag('verifyRealConnection', s.verifyRealConnection);
     s.torPort = port('torPort', s.torPort);
     s.astralCarrier = str('astralCarrier', s.astralCarrier);
-    if (!const <String>{'masque', 'wg', 'gool', 'mim'}.contains(s.astralCarrier)) s.astralCarrier = 'masque';
+    if (!const <String>{'auto', 'masque', 'wg', 'gool', 'mim'}.contains(s.astralCarrier)) s.astralCarrier = 'auto';
     s.astralTransport = str('astralTransport', s.astralTransport, Choices.transports);
     s.astralMasqueSni = str('astralMasqueSni', s.astralMasqueSni);
     if (s.astralMasqueSni.trim().isEmpty) s.astralMasqueSni = 'chatgpt.com';

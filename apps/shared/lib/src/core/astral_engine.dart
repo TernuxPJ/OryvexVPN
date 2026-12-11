@@ -40,11 +40,22 @@ class AstralCatalog {
 
   /// Selectable outer carrier protocols inside the Astral connection card.
   static const Map<String, String> carriers = <String, String>{
+    'auto': 'Auto',
     'masque': 'MASQUE',
     'wg': 'WireGuard',
     'gool': 'Gool',
     'mim': 'MIM (MASQUE²)',
   };
+
+  /// Carrier rotation order when Astral Carrier Protocol is set to `auto`.
+  static const List<String> autoCarrierOrder = <String>[
+    'masque',
+    'wg',
+    'gool',
+    'mim',
+  ];
+
+  static String carrierLabel(String key) => carriers[key] ?? 'MASQUE';
 
   /// Astral Core chaining mode.
   static const Map<String, String> coreModes = <String, String>{

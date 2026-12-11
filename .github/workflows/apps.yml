@@ -469,35 +469,67 @@ jobs:
             done
           }
 
-          # Build each target without --split-per-abi so all 3 APKs share the exact same
-          # versionCode (prevents Android "App not installed" downgrade errors when switching
-          # between in-app arm64 updates and manual website universal downloads).
-          run_apk_build --target-platform android-arm,android-arm64
+          # Build each target with strict Gradle ndk.abiFilters AND uniform versionCode so:
+          #   1. arm64-v8a APK contains ONLY arm64-v8a native libs (no broken armeabi-v7a leftovers)
+          #   2. armeabi-v7a APK contains ONLY armeabi-v7a native libs (no broken arm64-v8a leftovers)
+          #   3. universal APK contains BOTH complete ABIs (libflutter.so + libapp.so + all cores)
+          #   4. All 3 APKs share the exact same versionCode and signing cert for in-place updates.
+          ORG_GRADLE_PROJECT_targetAbis="arm64-v8a,armeabi-v7a" run_apk_build --target-platform android-arm,android-arm64
           cp "$out/app-release.apk" ../../dist/OryvexVPN-android-universal.apk
 
-          run_apk_build --target-platform android-arm64
+          ORG_GRADLE_PROJECT_targetAbis="arm64-v8a" run_apk_build --target-platform android-arm64
           cp "$out/app-release.apk" ../../dist/OryvexVPN-android-arm64-v8a.apk
 
-          run_apk_build --target-platform android-arm
+          ORG_GRADLE_PROJECT_targetAbis="armeabi-v7a" run_apk_build --target-platform android-arm
           cp "$out/app-release.apk" ../../dist/OryvexVPN-android-armeabi-v7a.apk
 
-      - name: Verify APKs (signature, ABIs, minSdk)
+      - name: Verify APKs (signature consistency, strict ABIs, versionCode, minSdk)
         run: |
+          set -euo pipefail
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          ref_sha=""
+          ref_vc=""
           for f in ../../dist/*.apk; do
             echo "== $f"
-            "$bt/apksigner" verify --verbose "$f" | grep -E "Verifies|v1 scheme|v2 scheme|v3 scheme"
-            "$bt/aapt" dump badging "$f" | grep -E "^sdkVersion|native-code"
+            sig_out=$("$bt/apksigner" verify --verbose --print-certs "$f")
+            echo "$sig_out" | grep -E "Verifies|v1 scheme|v2 scheme|v3 scheme|Signer #1 certificate DN|Signer #1 certificate SHA-256"
+            if echo "$sig_out" | grep -qi "CN=Android Debug"; then
+              echo "::error::$f was signed with ephemeral Android Debug keystore!"; exit 1
+            fi
+            sha=$(echo "$sig_out" | grep -m1 "Signer #1 certificate SHA-256 digest:" | awk '{print $NF}')
+            vc=$("$bt/aapt" dump badging "$f" | sed -nE "s/.*versionCode='([0-9]+)'.*/\1/p" | head -1)
+            "$bt/aapt" dump badging "$f" | grep -E "^package:|^sdkVersion:|native-code:"
+            if [ -z "$ref_sha" ]; then ref_sha="$sha"; elif [ "$sha" != "$ref_sha" ]; then
+              echo "::error::Signing certificate mismatch on $f ($sha != $ref_sha)"; exit 1
+            fi
+            if [ -z "$ref_vc" ]; then ref_vc="$vc"; elif [ "$vc" != "$ref_vc" ]; then
+              echo "::error::versionCode mismatch on $f ($vc != $ref_vc)"; exit 1
+            fi
           done
+
           universal=../../dist/OryvexVPN-android-universal.apk
+          arm64=../../dist/OryvexVPN-android-arm64-v8a.apk
+          armv7=../../dist/OryvexVPN-android-armeabi-v7a.apk
+
+          # Strict ABI isolation: arm64 APK must NOT contain armeabi-v7a libs, and vice versa.
+          if unzip -l "$arm64" | grep -q "lib/armeabi-v7a/"; then
+            echo "::error::arm64-v8a APK leaked armeabi-v7a native libs!"; exit 1
+          fi
+          if unzip -l "$armv7" | grep -q "lib/arm64-v8a/"; then
+            echo "::error::armeabi-v7a APK leaked arm64-v8a native libs!"; exit 1
+          fi
+          unzip -l "$arm64" "lib/arm64-v8a/libflutter.so" "lib/arm64-v8a/libapp.so" >/dev/null
+          unzip -l "$armv7" "lib/armeabi-v7a/libflutter.so" "lib/armeabi-v7a/libapp.so" >/dev/null
+
           for abi in arm64-v8a armeabi-v7a; do
             "$bt/aapt" dump badging "$universal" | grep '^native-code:' | grep -q "$abi" || { echo "universal APK has no $abi"; exit 1; }
-            for lib in liboryvexcore_cli.so liboryvex_bypass.so libhev-socks5-tunnel.so liblyrebird.so libxray.so liboryvex_astral.so; do
+            for lib in libflutter.so libapp.so liboryvexcore_cli.so liboryvex_bypass.so libhev-socks5-tunnel.so liblyrebird.so libxray.so liboryvex_astral.so; do
               unzip -l "$universal" "lib/$abi/$lib" | grep -q "lib/$abi/$lib" || { echo "universal APK is missing $abi/$lib"; exit 1; }
             done
           done
           for lib in liboryvex_aether.so libpsiphon_tunnel_core.so; do
             unzip -l "$universal" "lib/arm64-v8a/$lib" | grep -q "lib/arm64-v8a/$lib" || { echo "universal APK is missing arm64-v8a/$lib"; exit 1; }
+            unzip -l "$arm64" "lib/arm64-v8a/$lib" | grep -q "lib/arm64-v8a/$lib" || { echo "arm64 APK is missing arm64-v8a/$lib"; exit 1; }
           done
           unzip -l "$universal" "assets/psiphon_servers.dat" | grep -q "assets/psiphon_servers.dat" || { echo "universal APK is missing assets/psiphon_servers.dat"; exit 1; }
           "$bt/aapt" dump badging "$universal" | grep "^sdkVersion:'24'" || { echo "minSdk is not 24"; exit 1; }

@@ -693,7 +693,7 @@ class OryvexVpnService : VpnService() {
         val country = extractFlag("--astral-country")
         val dataDir = extractFlag("--astral-data-dir").ifEmpty { File(filesDir, "astral").absolutePath }
         val carrierPort = extractFlag("--astral-carrier-port").toIntOrNull() ?: 0
-        val aCarrier = extractFlag("--astral-carrier").ifEmpty { "masque" }
+        val aCarrier = extractFlag("--astral-carrier").let { if (it.isEmpty() || it == "auto") "masque" else it }
         val aTransport = extractFlag("--astral-transport").ifEmpty { "h2" }
         val aSni = extractFlag("--astral-sni").ifEmpty { "chatgpt.com" }
         val aScan = extractFlag("--astral-scan").ifEmpty { "balanced" }

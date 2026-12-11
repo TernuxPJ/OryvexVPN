@@ -857,8 +857,8 @@ static void hs_store(const char *k, int preset) {
 
 /* Learned for the host, and for its site: the network showed this host needs
  * it (see ladder_won), which is what makes it worth sharing. */
-static void hs_put(const char *h, int preset) {
-  if (h && h[0] && preset >= 0 && preset < strategy_preset_count()) {
+static void hs_put_ex(const char *h, int preset, int persist_cache) {
+  if (persist_cache && h && h[0] && preset >= 0 && preset < strategy_preset_count()) {
     cache_record_ok(h, strategy_preset(preset)->name, strategy_profile_name(strategy_get_profile()));
   }
   char site[256], other[256];
@@ -875,6 +875,10 @@ static void hs_put(const char *h, int preset) {
         (in_site && site_of(g_rs[i].host, other, sizeof(other)) && strcmp(other, site) == 0)))
       g_rs[i].used = 0;
   mutex_unlock(&g_hs_mx);
+}
+
+static void hs_put(const char *h, int preset) {
+  hs_put_ex(h, preset, 1);
 }
 
 /* The technique a ladder started with failed, and the untouched request then
@@ -6249,7 +6253,7 @@ int engine_restore(const char *host, const char *technique, uint64_t age) {
   /* Of a kind this name's server cannot take (AVOID, given first): not
    * restored, so its first connection does not meet the same refusal. */
   if (preset_traits(strategy_preset(p)) & av_get(host)) return -1;
-  hs_put(host, p);
+  hs_put_ex(host, p, 0);
   uint64_t now = now_ms(), t = now > age ? now - age : 0;
   char site[256];
   mutex_lock(&g_hs_mx);

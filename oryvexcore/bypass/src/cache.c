@@ -380,14 +380,23 @@ int cache_record_fail(const char *domain) {
 void cache_for_each_active(cache_iter_fn fn, void *ctx) {
   if (!fn) return;
   ensure_mx();
+  /* Snapshot active entries under the lock, then release g_cache_mx before invoking
+   * the callback so callbacks cannot re-enter g_cache_mx and self-deadlock on Linux/Android. */
+  strategy_cache_entry *snap = (strategy_cache_entry *)malloc(sizeof(strategy_cache_entry) * CACHE_MAX_ENTRIES);
+  if (!snap) return;
+  int count = 0;
   mutex_lock(&g_cache_mx);
   for (int i = 0; i < CACHE_MAX_ENTRIES; i++) {
     const strategy_cache_entry *e = &g_entries[i];
     if (!e->used || e->fail_count >= CACHE_MAX_FAILS) continue;
     if (strcmp(e->net_key, g_net_key) != 0) continue;
-    if (fn(e, ctx) != 0) break;
+    snap[count++] = *e;
   }
   mutex_unlock(&g_cache_mx);
+  for (int i = 0; i < count; i++) {
+    if (fn(&snap[i], ctx) != 0) break;
+  }
+  free(snap);
 }
 
 int cache_count_for_net(void) {

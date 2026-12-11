@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import 'args.dart';
+import 'astral_engine.dart';
 import 'backend.dart';
 import 'country_names.dart';
 import 'dns_engine.dart';
@@ -256,6 +257,13 @@ class CoreController extends ChangeNotifier {
   List<String> _autoOrderForRun = Choices.autoOrder;
   Timer? _attemptTimer;
   bool _switching = false;
+
+  /// Current 1-based connection attempt (1..maxConnectAttempts) for automatic retry on failure.
+  static const int maxConnectAttempts = 5;
+  int connectAttempt = 0;
+
+  /// Concrete carrier currently in use when Astral Carrier Protocol is set to `auto`.
+  String? activeAstralCarrier;
 
   // --- Auto reconnect -------------------------------------------------------------------------
 
@@ -514,9 +522,15 @@ class CoreController extends ChangeNotifier {
     }
     if (s.veyloOnly) return 'Veylo · serverless shield (${VeyloCatalog.dnsProtocols[s.veyloDnsProtocol] ?? 'DoH'})';
     if (s.astralOnly) {
-      final car = const <String, String>{'masque': 'MASQUE', 'wg': 'WireGuard', 'gool': 'Gool', 'mim': 'MIM'}[s.astralCarrier] ?? 'MASQUE';
+      final labels = const <String, String>{'masque': 'MASQUE', 'wg': 'WireGuard', 'gool': 'Gool', 'mim': 'MIM'};
+      final car = s.astralCarrier == 'auto'
+          ? (activeAstralCarrier != null ? 'Auto · ${labels[activeAstralCarrier] ?? 'MASQUE'}' : 'Auto')
+          : (labels[s.astralCarrier] ?? 'MASQUE');
       final reg = s.astralRegion.trim().isEmpty ? 'Auto' : s.astralRegion.trim().toUpperCase();
-      return 'Astral Core · $car ($reg)';
+      final retryTag = (connectAttempt > 1 && state != CoreState.connected && state != CoreState.stopped)
+          ? ' · Attempt $connectAttempt/$maxConnectAttempts'
+          : '';
+      return 'Astral Core · $car ($reg)$retryTag';
     }
     if (s.bypassOnly) return 'Bypass · direct, packets reshaped';
     if (s.towixOnly) {
@@ -741,6 +755,8 @@ class CoreController extends ChangeNotifier {
     upRate.clear();
     rateTick++;
     autoIndex = 0;
+    connectAttempt = 1;
+    activeAstralCarrier = null;
     torExitInUse = null;
     exitNodeFailCount = 0;
     exitNodeFailTarget = null;
@@ -781,10 +797,20 @@ class CoreController extends ChangeNotifier {
     await _launch();
   }
 
-  /// The settings one attempt runs with: Auto's current protocol in place of "auto".
+  /// The settings one attempt runs with: Auto's current protocol and Astral Auto's current carrier.
   CoreSettings _attemptSettings() {
     final s = settings.copy();
     if (isAuto) s.protocol = _autoOrderForRun[autoIndex % _autoOrderForRun.length];
+    if (s.astralOnly && s.astralCarrier == 'auto') {
+      final idx = (connectAttempt > 0 ? connectAttempt - 1 : 0) % AstralCatalog.autoCarrierOrder.length;
+      final resolved = AstralCatalog.autoCarrierOrder[idx];
+      s.astralCarrier = resolved;
+      activeAstralCarrier = resolved;
+    } else if (s.astralOnly) {
+      activeAstralCarrier = s.astralCarrier;
+    } else {
+      activeAstralCarrier = null;
+    }
     return s;
   }
 
@@ -881,6 +907,11 @@ class CoreController extends ChangeNotifier {
       if (isAuto) {
         _gui('[gui] auto: trying ${Choices.protocolLong(attempt.protocol)} '
             '(${autoIndex + 1} of ${_autoOrderForRun.length})');
+      } else if (attempt.astralOnly && settings.astralCarrier == 'auto') {
+        _gui('[gui] astral auto carrier: trying ${AstralCatalog.carrierLabel(attempt.astralCarrier)} '
+            '(attempt $connectAttempt/$maxConnectAttempts)');
+      } else if (connectAttempt > 1) {
+        _gui('[gui] retry attempt $connectAttempt/$maxConnectAttempts…');
       }
       await backend.start(attempt, run).timeout(
         const Duration(seconds: 35),
@@ -966,11 +997,91 @@ class CoreController extends ChangeNotifier {
     await _launch();
   }
 
+  /// Automatically retries failed non-Auto connection attempts up to [maxConnectAttempts] (5) times.
+  /// When Astral Carrier Protocol is `auto`, rotates through MASQUE -> WireGuard -> Gool -> MIM.
+  Future<void> _retryOrFail(
+    int run,
+    String why, {
+    required String finalError,
+  }) async {
+    if (_run != run || _switching || _cancelRequested) return;
+    if (state == CoreState.stopping || state == CoreState.stopped || state == CoreState.connected) return;
+
+    final canRetry = backend.platformLabel != 'test' &&
+        !isAuto &&
+        connectAttempt > 0 &&
+        connectAttempt < maxConnectAttempts;
+
+    if (!canRetry) {
+      _switching = true;
+      _attemptTimer?.cancel();
+      _attemptTimer = null;
+      _run = run + 1;
+      state = CoreState.stopping;
+      _notify();
+      try {
+        await backend.stop();
+      } catch (_) {}
+      _switching = false;
+      _markStopped();
+      lastError = finalError;
+      _gui('[gui] attempt $connectAttempt/$maxConnectAttempts failed ($why); giving up');
+      _notify();
+      return;
+    }
+
+    _switching = true;
+    _attemptTimer?.cancel();
+    _attemptTimer = null;
+    final failedAttempt = connectAttempt;
+    _run = run + 1;
+    final nextRun = _run;
+    state = CoreState.starting;
+    _notify();
+    try {
+      await backend.stop();
+    } catch (_) {}
+    _switching = false;
+
+    if (_cancelRequested || _run != nextRun) {
+      _finishCancelled(nextRun);
+      return;
+    }
+
+    connectAttempt = failedAttempt + 1;
+    lastError = null;
+    if (settings.astralOnly && settings.astralCarrier == 'auto') {
+      final nextCarrier = AstralCatalog.autoCarrierOrder[(connectAttempt - 1) % AstralCatalog.autoCarrierOrder.length];
+      _gui('[gui] attempt $failedAttempt/$maxConnectAttempts failed ($why) — '
+          'retrying attempt $connectAttempt/$maxConnectAttempts with ${AstralCatalog.carrierLabel(nextCarrier)}…');
+    } else {
+      _gui('[gui] attempt $failedAttempt/$maxConnectAttempts failed ($why) — '
+          'retrying attempt $connectAttempt/$maxConnectAttempts…');
+    }
+    _notify();
+
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    if (_cancelRequested || _run != nextRun) {
+      _finishCancelled(nextRun);
+      return;
+    }
+    await _launch();
+  }
+
   void _failStart(int run, String message) {
     if (_run != run) return;
+    _checkPortConflictError(message);
+    if (!_cancelRequested &&
+        !isAuto &&
+        portConflictPort == null &&
+        backend.platformLabel != 'test' &&
+        connectAttempt > 0 &&
+        connectAttempt < maxConnectAttempts) {
+      unawaited(_retryOrFail(run, message, finalError: message));
+      return;
+    }
     _markStopped();
     lastError = message;
-    _checkPortConflictError(message);
     _gui('[gui] could not connect: $message');
   }
 
@@ -1101,6 +1212,8 @@ class CoreController extends ChangeNotifier {
     connectedAt = null;
     coreUptime = null;
     activeProtocol = null;
+    activeAstralCarrier = null;
+    connectAttempt = 0;
     torExitInUse = null;
     exitNodeFailCount = 0;
     exitNodeFailTarget = null;
@@ -1380,6 +1493,23 @@ class CoreController extends ChangeNotifier {
         if (!wasStopping && isAuto && !_switching && state == CoreState.connecting) {
           // The attempt died before it connected: Auto moves on instead of stopping.
           unawaited(_failover(_run, code != null && code != 0 ? 'the core exited with code $code' : 'the core exited'));
+          break;
+        }
+        if (!wasStopping &&
+            !isAuto &&
+            !_switching &&
+            backend.platformLabel != 'test' &&
+            (state == CoreState.connecting || state == CoreState.starting) &&
+            connectAttempt > 0 &&
+            connectAttempt < maxConnectAttempts) {
+          final reason = code != null && code != 0 ? 'the core exited with code $code' : 'the core exited';
+          unawaited(_retryOrFail(
+            _run,
+            reason,
+            finalError: code != null && code != 0
+                ? 'The core stopped (exit code $code) after $maxConnectAttempts attempts. Open Activity to see why.'
+                : 'The core stopped unexpectedly after $maxConnectAttempts attempts. Open Activity to see why.',
+          ));
           break;
         }
         final wasUp = state == CoreState.connected || state == CoreState.reconnecting;
@@ -1788,8 +1918,11 @@ class CoreController extends ChangeNotifier {
           if (isAuto && !_switching) {
             unawaited(_failover(run, 'tunnel opened but internet test failed'));
           } else {
-            lastError = 'Tunnel opened, but real internet test failed. Try Auto or another connection.';
-            unawaited(stop());
+            unawaited(_retryOrFail(
+              run,
+              'tunnel opened but internet test failed',
+              finalError: 'Tunnel opened, but real internet test failed after $maxConnectAttempts attempts. Try Auto or another connection.',
+            ));
           }
           return false;
         }
