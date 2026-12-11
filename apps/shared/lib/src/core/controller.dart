@@ -14,7 +14,6 @@ import 'xray_engine.dart';
 import 'errors.dart';
 import 'history.dart';
 import 'https_client.dart';
-import 'repo_fetch.dart';
 import 'log_line.dart';
 import 'network_memory.dart';
 import 'port_conflict.dart';
@@ -2454,15 +2453,15 @@ class CoreController extends ChangeNotifier {
     if (_run == run && state == CoreState.connected && (connectedCity == null || connectedLat == null)) {
       locationUnavailable = false;
       final geoEndpoints = <(String, String)>[
-        // Primary: OryvexVPN's own GeoIP endpoints (skipped automatically when circuit-breaker is open)
-        if (!PrimarySiteHealth.isDegraded) ('myip.oryvex.top', '/api'),
-        // External free HTTPS GeoIP fallbacks (tried in order if primary fails)
+        // Synced with GitHub Pages WhatIsMyIPAddress catalog (oryvex.top/myip/api/providers.json)
+        ('api.seeip.org', '/geoip'),
+        ('api.ipquery.io', '/?format=json'),
         ('ipwho.is', '/'),
         ('freeipapi.com', '/api/json'),
         ('get.geojs.io', '/v1/ip/geo.json'),
+        ('api.ip.sb', '/geoip'),
         ('ipapi.co', '/json/'),
         ('ipinfo.io', '/json'),
-        ('api.ip.sb', '/geoip'),
         ('reallyfreegeoip.org', '/json/'),
         ('ifconfig.co', '/json'),
         ('ip.guide', '/'),
@@ -2496,6 +2495,8 @@ class CoreController extends ChangeNotifier {
           final cc = ((decoded['country_code'] ??
                       decoded['countryCode'] ??
                       decoded['country_iso'] ??
+                      locObj['country_code'] ??
+                      locObj['countryCode'] ??
                       decoded['country'] ??
                       locObj['country']) as String?)
                   ?.trim()
@@ -2503,6 +2504,7 @@ class CoreController extends ChangeNotifier {
               '';
           final cname = (decoded['country_name'] ??
                   decoded['countryName'] ??
+                  locObj['country'] ??
                   decoded['country'])
               ?.toString()
               .trim() ??
@@ -2521,8 +2523,8 @@ class CoreController extends ChangeNotifier {
             return null;
           }
 
-          double? lat = parseCoord(decoded['latitude'] ?? decoded['lat']);
-          double? lon = parseCoord(decoded['longitude'] ?? decoded['lon']);
+          double? lat = parseCoord(decoded['latitude'] ?? decoded['lat'] ?? locObj['latitude'] ?? locObj['lat']);
+          double? lon = parseCoord(decoded['longitude'] ?? decoded['lon'] ?? locObj['longitude'] ?? locObj['lon']);
           if ((lat == null || lon == null) && decoded['loc'] is String) {
             final parts = (decoded['loc'] as String).split(',');
             if (parts.length == 2) {

@@ -347,12 +347,21 @@ pub(crate) fn parse_probe_geo_json(body: &str) -> Option<ProbeGeo> {
     let slice = &body[start..=end];
     let val: serde_json::Value = serde_json::from_str(slice).ok()?;
     let obj = val.as_object()?;
+    let loc_obj = obj.get("location").and_then(|v| v.as_object());
     let get_str = |keys: &[&str]| -> String {
         for k in keys {
             if let Some(s) = obj.get(*k).and_then(|v| v.as_str()) {
                 let t = s.trim();
                 if !t.is_empty() {
                     return t.to_string();
+                }
+            }
+            if let Some(loc) = loc_obj {
+                if let Some(s) = loc.get(*k).and_then(|v| v.as_str()) {
+                    let t = s.trim();
+                    if !t.is_empty() {
+                        return t.to_string();
+                    }
                 }
             }
         }
@@ -1634,10 +1643,11 @@ mod with_tor {
 
     #[cfg(feature = "tor-exit-country")]
     const GEO_PROVIDERS: &[(&str, &str)] = &[
-        ("myip.oryvex.top", "/api"),
-        ("get.geojs.io", "/v1/ip/geo.json"),
+        ("api.seeip.org", "/geoip"),
+        ("api.ipquery.io", "/?format=json"),
         ("ipwho.is", "/"),
         ("freeipapi.com", "/api/json"),
+        ("get.geojs.io", "/v1/ip/geo.json"),
         ("api.ip.sb", "/geoip"),
         ("ipinfo.io", "/json"),
         ("ifconfig.co", "/json"),

@@ -125,7 +125,7 @@ jobs:
             git push origin HEAD:gh-pages --force
           fi
 
-          # 2. Sync raw mirror data (notice, maintenance, changelogs, mirror) to main
+          # 2. Sync raw mirror data + ALL site & flag assets (notice, maintenance, changelogs, mirror, assets, api) to main
           rm -rf /tmp/mirror-main
           git clone --depth 1 --branch main "https://x-access-token:${MIRROR_GITHUB_TOKEN}@github.com/${MIRROR_REPO}.git" /tmp/mirror-main
           cd /tmp/mirror-main
@@ -135,11 +135,15 @@ jobs:
               cp -R "${GITHUB_WORKSPACE}/${dir}" "${dir}"
             fi
           done
+          rm -rf assets api
+          cp -R /tmp/oryvex-pages-dist/assets ./assets
+          mkdir -p ./api
+          cp /tmp/oryvex-pages-dist/myip/api/providers.json ./api/providers.json
           git config user.name "oryvex-bot"
           git config user.email "oryvex-bot@users.noreply.github.com"
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "Sync OryvexVPN mirror data (notice/maintenance/changelogs/mirror)"
+            git commit -m "Sync OryvexVPN mirror data + all site/flag assets"
             git push origin HEAD:main
           fi
 

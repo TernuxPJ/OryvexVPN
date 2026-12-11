@@ -1440,257 +1440,224 @@ function buildAbout() {
 
 // === 11. WHATISMYIPADDRESS FULL DIAGNOSTIC SUITE (oryvex.top/myip/ & myip.oryvex.top — GitHub Pages, Zero Worker) ===
 function buildMyIp() {
+  // Ensure all 258 country flags from apps/shared/assets/flags are bundled into public/assets/flags
+  const srcFlagsDir = path.resolve(ROOT, '../../apps/shared/assets/flags');
+  const dstFlagsDir = path.join(PUB, 'assets/flags');
+  if (fs.existsSync(srcFlagsDir)) {
+    fs.mkdirSync(dstFlagsDir, { recursive: true });
+    for (const f of fs.readdirSync(srcFlagsDir)) {
+      if (f.endsWith('.png') || f.endsWith('.svg')) {
+        const srcFile = path.join(srcFlagsDir, f);
+        const dstFile = path.join(dstFlagsDir, f);
+        if (!fs.existsSync(dstFile)) {
+          fs.copyFileSync(srcFile, dstFile);
+        }
+      }
+    }
+  }
+
+  const myipScriptTag = `<script src="/assets/js/myip.${myipJsHash}.js" defer></script>`;
+
   const providersCatalog = {
     ok: true,
     service: 'WhatIsMyIPAddress',
-    domain: 'https://oryvex.top',
+    domain: SITE_URL,
     myip_domain: 'https://myip.oryvex.top',
-    hosting: 'GitHub Pages (Zero Worker, Zero Server Logging)',
-    creator: { name: 'Muvixo', account: '@TernuxPJ', license: 'MIT' },
-    routes: [
-      { route: '/myip/', type: 'Dashboard', description: 'Full interactive My IP, RDAP, DoH, JSON API, WebRTC & Latency suite' },
-      { route: '/myip/api/', type: 'Interactive JSON', description: 'Live normalized JSON viewer for visitor IP (dual-stack, GeoIP, ASN, RDAP, Risk)' },
-      { route: '/myip/api/?format=raw', type: 'Raw Browser JSON', description: 'Full-screen raw JSON output with zero UI chrome' },
-      { route: '/myip/api/?ip=1.1.1.1', type: 'Parameterized', description: 'Normalized JSON report for any arbitrary IPv4 or IPv6 address' },
-      { route: '/myip/api/providers.json', type: 'Static JSON (cURL-ready)', description: 'Machine-readable JSON catalog of all zero-key HTTPS CORS providers' }
-    ],
+    hosting: 'GitHub Pages (zero Cloudflare Worker)',
+    flags_base_url: `${SITE_URL}/assets/flags/`,
+    updated_at: new Date().toISOString(),
     providers: [
-      { id: 'seeip', name: 'SeeIP GeoIP', url: 'https://api.seeip.org/geoip', lookup_template: 'https://api.seeip.org/geoip/{ip}', cors: true, auth: 'none', features: ['ipv4', 'ipv6', 'geoip', 'asn'] },
-      { id: 'ipquery', name: 'IPQuery (Geo & Risk)', url: 'https://api.ipquery.io/?format=json', lookup_template: 'https://api.ipquery.io/{ip}?format=json', cors: true, auth: 'none', features: ['geoip', 'asn', 'risk', 'vpn_detect'] },
-      { id: 'ipwho', name: 'ipwho.is', url: 'https://ipwho.is/', lookup_template: 'https://ipwho.is/{ip}', cors: true, auth: 'none', features: ['geoip', 'asn', 'timezone'] },
-      { id: 'freeipapi', name: 'FreeIPAPI', url: 'https://freeipapi.com/api/json', lookup_template: 'https://freeipapi.com/api/json/{ip}', cors: true, auth: 'none', features: ['geoip', 'proxy_detect'] },
-      { id: 'geojs', name: 'GeoJS', url: 'https://get.geojs.io/v1/ip/geo.json', lookup_template: 'https://get.geojs.io/v1/ip/geo/{ip}.json', cors: true, auth: 'none', features: ['geoip', 'asn'] },
-      { id: 'ipsb', name: 'IP.SB', url: 'https://api.ip.sb/geoip', cors: true, auth: 'none', features: ['geoip', 'asn'] },
-      { id: 'countryis', name: 'Country.is', url: 'https://api.country.is/', cors: true, auth: 'none', features: ['country'] },
-      { id: 'ipify_v4', name: 'ipify IPv4', url: 'https://api4.ipify.org?format=json', cors: true, auth: 'none', features: ['ipv4'] },
-      { id: 'ipify_v6', name: 'ipify IPv6', url: 'https://api6.ipify.org?format=json', cors: true, auth: 'none', features: ['ipv6'] },
-      { id: 'rdap', name: 'RDAP Bootstrap', url: 'https://rdap.org/ip/{ip}', cors: true, auth: 'none', features: ['rdap', 'cidr', 'registry'] },
-      { id: 'cf_doh', name: 'Cloudflare DoH', url: 'https://cloudflare-dns.com/dns-query', cors: true, auth: 'none', features: ['doh', 'ptr', 'dns'] },
-      { id: 'google_doh', name: 'Google DoH', url: 'https://dns.google/resolve', cors: true, auth: 'none', features: ['doh', 'dns'] }
+      { id: 'seeip', name: 'SeeIP GeoIP', host: 'api.seeip.org', path: '/geoip', url: 'https://api.seeip.org/geoip', cors: true, key_required: false },
+      { id: 'ipquery', name: 'IPQuery', host: 'api.ipquery.io', path: '/?format=json', url: 'https://api.ipquery.io/?format=json', cors: true, key_required: false },
+      { id: 'ipwhois', name: 'ipwho.is', host: 'ipwho.is', path: '/', url: 'https://ipwho.is/', cors: true, key_required: false },
+      { id: 'freeipapi', name: 'FreeIPAPI', host: 'freeipapi.com', path: '/api/json', url: 'https://freeipapi.com/api/json', cors: true, key_required: false },
+      { id: 'geojs', name: 'GeoJS', host: 'get.geojs.io', path: '/v1/ip/geo.json', url: 'https://get.geojs.io/v1/ip/geo.json', cors: true, key_required: false },
+      { id: 'ipsb', name: 'IP.SB', host: 'api.ip.sb', path: '/geoip', url: 'https://api.ip.sb/geoip', cors: true, key_required: false },
+      { id: 'ipify4', name: 'ipify IPv4', host: 'api.ipify.org', path: '/?format=json', url: 'https://api.ipify.org?format=json', cors: true, key_required: false },
+      { id: 'ipify6', name: 'ipify IPv6', host: 'api6.ipify.org', path: '/?format=json', url: 'https://api6.ipify.org?format=json', cors: true, key_required: false }
     ]
   };
-
   const providersJson = JSON.stringify(providersCatalog, null, 2) + '\n';
   outputs.set('myip/api/providers.json', providersJson);
   outputs.set('api/providers.json', providersJson);
 
-  const bodyHtml = `
-    <section class="py-10 sm:py-14">
-      <div class="wrap">
-        <div class="mb-6 flex flex-col items-start gap-3">
-          <span id="myip-status" class="pill pill-brand"><span class="dot" aria-hidden="true"></span>Checking connection…</span>
-          <h1 class="t-h1">WhatIsMyIPAddress</h1>
-          <p class="t-lead">Open-source, zero-tracker IPv4/IPv6, GeoIP, ASN, RDAP, DNS-over-HTTPS, WebRTC, and Live JSON API diagnostic suite hosted purely on GitHub Pages (zero Worker, zero logging).</p>
+  const dashboardBody = `
+  <section id="myip-root" data-myip-mode="dashboard" class="max-w-5xl mx-auto px-4 sm:px-6 pt-12 pb-20">
+    <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8">
+      <div>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs font-mono text-sky-300 mb-3">
+          <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+          <span id="myip-status-pill">Detecting IP &amp; GeoIP…</span>
         </div>
+        <h1 class="text-3xl sm:text-4xl font-semibold tracking-tight text-white">Your IP &amp; Connection</h1>
+        <p class="mt-2 text-sm text-zinc-400">Live IPv4, IPv6, country flag, city, ISP, ASN, and WebRTC check — zero server logging.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="myip-refresh-btn" type="button" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition">Refresh</button>
+        <button id="myip-copy-ip-btn" type="button" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm font-medium transition">Copy IP</button>
+        <a href="/myip/api/" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 text-sm font-medium transition">JSON API</a>
+      </div>
+    </div>
 
-        <div class="mb-8 flex flex-wrap gap-2" role="tablist" aria-label="Diagnostic tools">
-          <button type="button" role="tab" data-myip-tab="myip" class="btn btn-primary text-xs sm:text-sm">My IP</button>
-          <button type="button" role="tab" data-myip-tab="rdap" class="btn btn-secondary text-xs sm:text-sm">IP &amp; RDAP</button>
-          <button type="button" role="tab" data-myip-tab="doh" class="btn btn-secondary text-xs sm:text-sm">DNS (DoH)</button>
-          <button type="button" role="tab" data-myip-tab="api" class="btn btn-secondary text-xs sm:text-sm">API (JSON)</button>
-          <button type="button" role="tab" data-myip-tab="latency" class="btn btn-secondary text-xs sm:text-sm">Latency</button>
-          <button type="button" role="tab" data-myip-tab="creator" class="btn btn-secondary text-xs sm:text-sm">Creator</button>
+    <!-- Primary Public IP + Country Flag Banner -->
+    <div class="rounded-2xl bg-zinc-950/90 border border-white/10 p-6 sm:p-8 mb-6">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
+        <div>
+          <div class="text-xs uppercase tracking-wider text-zinc-400 font-medium">Public IP Address</div>
+          <div id="myip-main-ip" class="mt-1.5 text-2xl sm:text-4xl font-mono font-semibold text-white break-all">Detecting…</div>
         </div>
-
-        <!-- TAB 1: MY IP DASHBOARD -->
-        <div data-myip-panel="myip" class="flex flex-col gap-6">
-          <div class="card items-start gap-5 border-line bg-surface-1 p-7 sm:p-10">
-            <span class="t-cap">Public IP Address</span>
-            <div id="myip-value" class="font-mono text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-ink break-all">Checking…</div>
-            <div class="flex flex-wrap items-center gap-3 pt-1">
-              <button type="button" id="myip-copy" class="btn btn-primary" data-copy="">Copy IP</button>
-              <button type="button" id="myip-retry" class="btn btn-secondary">Recheck</button>
-              <a id="api-raw-link" class="btn btn-ghost" href="/myip/api/?format=raw" target="_blank" rel="noopener noreferrer">Open Raw JSON ↗</a>
-              <a class="btn btn-ghost" href="${ORIGIN}/downloads/">Download OryvexVPN</a>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-            <article class="card">
-              <span class="t-cap">Location</span>
-              <h2 class="t-h3">Country, City &amp; Coordinates</h2>
-              <p id="myip-loc" class="font-display text-lg font-semibold text-ink">Loading…</p>
-              <p id="myip-tz" class="t-small mono">Timezone: —</p>
-            </article>
-            <article class="card">
-              <span class="t-cap">Network</span>
-              <h2 class="t-h3">ISP / ASN &amp; Reverse PTR</h2>
-              <p id="myip-net" class="font-display text-lg font-semibold text-ink">Loading…</p>
-              <p id="myip-colo" class="t-small mono">PTR: —</p>
-            </article>
-            <article class="card">
-              <span class="t-cap">Dual-Stack</span>
-              <h2 class="t-h3">IPv4 &amp; IPv6 Detection</h2>
-              <p id="myip-conn" class="font-display text-base font-semibold text-ink break-all">Loading…</p>
-            </article>
-            <article class="card">
-              <span class="t-cap">Privacy &amp; WebRTC</span>
-              <h2 class="t-h3">WebRTC Leak &amp; Client</h2>
-              <p id="myip-webrtc" class="font-mono text-sm font-semibold text-brand-ink">Checking WebRTC…</p>
-              <p id="myip-browser" class="t-small break-words">Loading…</p>
-            </article>
-          </div>
-        </div>
-
-        <!-- TAB 2: IP & RDAP LOOKUP -->
-        <div data-myip-panel="rdap" hidden class="flex flex-col gap-5">
-          <div class="card gap-4">
-            <h2 class="t-h3">IP &amp; RDAP Registry Lookup</h2>
-            <p class="t-small">Query any arbitrary IPv4 or IPv6 address for GeoIP, ASN, PTR, and official RDAP CIDR allocation.</p>
-            <div class="flex flex-wrap gap-3">
-              <input id="rdap-ip-input" type="text" placeholder="e.g. 1.1.1.1 or 2606:4700:4700::1111" class="flex-1 min-w-[220px] rounded-ctrl border border-line bg-surface-2 px-3.5 py-2.5 font-mono text-sm text-ink">
-              <button type="button" id="rdap-run-btn" class="btn btn-primary">Lookup IP &amp; RDAP</button>
-            </div>
-            <p id="rdap-status" class="font-mono text-xs text-brand-ink">Ready.</p>
-            <pre id="rdap-out" class="max-h-[420px] overflow-auto rounded-ctrl border border-line bg-surface-0 p-4 font-mono text-xs text-ink-2"></pre>
-          </div>
-        </div>
-
-        <!-- TAB 3: DNS-OVER-HTTPS INSPECTOR -->
-        <div data-myip-panel="doh" hidden class="flex flex-col gap-5">
-          <div class="card gap-4">
-            <h2 class="t-h3">DNS-over-HTTPS (DoH) Inspector</h2>
-            <p class="t-small">Query live DNS records directly from Cloudflare DoH with automatic Google DoH fallback.</p>
-            <div class="flex flex-wrap gap-3">
-              <input id="doh-host-input" type="text" value="oryvex.top" placeholder="Domain name (e.g. oryvex.top)" class="flex-1 min-w-[200px] rounded-ctrl border border-line bg-surface-2 px-3.5 py-2.5 font-mono text-sm text-ink">
-              <select id="doh-type-select" class="rounded-ctrl border border-line bg-surface-2 px-3 py-2.5 font-mono text-sm text-ink">
-                <option value="A">A</option>
-                <option value="AAAA">AAAA</option>
-                <option value="CNAME">CNAME</option>
-                <option value="MX">MX</option>
-                <option value="TXT">TXT</option>
-                <option value="NS">NS</option>
-                <option value="SOA">SOA</option>
-                <option value="CAA">CAA</option>
-              </select>
-              <button type="button" id="doh-run-btn" class="btn btn-primary">Resolve DoH</button>
-            </div>
-            <p id="doh-status" class="font-mono text-xs text-brand-ink">Ready.</p>
-            <pre id="doh-out" class="max-h-[420px] overflow-auto rounded-ctrl border border-line bg-surface-0 p-4 font-mono text-xs text-ink-2"></pre>
-          </div>
-        </div>
-
-        <!-- TAB 4: LIVE JSON API & STATIC ENDPOINTS -->
-        <div data-myip-panel="api" hidden class="flex flex-col gap-6">
-          <div class="card gap-4">
-            <h2 class="t-h3">Live JSON API &amp; Static Endpoints</h2>
-            <p class="t-small">Inspect your live normalized IP, GeoIP, ASN, RDAP, and risk payload as JSON, query any address via <code>?ip=</code>, open pure JSON via <code>?format=raw</code>, or fetch static provider metadata directly from GitHub Pages.</p>
-            <div class="flex flex-wrap items-center gap-2.5">
-              <input id="api-ip-input" type="text" placeholder="Optional IP (e.g. 1.1.1.1)" class="min-w-[190px] flex-1 rounded-ctrl border border-line bg-surface-2 px-3 py-2 font-mono text-xs text-ink">
-              <button type="button" id="api-fetch-btn" class="btn btn-primary text-xs">Fetch JSON</button>
-              <button type="button" id="api-myip-btn" class="btn btn-secondary text-xs">My IP</button>
-              <button type="button" id="api-copy-btn" class="btn btn-secondary text-xs">Copy JSON</button>
-              <button type="button" id="api-download-btn" class="btn btn-secondary text-xs">Download .json</button>
-              <a id="api-providers-link" class="btn btn-ghost text-xs" href="/myip/api/providers.json" target="_blank" rel="noopener noreferrer">providers.json ↗</a>
-            </div>
-            <p id="myip-json-status" class="font-mono text-xs text-brand-ink">Loading JSON…</p>
-            <pre id="myip-json-out" class="max-h-[460px] overflow-auto rounded-ctrl border border-line bg-surface-0 p-4 font-mono text-xs text-ink-2">{}</pre>
-          </div>
-
-          <div class="card gap-4">
-            <h3 class="t-h3">Available GitHub Pages JSON Routes</h3>
-            <div class="overflow-x-auto">
-              <table class="w-full text-left text-xs sm:text-sm">
-                <thead>
-                  <tr class="border-b border-line text-muted">
-                    <th class="py-2 pr-4 font-mono">Route</th>
-                    <th class="py-2 pr-4">Type</th>
-                    <th class="py-2">Description</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-line text-ink-2">
-                  <tr><td class="py-2.5 pr-4 font-mono text-brand-ink">/myip/api/</td><td class="py-2.5 pr-4">Interactive JSON</td><td class="py-2.5">Live normalized JSON viewer for visitor IP (dual-stack, GeoIP, ASN, RDAP, Risk)</td></tr>
-                  <tr><td class="py-2.5 pr-4 font-mono text-brand-ink">/myip/api/?format=raw</td><td class="py-2.5 pr-4">Raw Browser JSON</td><td class="py-2.5">Full-screen raw JSON output with zero UI chrome</td></tr>
-                  <tr><td class="py-2.5 pr-4 font-mono text-brand-ink">/myip/api/?ip=1.1.1.1</td><td class="py-2.5 pr-4">Parameterized</td><td class="py-2.5">Normalized JSON report for any arbitrary IPv4 or IPv6 address</td></tr>
-                  <tr><td class="py-2.5 pr-4 font-mono text-brand-ink">/myip/api/providers.json</td><td class="py-2.5 pr-4">Static JSON (cURL-ready)</td><td class="py-2.5">Direct machine-readable JSON catalog of all zero-key HTTPS CORS providers</td></tr>
-                </tbody>
-              </table>
-            </div>
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-2 pt-2">
-              <div class="rounded-ctrl border border-line bg-surface-2 p-3.5">
-                <div class="mb-1.5 flex items-center justify-between gap-2">
-                  <span class="text-xs font-semibold text-ink">cURL Static Providers Catalog</span>
-                  <button type="button" data-copy-target="curl-providers-cmd" class="btn btn-ghost px-2 py-1 text-xs">Copy</button>
-                </div>
-                <code id="curl-providers-cmd" class="block break-all font-mono text-xs text-brand-ink">curl.exe -s "https://oryvex.top/myip/api/providers.json"</code>
-              </div>
-              <div class="rounded-ctrl border border-line bg-surface-2 p-3.5">
-                <div class="mb-1.5 flex items-center justify-between gap-2">
-                  <span class="text-xs font-semibold text-ink">cURL Direct Zero-Key Live IP JSON</span>
-                  <button type="button" data-copy-target="curl-live-cmd" class="btn btn-ghost px-2 py-1 text-xs">Copy</button>
-                </div>
-                <code id="curl-live-cmd" class="block break-all font-mono text-xs text-brand-ink">curl.exe -s "https://api.seeip.org/geoip"</code>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- TAB 5: EDGE LATENCY -->
-        <div data-myip-panel="latency" hidden class="flex flex-col gap-5">
-          <div class="card gap-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 class="t-h3">Edge Latency &amp; Free Public APIs</h2>
-                <p class="t-small">Live browser round-trip test across all zero-key HTTPS CORS providers.</p>
-              </div>
-              <button type="button" id="latency-run-btn" class="btn btn-primary text-xs sm:text-sm">Run Latency Test</button>
-            </div>
-            <div id="latency-list" class="grid grid-cols-1 gap-3 sm:grid-cols-2"></div>
-          </div>
-        </div>
-
-        <!-- TAB 6: CREATOR & ABOUT -->
-        <div data-myip-panel="creator" hidden class="flex flex-col gap-5">
-          <div class="card gap-4">
-            <h2 class="t-h3">About WhatIsMyIPAddress</h2>
-            <p class="t-small">Open-source, zero-tracker IPv4/IPv6, GeoIP, ASN, RDAP, DNS-over-HTTPS, and WebRTC diagnostic suite hosted purely on GitHub Pages — zero Cloudflare Workers, zero server logging, self-hosted fonts and flags.</p>
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-2">
-              <div class="rounded-ctrl border border-line bg-surface-2 p-4">
-                <span class="t-cap">Creator</span>
-                <p class="font-display text-base font-bold text-ink">Muvixo</p>
-              </div>
-              <div class="rounded-ctrl border border-line bg-surface-2 p-4">
-                <span class="t-cap">GitHub Account</span>
-                <p class="font-mono text-sm font-semibold text-brand-ink">@TernuxPJ</p>
-              </div>
-              <div class="rounded-ctrl border border-line bg-surface-2 p-4">
-                <span class="t-cap">License</span>
-                <p class="font-display text-base font-bold text-ink">MIT License</p>
-              </div>
-            </div>
+        <div class="flex items-center gap-3.5 px-4 py-3 rounded-xl bg-white/5 border border-white/10">
+          <img id="myip-flag" src="/assets/flags/us.png" alt="Country flag" class="hidden h-7 w-10 rounded border border-white/15 object-cover shrink-0">
+          <div>
+            <div class="text-xs uppercase tracking-wider text-zinc-400">Country</div>
+            <div id="myip-country" class="text-base font-semibold text-white">Detecting…</div>
           </div>
         </div>
       </div>
-    </section>`;
+    </div>
 
-  function renderMyIpPage(title, urlPath) {
-    let html = renderLayout({
-      title,
-      description: 'Open-source, zero-tracker IPv4/IPv6, GeoIP, ASN, RDAP, DNS-over-HTTPS, WebRTC, and Live JSON API diagnostic suite on GitHub Pages.',
-      urlPath,
-      bodyHtml,
-    });
-    html = html
-      .replaceAll('href="/downloads/"', `href="${ORIGIN}/downloads/"`)
-      .replaceAll('href="/protocols/"', `href="${ORIGIN}/protocols/"`)
-      .replaceAll('href="/locations/"', `href="${ORIGIN}/locations/"`)
-      .replaceAll('href="/bypass/"', `href="${ORIGIN}/bypass/"`)
-      .replaceAll('href="/changelog/"', `href="${ORIGIN}/changelog/"`)
-      .replaceAll('href="/api/changelog.xml"', `href="${ORIGIN}/api/changelog.xml"`)
-      .replaceAll('href="/status/"', `href="${ORIGIN}/status/"`)
-      .replaceAll('href="/faq/"', `href="${ORIGIN}/faq/"`)
-      .replaceAll('href="/about/"', `href="${ORIGIN}/about/"`)
-      .replaceAll('href="/privacy/"', `href="${ORIGIN}/privacy/"`)
-      .replaceAll('href="/"', `href="${ORIGIN}/"`)
-      .replace('</body>', `  <script defer src="${myipJsHref}"></script>\n</body>`);
-    return html;
-  }
+    <!-- 4 Focused Parameter Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <!-- Dual-Stack -->
+      <div class="rounded-2xl bg-zinc-950/80 border border-white/10 p-6">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-sky-400 mb-4">Dual-Stack (IPv4 &amp; IPv6)</h2>
+        <dl class="space-y-3 text-sm">
+          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
+            <dt class="text-zinc-400">IPv4 Address</dt>
+            <dd id="myip-ipv4" class="font-mono text-white text-right break-all">—</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
+            <dt class="text-zinc-400">IPv6 Address</dt>
+            <dd id="myip-ipv6" class="font-mono text-white text-right break-all">—</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4">
+            <dt class="text-zinc-400">Active Protocol</dt>
+            <dd id="myip-version" class="font-mono text-zinc-200 text-right">—</dd>
+          </div>
+        </dl>
+      </div>
 
-  outputs.set('myip/index.html', renderMyIpPage('WhatIsMyIPAddress — My IP, RDAP, DoH & JSON API · OryvexVPN', '/myip/'));
-  outputs.set('myip/api/index.html', renderMyIpPage('Live JSON API — WhatIsMyIPAddress · OryvexVPN', '/myip/api/'));
+      <!-- Location -->
+      <div class="rounded-2xl bg-zinc-950/80 border border-white/10 p-6">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-sky-400 mb-4">Location Details</h2>
+        <dl class="space-y-3 text-sm">
+          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
+            <dt class="text-zinc-400">City</dt>
+            <dd id="myip-city" class="text-white font-medium text-right">—</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
+            <dt class="text-zinc-400">Region / Postal</dt>
+            <dd class="text-zinc-200 text-right"><span id="myip-region">—</span> · <span id="myip-postal">—</span></dd>
+          </div>
+          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
+            <dt class="text-zinc-400">Timezone</dt>
+            <dd id="myip-timezone" class="font-mono text-zinc-200 text-right">—</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
+            <dt class="text-zinc-400">Coordinates</dt>
+            <dd id="myip-coords" class="font-mono text-zinc-200 text-right">—</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4">
+            <dt class="text-zinc-400">Currency / Dial</dt>
+            <dd class="text-zinc-200 text-right"><span id="myip-currency">—</span> · <span id="myip-calling">—</span></dd>
+          </div>
+        </dl>
+      </div>
+
+      <!-- Network & ISP -->
+      <div class="rounded-2xl bg-zinc-950/80 border border-white/10 p-6">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-sky-400 mb-4">Network &amp; ISP</h2>
+        <dl class="space-y-3 text-sm">
+          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
+            <dt class="text-zinc-400">ISP</dt>
+            <dd id="myip-isp" class="text-white font-medium text-right">—</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
+            <dt class="text-zinc-400">Organization</dt>
+            <dd id="myip-org" class="text-zinc-200 text-right">—</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
+            <dt class="text-zinc-400">ASN</dt>
+            <dd id="myip-asn" class="font-mono text-zinc-200 text-right">—</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
+            <dt class="text-zinc-400">Reverse PTR</dt>
+            <dd id="myip-ptr" class="font-mono text-zinc-300 text-right break-all">—</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4">
+            <dt class="text-zinc-400">GeoIP Source</dt>
+            <dd id="myip-source" class="text-zinc-300 text-right">—</dd>
+          </div>
+        </dl>
+      </div>
+
+      <!-- Privacy & WebRTC -->
+      <div class="rounded-2xl bg-zinc-950/80 border border-white/10 p-6">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-sky-400 mb-4">Privacy &amp; Client</h2>
+        <dl class="space-y-3 text-sm">
+          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
+            <dt class="text-zinc-400">WebRTC ICE IP</dt>
+            <dd id="myip-webrtc" class="font-mono text-zinc-200 text-right break-all">Checking…</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4 border-b border-white/5 pb-2.5">
+            <dt class="text-zinc-400">Network Type</dt>
+            <dd id="myip-security" class="text-zinc-200 text-right">—</dd>
+          </div>
+          <div class="pt-1">
+            <dt class="text-zinc-400 mb-1">User-Agent</dt>
+            <dd id="myip-ua" class="font-mono text-xs text-zinc-400 break-all">—</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  </section>
+  ${myipScriptTag}
+  `;
+
+  outputs.set(
+    'myip/index.html',
+    layout({
+      title: 'My IP & Connection · OryvexVPN',
+      description: 'Instant IPv4, IPv6, country flag, city, ISP, ASN, and WebRTC check hosted on GitHub Pages with zero tracking.',
+      canonicalPath: '/myip/',
+      activeNav: 'myip',
+      body: dashboardBody,
+    })
+  );
+
+  const apiBody = `
+  <section id="myip-root" data-myip-mode="api" class="max-w-4xl mx-auto px-4 sm:px-6 pt-12 pb-20">
+    <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
+      <div>
+        <div id="myip-api-status" class="text-xs font-mono text-sky-300 mb-2">Loading live JSON…</div>
+        <h1 class="text-2xl sm:text-3xl font-semibold text-white">Live MyIP JSON API</h1>
+        <p class="mt-1.5 text-sm text-zinc-400">Normalized visitor IP, country flag URL, dual-stack IPv4/IPv6, city, ISP, and ASN payload.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="/myip/" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm transition">My IP View</a>
+        <button id="myip-api-refresh-btn" type="button" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition">Refresh</button>
+        <button id="myip-api-copy-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm transition">Copy JSON</button>
+        <button id="myip-api-download-btn" type="button" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm transition">Download .json</button>
+        <a href="/myip/api/?format=raw" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm transition">Raw View</a>
+        <a href="/myip/api/providers.json" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-sm transition">providers.json</a>
+      </div>
+    </div>
+    <pre id="myip-json-pre" class="rounded-2xl bg-zinc-950 border border-white/10 p-5 text-xs sm:text-sm font-mono text-sky-200 overflow-x-auto leading-relaxed">{}</pre>
+  </section>
+  ${myipScriptTag}
+  `;
+
+  outputs.set(
+    'myip/api/index.html',
+    layout({
+      title: 'Live JSON API · MyIP · OryvexVPN',
+      description: 'Live normalized JSON IP, GeoIP, flag, dual-stack, and ASN payload on GitHub Pages.',
+      canonicalPath: '/myip/api/',
+      activeNav: 'myip',
+      body: apiBody,
+    })
+  );
 }
-
-// === 12. ERROR PAGES (404, 500, 503) ===
 function buildErrorPages() {
   for (const [code, heading, desc] of [
     ['404', 'Page not found', 'The URL you requested does not exist on OryvexVPN or may have moved.'],
