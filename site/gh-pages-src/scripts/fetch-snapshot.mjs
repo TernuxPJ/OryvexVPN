@@ -45,9 +45,14 @@ async function main() {
   let release = { tag: '', name: '', publishedAt: '', assets: [] };
   let changelogs = [];
   try {
-    const list = await getJson(`https://api.github.com/repos/${MIRROR_REPO}/releases?per_page=15`);
-    const valid = Array.isArray(list) ? list.filter((r) => r && !r.draft && r.tag_name) : [];
-    const latest = valid.find((r) => Array.isArray(r.assets) && r.assets.some((a) => /\.(exe|msi|apk)$/i.test(a?.name || ''))) || valid.find((r) => !r.prerelease) || valid[0] || null;
+    const isStableRelease = (r) => {
+      if (!r || r.draft !== false || r.prerelease !== false) return false;
+      const t = String(r.tag_name || r.tag || '').trim();
+      return Boolean(t) && !/-(alpha|beta|rc|pre|dev|nightly|canary|snapshot)/i.test(t);
+    };
+    const list = await getJson(`https://api.github.com/repos/${MIRROR_REPO}/releases?per_page=30`);
+    const valid = Array.isArray(list) ? list.filter(isStableRelease) : [];
+    const latest = valid.find((r) => Array.isArray(r.assets) && r.assets.some((a) => /\.(exe|msi|apk)$/i.test(a?.name || ''))) || valid[0] || null;
     if (latest) {
       release = {
         tag: String(latest.tag_name),

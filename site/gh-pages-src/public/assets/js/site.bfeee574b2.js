@@ -341,7 +341,7 @@
   'use strict';
 
   const THEME_KEY = 'oryvex-site-theme-v2';
-  const BOOT_CACHE_KEY = 'oryvex-boot-v11';
+  const BOOT_CACHE_KEY = 'oryvex-boot-v12';
   const BOOT_CACHE_TTL_MS = 5 * 60 * 1000;
   const BYPASS_CACHE_PREFIX = 'oryvex-bypass-v1:';
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -496,47 +496,57 @@
     return [{ id: 'mirror-notice', title: 'Notice', message: text, kind: 'info' }];
   }
 
+  function isStableRelease(r) {
+    if (!r || r.draft === true || r.prerelease === true) return false;
+    if (typeof r.prerelease === 'boolean' && r.prerelease !== false) return false;
+    const t = String(r.tag_name || r.tag || '').trim();
+    return Boolean(t) && !/-(alpha|beta|rc|pre|dev|nightly|canary|snapshot)/i.test(t);
+  }
+
   async function fetchMirrorChangelogs() {
+    // Strictly query GitHub Releases API first so pre-releases are NEVER shown
+    const gh = await fetchMirrorJson([`${GH_RELEASES_API}?per_page=30`]);
+    if (Array.isArray(gh)) {
+      const stable = gh.filter((r) => r && r.draft === false && r.prerelease === false && isStableRelease(r));
+      if (stable.length) {
+        return stable.map((rel) => {
+          const bodyLines = String(rel.body || '')
+            .split(/\r?\n/)
+            .map((l) => l.trim().replace(/^[-*•]\s*/, ''))
+            .filter((l) => l && !l.startsWith('#') && !l.startsWith('**Full Changelog'));
+          const items = (bodyLines.length ? bodyLines.slice(0, 12) : ['Published on GitHub Releases.']).map((line) => {
+            const lower = line.toLowerCase();
+            const prefix = /^(add|new|feat)/.test(lower) ? '+' : /^(fix|bug|patch|resolv)/.test(lower) ? '-' : '*';
+            return { prefix, text: line };
+          });
+          return {
+            version: String(rel.tag_name || 'v4.0.0'),
+            title: String(rel.name || rel.tag_name || 'Release'),
+            date: String(rel.published_at || '').slice(0, 10),
+            items,
+          };
+        });
+      }
+      return [];
+    }
     const txt = await fetchMirrorText('changelogs/changelog.txt');
-    const parsed = parseChangelogTxt(txt || '');
-    if (parsed.length) return parsed;
-    const gh = await fetchMirrorJson([`${GH_RELEASES_API}?per_page=15`]);
-    if (!Array.isArray(gh) || !gh.length) return [];
-    return gh.map((rel) => {
-      const bodyLines = String(rel.body || '')
-        .split(/\r?\n/)
-        .map((l) => l.trim().replace(/^[-*•]\s*/, ''))
-        .filter((l) => l && !l.startsWith('#') && !l.startsWith('**Full Changelog'));
-      const items = (bodyLines.length ? bodyLines.slice(0, 12) : ['Published on GitHub Releases.']).map((line) => {
-        const lower = line.toLowerCase();
-        const prefix = /^(add|new|feat)/.test(lower) ? '+' : /^(fix|bug|patch|resolv)/.test(lower) ? '-' : '*';
-        return { prefix, text: line };
-      });
-      return {
-        version: String(rel.tag_name || 'v1.0.0'),
-        title: String(rel.name || rel.tag_name || 'Release'),
-        date: String(rel.published_at || '').slice(0, 10),
-        items,
-      };
-    });
+    return parseChangelogTxt(txt || '').filter((e) => !/-(alpha|beta|rc|pre|dev|nightly|canary|snapshot)/i.test(String(e.version || '')));
   }
 
   async function fetchMirrorRelease() {
+    // Strictly fetch only stable non-prerelease GitHub Releases (never pre-releases)
     const raw = await fetchMirrorJson([
-      `${GH_RELEASES_API}?per_page=10`,
       `${GH_RELEASES_API}/latest`,
-      `${MIRROR_BASES[0]}/latest-release.json`,
-      `${MIRROR_BASES[1]}/latest-release.json`,
+      `${GH_RELEASES_API}?per_page=30`,
     ]);
     let data = null;
     if (Array.isArray(raw)) {
-      const valid = raw.filter((r) => r && !r.draft && (r.tag_name || r.tag));
+      const valid = raw.filter((r) => r && r.draft === false && r.prerelease === false && isStableRelease(r));
       data =
         valid.find((r) => Array.isArray(r.assets) && r.assets.some((a) => /\.(exe|msi|apk)$/i.test(a?.name || ''))) ||
-        valid.find((r) => !r.prerelease) ||
         valid[0] ||
         null;
-    } else {
+    } else if (raw && raw.draft === false && raw.prerelease === false && isStableRelease(raw)) {
       data = raw;
     }
     if (!data) return null;
@@ -1548,15 +1558,15 @@
 
       const probeLatestRelease = async () => {
         const endpoints = [
-          'https://api.github.com/repos/TernuxPJ/OryvexVPN/releases?per_page=1',
-          `${GH_RELEASES_API}?per_page=1`,
           `${GH_RELEASES_API}/latest`,
+          'https://api.github.com/repos/TernuxPJ/OryvexVPN/releases/latest',
         ];
         const results = await Promise.all(endpoints.map((u) => probeUrl(u, true)));
         let best = null;
         for (const r of results) {
           if (!r.ok) continue;
-          const item = Array.isArray(r.data) ? r.data[0] : r.data;
+          const item = Array.isArray(r.data) ? r.data.find(isStableRelease) : (isStableRelease(r.data) ? r.data : null);
+          if (!item) continue;
           const tag = item?.tag_name || item?.tag || '';
           if (!best || semverKey(tag) > semverKey(best.tag)) {
             best = { ok: true, ms: r.ms, tag: tag || 'Latest' };
