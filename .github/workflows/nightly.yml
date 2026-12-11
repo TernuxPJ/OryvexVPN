@@ -1,7 +1,7 @@
 name: nightly
 
 # Scheduled Nightly Health & Infrastructure Verification:
-#   1. Live HTTP/TLS health checks for oryvex.top (GitHub Pages) & myip.oryvex.top (Worker)
+#   1. Live HTTP/TLS health checks for oryvex.top (GitHub Pages) & oryvex.top/myip/
 #   2. Xray-core upstream release availability check
 #   3. Live Towix/Tor consensus pre-bootstrap health check
 

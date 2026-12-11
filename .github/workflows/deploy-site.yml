@@ -1,11 +1,10 @@
 name: deploy-site
 
-# Complete Static Site & WhatIsMyIPAddress GitHub Pages CD (ZERO Cloudflare Worker):
-#   1. Builds site/gh-pages-src static pages (oryvex.top + full /myip/ WhatIsMyIPAddress suite)
+# Complete Static Site GitHub Pages CD (ZERO Cloudflare Worker):
+#   1. Builds site/gh-pages-src static pages (oryvex.top + /myip/)
 #   2. Runs JS/asset/CSP verification checks
 #   3. Publishes oryvex.top (including /myip/, /myip/api/, /myip/api/providers.json) to GitHub Pages (TernuxPJ/OryvexVirtualVP gh-pages)
-#   4. Publishes standalone myip.oryvex.top bundle (CNAME=myip.oryvex.top) to GitHub Pages if MYIP_PAGES_REPO is configured
-#   5. Runs post-deploy GitHub Pages live smoke checks
+#   4. Runs post-deploy GitHub Pages live smoke checks
 
 on:
   push:
@@ -75,7 +74,7 @@ jobs:
           if-no-files-found: error
 
   deploy-pages-mirror:
-    name: Deploy oryvex.top & myip.oryvex.top to GitHub Pages (No Worker)
+    name: Deploy oryvex.top (with /myip/) to GitHub Pages (No Worker)
     needs: [build-and-verify]
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.deploy_pages_mirror != 'false' }}
     runs-on: ubuntu-latest
@@ -143,50 +142,6 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m "Sync OryvexVPN mirror data + all site/flag assets [skip ci]"
             git push origin HEAD:main
-          fi
-
-      - name: Publish standalone myip.oryvex.top bundle to GitHub Pages (optional repo)
-        env:
-          MIRROR_GITHUB_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN || secrets.MIRROR_PAT }}
-          MYIP_REPO: ${{ vars.MYIP_PAGES_REPO || 'TernuxPJ/WhatIsMyIPAddress' }}
-        run: |
-          set -euo pipefail
-          if [ -z "${MIRROR_GITHUB_TOKEN:-}" ]; then
-            echo "::notice::MIRROR_GITHUB_TOKEN not set; skipping standalone myip.oryvex.top Pages push."
-            exit 0
-          fi
-          rm -rf /tmp/myip-pages-repo
-          if ! git ls-remote "https://x-access-token:${MIRROR_GITHUB_TOKEN}@github.com/${MYIP_REPO}.git" >/dev/null 2>&1; then
-            echo "::notice::Repo ${MYIP_REPO} not accessible; oryvex.top/myip/ is already live on GitHub Pages."
-            exit 0
-          fi
-          git clone --depth 1 --branch gh-pages "https://x-access-token:${MIRROR_GITHUB_TOKEN}@github.com/${MYIP_REPO}.git" /tmp/myip-pages-repo 2>/dev/null || {
-            mkdir -p /tmp/myip-pages-repo
-            cd /tmp/myip-pages-repo
-            git init -b gh-pages
-            git remote add origin "https://x-access-token:${MIRROR_GITHUB_TOKEN}@github.com/${MYIP_REPO}.git"
-          }
-          cd /tmp/myip-pages-repo
-          find . -maxdepth 1 ! -name '.git' ! -name '.' -exec rm -rf {} +
-          cp -R /tmp/oryvex-pages-dist/assets ./assets
-          cp /tmp/oryvex-pages-dist/favicon.ico ./favicon.ico
-          cp /tmp/oryvex-pages-dist/theme-init.js ./theme-init.js
-          cp /tmp/oryvex-pages-dist/site.webmanifest ./site.webmanifest
-          cp /tmp/oryvex-pages-dist/myip/index.html ./index.html
-          mkdir -p ./api ./myip/api
-          cp /tmp/oryvex-pages-dist/myip/api/index.html ./api/index.html
-          cp /tmp/oryvex-pages-dist/myip/api/providers.json ./api/providers.json
-          cp /tmp/oryvex-pages-dist/myip/index.html ./myip/index.html
-          cp /tmp/oryvex-pages-dist/myip/api/index.html ./myip/api/index.html
-          cp /tmp/oryvex-pages-dist/myip/api/providers.json ./myip/api/providers.json
-          touch .nojekyll
-          echo "myip.oryvex.top" > CNAME
-          git config user.name "oryvex-bot"
-          git config user.email "oryvex-bot@users.noreply.github.com"
-          git add -A
-          if ! git diff --cached --quiet; then
-            git commit -m "Deploy standalone WhatIsMyIPAddress (myip.oryvex.top) to GitHub Pages [skip ci]"
-            git push origin HEAD:gh-pages --force
           fi
 
       - name: Post-deploy GitHub Pages smoke check

@@ -1466,7 +1466,6 @@ function buildMyIp() {
     ok: true,
     service: 'WhatIsMyIPAddress',
     domain: ORIGIN,
-    myip_domain: 'https://myip.oryvex.top',
     hosting: 'GitHub Pages (zero Cloudflare Worker)',
     flags_base_url: `${ORIGIN}/assets/flags/`,
         providers: [
@@ -1889,7 +1888,7 @@ function buildStaticApiAndRepoMirror() {
         ok: true,
         status: maintenance.active ? 'maintenance' : 'operational',
         mode: 'github-pages-static',
-        myip: 'https://myip.oryvex.top',
+        myip: `${ORIGIN}/myip/`,
         updated_at: snapshot.generated_at || '',
       },
       null,

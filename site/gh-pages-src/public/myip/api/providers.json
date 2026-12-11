@@ -2,7 +2,6 @@
   "ok": true,
   "service": "WhatIsMyIPAddress",
   "domain": "https://oryvex.top",
-  "myip_domain": "https://myip.oryvex.top",
   "hosting": "GitHub Pages (zero Cloudflare Worker)",
   "flags_base_url": "https://oryvex.top/assets/flags/",
   "providers": [
