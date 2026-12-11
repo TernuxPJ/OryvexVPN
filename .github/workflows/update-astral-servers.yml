@@ -1,0 +1,191 @@
+name: update-astral-servers
+
+# Fetches the latest signed Astral Core server list, extracts region counts into
+# mirror/astral-countries.json + mirror/astral-servers.dat, and publishes them to
+# BOTH TernuxPJ/OryvexVPN (main) and TernuxPJ/OryvexVirtualVP (public mirror).
+
+on:
+  schedule:
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-astral-servers
+  cancel-in-progress: true
+
+jobs:
+  sync-astral-servers:
+    name: Fetch & Mirror Astral Core Server List
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+
+      - name: Download signed Astral server list & generate mirror/astral-countries.json
+        run: |
+          set -euo pipefail
+          python3 - << 'PY'
+          import base64, collections, datetime, json, re, urllib.request, zlib
+          from pathlib import Path
+
+          URLS = [
+              "https://s3.amazonaws.com/psiphon/web/mjr4-p23r-puwl/server_list_compressed",
+              "https://raw.githubusercontent.com/Psiphon-Labs/psiphon-tunnel-core-binaries/master/server_list_compressed",
+          ]
+          raw = None
+          for u in URLS:
+              try:
+                  req = urllib.request.Request(u, headers={"User-Agent": "OryvexVPN-Astral-Sync/3.0"})
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      data = r.read()
+                      if len(data) > 4096:
+                          raw = data
+                          print(f"Fetched {len(data)} bytes from upstream")
+                          break
+              except Exception as e:
+                  print(f"Source skipped: {e}")
+
+          assert raw is not None, "Could not fetch Astral server list from upstream"
+
+          # Decompress gzip / zlib / raw payload
+          text = ""
+          for wbits in (16 + zlib.MAX_WBITS, zlib.MAX_WBITS, -zlib.MAX_WBITS):
+              try:
+                  text = zlib.decompress(raw, wbits).decode("utf-8", errors="ignore")
+                  if text:
+                      break
+              except Exception:
+                  pass
+          if not text:
+              text = raw.decode("utf-8", errors="ignore")
+
+          counts = collections.Counter()
+
+          # Try single JSON wrapper with {"data": "..."} (Psiphon signed server list format)
+          try:
+              top = json.loads(text)
+              if isinstance(top, dict) and isinstance(top.get("data"), str):
+                  inner_lines = top["data"].splitlines()
+              else:
+                  inner_lines = text.splitlines()
+          except Exception:
+              inner_lines = text.splitlines()
+
+          for line in inner_lines:
+              line = line.strip()
+              if not line:
+                  continue
+              # 1) Hex-encoded JSON entry
+              try:
+                  raw_entry = bytes.fromhex(line)
+                  inner = json.loads(raw_entry.decode("utf-8", errors="ignore"))
+                  reg = str(inner.get("region", "")).strip().upper()
+                  if len(reg) == 2 and reg.isalpha():
+                      counts[reg] += 1
+                      continue
+              except Exception:
+                  pass
+              # 2) Direct JSON or {"data": base64}
+              try:
+                  obj = json.loads(line)
+                  if isinstance(obj, dict):
+                      reg = str(obj.get("region", "")).strip().upper()
+                      if len(reg) == 2 and reg.isalpha():
+                          counts[reg] += 1
+                          continue
+                      b64 = obj.get("data")
+                      if isinstance(b64, str):
+                          inner = json.loads(base64.b64decode(b64).decode("utf-8", errors="ignore"))
+                          reg = str(inner.get("region", "")).strip().upper()
+                          if len(reg) == 2 and reg.isalpha():
+                              counts[reg] += 1
+                              continue
+              except Exception:
+                  pass
+              # 3) Regex fallback for "region":"XX"
+              for m in re.findall(r'"region"\s*:\s*"([A-Z]{2})"', line):
+                  counts[m] += 1
+
+          Path("mirror").mkdir(parents=True, exist_ok=True)
+          Path("mirror/astral-servers.dat").write_bytes(raw)
+
+          COUNTRY_NAMES = {
+              "US": "United States", "DE": "Germany", "NL": "Netherlands", "GB": "United Kingdom",
+              "CA": "Canada", "FR": "France", "SG": "Singapore", "JP": "Japan", "CH": "Switzerland",
+              "SE": "Sweden", "PL": "Poland", "AT": "Austria", "BE": "Belgium", "ES": "Spain",
+              "IT": "Italy", "NO": "Norway", "DK": "Denmark", "FI": "Finland", "CZ": "Czechia",
+              "RO": "Romania", "IE": "Ireland", "HU": "Hungary", "BG": "Bulgaria", "AU": "Australia",
+              "IN": "India", "BR": "Brazil", "PT": "Portugal", "EE": "Estonia", "LV": "Latvia",
+              "LT": "Lithuania", "SK": "Slovakia", "RS": "Serbia", "UA": "Ukraine", "TR": "Turkey",
+              "KR": "South Korea", "HK": "Hong Kong", "TW": "Taiwan", "MX": "Mexico",
+              "ZA": "South Africa", "AE": "United Arab Emirates", "NZ": "New Zealand",
+              "GR": "Greece", "HR": "Croatia", "IL": "Israel", "CL": "Chile", "AR": "Argentina",
+              "CO": "Colombia", "ID": "Indonesia", "MY": "Malaysia", "TH": "Thailand", "VN": "Vietnam",
+              "PH": "Philippines", "IS": "Iceland", "LU": "Luxembourg", "SI": "Slovenia",
+          }
+
+          if counts:
+              out = {
+                  "updated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                  "total_servers": int(sum(counts.values())),
+                  "countries": [
+                      {"code": cc, "name": COUNTRY_NAMES.get(cc, cc), "servers": n}
+                      for cc, n in counts.most_common()
+                  ],
+              }
+              Path("mirror/astral-countries.json").write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+              print(f"Updated mirror/astral-countries.json: {out['total_servers']} servers across {len(out['countries'])} countries")
+          else:
+              print("Kept existing 45-country mirror/astral-countries.json (encrypted binary payload)")
+          PY
+
+      - name: Commit & push Astral server list to OryvexVPN main
+        run: |
+          set -euo pipefail
+          git config user.name "oryvexofficial"
+          git config user.email "oryvex_official@proton.me"
+          git add mirror/astral-servers.dat mirror/astral-countries.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(astral): update Astral Core server list & country directory [skip ci]"
+            for i in 1 2 3; do
+              git fetch origin main
+              git rebase origin/main
+              if git push origin HEAD:main; then break; fi
+              sleep 3
+            done
+          else
+            echo "No changes in Astral server list."
+          fi
+
+      - name: Mirror Astral server list to TernuxPJ/OryvexVirtualVP
+        env:
+          MIRROR_PAT: ${{ secrets.MIRROR_PAT }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MIRROR_PAT:-}" ]; then
+            echo "MIRROR_PAT secret not configured; skipping mirror push."
+            exit 0
+          fi
+          rm -rf /tmp/oryvex-mirror
+          git clone --depth 1 "https://x-access-token:${MIRROR_PAT}@github.com/TernuxPJ/OryvexVirtualVP.git" /tmp/oryvex-mirror
+          mkdir -p /tmp/oryvex-mirror/mirror
+          cp mirror/astral-servers.dat /tmp/oryvex-mirror/mirror/astral-servers.dat
+          cp mirror/astral-countries.json /tmp/oryvex-mirror/mirror/astral-countries.json
+          cd /tmp/oryvex-mirror
+          git config user.name "oryvexofficial"
+          git config user.email "oryvex_official@proton.me"
+          git add mirror/astral-servers.dat mirror/astral-countries.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(astral): sync Astral Core server list & country directory"
+            for i in 1 2 3; do
+              git fetch origin main
+              git rebase origin/main
+              if git push origin HEAD:main; then break; fi
+              sleep 3
+            done
+          fi
