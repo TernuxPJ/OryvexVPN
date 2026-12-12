@@ -1,342 +1,3 @@
-/* === OxAlert 2 — Shared SweetAlert-Class Alert Library (Strict CSP, Zero Deps) === */
-(() => {
-  'use strict';
-
-  const DURATIONS = { success: 3200, info: 4200, warning: 5200, error: 7000, question: 4500, neutral: 3600, loading: 0 };
-  const activeToasts = new Map();
-  const dedupMap = new Map();
-  const modalQueue = [];
-  let modalOpen = false;
-
-  function ensureHost() {
-    let host = document.getElementById('ox-toast-host');
-    if (!host) {
-      host = document.createElement('div');
-      host.id = 'ox-toast-host';
-      host.className = 'ox-toast-host';
-      document.body.appendChild(host);
-    }
-    return host;
-  }
-
-  function announce(msg, assertive = false) {
-    const id = assertive ? 'ox-live-assertive' : 'ox-live';
-    let el = document.getElementById(id);
-    if (!el) {
-      el = document.createElement('div');
-      el.id = id;
-      el.className = 'sr-only';
-      el.setAttribute('role', assertive ? 'alert' : 'status');
-      el.setAttribute('aria-live', assertive ? 'assertive' : 'polite');
-      el.setAttribute('aria-atomic', 'true');
-      document.body.appendChild(el);
-    }
-    el.textContent = '';
-    { el.textContent = String(msg || ''); };
-  }
-
-  function iconSvg(type, size = 20) {
-    const paths = {
-      success: '<path class="ox-glyph-path" d="M5 13l4 4L19 7"/>',
-      error: '<path class="ox-glyph-path" d="M6 6l12 12M18 6L6 18"/>',
-      warning: '<path class="ox-glyph-path" d="M12 8v5m0 4h.01"/>',
-      info: '<path class="ox-glyph-path" d="M12 11v6m0-10h.01"/>',
-      question: '<path class="ox-glyph-path" d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4m0 4h.01"/>',
-      loading: '<circle class="ox-spin" cx="12" cy="12" r="8" stroke-dasharray="32 18"/>',
-      neutral: '<circle cx="12" cy="12" r="3"/>',
-    };
-    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[type] || paths.info}</svg>`;
-  }
-
-  function closeToast(id) {
-    const rec = activeToasts.get(id);
-    if (!rec) return;
-    clearTimeout(rec.timer);
-    rec.el.setAttribute('data-exit', 'true');
-    setTimeout(() => {
-      rec.el.remove();
-      activeToasts.delete(id);
-    }, 170);
-  }
-
-  function toast(opts = {}) {
-    const type = opts.type || 'info';
-    const title = String(opts.title || '').slice(0, 80);
-    const text = String(opts.text || '').slice(0, 180);
-    const key = `${type}|${title}|${text}`;
-    const now = Date.now();
-    const prev = dedupMap.get(key);
-    if (prev && now - prev.ts < 2200 && activeToasts.has(prev.id)) {
-      prev.count += 1;
-      prev.ts = now;
-      const badge = activeToasts.get(prev.id).el.querySelector('.ox-toast-dup');
-      if (badge) { badge.textContent = `×${prev.count}`; badge.hidden = false; }
-      return prev.id;
-    }
-
-    const host = ensureHost();
-    while (activeToasts.size >= 3) {
-      const oldest = activeToasts.keys().next().value;
-      closeToast(oldest);
-    }
-
-    const id = opts.id || `t_${now}_${Math.random().toString(36).slice(2, 6)}`;
-    dedupMap.set(key, { id, ts: now, count: 1 });
-
-    const el = document.createElement('div');
-    el.className = 'ox-toast-item';
-    el.setAttribute('data-type', type);
-    el.setAttribute('role', type === 'error' || type === 'warning' ? 'alert' : 'status');
-
-    const ic = document.createElement('div');
-    ic.className = 'ox-toast-ic';
-    ic.innerHTML = iconSvg(type, 20);
-
-    const body = document.createElement('div');
-    body.className = 'ox-toast-body';
-    const tEl = document.createElement('div');
-    tEl.className = 'ox-toast-title';
-    const tSpan = document.createElement('span');
-    tSpan.textContent = title || text;
-    const dup = document.createElement('span');
-    dup.className = 'ox-toast-dup';
-    dup.hidden = true;
-    tEl.append(tSpan, dup);
-    body.appendChild(tEl);
-    if (title && text) {
-      const pEl = document.createElement('div');
-      pEl.className = 'ox-toast-text';
-      pEl.textContent = text;
-      body.appendChild(pEl);
-    }
-
-    const acts = document.createElement('div');
-    acts.className = 'ox-toast-actions';
-    if (opts.action && opts.action.label && typeof opts.action.onClick === 'function') {
-      const ab = document.createElement('button');
-      ab.type = 'button';
-      ab.className = 'ox-toast-act';
-      ab.textContent = opts.action.label;
-      ab.addEventListener('click', () => { opts.action.onClick(); closeToast(id); });
-      acts.appendChild(ab);
-    }
-    const cb = document.createElement('button');
-    cb.type = 'button';
-    cb.className = 'ox-toast-close';
-    cb.setAttribute('aria-label', 'Dismiss notification');
-    cb.textContent = '×';
-    cb.addEventListener('click', () => closeToast(id));
-    acts.appendChild(cb);
-
-    el.append(ic, body, acts);
-
-    const dur = opts.duration !== undefined ? opts.duration : (DURATIONS[type] ?? 4000);
-    let remaining = dur;
-    let startedAt = Date.now();
-    let timer = null;
-
-    if (dur > 0) {
-      const bar = document.createElement('div');
-      bar.className = 'ox-toast-bar';
-      el.appendChild(bar);
-      const startTimer = () => {
-        startedAt = Date.now();
-        timer = setTimeout(() => closeToast(id), remaining);
-      };
-      const pauseTimer = () => {
-        clearTimeout(timer);
-        remaining = Math.max(400, remaining - (Date.now() - startedAt));
-      };
-      el.addEventListener('mouseenter', pauseTimer);
-      el.addEventListener('focusin', pauseTimer);
-      el.addEventListener('mouseleave', startTimer);
-      el.addEventListener('focusout', startTimer);
-      startTimer();
-    }
-
-    // Horizontal swipe-to-dismiss
-    let startX = null;
-    el.addEventListener('pointerdown', (e) => { startX = e.clientX; });
-    el.addEventListener('pointerup', (e) => {
-      if (startX !== null && Math.abs(e.clientX - startX) > 72) closeToast(id);
-      startX = null;
-    });
-
-    host.prepend(el);
-    activeToasts.set(id, { el, timer });
-    announce(title ? `${title}. ${text}` : text, type === 'error' || type === 'warning');
-    return id;
-  }
-
-  function runNextModal() {
-    if (modalOpen || !modalQueue.length) return;
-    modalOpen = true;
-    const { opts, resolve } = modalQueue.shift();
-    const opener = document.activeElement;
-    const type = opts.type || 'info';
-    const d = document.createElement('dialog');
-    d.className = 'ox-modal';
-    d.setAttribute('data-type', type);
-    if (opts.size) d.setAttribute('data-size', opts.size);
-
-    const inner = document.createElement('div');
-    inner.className = 'ox-modal-inner';
-
-    const ring = document.createElement('div');
-    ring.className = 'ox-modal-ring';
-    ring.innerHTML = iconSvg(type, 30);
-
-    const h = document.createElement('h2');
-    h.className = 'ox-modal-title';
-    h.textContent = String(opts.title || 'Notice');
-
-    const p = document.createElement('p');
-    p.className = 'ox-modal-text';
-    p.textContent = String(opts.text || '');
-
-    inner.append(ring, h);
-    if (opts.text) inner.appendChild(p);
-
-    let inputEl = null;
-    let errEl = null;
-    if (opts.input) {
-      const wrap = document.createElement('div');
-      wrap.className = 'ox-modal-input-wrap';
-      if (opts.inputLabel) {
-        const lbl = document.createElement('label');
-        lbl.className = 'field-label';
-        lbl.textContent = opts.inputLabel;
-        wrap.appendChild(lbl);
-      }
-      inputEl = document.createElement(opts.input === 'textarea' ? 'textarea' : 'input');
-      if (opts.input !== 'textarea') inputEl.type = opts.input;
-      inputEl.className = 'field-input';
-      if (opts.inputValue) inputEl.value = opts.inputValue;
-      if (opts.inputPlaceholder) inputEl.placeholder = opts.inputPlaceholder;
-      errEl = document.createElement('p');
-      errEl.className = 'ox-modal-err';
-      errEl.setAttribute('role', 'alert');
-      errEl.hidden = true;
-      wrap.append(inputEl, errEl);
-      inner.appendChild(wrap);
-    }
-
-    const foot = document.createElement('div');
-    foot.className = 'ox-modal-foot';
-
-    const finish = (result) => {
-      try { d.close(); } catch {}
-      d.remove();
-      modalOpen = false;
-      if (opener && typeof opener.focus === 'function') { try { opener.focus(); } catch {} }
-      resolve(result);
-      runNextModal();
-    };
-
-    let cancelBtn = null;
-    if (opts.showCancel) {
-      cancelBtn = document.createElement('button');
-      cancelBtn.type = 'button';
-      cancelBtn.className = 'btn btn-secondary';
-      cancelBtn.textContent = opts.cancelText || 'Cancel';
-      cancelBtn.addEventListener('click', () => finish({ isConfirmed: false, isDenied: false, isDismissed: true, reason: 'cancel' }));
-      foot.appendChild(cancelBtn);
-    }
-
-    const okBtn = document.createElement('button');
-    okBtn.type = 'button';
-    okBtn.className = type === 'error' || opts.danger ? 'btn btn-danger' : 'btn btn-primary';
-    okBtn.textContent = opts.confirmText || 'OK';
-    okBtn.addEventListener('click', async () => {
-      const val = inputEl ? inputEl.value : true;
-      if (typeof opts.inputValidator === 'function') {
-        const msg = await opts.inputValidator(val);
-        if (msg && errEl) { errEl.textContent = msg; errEl.hidden = false; inputEl?.focus(); return; }
-      }
-      if (typeof opts.preConfirm === 'function') {
-        okBtn.disabled = true;
-        try {
-          const out = await opts.preConfirm(val);
-          finish({ isConfirmed: true, isDenied: false, isDismissed: false, value: out });
-        } catch (err) {
-          okBtn.disabled = false;
-          if (errEl) { errEl.textContent = err?.message || 'Action failed'; errEl.hidden = false; }
-        }
-        return;
-      }
-      finish({ isConfirmed: true, isDenied: false, isDismissed: false, value: val });
-    });
-    foot.appendChild(okBtn);
-    inner.appendChild(foot);
-    d.appendChild(inner);
-
-    const allowEscape = opts.allowEscape !== false && type !== 'loading';
-    d.addEventListener('cancel', (e) => {
-      e.preventDefault();
-      if (allowEscape) finish({ isConfirmed: false, isDenied: false, isDismissed: true, reason: 'escape' });
-    });
-    if (opts.allowOutsideClick !== false && type !== 'loading') {
-      d.addEventListener('click', (e) => {
-        if (e.target === d) finish({ isConfirmed: false, isDenied: false, isDismissed: true, reason: 'backdrop' });
-      });
-    }
-
-    document.body.appendChild(d);
-    d.showModal();
-    if (inputEl) inputEl.focus();
-    else if ((type === 'error' || opts.danger) && cancelBtn) cancelBtn.focus();
-    else okBtn.focus();
-  }
-
-  function fire(opts = {}) {
-    return new Promise((resolve) => {
-      modalQueue.push({ opts, resolve });
-      runNextModal();
-    });
-  }
-
-  function fromError(err, retryFn) {
-    const status = Number(err?.status || 0);
-    if (!navigator.onLine) {
-      return toast({ type: 'warning', title: 'You appear offline', text: 'Reconnect to refresh live data.' });
-    }
-    if (status === 401) {
-      return fire({ type: 'warning', title: 'Session expired', text: 'Please sign in again to continue.', confirmText: 'Sign in' });
-    }
-    if (status === 429) {
-      const wait = Number(err?.retryAfter || 60);
-      return toast({ type: 'warning', title: 'Too many requests', text: `Please wait ${wait} seconds before trying again.` });
-    }
-    return toast({
-      type: 'error',
-      title: 'Request failed',
-      text: String(err?.message || 'Could not reach the server. Please try again.'),
-      action: typeof retryFn === 'function' ? { label: 'Retry', onClick: retryFn } : undefined,
-    });
-  }
-
-  window.OxAlert = {
-    toast,
-    fire,
-    confirm: async (opts = {}) => {
-      const r = await fire({ type: opts.type || 'question', showCancel: true, confirmText: opts.confirmText || 'Confirm', cancelText: opts.cancelText || 'Cancel', ...opts });
-      return r.isConfirmed;
-    },
-    prompt: (opts = {}) => fire({ type: 'question', showCancel: true, input: opts.input || 'text', ...opts }),
-    loading: (title = 'Loading...') => {
-      const id = toast({ type: 'loading', title, duration: 0 });
-      return {
-        update: (t) => { const rec = activeToasts.get(id); const sp = rec?.el.querySelector('.ox-toast-title span'); if (sp) sp.textContent = t; },
-        close: () => closeToast(id),
-      };
-    },
-    close: closeToast,
-    closeAll: () => { [...activeToasts.keys()].forEach(closeToast); },
-    fromError,
-    announce,
-  };
-})();
-
 (() => {
   'use strict';
 
@@ -446,6 +107,11 @@
     'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main',
   ];
   const GH_RELEASES_API = 'https://api.github.com/repos/TernuxPJ/OryvexVirtualVP/releases';
+  const GH_MAIN_RELEASES_API = 'https://api.github.com/repos/TernuxPJ/OryvexVPN/releases';
+  function releaseSemverKey(tag) {
+    const m = String(tag || '').match(/(\d+)\.(\d+)\.(\d+)/);
+    return m ? Number(m[1]) * 1e8 + Number(m[2]) * 1e4 + Number(m[3]) : 0;
+  }
 
   function readCachedJson(key, ttlMs) {
     try {
@@ -505,11 +171,19 @@
 
   async function fetchMirrorJson(urls) {
     for (const u of urls) {
+      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
       try {
-        const res = await fetch(u, { headers: { Accept: 'application/json' }, cache: 'no-cache' });
+        const res = await fetch(u, {
+          headers: { Accept: 'application/json' },
+          cache: 'no-cache',
+          signal: ctrl ? ctrl.signal : undefined,
+        });
         const data = await readJsonStrict(res);
         if (data) return data;
-      } catch {}
+      } catch {} finally {
+        if (timer) clearTimeout(timer);
+      }
     }
     return null;
   }
@@ -605,40 +279,87 @@
   }
 
   async function fetchMirrorRelease() {
-    // Strictly fetch only stable non-prerelease GitHub Releases (never pre-releases)
-    const raw = await fetchMirrorJson([
+    // Query both public mirror and main repo live GitHub Releases, pick highest stable semver.
+    const endpoints = [
       `${GH_RELEASES_API}/latest`,
-      `${GH_RELEASES_API}?per_page=30`,
-    ]);
-    let data = null;
-    if (Array.isArray(raw)) {
-      const valid = raw.filter((r) => r && r.draft === false && r.prerelease === false && isStableRelease(r));
-      data =
-        valid.find((r) => Array.isArray(r.assets) && r.assets.some((a) => /\.(exe|msi|apk)$/i.test(a?.name || ''))) ||
-        valid[0] ||
-        null;
-    } else if (raw && raw.draft === false && raw.prerelease === false && isStableRelease(raw)) {
-      data = raw;
+      `${GH_RELEASES_API}?per_page=15`,
+      `${GH_MAIN_RELEASES_API}/latest`,
+      `${GH_MAIN_RELEASES_API}?per_page=15`,
+    ];
+    const settled = await Promise.allSettled(
+      endpoints.map(async (u) => {
+        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
+        try {
+          const res = await fetch(u, {
+            headers: { Accept: 'application/vnd.github+json' },
+            cache: 'no-store',
+            signal: ctrl ? ctrl.signal : undefined,
+          });
+          if (!res.ok) return null;
+          return await res.json();
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      })
+    );
+    const candidates = [];
+    for (const s of settled) {
+      if (s.status !== 'fulfilled' || !s.value) continue;
+      const raw = s.value;
+      if (Array.isArray(raw)) {
+        for (const r of raw) {
+          if (r && r.draft === false && r.prerelease === false && isStableRelease(r)) candidates.push(r);
+        }
+      } else if (raw && raw.draft === false && raw.prerelease === false && isStableRelease(raw)) {
+        candidates.push(raw);
+      }
     }
-    if (!data) return null;
-    const assets = Array.isArray(data.assets)
-      ? data.assets.map((a) => {
-          const u = a.browser_download_url || a.downloadUrl || a.download_url || a.url || '';
-          return {
-            name: a.name || '',
-            size: Number(a.size || 0),
-            url: u,
-            downloadUrl: u,
-            download_url: u,
-            browser_download_url: u,
-          };
-        })
-      : [];
-    return {
-      tag: String(data.tag_name || data.tag || ''),
-      publishedAt: String(data.published_at || data.publishedAt || ''),
-      assets,
-    };
+    candidates.sort((a, b) => {
+      const diff = releaseSemverKey(b.tag_name || b.tag) - releaseSemverKey(a.tag_name || a.tag);
+      if (diff !== 0) return diff;
+      const aHas = Array.isArray(a.assets) && a.assets.some((x) => /\.(exe|msi|apk)$/i.test(x?.name || '')) ? 1 : 0;
+      const bHas = Array.isArray(b.assets) && b.assets.some((x) => /\.(exe|msi|apk)$/i.test(x?.name || '')) ? 1 : 0;
+      return bHas - aHas;
+    });
+    const data = candidates[0] || null;
+    if (data) {
+      const assets = Array.isArray(data.assets)
+        ? data.assets.map((a) => {
+            const u = a.browser_download_url || a.downloadUrl || a.download_url || a.url || '';
+            return {
+              name: a.name || '',
+              size: Number(a.size || 0),
+              url: u,
+              downloadUrl: u,
+              download_url: u,
+              browser_download_url: u,
+            };
+          })
+        : [];
+      return {
+        tag: String(data.tag_name || data.tag || ''),
+        publishedAt: String(data.published_at || data.publishedAt || ''),
+        assets,
+      };
+    }
+    // Fallback if GitHub API is rate-limited in browser: read /api/release or CDN version.json
+    const fallback = await fetchMirrorJson([
+      `/api/release?_=${Date.now()}`,
+      `https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@gh-pages/api/release`,
+      `/version.json?_=${Date.now()}`,
+    ]);
+    if (fallback) {
+      const fTag = String(fallback.tag_name || fallback.tag || fallback.release || '').trim();
+      if (fTag && fTag !== '…' && isStableRelease({ tag_name: fTag, draft: false, prerelease: false })) {
+        return {
+          tag: fTag,
+          publishedAt: String(fallback.published_at || fallback.publishedAt || ''),
+          assets: Array.isArray(fallback.assets) ? fallback.assets : [],
+        };
+      }
+    }
+    return null;
   }
 
   function detectOS() {
@@ -1075,8 +796,17 @@
     return av;
   }
 
+  const DEFAULT_FAQS = [
+    { id: 1, question: 'Why does OryvexVPN include 11 routing engines instead of just one?', answer: 'Different ISPs and firewalls block different protocols. By bundling Auto, WireGuard, MASQUE (HTTP/3), MASQUE² (MIM), Gool, Astral Core, Towix Core, DPI Bypass v2, Veylo, Fox, and Xray in one client, OryvexVPN adapts automatically when a single transport is throttled or blocked.' },
+    { id: 2, question: 'Do I need an account, email, or subscription to use OryvexVPN?', answer: 'No. OryvexVPN requires zero accounts, zero email addresses, and zero subscriptions. All configuration stays strictly local on your Windows or Android device with zero third-party analytics or tracking SDKs.' },
+    { id: 3, question: 'What happens if oryvex.top is blocked on my network?', answer: 'OryvexVPN uses a Mirror-First architecture with automatic failover to the public OryvexVirtualVP mirror and a complete compiled-in built-in fallback. Even if both domains are unreachable before connecting, the app connects using built-in endpoints and automatically syncs fresh mirror configs through the active tunnel.' },
+    { id: 4, question: 'How can I verify that my Windows installer or Android APK is authentic?', answer: 'Every official release publishes a signed SHA-256 checksum on the Downloads page and GitHub Releases. You can compare the hash locally before installing to confirm the binary has not been modified.' },
+    { id: 5, question: 'When should I use Auto vs. Astral Core or Towix Core?', answer: 'Start with Auto for fast daily browsing—it races WireGuard, MASQUE, MASQUE², and Gool to lock onto the best route. Choose Astral Core when standard Cloudflare routes are heavily restricted, or Towix Core when you need to select a specific exit country across 53+ locations.' }
+  ];
+
   function applyLiveFaqs(boot) {
-    const faqs = Array.isArray(boot?.faqs) ? boot.faqs : [];
+    const rawFaqs = Array.isArray(boot?.faqs) ? boot.faqs : [];
+    const faqs = rawFaqs.length ? rawFaqs : DEFAULT_FAQS;
     const fullList = document.getElementById('ox-faq-list');
     if (fullList) {
       fullList.innerHTML = '';
@@ -1480,7 +1210,12 @@
         heroBtn.textContent = 'Download OryvexVPN';
         if (heroNote) {
           heroNote.hidden = false;
-          heroNote.textContent = 'Official builds are available for Windows 10/11 x64 and Android 7.0+.';
+          const verSpan = heroNote.querySelector('[data-live-version]');
+          if (verSpan) {
+            verSpan.textContent = tag || 'Latest';
+          } else {
+            heroNote.textContent = `Official builds for Windows 10/11 x64 & Android 7.0+${tag ? ` · Release ${tag}` : ''}`;
+          }
         }
       }
     }

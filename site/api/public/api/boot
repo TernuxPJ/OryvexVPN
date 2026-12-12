@@ -13,7 +13,7 @@
     "about_title": "Built for resilient, independent access",
     "about_subtitle": "OryvexVPN combines a lightweight native client with a Cloudflare Edge backend so updates, notices, changelogs, and Bypass Lists stay fast and reachable everywhere.",
     "about_card1_title": "Global Edge Delivery",
-    "about_card1_desc": "Downloads, live notices, and Bypass Lists are served directly from Cloudflare Edge with zero third-party mirrors or tracking scripts.",
+    "about_card1_desc": "Downloads, live notices, network configs, and Bypass Lists are served from oryvex.top with automatic failover to the public OryvexVirtualVP mirror and full built-in offline fallback.",
     "about_card2_title": "Privacy-First Architecture",
     "about_card2_desc": "Zero user accounts required for core routes, zero analytics SDKs, and strictly local configuration across Windows and Android.",
     "about_card3_title": "Continuous Protocol Evolution",
@@ -35,17 +35,47 @@
     "show_marquee": "1"
   },
   "notices": [],
-  "faqs": [],
+  "faqs": [
+    {
+      "id": 1,
+      "question": "Why does OryvexVPN include 11 routing engines instead of just one?",
+      "answer": "Different ISPs and firewalls block different protocols. By bundling Auto, WireGuard, MASQUE (HTTP/3), MASQUE² (MIM), Gool, Astral Core, Towix Core, DPI Bypass v2, Veylo, Fox, and Xray in one client, OryvexVPN adapts automatically when a single transport is throttled or blocked."
+    },
+    {
+      "id": 2,
+      "question": "Do I need an account, email, or subscription to use OryvexVPN?",
+      "answer": "No. OryvexVPN requires zero accounts, zero email addresses, and zero subscriptions. All configuration stays strictly local on your Windows or Android device with zero third-party analytics or tracking SDKs."
+    },
+    {
+      "id": 3,
+      "question": "What happens if oryvex.top is blocked on my network?",
+      "answer": "OryvexVPN uses a Mirror-First architecture with automatic failover to the public OryvexVirtualVP mirror and a complete compiled-in built-in fallback. Even if both domains are unreachable before connecting, the app connects using built-in endpoints and automatically syncs fresh mirror configs through the active tunnel."
+    },
+    {
+      "id": 4,
+      "question": "How can I verify that my Windows installer or Android APK is authentic?",
+      "answer": "Every official release publishes a signed SHA-256 checksum on the Downloads page and GitHub Releases. You can compare the hash locally before installing to confirm the binary has not been modified."
+    },
+    {
+      "id": 5,
+      "question": "When should I use Auto vs. Astral Core or Towix Core?",
+      "answer": "Start with Auto for fast daily browsing—it races WireGuard, MASQUE, MASQUE², and Gool to lock onto the best route. Choose Astral Core when standard Cloudflare routes are heavily restricted, or Towix Core when you need to select a specific exit country across 53+ locations."
+    },
+    {
+      "id": 6,
+      "question": "How does .ir and domestic website whitelisting work?",
+      "answer": "Global Whitelist keeps Iranian (.ir) banking, government, and local services routed directly outside the VPN tunnel while sending blocked international traffic through your active engine."
+    }
+  ],
   "changelogs": [],
   "release": {
     "ok": true,
     "source": "github-pages",
-    "tag": "",
-    "tag_name": "",
-    "name": "OryvexVPN",
-    "published_at": "2026-12-07T06:12:36Z",
-    "html_url": "https://oryvex.top/downloads/",
-    "page_url": "https://oryvex.top/downloads/",
+    "tag": "v4.1.24",
+    "tag_name": "v4.1.24",
+    "name": "OryvexVPN v4.1.24",
+    "published_at": "2026-12-12T17:00:00Z",
+    "html_url": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/latest",
     "assets": []
   },
   "maintenance": {

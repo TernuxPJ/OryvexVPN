@@ -171,11 +171,19 @@
 
   async function fetchMirrorJson(urls) {
     for (const u of urls) {
+      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
       try {
-        const res = await fetch(u, { headers: { Accept: 'application/json' }, cache: 'no-cache' });
+        const res = await fetch(u, {
+          headers: { Accept: 'application/json' },
+          cache: 'no-cache',
+          signal: ctrl ? ctrl.signal : undefined,
+        });
         const data = await readJsonStrict(res);
         if (data) return data;
-      } catch {}
+      } catch {} finally {
+        if (timer) clearTimeout(timer);
+      }
     }
     return null;
   }
@@ -280,9 +288,19 @@
     ];
     const settled = await Promise.allSettled(
       endpoints.map(async (u) => {
-        const res = await fetch(u, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
-        if (!res.ok) return null;
-        return res.json();
+        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
+        try {
+          const res = await fetch(u, {
+            headers: { Accept: 'application/vnd.github+json' },
+            cache: 'no-store',
+            signal: ctrl ? ctrl.signal : undefined,
+          });
+          if (!res.ok) return null;
+          return await res.json();
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
       })
     );
     const candidates = [];

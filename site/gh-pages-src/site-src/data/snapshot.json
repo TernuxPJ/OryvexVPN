@@ -795,8 +795,9 @@
   },
   "changelogs": [],
   "release": {
-    "tag": "",
-    "publishedAt": "",
+    "tag": "v4.1.24",
+    "name": "OryvexVPN v4.1.24",
+    "publishedAt": "2026-12-12T17:00:00Z",
     "assets": []
   },
   "exits": {
