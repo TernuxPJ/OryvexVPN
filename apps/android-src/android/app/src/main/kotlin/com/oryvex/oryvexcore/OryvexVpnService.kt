@@ -658,6 +658,7 @@ class OryvexVpnService : VpnService() {
             stopping = true
             try { companionProcess?.destroyForcibly() } catch (_: Throwable) {}
             companionProcess = null
+            killOrphanedAstralChildren()
             closeTun(run)
             if (CoreBus.running) CoreBus.exit(run, null)
             syncTileState(false)
@@ -675,6 +676,7 @@ class OryvexVpnService : VpnService() {
         try { companionProcess?.destroyForcibly() } catch (_: Throwable) {}
         companionProcess = null
         try { proc.destroy() } catch (_: Throwable) {}
+        killOrphanedAstralChildren()
 
         schedule(TERM_GRACE_MS) {
             if (process === proc) forceKill(proc)
@@ -731,6 +733,7 @@ class OryvexVpnService : VpnService() {
             updateNotification("Astral Core · ${country.ifEmpty { "Auto" }}")
             thread(name = "oryvex-astral-pulse-$run", isDaemon = true) {
                 try {
+                    killOrphanedAstralChildren()
                     val dataFolder = File(dataDir).apply { mkdirs() }
                     // Prune old per-run BoltDB dirs (ignore any still-locked dir from an exiting child).
                     dataFolder.listFiles()?.forEach { f ->
@@ -739,6 +742,7 @@ class OryvexVpnService : VpnService() {
                         }
                     }
                     val storeDir = File(dataFolder, "store-run-$run").apply { mkdirs() }
+                    syncAetherCache(dataFolder, storeDir)
                     val entriesFile = File(dataFolder, "psiphon_entries.txt")
                     if (!entriesFile.exists() || entriesFile.length() < 1000L) {
                         runCatching {
@@ -786,14 +790,14 @@ class OryvexVpnService : VpnService() {
                     CoreBus.line(run, "[*] astral: starting Astral Engine (${if (mode == "only") "Direct" else aCarrier.uppercase()} · ${country.ifEmpty { "Auto" }})")
                     if (aRelay.isNotEmpty()) CoreBus.line(run, "[*] astral: optional Cloudflare Relay active")
 
-                    val pb = ProcessBuilder(cmd).directory(dataFolder).redirectErrorStream(true)
+                    val pb = ProcessBuilder(cmd).directory(storeDir).redirectErrorStream(true)
                     val env = pb.environment()
                     env["AETHER_PSIPHON_BIN"] = psiphonBin.absolutePath
                     env["AETHER_PSIPHON_DIR"] = storeDir.absolutePath
                     val lyrebirdBin = File(nativeDir, "liblyrebird.so")
                     if (lyrebirdBin.exists()) env["AETHER_LYREBIRD_BIN"] = lyrebirdBin.absolutePath
-                    env["HOME"] = dataFolder.absolutePath
-                    env["XDG_DATA_HOME"] = dataFolder.absolutePath
+                    env["HOME"] = storeDir.absolutePath
+                    env["XDG_DATA_HOME"] = storeDir.absolutePath
                     env["TMPDIR"] = cacheDir.absolutePath
                     env["NO_COLOR"] = "1"
                     env["RUST_LOG_STYLE"] = "never"
@@ -803,7 +807,10 @@ class OryvexVpnService : VpnService() {
 
                     val proc = pb.start()
                     try { proc.outputStream.close() } catch (_: Throwable) {}
-                    main.post { process = proc }
+                    main.post {
+                        process = proc
+                        watchCoreNetwork(proc)
+                    }
                     val tunSignaled = java.util.concurrent.atomic.AtomicBoolean(false)
                     val targetPortRe = Regex(":${req.socksPort}(?:\\D|$)")
                     thread(name = "oryvex-astral-probe-$run", isDaemon = true) {
@@ -869,6 +876,8 @@ class OryvexVpnService : VpnService() {
                         }
                     }
                     val code = try { proc.waitFor() } catch (_: Throwable) { null }
+                    syncAetherCache(storeDir, dataFolder)
+                    killOrphanedAstralChildren()
                     main.post { onCoreExit(proc, code) }
                 } catch (e: Throwable) {
                     main.post {
@@ -1350,6 +1359,55 @@ class OryvexVpnService : VpnService() {
         if (next != null) launch(next) else stopEverything()
     }
 
+    private fun killOrphanedAstralChildren() {
+        try {
+            val myUid = android.os.Process.myUid()
+            val myPid = android.os.Process.myPid()
+            val procDir = File("/proc")
+            val pids = mutableListOf<Int>()
+            procDir.listFiles()?.forEach { entry ->
+                val pid = entry.name.toIntOrNull() ?: return@forEach
+                if (pid == myPid) return@forEach
+                try {
+                    val status = File(entry, "status").readText()
+                    val uidLine = status.lineSequence().firstOrNull { it.startsWith("Uid:") } ?: return@forEach
+                    val procUid = uidLine.removePrefix("Uid:").trim().split(Regex("\\s+")).firstOrNull()?.toIntOrNull()
+                    if (procUid != myUid) return@forEach
+                    val cmdline = File(entry, "cmdline").readBytes().toString(Charsets.UTF_8)
+                    if (cmdline.contains("libastral_tunnel_core.so") ||
+                        cmdline.contains("liboryvex_astral.so") ||
+                        cmdline.contains("libaether.so")
+                    ) {
+                        pids.add(pid)
+                    }
+                } catch (_: Throwable) {}
+            }
+            if (pids.isNotEmpty()) {
+                for (pid in pids) {
+                    runCatching { android.os.Process.sendSignal(pid, 15) }
+                }
+                runCatching { Thread.sleep(120) }
+                for (pid in pids) {
+                    runCatching { android.os.Process.sendSignal(pid, 9) }
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    private fun syncAetherCache(fromDir: File, toDir: File) {
+        try {
+            fromDir.listFiles()?.forEach { f ->
+                if (f.isFile && (
+                        (f.name.startsWith("aether-") && f.name.endsWith(".toml")) ||
+                        f.name.startsWith("gateway-cache")
+                    )
+                ) {
+                    runCatching { f.copyTo(File(toDir, f.name), overwrite = true) }
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
     private fun forceKill(proc: Process) {
         try {
             if (Build.VERSION.SDK_INT >= 26) {
@@ -1369,6 +1427,7 @@ class OryvexVpnService : VpnService() {
         val run = request?.runId ?: CoreBus.runId
         process = null
         cancelTimers()
+        killOrphanedAstralChildren()
         closeTun(run)
         val wasStopping = stopping
         stopping = false
@@ -1428,6 +1487,7 @@ class OryvexVpnService : VpnService() {
             try { proc.destroy() } catch (_: Throwable) {}
             CoreBus.exit(run, null)
         }
+        killOrphanedAstralChildren()
         syncTileState(false)
         super.onDestroy()
     }

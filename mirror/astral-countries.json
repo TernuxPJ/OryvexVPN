@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-10T11:30:00Z",
-  "total_servers": 728,
+  "updated_at": "2026-12-12T11:20:00Z",
+  "total_servers": 588,
   "countries": [
     {
       "code": "US",
@@ -93,6 +93,11 @@
       "servers": 12
     },
     {
+      "code": "AU",
+      "name": "Australia",
+      "servers": 12
+    },
+    {
       "code": "CZ",
       "name": "Czechia",
       "servers": 11
@@ -103,73 +108,13 @@
       "servers": 11
     },
     {
-      "code": "IE",
-      "name": "Ireland",
-      "servers": 10
-    },
-    {
-      "code": "HU",
-      "name": "Hungary",
-      "servers": 9
-    },
-    {
-      "code": "BG",
-      "name": "Bulgaria",
-      "servers": 8
-    },
-    {
-      "code": "AU",
-      "name": "Australia",
-      "servers": 12
-    },
-    {
       "code": "IN",
       "name": "India",
       "servers": 11
     },
     {
-      "code": "BR",
-      "name": "Brazil",
-      "servers": 10
-    },
-    {
-      "code": "PT",
-      "name": "Portugal",
-      "servers": 9
-    },
-    {
-      "code": "EE",
-      "name": "Estonia",
-      "servers": 8
-    },
-    {
-      "code": "LV",
-      "name": "Latvia",
-      "servers": 7
-    },
-    {
-      "code": "LT",
-      "name": "Lithuania",
-      "servers": 7
-    },
-    {
-      "code": "SK",
-      "name": "Slovakia",
-      "servers": 7
-    },
-    {
-      "code": "RS",
-      "name": "Serbia",
-      "servers": 6
-    },
-    {
-      "code": "UA",
-      "name": "Ukraine",
-      "servers": 8
-    },
-    {
-      "code": "TR",
-      "name": "Turkey",
+      "code": "IE",
+      "name": "Ireland",
       "servers": 10
     },
     {
@@ -178,54 +123,14 @@
       "servers": 10
     },
     {
-      "code": "HK",
-      "name": "Hong Kong",
-      "servers": 9
-    },
-    {
-      "code": "TW",
-      "name": "Taiwan",
+      "code": "ID",
+      "name": "Indonesia",
       "servers": 8
     },
     {
-      "code": "MX",
-      "name": "Mexico",
-      "servers": 7
-    },
-    {
-      "code": "ZA",
-      "name": "South Africa",
+      "code": "RS",
+      "name": "Serbia",
       "servers": 6
-    },
-    {
-      "code": "AE",
-      "name": "United Arab Emirates",
-      "servers": 8
-    },
-    {
-      "code": "NZ",
-      "name": "New Zealand",
-      "servers": 5
-    },
-    {
-      "code": "GR",
-      "name": "Greece",
-      "servers": 6
-    },
-    {
-      "code": "HR",
-      "name": "Croatia",
-      "servers": 5
-    },
-    {
-      "code": "IL",
-      "name": "Israel",
-      "servers": 6
-    },
-    {
-      "code": "CL",
-      "name": "Chile",
-      "servers": 5
     }
   ]
 }

@@ -219,6 +219,9 @@ class CoreController extends ChangeNotifier {
   Timer? _pingTimer;
   bool _verifying = false;
   int? _coreVerifiedMs;
+  String? _astralTraceIp;
+  String? _astralTraceCc;
+  String? _astralTraceColo;
   int _consecutivePingFails = 0;
   int _stallReconnects = 0;
   static const int _maxStallReconnects = 3;
@@ -1230,6 +1233,9 @@ class CoreController extends ChangeNotifier {
     _pingTimer = null;
     _verifying = false;
     _coreVerifiedMs = null;
+    _astralTraceIp = null;
+    _astralTraceCc = null;
+    _astralTraceColo = null;
     _consecutivePingFails = 0;
     _connectedNetworkKey = null;
     pingBusy = false;
@@ -1684,6 +1690,32 @@ class CoreController extends ChangeNotifier {
     ).firstMatch(msg);
     if (coreVerifyMatch != null) {
       _coreVerifiedMs = int.tryParse(coreVerifyMatch.group(1) ?? coreVerifyMatch.group(2) ?? '');
+    }
+
+    final astralTraceMatch = RegExp(
+      r'astral through the tunnel exit:\s*([0-9a-fA-F:.]+),\s*([A-Z]{2})\s+via\s+([A-Z]{3})',
+      caseSensitive: false,
+    ).firstMatch(msg);
+    if (astralTraceMatch != null) {
+      final traceIp = astralTraceMatch.group(1)!.trim();
+      final traceCc = astralTraceMatch.group(2)!.trim().toLowerCase();
+      final traceColo = astralTraceMatch.group(3)!.trim().toUpperCase();
+      if (isCountryCode(traceCc) && traceCc != 'xx' && traceCc != 't1') {
+        _astralTraceIp = traceIp;
+        _astralTraceCc = traceCc;
+        _astralTraceColo = traceColo;
+        connectedIp = traceIp;
+        edge = traceIp;
+        _session?.gateway = traceIp;
+        connectedCountryCode = traceCc;
+        connectedCountryLabel = countryName(traceCc);
+        final cg = _cfColoGeo[traceColo];
+        if (cg != null && cg.$1 == traceCc) {
+          connectedCity = cg.$2;
+          connectedLat = cg.$3;
+          connectedLon = cg.$4;
+        }
+      }
     }
 
     if (plan.ingest(msg) &&
@@ -2655,6 +2687,22 @@ class CoreController extends ChangeNotifier {
             resolvedCity = cg.$2;
             lat = cg.$3;
             lon = cg.$4;
+          } else if (settings.astralOnly &&
+              _astralTraceCc != null &&
+              isCountryCode(_astralTraceCc!) &&
+              (_astralTraceIp == null || ip.isEmpty || ip == _astralTraceIp) &&
+              resolvedCc != _astralTraceCc) {
+            // Authoritative Cloudflare trace location from Astral beats stale OVH/Linode WHOIS HQ GeoIP.
+            resolvedCc = _astralTraceCc!;
+            resolvedName = countryName(resolvedCc);
+            final cg = _astralTraceColo != null ? _cfColoGeo[_astralTraceColo!] : null;
+            if (cg != null && cg.$1 == resolvedCc) {
+              resolvedCity = cg.$2;
+              lat = cg.$3;
+              lon = cg.$4;
+            } else {
+              resolvedCity = '';
+            }
           }
 
           if (isCountryCode(resolvedCc) && resolvedCc != 'xx' && resolvedCc != 't1') {
@@ -2672,6 +2720,10 @@ class CoreController extends ChangeNotifier {
               connectedLon = lon;
             }
             _gui('[+] connected location ${resolvedCity.isNotEmpty ? "$resolvedCity, " : ""}${connectedCountryLabel!} (${resolvedCc.toUpperCase()})${ip.isNotEmpty ? " · $ip" : ""}');
+            final wantedAstral = settings.astralRegion.trim().toLowerCase();
+            if (settings.astralOnly && wantedAstral.length == 2 && resolvedCc != wantedAstral) {
+              _gui('[!] astral: requested ${wantedAstral.toUpperCase()} was unavailable at handshake; exited via ${resolvedCc.toUpperCase()}');
+            }
             _notify();
             return true;
           }

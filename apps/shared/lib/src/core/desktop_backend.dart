@@ -548,6 +548,11 @@ try {
         final killer = await Process.start('taskkill', ['/PID', '$pid', '/T', '/F'],
             mode: ProcessStartMode.detachedWithStdio);
         await killer.stdout.drain<void>().timeout(const Duration(seconds: 4), onTimeout: () {});
+        for (final img in const <String>['astral_core.exe', 'psiphon-tunnel-core.exe']) {
+          unawaited(Process.run('taskkill', ['/IM', img, '/F', '/T'], runInShell: false)
+              .timeout(const Duration(seconds: 2))
+              .catchError((_) => ProcessResult(0, 0, '', '')));
+        }
       } catch (_) {}
     } else {
       s.proc.kill(ProcessSignal.sigterm);
@@ -676,6 +681,23 @@ try {
     await Future<void>.delayed(const Duration(milliseconds: 250));
   }
 
+  void _syncAetherCache(Directory fromDir, Directory toDir) {
+    try {
+      if (!fromDir.existsSync()) return;
+      if (!toDir.existsSync()) toDir.createSync(recursive: true);
+      for (final ent in fromDir.listSync()) {
+        if (ent is! File) continue;
+        final name = ent.path.split(_sep).last;
+        if ((name.startsWith('aether-') && name.endsWith('.toml')) ||
+            name.startsWith('gateway-cache')) {
+          try {
+            ent.copySync('${toDir.path}$_sep$name');
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
   String? _prepareAstralEntries(String cDir, String astralDirPath) {
     final outFile = File('$astralDirPath${_sep}psiphon_entries.txt');
     if (outFile.existsSync() && outFile.lengthSync() > 1000) return outFile.path;
@@ -731,6 +753,7 @@ try {
     } catch (_) {}
     final storeDir = Directory('${astralDir.path}${_sep}store-run-$run');
     if (!await storeDir.exists()) await storeDir.create(recursive: true);
+    _syncAetherCache(astralDir, storeDir);
 
     final innerBindPort = (mode == 'chain')
         ? (await _pickRandomFreePort(avoid: <int>{settings.socksPort, settings.httpPort, settings.torPort}) ?? 18725)
@@ -775,6 +798,10 @@ try {
     final env = <String, String>{
       'AETHER_PSIPHON_BIN': psiphonBin,
       'AETHER_PSIPHON_DIR': storeDir.path,
+      'HOME': storeDir.path,
+      'XDG_DATA_HOME': storeDir.path,
+      if (Platform.isWindows) 'APPDATA': storeDir.path,
+      if (Platform.isWindows) 'LOCALAPPDATA': storeDir.path,
       'NO_COLOR': '1',
       'RUST_LOG_STYLE': 'never',
       if (File('$dataDir${_sep}network-config.json').existsSync())
@@ -786,7 +813,7 @@ try {
       proc = await Process.start(
         aetherBin,
         args,
-        workingDirectory: astralDir.path,
+        workingDirectory: storeDir.path,
         environment: env,
         mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
       );
@@ -843,6 +870,7 @@ try {
                 exitedEarly = true;
                 readyCompleter.complete(false);
               }
+              _syncAetherCache(storeDir, astralDir);
               _streamDone(s);
             },
             onError: (_) {},
@@ -852,6 +880,7 @@ try {
 
     if (!Platform.isWindows) {
       unawaited(proc.exitCode.then((code) {
+        _syncAetherCache(storeDir, astralDir);
         if (!readyCompleter.isCompleted) {
           exitedEarly = true;
           readyCompleter.complete(false);
