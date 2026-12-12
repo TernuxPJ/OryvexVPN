@@ -4,14 +4,16 @@ import 'package:flutter/material.dart';
 
 import '../../core/astral_engine.dart';
 import '../../core/controller.dart';
+import '../../core/network_config_service.dart';
 import '../../core/settings.dart';
 import '../theme.dart';
 import 'section.dart';
 import 'tor_exit_picker.dart' show CountryFlag;
 
 /// Inline Astral connection controls shown inside the Home connection card when Astral is active.
-/// Includes carrier picker (MASQUE / WireGuard / Gool / MIM), Astral Core country picker with flags,
-/// transport / fragment / scan / CDN quick controls, and live mirror server sync.
+/// Full parity with OryvexPulse: carrier protocol, 25 live exit countries with flags,
+/// Astral Core mode (Chain/Reverse/Only), transport (Auto/CDN/Direct), CDN fronting sets,
+/// MASQUE transport (H2/H3), MASQUE SNI, TLS ClientHello fragmentation, scan mode, obfuscation, and IP stack.
 class AstralControls extends StatefulWidget {
   const AstralControls({super.key, required this.controller});
 
@@ -24,6 +26,7 @@ class AstralControls extends StatefulWidget {
 class _AstralControlsState extends State<AstralControls> {
   List<AstralCountry> _countries = AstralCatalog.fallbackCountries;
   bool _syncing = false;
+  bool _showAdvanced = false;
   String? _syncStatus;
 
   @override
@@ -36,7 +39,6 @@ class _AstralControlsState extends State<AstralControls> {
     final cached = await AstralCatalog.loadCachedCountries();
     if (!mounted) return;
     setState(() => _countries = cached);
-    // Silently refresh from mirror in background
     final live = await AstralCatalog.fetchLiveCountries();
     if (!mounted) return;
     setState(() => _countries = live);
@@ -112,7 +114,7 @@ class _AstralControlsState extends State<AstralControls> {
                         controller: queryCtrl,
                         onChanged: (_) => setModalState(() {}),
                         decoration: InputDecoration(
-                          hintText: 'Search country or code (e.g. DE, US, Germany)…',
+                          hintText: 'Search country or code (e.g. DE, US, GB, Germany)…',
                           prefixIcon: const Icon(Icons.search_rounded, size: 18),
                           isDense: true,
                           filled: true,
@@ -137,13 +139,21 @@ class _AstralControlsState extends State<AstralControls> {
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
                                   color: Ox.blueWash,
-                                  borderRadius: BorderRadius.circular(5),
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Icon(Icons.public_rounded, size: 15, color: Ox.blue),
                               ),
-                              title: Text('Auto (Best Available Country)', style: Ox.body(14, weight: FontWeight.w600)),
-                              subtitle: Text('Astral Core selects the fastest route', style: Ox.body(12, color: Ox.secondary)),
-                              trailing: selected.isEmpty ? Icon(Icons.check_circle_rounded, color: Ox.blue, size: 18) : null,
+                              title: Text(
+                                'Auto (Best Country)',
+                                style: Ox.body(14, weight: FontWeight.w600),
+                              ),
+                              subtitle: Text(
+                                'Automatically pick fastest available Astral exit',
+                                style: Ox.body(12, color: Ox.secondary),
+                              ),
+                              trailing: selected.isEmpty
+                                  ? Icon(Icons.check_circle_rounded, color: Ox.blue, size: 18)
+                                  : null,
                               onTap: () => Navigator.of(ctx).pop(''),
                             ),
                             const SizedBox(height: 4),
@@ -152,10 +162,15 @@ class _AstralControlsState extends State<AstralControls> {
                                 dense: true,
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                 tileColor: selected == item.code ? Ox.blueWash : Colors.transparent,
-                                leading: CountryFlag(code: item.code.toLowerCase(), size: 24),
-                                title: Text(item.name, style: Ox.body(14, weight: FontWeight.w600)),
+                                leading: CountryFlag(code: item.code.toLowerCase(), size: 22),
+                                title: Text(
+                                  item.name,
+                                  style: Ox.body(14, weight: FontWeight.w600),
+                                ),
                                 subtitle: Text(
-                                  item.servers > 0 ? '${item.code} · ${item.servers} Astral nodes' : item.code,
+                                  item.servers > 0
+                                      ? '${item.code} · ${item.servers} active nodes'
+                                      : item.code,
                                   style: Ox.body(12, color: Ox.secondary),
                                 ),
                                 trailing: selected == item.code
@@ -186,7 +201,16 @@ class _AstralControlsState extends State<AstralControls> {
     final c = widget.controller;
     final s = c.settings;
     final regionCode = s.astralRegion.trim().toUpperCase();
-    final isMasqueCarrier = s.astralCarrier == 'auto' || s.astralCarrier == 'masque' || s.astralCarrier == 'gool' || s.astralCarrier == 'mim';
+    final isMasqueCarrier = s.astralCarrier == 'auto' ||
+        s.astralCarrier == 'masque' ||
+        s.astralCarrier == 'gool' ||
+        s.astralCarrier == 'mim';
+    final sniPresets = NetworkConfigService.current.masqueSniPresets;
+    final sniOptions = <String, String>{
+      for (final h in sniPresets) h: h,
+      if (s.astralMasqueSni.trim().isNotEmpty && !sniPresets.contains(s.astralMasqueSni.trim()))
+        s.astralMasqueSni.trim(): s.astralMasqueSni.trim(),
+    };
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -277,31 +301,127 @@ class _AstralControlsState extends State<AstralControls> {
             value: s.astralCoreMode,
             onChanged: (v) => c.updateSettings((x) => x.astralCoreMode = v),
           ),
-          if (isMasqueCarrier) ...[
-            const SizedBox(height: 12),
-            Text('MASQUE Transport', style: Ox.body(13, weight: FontWeight.w600, color: Ox.secondary)),
+          const SizedBox(height: 10),
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => setState(() => _showAdvanced = !_showAdvanced),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Icon(Icons.tune_rounded, size: 15, color: Ox.blue),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Advanced Astral Settings (Transport, CDN, SNI, Scan)',
+                      style: Ox.body(12.5, weight: FontWeight.w600, color: Ox.blue),
+                    ),
+                  ),
+                  Icon(
+                    _showAdvanced ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                    size: 18,
+                    color: Ox.blue,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_showAdvanced) ...[
+            const SizedBox(height: 8),
+            Text('Astral Transport', style: Ox.body(13, weight: FontWeight.w600, color: Ox.secondary)),
             const SizedBox(height: 8),
             Segmented(
-              options: Choices.transports,
-              value: s.astralTransport,
-              onChanged: (v) => c.updateSettings((x) => x.astralTransport = v),
+              options: AstralCatalog.coreTransports,
+              value: s.astralCoreTransport,
+              onChanged: (v) => c.updateSettings((x) => x.astralCoreTransport = v),
             ),
-          ],
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'TLS ClientHello Fragment (${s.astralFragmentSize})',
-                  style: Ox.body(13, weight: FontWeight.w500),
-                ),
-              ),
-              Switch.adaptive(
-                value: s.astralFragment,
-                onChanged: (v) => c.updateSettings((x) => x.astralFragment = v),
+            if (s.astralCoreTransport != 'direct') ...[
+              const SizedBox(height: 12),
+              Text('CDN Fronting Sets', style: Ox.body(13, weight: FontWeight.w600, color: Ox.secondary)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final entry in AstralCatalog.cdnSets.entries)
+                    FilterChip(
+                      label: Text(entry.value, style: Ox.body(12)),
+                      selected: s.astralCdnSets.contains(entry.key),
+                      onSelected: (on) {
+                        c.updateSettings((x) {
+                          final next = List<String>.from(x.astralCdnSets);
+                          if (on) {
+                            if (!next.contains(entry.key)) next.add(entry.key);
+                          } else if (next.length > 1) {
+                            next.remove(entry.key);
+                          }
+                          x.astralCdnSets = next;
+                        });
+                      },
+                    ),
+                ],
               ),
             ],
-          ),
+            if (isMasqueCarrier && s.astralCoreMode != 'only') ...[
+              const SizedBox(height: 12),
+              Text('MASQUE Transport', style: Ox.body(13, weight: FontWeight.w600, color: Ox.secondary)),
+              const SizedBox(height: 8),
+              Segmented(
+                options: Choices.transports,
+                value: s.astralTransport,
+                onChanged: (v) => c.updateSettings((x) => x.astralTransport = v),
+              ),
+              const SizedBox(height: 12),
+              Text('MASQUE SNI Hostname', style: Ox.body(13, weight: FontWeight.w600, color: Ox.secondary)),
+              const SizedBox(height: 8),
+              ChoicePills(
+                options: sniOptions,
+                value: s.astralMasqueSni.trim().isEmpty ? 'chatgpt.com' : s.astralMasqueSni.trim(),
+                onChanged: (v) => c.updateSettings((x) => x.astralMasqueSni = v),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'TLS ClientHello Fragment (${s.astralFragmentSize}, ${s.astralFragmentDelay}ms)',
+                      style: Ox.body(13, weight: FontWeight.w500),
+                    ),
+                  ),
+                  Switch.adaptive(
+                    value: s.astralFragment,
+                    onChanged: (v) => c.updateSettings((x) => x.astralFragment = v),
+                  ),
+                ],
+              ),
+            ],
+            if (s.astralCoreMode != 'only') ...[
+              const SizedBox(height: 10),
+              Text('Endpoint Scan Mode', style: Ox.body(13, weight: FontWeight.w600, color: Ox.secondary)),
+              const SizedBox(height: 8),
+              ChoicePills(
+                options: Choices.scans,
+                value: s.astralScan,
+                onChanged: (v) => c.updateSettings((x) => x.astralScan = v),
+              ),
+              const SizedBox(height: 12),
+              Text('Obfuscation Profile', style: Ox.body(13, weight: FontWeight.w600, color: Ox.secondary)),
+              const SizedBox(height: 8),
+              ChoicePills(
+                options: Choices.noizes,
+                value: s.astralNoize,
+                onChanged: (v) => c.updateSettings((x) => x.astralNoize = v),
+              ),
+              const SizedBox(height: 12),
+              Text('IP Stack', style: Ox.body(13, weight: FontWeight.w600, color: Ox.secondary)),
+              const SizedBox(height: 8),
+              Segmented(
+                options: Choices.ips,
+                value: s.astralIp,
+                onChanged: (v) => c.updateSettings((x) => x.astralIp = v),
+              ),
+            ],
+          ],
         ],
       ),
     );

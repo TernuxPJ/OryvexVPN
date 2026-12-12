@@ -1,5 +1,5 @@
 // ============================================================================
-// ORYVEX MYIP — Minimal IP, Country & City Edge Service (myip.oryvex.top)
+// ORYVEX MYIP — Minimal IP, Country & City Edge Service (oryvex.top/myip)
 // Resolves real country even on Tor/Towix exits (CF country=T1) — zero ISP clutter
 // ============================================================================
 
@@ -222,14 +222,20 @@ function handleSelfAPI(request: Request): Response {
 
 export async function handleMyIpRequest(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
-  const path = url.pathname.replace(/\/+$/, '') || '/';
+  const rawPath = url.pathname.replace(/\/+$/, '') || '/';
+  const path =
+    rawPath === '/myip'
+      ? '/'
+      : rawPath.startsWith('/myip/')
+        ? rawPath.slice('/myip'.length)
+        : rawPath;
 
   if (
-    path.startsWith('/assets/') ||
-    path === '/favicon.ico' ||
-    path === '/site.webmanifest' ||
-    path === '/theme-init.js' ||
-    path === '/style.css'
+    rawPath.startsWith('/assets/') ||
+    rawPath === '/favicon.ico' ||
+    rawPath === '/site.webmanifest' ||
+    rawPath === '/theme-init.js' ||
+    rawPath === '/style.css'
   ) {
     if (env.ASSETS) return env.ASSETS.fetch(request);
   }

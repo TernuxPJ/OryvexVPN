@@ -21,6 +21,7 @@ import 'widgets/veylo_controls.dart';
 import 'widgets/astral_controls.dart';
 import 'widgets/changelogs_dialog.dart';
 import 'widgets/cloudflare_relay_setup.dart';
+import 'widgets/oryvex_relay_modal.dart';
 import 'widgets/motion.dart';
 import 'widgets/ox_toast.dart';
 import 'widgets/rich_markdown_text.dart';
@@ -640,10 +641,10 @@ class _SettingsPageState extends State<SettingsPage> {
               onChanged: (v) => set((x) => x.globalRelayUrl = v.trim()),
             ),
             NavRow(
-              title: 'Deploy Cloudflare relay',
-              value: 'Cloudflare token',
+              title: 'Setup / Deploy OryvexVPN Relay',
+              value: 'Cloudflare token or worker.js',
               icon: Icons.cloud_upload_outlined,
-              onTap: () => showCloudflareRelaySetup(context, backend: c.backend),
+              onTap: () => showOryvexRelaySetup(context, controller: c),
             ),
           ],
         );

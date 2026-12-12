@@ -560,6 +560,9 @@ class OryvexVpnService : VpnService() {
             .addAddress("198.18.0.1", 32)
             .addRoute("0.0.0.0", 0)
             .addDnsServer(if (useFakeDns) "198.18.0.2" else "1.1.1.1")
+        if (!useFakeDns) {
+            builder.addDnsServer("8.8.8.8")
+        }
         if (req.ipv6) {
             builder.addAddress("fc00::1", 128).addRoute("::", 0)
         }
@@ -612,10 +615,11 @@ class OryvexVpnService : VpnService() {
         appendLine("  mtu: $mtu")
         appendLine("  ipv4: 198.18.0.1")
         if (req.ipv6) appendLine("  ipv6: 'fc00::1'")
+        val isTcpOnly = req.protocol == "astral" || req.protocol == "fox" || req.protocol == "tor"
         appendLine("socks5:")
         appendLine("  port: ${req.socksPort}")
         appendLine("  address: 127.0.0.1")
-        appendLine("  udp: 'udp'")
+        appendLine("  udp: '${if (isTcpOnly) "tcp" else "udp"}'")
         if (useFakeDns) {
             appendLine("mapdns:")
             appendLine("  address: 198.18.0.2")
@@ -626,6 +630,8 @@ class OryvexVpnService : VpnService() {
         }
         appendLine("misc:")
         appendLine("  task-stack-size: 81920")
+        appendLine("  connect-timeout: 5000")
+        appendLine("  read-write-timeout: 60000")
         appendLine("  log-level: warn")
     }
 
@@ -720,11 +726,17 @@ class OryvexVpnService : VpnService() {
         val aScan = extractFlag("--astral-scan").ifEmpty { "balanced" }
         val aIp = extractFlag("--astral-ip").ifEmpty { "v4" }
         val aFrag = extractFlag("--astral-fragment") != "0"
+        val aFragSize = extractFlag("--astral-fragment-size").ifEmpty { "10-30" }
+        val aFragDelay = extractFlag("--astral-fragment-delay").ifEmpty { "10-20" }
+        val aNoize = extractFlag("--astral-noize").ifEmpty { "auto" }
+        val aCoreTransport = extractFlag("--astral-core-transport").ifEmpty { "auto" }
+        val aCdnSets = extractFlag("--astral-cdn-sets").ifEmpty { "cloudflare,fastly,cloudfront" }
         val aRelay = extractFlag("--astral-relay-url")
         val stripFlags = setOf(
             "--astral-mode", "--astral-country", "--astral-data-dir", "--astral-carrier-port",
             "--astral-carrier", "--astral-transport", "--astral-sni", "--astral-scan",
-            "--astral-ip", "--astral-fragment", "--astral-relay-url"
+            "--astral-ip", "--astral-fragment", "--astral-fragment-size", "--astral-fragment-delay",
+            "--astral-noize", "--astral-core-transport", "--astral-cdn-sets", "--astral-relay-url"
         )
 
         // Prefer bundled Aether + Psiphon tunnel core whenever present (uses fresh
@@ -769,10 +781,14 @@ class OryvexVpnService : VpnService() {
                     if (mode != "only") {
                         val coreProto = if (aCarrier == "wg-over-masque") "gool" else aCarrier
                         cmd.addAll(listOf("--protocol", coreProto, "--scan", aScan, "--ip", aIp))
+                        val masqueOverH2 = aTransport == "h2" || mode == "reverse"
                         if (coreProto == "masque" || coreProto == "gool" || coreProto == "mim") {
                             cmd.addAll(listOf("--masque-sni", aSni))
-                            if (aTransport == "h2" || mode == "reverse") cmd.add("--h2")
-                            if (aFrag) cmd.addAll(listOf("--fragment", "--fragment-size", "10-30", "--fragment-delay", "10-20"))
+                            if (masqueOverH2) cmd.add("--h2")
+                            if (aFrag) cmd.addAll(listOf("--fragment", "--fragment-size", aFragSize, "--fragment-delay", aFragDelay))
+                            if (!masqueOverH2 && aNoize != "auto") cmd.addAll(listOf("--noize", aNoize))
+                        } else if (aNoize != "auto") {
+                            cmd.addAll(listOf("--noize", aNoize))
                         }
                         cmd.add("--quick-reconnect")
                     }
@@ -781,7 +797,10 @@ class OryvexVpnService : VpnService() {
                         "reverse" -> cmd.addAll(listOf("--psiphon-reverse", "--psiphon-bind", "127.0.0.1:0", "--http-proxy", "127.0.0.1:$httpPort"))
                         else -> cmd.addAll(listOf("--psiphon", "--psiphon-bind", "127.0.0.1:${req.socksPort}", "--psiphon-http", "127.0.0.1:$httpPort"))
                     }
-                    cmd.addAll(listOf("--psiphon-mode", "direct"))
+                    cmd.addAll(listOf("--psiphon-mode", aCoreTransport))
+                    if (aCoreTransport != "direct") {
+                        cmd.addAll(listOf("--psiphon-cdn-sets", aCdnSets))
+                    }
                     if (country.length == 2) cmd.addAll(listOf("--psiphon-region", country))
                     if (entriesFile.exists() && entriesFile.length() > 1000L) {
                         cmd.addAll(listOf("--psiphon-server-entries", entriesFile.absolutePath))
@@ -813,22 +832,62 @@ class OryvexVpnService : VpnService() {
                         watchCoreNetwork(proc)
                     }
                     val tunSignaled = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val astralReportedReady = java.util.concurrent.atomic.AtomicBoolean(false)
                     val targetPortRe = Regex(":${req.socksPort}(?:\\D|$)")
+                    fun probePortOpen(port: Int): Boolean = runCatching {
+                        java.net.Socket().use { s -> s.connect(java.net.InetSocketAddress("127.0.0.1", port), 350) }
+                        true
+                    }.getOrDefault(false)
+                    fun probeAstralTraffic(attempt: Int): Long? {
+                        val urls = arrayOf(
+                            "http://cp.cloudflare.com/generate_204",
+                            "http://connectivitycheck.gstatic.com/generate_204",
+                            "http://1.1.1.1/cdn-cgi/trace"
+                        )
+                        // Prefer local HTTP proxy (remote DNS inside Psiphon tunnel — identical to OryvexPulse)
+                        if (probePortOpen(httpPort)) {
+                            val t0 = System.currentTimeMillis()
+                            val ok = runCatching {
+                                val proxy = java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress("127.0.0.1", httpPort))
+                                val conn = (java.net.URL(urls[attempt % urls.size]).openConnection(proxy) as java.net.HttpURLConnection).apply {
+                                    connectTimeout = 5000
+                                    readTimeout = 5000
+                                    instanceFollowRedirects = false
+                                    requestMethod = "GET"
+                                }
+                                val code = conn.responseCode
+                                conn.disconnect()
+                                code in 200..399
+                            }.getOrDefault(false)
+                            if (ok) return (System.currentTimeMillis() - t0).coerceIn(1L, 9999L)
+                        }
+                        // Fallback: direct IP probe through SOCKS5 (avoids local DNS lookup)
+                        val t1 = System.currentTimeMillis()
+                        val socksOk = runCatching {
+                            val proxy = java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress("127.0.0.1", req.socksPort))
+                            val conn = (java.net.URL("http://1.1.1.1/cdn-cgi/trace").openConnection(proxy) as java.net.HttpURLConnection).apply {
+                                connectTimeout = 5000
+                                readTimeout = 5000
+                                instanceFollowRedirects = false
+                                requestMethod = "GET"
+                            }
+                            val code = conn.responseCode
+                            conn.disconnect()
+                            code in 200..399
+                        }.getOrDefault(false)
+                        return if (socksOk) (System.currentTimeMillis() - t1).coerceIn(1L, 9999L) else null
+                    }
                     thread(name = "oryvex-astral-probe-$run", isDaemon = true) {
                         try {
-                            Thread.sleep(2500)
+                            Thread.sleep(2000)
                             val deadline = System.currentTimeMillis() + 115_000L
+                            var attempt = 0
                             while (!tunSignaled.get() && !stopping && proc.isAlive && System.currentTimeMillis() < deadline) {
-                                try {
-                                    val sock = java.net.Socket()
-                                    sock.connect(java.net.InetSocketAddress("127.0.0.1", req.socksPort), 600)
-                                    sock.soTimeout = 600
-                                    sock.getOutputStream().write(byteArrayOf(0x05, 0x01, 0x00))
-                                    val r = ByteArray(2)
-                                    val n = sock.getInputStream().read(r)
-                                    sock.close()
-                                    if (n == 2 && r[0] == 0x05.toByte() && r[1] == 0x00.toByte()) {
+                                if (astralReportedReady.get() || probePortOpen(httpPort) || probePortOpen(req.socksPort)) {
+                                    val rttMs = probeAstralTraffic(attempt)
+                                    if (rttMs != null) {
                                         if (tunSignaled.compareAndSet(false, true)) {
+                                            CoreBus.line(run, "[+] astral traffic verified ($rttMs ms)")
                                             CoreBus.line(run, "[+] socks5 server listening on 127.0.0.1:${req.socksPort}")
                                             main.post {
                                                 if (process === proc && !stopping) onTunnelUp(proc)
@@ -836,8 +895,9 @@ class OryvexVpnService : VpnService() {
                                         }
                                         break
                                     }
-                                } catch (_: Throwable) {}
-                                Thread.sleep(1000)
+                                    attempt++
+                                }
+                                Thread.sleep(1200)
                             }
                         } catch (_: Throwable) {}
                     }
@@ -868,8 +928,13 @@ class OryvexVpnService : VpnService() {
                             low.contains("psiphon is ready") ||
                             low.contains("astral is ready") ||
                             (matchesTargetPort && (low.contains("listening on") || low.contains("is ready") || low.contains("socks5")))
-                        if (!tunSignaled.get() && isAstralReady) {
+                        if (isAstralReady) {
+                            astralReportedReady.set(true)
+                        }
+                        val isExitVerified = low.contains("through the tunnel exit:")
+                        if (!tunSignaled.get() && isExitVerified) {
                             if (tunSignaled.compareAndSet(false, true)) {
+                                CoreBus.line(run, "[+] socks5 server listening on 127.0.0.1:${req.socksPort}")
                                 main.post {
                                     if (process === proc && !stopping) onTunnelUp(proc)
                                 }

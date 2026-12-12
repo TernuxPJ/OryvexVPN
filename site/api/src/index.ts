@@ -1,5 +1,5 @@
 // ============================================================================
-// ORYVEX MYIP WORKER — Minimal Edge IP & GeoIP Service (myip.oryvex.top ONLY)
+// ORYVEX MYIP WORKER — Minimal Edge IP & GeoIP Service (oryvex.top/myip ONLY)
 // Zero D1, zero Admin Console, zero Cron. All site/app data is served statically
 // from GitHub Pages & the TernuxPJ/OryvexVirtualVP mirror.
 // ============================================================================

@@ -410,12 +410,6 @@
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') checkSiteUpdate();
     });
-    document.addEventListener('DOMContentLoaded', () => {
-      document.querySelectorAll('a[href*="myip.oryvex.top"]').forEach((a) => {
-        a.setAttribute('href', '/myip/');
-        a.removeAttribute('rel');
-      });
-    });
   })();
 
 

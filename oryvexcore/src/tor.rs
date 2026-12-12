@@ -224,7 +224,7 @@ pub async fn export_seed_cache(_out_dir: &std::path::Path) -> Result<()> {
 #[cfg(feature = "tor")]
 pub use with_tor::{export_seed_cache, run_chain, run_only, start_reverse};
 
-/// Live GeoIP metadata returned by `oryvex.top/api/geo` or `myip.oryvex.top/api`
+/// Live GeoIP metadata returned by WhatIsMyIPAddress GeoIP providers (`oryvex.top/myip/`)
 /// when probing a candidate Tor/Towix exit circuit.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[allow(dead_code)]
@@ -336,7 +336,7 @@ pub(crate) fn city_matches_requested(
     }
 }
 
-/// Parses a JSON payload from `oryvex.top/api/geo` or `myip.oryvex.top/api` into `ProbeGeo`.
+/// Parses a JSON payload from WhatIsMyIPAddress GeoIP providers (`oryvex.top/myip/`) into `ProbeGeo`.
 #[allow(dead_code)]
 pub(crate) fn parse_probe_geo_json(body: &str) -> Option<ProbeGeo> {
     let start = body.find('{')?;

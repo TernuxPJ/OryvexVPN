@@ -305,7 +305,7 @@ class CoreSettings {
   /// Astral Core exit region (empty = Auto, or 2-letter ISO code like DE, US, NL)
   String astralRegion = '';
   /// Astral Core transport: auto | cdn | direct
-  String astralCoreTransport = 'direct';
+  String astralCoreTransport = 'auto';
   /// Selected CDN fronting sets for Astral Core
   List<String> astralCdnSets = <String>['cloudflare', 'fastly', 'cloudfront'];
 
@@ -1091,9 +1091,9 @@ class Choices {
   /// sweep whole ranges, so they get twice as long.
   static int autoTimeout(String protocol, String scan) {
     final base = switch (protocol) {
-      'wg' => 30,
-      'masque' => 40,
-      'mim' => 50,
+      'wg' => 45,
+      'masque' => 45,
+      'mim' => 55,
       _ => 60,
     };
     final deep = scan == 'thorough' || scan == 'ironclad';

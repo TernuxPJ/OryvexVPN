@@ -109,8 +109,12 @@ class NetworkConfigSnapshot {
       ('www.gstatic.com', '/generate_204'),
     ],
     ipLookupUrls: const <String>[
-      'https://myip.oryvex.top/api/ip',
-      'https://myip.oryvex.top/json',
+      'https://api.seeip.org/geoip',
+      'https://api.ipquery.io/?format=json',
+      'https://ipwho.is/',
+      'https://freeipapi.com/api/json',
+      'https://get.geojs.io/v1/ip/geo.json',
+      'https://api.ip.sb/geoip',
       'http://ip-api.com/json/?fields=query,country,countryCode,city',
     ],
     ntpServers: const <String>[

@@ -1668,11 +1668,20 @@ class CoreController extends ChangeNotifier {
 
     final cm = _countryPattern.firstMatch(msg);
     if (cm != null) {
-      final cc = cm.group(1)!.toLowerCase();
-      if (isCountryCode(cc)) {
-        connectedCountryCode = cc;
-        final label = cm.group(2)?.trim();
-        connectedCountryLabel = (label != null && label.isNotEmpty) ? label : countryName(cc);
+      final lowerMsg = msg.toLowerCase();
+      final isCarrierExitLine = settings.astralOnly &&
+          (_astralTraceCc != null ||
+              lowerMsg.contains('[carrier]') ||
+              ((lowerMsg.contains('gool') || lowerMsg.contains('masque') || lowerMsg.contains('wireguard')) &&
+                  !lowerMsg.contains('astral') &&
+                  !lowerMsg.contains('psiphon')));
+      if (!isCarrierExitLine) {
+        final cc = cm.group(1)!.toLowerCase();
+        if (isCountryCode(cc)) {
+          connectedCountryCode = cc;
+          final label = cm.group(2)?.trim();
+          connectedCountryLabel = (label != null && label.isNotEmpty) ? label : countryName(cc);
+        }
       }
     }
 
@@ -1685,7 +1694,7 @@ class CoreController extends ChangeNotifier {
     logRevision++;
 
     final coreVerifyMatch = RegExp(
-      r'(?:live (?:throughput|traffic) verified(?:\s+in)?\s*\(?(\d+)\s*ms\)?|astral through the tunnel exit:.*?(\d+)\s*ms to cloudflare)',
+      r'(?:(?:live (?:throughput|traffic)|astral traffic) verified(?:\s+in)?\s*\(?(\d+)\s*ms\)?|astral through the tunnel exit:.*?(\d+)\s*ms to cloudflare)',
       caseSensitive: false,
     ).firstMatch(msg);
     if (coreVerifyMatch != null) {
@@ -1757,12 +1766,14 @@ class CoreController extends ChangeNotifier {
       }
     }
 
-    for (final p in _edgePatterns) {
-      final m = p.firstMatch(msg);
-      if (m != null) {
-        edge = m.group(1);
-        _session?.gateway = edge;
-        break;
+    if (!(settings.astralOnly && _astralTraceIp != null)) {
+      for (final p in _edgePatterns) {
+        final m = p.firstMatch(msg);
+        if (m != null) {
+          edge = m.group(1);
+          _session?.gateway = edge;
+          break;
+        }
       }
     }
     if (line.level == LogLevel.error &&
@@ -1925,6 +1936,9 @@ class CoreController extends ChangeNotifier {
     try {
       if (backend.platformLabel != 'test' && !settings.dnsOnly && !settings.verifyRealConnection) {
         _gui('[gui] real connection pre-test is OFF — connecting directly');
+      } else if (backend.platformLabel != 'test' && !settings.dnsOnly && (usesTor || settings.astralOnly) && _coreVerifiedMs != null) {
+        verifiedMs = _coreVerifiedMs;
+        _gui('[gui] using core-verified ${settings.astralOnly ? 'Astral' : 'Towix'} throughput ($verifiedMs ms)');
       } else if (backend.platformLabel != 'test' && !settings.dnsOnly) {
         _gui('[gui] testing real internet connectivity through tunnel…');
         _notify();
@@ -1933,6 +1947,48 @@ class CoreController extends ChangeNotifier {
         await Future<void>.delayed(const Duration(milliseconds: 350));
         if (_run != run || state == CoreState.stopped || state == CoreState.stopping) {
           return false;
+        }
+
+        // For Astral (Aether + Psiphon), probe via its local HTTP proxy first (single
+        // lightweight HTTP 204, identical to OryvexPulse) instead of blasting 6 parallel
+        // HTTPS connections through Psiphon's SOCKS5 server.
+        if (settings.astralOnly) {
+          final httpProxyPort = backend.platformLabel == 'android'
+              ? (settings.socksPort + 1)
+              : settings.httpPort;
+          const httpProbeUrls = <String>[
+            'http://cp.cloudflare.com/generate_204',
+            'http://connectivitycheck.gstatic.com/generate_204',
+            'http://1.1.1.1/cdn-cgi/trace',
+          ];
+          for (final u in httpProbeUrls) {
+            if (_run != run || state == CoreState.stopped || state == CoreState.stopping) {
+              return false;
+            }
+            if (_coreVerifiedMs != null) {
+              verifiedMs = _coreVerifiedMs;
+              break;
+            }
+            final sw = Stopwatch()..start();
+            final client = HttpClient()
+              ..connectionTimeout = const Duration(seconds: 6)
+              ..findProxy = (_) => 'PROXY 127.0.0.1:$httpProxyPort';
+            try {
+              final req = await client.getUrl(Uri.parse(u)).timeout(const Duration(seconds: 7));
+              req.followRedirects = false;
+              final res = await req.close().timeout(const Duration(seconds: 7));
+              await res.drain<void>().timeout(const Duration(seconds: 2));
+              sw.stop();
+              if (res.statusCode >= 200 && res.statusCode < 400) {
+                verifiedMs = sw.elapsedMilliseconds.clamp(1, 9999);
+                break;
+              }
+            } catch (_) {
+              sw.stop();
+            } finally {
+              client.close(force: true);
+            }
+          }
         }
 
         final port = (settings.bypassOnly || settings.veyloOnly) ? null : settings.socksPort;
@@ -1944,6 +2000,10 @@ class CoreController extends ChangeNotifier {
         final maxOkStatus = usesTor ? 500 : 400;
 
         for (var round = 0; round < 2 && verifiedMs == null; round++) {
+          if ((usesTor || settings.astralOnly) && _coreVerifiedMs != null) {
+            verifiedMs = _coreVerifiedMs;
+            break;
+          }
           if (_run != run || state == CoreState.stopped || state == CoreState.stopping) {
             return false;
           }
@@ -2533,7 +2593,7 @@ class CoreController extends ChangeNotifier {
         } catch (_) {}
       }
 
-      // 2. If Tor already reported a concrete exit country, use it.
+      // 2. If Tor or Astral already reported a concrete exit country, use it.
       if (usesTor && connectedCountryCode == null) {
         final inUse = torExitInUse;
         if (inUse != null && isCountryCode(inUse)) {
@@ -2544,6 +2604,20 @@ class CoreController extends ChangeNotifier {
           connectedCountryCode = (settings.torExit).toLowerCase();
           connectedCountryLabel = countryName(connectedCountryCode!);
           _notify();
+        }
+      }
+      if (settings.astralOnly) {
+        if (_astralTraceCc != null && isCountryCode(_astralTraceCc!)) {
+          connectedCountryCode = _astralTraceCc!;
+          connectedCountryLabel = countryName(_astralTraceCc!);
+          _notify();
+        } else if (connectedCountryCode == null) {
+          final wanted = settings.astralRegion.trim().toLowerCase();
+          if (isCountryCode(wanted)) {
+            connectedCountryCode = wanted;
+            connectedCountryLabel = countryName(wanted);
+            _notify();
+          }
         }
       }
 

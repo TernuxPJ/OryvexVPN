@@ -324,6 +324,11 @@ class AndroidBackend implements CoreBackend {
       final region = settings.astralRegion.trim().toUpperCase();
       final astralDir = '$dir/astral';
       final relayUrl = settings.effectiveAstralRelay;
+      final cdnSets = settings.astralCdnSets.isEmpty
+          ? 'cloudflare,fastly,cloudfront'
+          : settings.astralCdnSets.join(',');
+      final fragSize = settings.astralFragmentSize.trim().isEmpty ? '10-30' : settings.astralFragmentSize.trim();
+      final fragDelay = settings.astralFragmentDelay.trim().isEmpty ? '10-20' : settings.astralFragmentDelay.trim();
       final extraPulse = <String>[
         '--astral-carrier', settings.astralCarrier,
         '--astral-transport', settings.astralTransport,
@@ -331,6 +336,11 @@ class AndroidBackend implements CoreBackend {
         '--astral-scan', settings.astralScan,
         '--astral-ip', settings.astralIp,
         '--astral-fragment', settings.astralFragment ? '1' : '0',
+        '--astral-fragment-size', fragSize,
+        '--astral-fragment-delay', fragDelay,
+        '--astral-noize', settings.astralNoize.trim().isEmpty ? 'auto' : settings.astralNoize.trim(),
+        '--astral-core-transport', settings.astralCoreTransport.trim().isEmpty ? 'auto' : settings.astralCoreTransport.trim(),
+        '--astral-cdn-sets', cdnSets,
         if (relayUrl.isNotEmpty) ...['--astral-relay-url', relayUrl],
       ];
       if (mode == 'only') {

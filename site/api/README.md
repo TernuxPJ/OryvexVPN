@@ -1,6 +1,6 @@
-# OryvexVPN MyIP Edge Worker (`myip.oryvex.top`)
+# OryvexVPN Legacy Site API Reference (Inactive — Zero Worker)
 
-Minimal Cloudflare Worker serving **only** `myip.oryvex.top` (`/` dashboard + `/api`, `/api/ip`, `/api/geo`, `/json` live GeoIP endpoints).
+`oryvex.top` and `oryvex.top/myip/` (WhatIsMyIPAddress) are hosted **100% statically on GitHub Pages** (`site/gh-pages-src`) with **zero Cloudflare Worker** and **no `myip.` subdomain**. `routes = []` is intentionally empty.
 
 - **Zero D1 database**
 - **Zero Admin Console**

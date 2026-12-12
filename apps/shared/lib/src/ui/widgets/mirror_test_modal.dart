@@ -131,10 +131,10 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
         ),
         _MirrorProbeItem(
           id: 'myip',
-          title: 'MyIP Diagnostic API',
-          target: 'myip.oryvex.top/api/ip',
+          title: 'WhatIsMyIPAddress (GitHub Pages)',
+          target: 'oryvex.top/myip/api/providers.json',
           state: _ProbeState.pending,
-          detail: 'Testing IP lookup endpoint…',
+          detail: 'Testing GitHub Pages /myip/ catalog…',
         ),
       ];
     });
@@ -267,8 +267,8 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
     final sw = Stopwatch()..start();
     try {
       final reply = await HttpsGet.fetchBytes(
-        'myip.oryvex.top',
-        '/api/ip',
+        'oryvex.top',
+        '/myip/api/providers.json',
         socksPort: socksPort,
         headers: const <String, String>{'Accept': 'application/json'},
         timeout: const Duration(seconds: 8),
@@ -276,32 +276,36 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
       sw.stop();
       if (reply.ok && reply.bodyBytes.isNotEmpty) {
         final decoded = jsonDecode(reply.body);
-        final ip = decoded is Map ? (decoded['ip'] ?? decoded['query'] ?? '').toString() : '';
+        final count = decoded is Map && decoded['providers'] is List
+            ? (decoded['providers'] as List).length
+            : 0;
         return _MirrorProbeItem(
           id: 'myip',
-          title: 'MyIP Diagnostic API',
-          target: 'myip.oryvex.top/api/ip',
+          title: 'WhatIsMyIPAddress (GitHub Pages)',
+          target: 'oryvex.top/myip/api/providers.json',
           state: _ProbeState.ok,
-          detail: ip.isNotEmpty ? 'HTTP ${reply.statusCode} · $ip' : 'HTTP ${reply.statusCode} OK',
+          detail: count > 0
+              ? 'HTTP ${reply.statusCode} · $count GeoIP providers (GitHub Pages)'
+              : 'HTTP ${reply.statusCode} OK (GitHub Pages)',
           latencyMs: sw.elapsedMilliseconds,
         );
       }
       return _MirrorProbeItem(
         id: 'myip',
-        title: 'MyIP Diagnostic API',
-        target: 'myip.oryvex.top/api/ip',
+        title: 'WhatIsMyIPAddress (GitHub Pages)',
+        target: 'oryvex.top/myip/api/providers.json',
         state: _ProbeState.failed,
-        detail: 'HTTP ${reply.statusCode} — fallback lookup active',
+        detail: 'HTTP ${reply.statusCode} — built-in GeoIP list active',
         latencyMs: sw.elapsedMilliseconds,
       );
     } on Object {
       sw.stop();
       return _MirrorProbeItem(
         id: 'myip',
-        title: 'MyIP Diagnostic API',
-        target: 'myip.oryvex.top/api/ip',
+        title: 'WhatIsMyIPAddress (GitHub Pages)',
+        target: 'oryvex.top/myip/api/providers.json',
         state: _ProbeState.failed,
-        detail: 'Unreachable — fallback lookup active',
+        detail: 'Unreachable — built-in GeoIP list active',
         latencyMs: sw.elapsedMilliseconds,
       );
     }

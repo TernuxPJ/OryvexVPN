@@ -238,7 +238,8 @@ jobs:
           toml = (w / "wrangler.toml").read_text("utf-8")
           assert toml.index("routes =") < toml.index("[assets]"), "routes must be above [assets]"
           assert "run_worker_first =" in toml, "run_worker_first missing"
-          assert "myip.oryvex.top/*" in toml, "MyIP route missing in wrangler.toml"
+          assert "routes = []" in toml, "wrangler.toml must have zero routes (oryvex.top/myip/ is GitHub Pages, zero Worker)"
+          assert "myip.oryvex.top" not in toml, "Legacy myip subdomain should remain removed from wrangler.toml"
           assert "manage.oryvex.top" not in toml, "Admin route should remain removed from wrangler.toml"
           assert "d1_databases" not in toml, "D1 binding should remain removed from MyIP-only wrangler.toml"
           assert not (w / "schema.sql").exists(), "Legacy D1 schema.sql should remain removed"
@@ -259,6 +260,8 @@ jobs:
           assert (gh / "public/protocols/towix/index.html").is_file(), "Missing prerendered /protocols/towix/index.html"
           assert (gh / "public/protocols/veylo/index.html").is_file(), "Missing prerendered /protocols/veylo/index.html"
           assert (gh / "public/myip/index.html").is_file(), "Missing prerendered /myip/index.html"
+          assert (gh / "public/myip/api/index.html").is_file(), "Missing prerendered /myip/api/index.html"
+          assert json.loads((gh / "public/myip/api/providers.json").read_text("utf-8")).get("ok") is True, "Invalid /myip/api/providers.json"
           assert (gh / "public/api/app-sync").is_file(), "Missing static /api/app-sync"
           assert (gh / "public/api/boot").is_file(), "Missing static /api/boot"
           assert (gh / "public/notice/info.txt").is_file(), "Missing static /notice/info.txt"

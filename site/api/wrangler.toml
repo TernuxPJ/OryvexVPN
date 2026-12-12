@@ -6,10 +6,9 @@ preview_urls = false
 
 # All static pages, notices, changelogs, maintenance, app-sync, relay scripts,
 # and Towix exits are hosted 100% on GitHub Pages / Mirror (TernuxPJ/OryvexVirtualVP).
-# This Cloudflare Worker ONLY serves myip.oryvex.top (live IP & GeoIP edge lookup).
-routes = [
-  { pattern = "myip.oryvex.top/*", zone_name = "oryvex.top" }
-]
+# Zero Cloudflare Worker routes: oryvex.top and oryvex.top/myip/ (WhatIsMyIPAddress)
+# are served 100% statically from GitHub Pages with no subdomain and no Worker.
+routes = []
 
 [assets]
 directory = "./public"

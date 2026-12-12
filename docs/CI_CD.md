@@ -12,7 +12,7 @@ OryvexVPN ships with a complete, SHA-pinned GitHub Actions CI/CD suite covering 
 | **Release** | `.github/workflows/release.yml` | Tag `v*`, `workflow_dispatch` | Runs `apps.yml`, generates `SHA256SUMS.txt` & `release-manifest.json`, publishes GitHub Release (closed-source by default; no source archive unless explicitly enabled), and mirrors binaries to `TernuxPJ/OryvexVirtualVP`. |
 | **Deploy Site** | `.github/workflows/deploy-site.yml` | Push (`main` on `site/**`, `fox-relay/**`, `towix-relay/**`), `workflow_dispatch` | Builds `site/gh-pages-src`, syncs assets into `site/api/public`, runs Worker/JS/TS/Python tests, optionally applies D1 `schema.sql`, deploys Cloudflare Worker, smoke-tests live endpoints, and mirrors static site to `OryvexVirtualVP` (`gh-pages`). |
 | **Security** | `.github/workflows/security.yml` | Push, PR, Weekly Monday 04:00 UTC, `workflow_dispatch` | Scans for leaked keys/secrets, runs `cargo audit`, `govulncheck`, and `npm audit`. |
-| **Nightly** | `.github/workflows/nightly.yml` | Daily 03:30 UTC, `workflow_dispatch` | Probes live endpoints (`oryvex.top`, `myip.oryvex.top`, `manage.oryvex.top`), verifies Xray-core upstream URLs, and tests live Towix Tor consensus pre-bootstrap. |
+| **Nightly** | `.github/workflows/nightly.yml` | Daily 03:30 UTC, `workflow_dispatch` | Probes live endpoints (`oryvex.top`, `oryvex.top/myip`, `manage.oryvex.top`), verifies Xray-core upstream URLs, and tests live Towix Tor consensus pre-bootstrap. |
 | **Towix Test** | `.github/workflows/test-towix-prebootstrap.yml` | `workflow_dispatch` | Manual deep diagnostic for Linux/Windows Tor consensus cache pre-bootstrap. |
 
 ## Required GitHub Secrets

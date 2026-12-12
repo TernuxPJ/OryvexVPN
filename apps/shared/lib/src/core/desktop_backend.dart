@@ -764,15 +764,24 @@ try {
     final args = <String>['--bind', '$host:$innerBindPort'];
     if (mode != 'only') {
       args.addAll(['--protocol', carrier, '--scan', settings.astralScan, '--ip', settings.astralIp]);
+      final masqueOverH2 = settings.astralTransport == 'h2' || mode == 'reverse';
+      final aNoize = settings.astralNoize.trim().isEmpty ? 'auto' : settings.astralNoize.trim();
+      final fragSize = settings.astralFragmentSize.trim().isEmpty ? '10-30' : settings.astralFragmentSize.trim();
+      final fragDelay = settings.astralFragmentDelay.trim().isEmpty ? '10-20' : settings.astralFragmentDelay.trim();
       if (usesMasqueCarrier(carrier)) {
         final sni = settings.astralMasqueSni.trim().isEmpty ? 'chatgpt.com' : settings.astralMasqueSni.trim();
         args.addAll(['--masque-sni', sni]);
-        if (settings.astralTransport == 'h2' || mode == 'reverse') {
+        if (masqueOverH2) {
           args.add('--h2');
         }
         if (settings.astralFragment) {
-          args.addAll(['--fragment', '--fragment-size', '10-30', '--fragment-delay', '10-20']);
+          args.addAll(['--fragment', '--fragment-size', fragSize, '--fragment-delay', fragDelay]);
         }
+        if (!masqueOverH2 && aNoize != 'auto') {
+          args.addAll(['--noize', aNoize]);
+        }
+      } else if (aNoize != 'auto') {
+        args.addAll(['--noize', aNoize]);
       }
       args.add('--quick-reconnect');
     }
@@ -786,7 +795,12 @@ try {
       args.addAll(['--psiphon', '--psiphon-bind', '$host:${settings.socksPort}']);
       if (wantHttp) args.addAll(['--psiphon-http', '$host:${settings.httpPort}']);
     }
-    args.addAll(['--psiphon-mode', 'direct']);
+    final aCoreTransport = settings.astralCoreTransport.trim().isEmpty ? 'auto' : settings.astralCoreTransport.trim();
+    final aCdnSets = settings.astralCdnSets.isEmpty ? 'cloudflare,fastly,cloudfront' : settings.astralCdnSets.join(',');
+    args.addAll(['--psiphon-mode', aCoreTransport]);
+    if (aCoreTransport != 'direct') {
+      args.addAll(['--psiphon-cdn-sets', aCdnSets]);
+    }
     if (region.length == 2) {
       args.addAll(['--psiphon-region', region]);
     }
@@ -901,13 +915,9 @@ try {
       while (!readyCompleter.isCompleted && s.alive && DateTime.now().isBefore(deadline)) {
         try {
           final sock = await Socket.connect('127.0.0.1', settings.socksPort, timeout: const Duration(milliseconds: 600));
-          sock.add(const [0x05, 0x01, 0x00]);
-          final resp = await sock.first.timeout(const Duration(milliseconds: 600));
           sock.destroy();
-          if (resp.length >= 2 && resp[0] == 0x05 && resp[1] == 0x00) {
-            if (!readyCompleter.isCompleted) readyCompleter.complete(true);
-            return;
-          }
+          if (!readyCompleter.isCompleted) readyCompleter.complete(true);
+          return;
         } catch (_) {}
         await Future<void>.delayed(const Duration(seconds: 3));
       }

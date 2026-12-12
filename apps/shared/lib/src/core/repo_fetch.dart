@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'https_client.dart';
 
-/// Shared circuit-breaker tracking whether primary `oryvex.top` / `myip.oryvex.top`
+/// Shared circuit-breaker tracking whether primary `oryvex.top` (`/myip`)
 /// is currently unreachable or rate-limited (e.g. Cloudflare Error 1027 / 429 / 503 / timeout).
 /// When degraded, all services skip straight to the `TernuxPJ/OryvexVirtualVP` mirror
 /// or external GeoIP APIs with 0ms penalty for [cooldown].

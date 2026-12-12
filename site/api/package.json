@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Minimal Cloudflare Worker serving myip.oryvex.top (live IP & GeoIP edge lookup only; zero D1/Admin)",
+  "description": "Inactive legacy Worker reference — oryvex.top/myip/ is hosted 100% statically on GitHub Pages (zero Worker)",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
