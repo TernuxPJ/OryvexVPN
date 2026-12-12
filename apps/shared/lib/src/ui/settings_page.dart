@@ -9,6 +9,7 @@ import '../core/controller.dart';
 import '../core/dns_engine.dart';
 import '../core/xray_engine.dart';
 import '../core/astral_engine.dart';
+import '../core/network_config_service.dart';
 import '../core/platform_links.dart';
 import '../core/settings.dart';
 import '../core/update_check.dart';
@@ -1011,6 +1012,14 @@ class _SettingsPageState extends State<SettingsPage> {
               mono: true,
               onChanged: (v) => set((x) => x.astralMasqueSni = v.trim().isEmpty ? 'chatgpt.com' : v.trim()),
             ),
+            _MasqueSniPresetRow(
+              selected: s.astralMasqueSni.trim().toLowerCase(),
+              controller: c,
+              onSelected: (host) {
+                FocusScope.of(context).unfocus();
+                set((x) => x.astralMasqueSni = host);
+              },
+            ),
             FieldRow(
               label: 'TLS Fragment Size',
               hint: '10-30',
@@ -1811,6 +1820,130 @@ class _UpdateCardButton extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+class _MasqueSniPresetRow extends StatefulWidget {
+  const _MasqueSniPresetRow({
+    required this.selected,
+    required this.controller,
+    required this.onSelected,
+  });
+
+  final String selected;
+  final CoreController controller;
+  final ValueChanged<String> onSelected;
+
+  @override
+  State<_MasqueSniPresetRow> createState() => _MasqueSniPresetRowState();
+}
+
+class _MasqueSniPresetRowState extends State<_MasqueSniPresetRow> {
+  bool _syncing = false;
+
+  Future<void> _syncMirror() async {
+    if (_syncing) return;
+    setState(() => _syncing = true);
+    try {
+      final socks = widget.controller.state == CoreState.connected &&
+              !widget.controller.settings.bypassOnly &&
+              !widget.controller.settings.veyloOnly
+          ? widget.controller.settings.socksPort
+          : null;
+      await NetworkConfigService.refreshInBackground(
+        socksPort: socks,
+        force: true,
+      );
+      if (!mounted) return;
+      final count = NetworkConfigService.current.masqueSniList.length;
+      final src = NetworkConfigService.source;
+      OxToast.show(
+        context,
+        src == NetworkConfigSource.mirror
+            ? 'Synced $count MASQUE SNI presets from mirror.'
+            : 'Mirror unreachable — using ${src == NetworkConfigSource.cache ? 'cached' : 'built-in'} SNI list ($count).',
+        kind: src == NetworkConfigSource.mirror ? OxToastKind.success : OxToastKind.warn,
+      );
+    } catch (_) {
+      if (mounted) {
+        OxToast.show(context, 'Could not refresh SNI list from mirror.', kind: OxToastKind.error);
+      }
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final snis = NetworkConfigService.current.masqueSniList;
+    final src = NetworkConfigService.source;
+    final srcLabel = switch (src) {
+      NetworkConfigSource.mirror => 'Mirror',
+      NetworkConfigSource.cache => 'Cache',
+      NetworkConfigSource.builtin => 'Built-in',
+    };
+    final srcColor = switch (src) {
+      NetworkConfigSource.mirror => Ox.ok,
+      NetworkConfigSource.cache => Ox.blue,
+      NetworkConfigSource.builtin => Ox.secondary,
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('SNI Presets', style: Ox.body(13, weight: FontWeight.w600, color: Ox.secondary)),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: srcColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: srcColor.withValues(alpha: 0.35)),
+                ),
+                child: Text(srcLabel, style: Ox.body(11, weight: FontWeight.w600, color: srcColor)),
+              ),
+              const Spacer(),
+              Pressable(
+                onTap: _syncing ? null : _syncMirror,
+                semanticLabel: 'Sync SNI presets from mirror',
+                borderRadius: BorderRadius.circular(10),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_syncing)
+                        const SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: CircularProgressIndicator(strokeWidth: 1.8),
+                        )
+                      else
+                        Icon(Icons.sync_rounded, size: 14, color: Ox.blue),
+                      const SizedBox(width: 5),
+                      Text(
+                        _syncing ? 'Syncing...' : 'Sync Mirror',
+                        style: Ox.body(12, weight: FontWeight.w600, color: Ox.blue),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ChoicePills(
+            options: <String, String>{for (final h in snis) h: h},
+            value: widget.selected,
+            onChanged: widget.onSelected,
+          ),
+        ],
       ),
     );
   }

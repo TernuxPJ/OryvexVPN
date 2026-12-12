@@ -560,7 +560,7 @@ class CoreController extends ChangeNotifier {
   /// "2 of 4" while Auto is working through its list.
   String? get autoStepLabel =>
       isAuto && activeProtocol != null && state != CoreState.stopped
-          ? '${autoIndex + 1} of ${Choices.autoOrder.length}'
+          ? '${autoIndex + 1} of ${_autoOrderForRun.length}'
           : null;
 
   /// hh:mm:ss since the tunnel came up, ticking locally between the core's stats lines.

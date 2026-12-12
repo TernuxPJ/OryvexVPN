@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -281,7 +282,9 @@ func main() {
 	const maxAttempts = 3
 	started := false
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		err := psiphon.RunPsiphon(ctx, logger, upstreamAP, *dataDir, socksAP, reg)
+		runStoreDir := filepath.Join(*dataDir, fmt.Sprintf("db-%d-%d", os.Getpid(), attempt))
+		_ = os.MkdirAll(runStoreDir, 0o755)
+		err := psiphon.RunPsiphon(ctx, logger, upstreamAP, runStoreDir, socksAP, reg)
 		if err == nil {
 			started = true
 			break

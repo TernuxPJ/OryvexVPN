@@ -52,6 +52,7 @@ class NetworkConfigSnapshot {
     required this.veyloBlocklistUrls,
     required this.autoOrder,
     required this.astralCarrierOrder,
+    required this.masqueSniList,
     required this.ttlHours,
     this.cachedFilePath,
   });
@@ -71,6 +72,7 @@ class NetworkConfigSnapshot {
   final Map<String, String> veyloBlocklistUrls;
   final List<String> autoOrder;
   final List<String> astralCarrierOrder;
+  final List<String> masqueSniList;
   final int ttlHours;
   final String? cachedFilePath;
 
@@ -160,6 +162,20 @@ class NetworkConfigSnapshot {
     },
     autoOrder: const <String>['wg', 'masque', 'mim', 'gool'],
     astralCarrierOrder: const <String>['masque', 'wg', 'gool', 'mim'],
+    masqueSniList: const <String>[
+      'chatgpt.com',
+      'www.cloudflare.com',
+      'speed.cloudflare.com',
+      'developers.cloudflare.com',
+      'one.one.one.one',
+      'discord.com',
+      'www.udemy.com',
+      'www.canva.com',
+      'www.shopify.com',
+      'www.coursera.org',
+      'www.npmjs.com',
+      'www.gitlab.com',
+    ],
     ttlHours: 6,
   );
 
@@ -172,6 +188,7 @@ class NetworkConfigSnapshot {
       final ttlRaw = decoded['ttl_hours'];
       final ttlHours = ttlRaw is int && ttlRaw >= 1 && ttlRaw <= 168 ? ttlRaw : 6;
 
+      final masque = decoded['masque'];
       final tests = decoded['connectivity_tests'];
       final dns = decoded['dns'];
       final routing = decoded['routing'];
@@ -190,6 +207,12 @@ class NetworkConfigSnapshot {
       Map<String, String> veyloBlocklistUrls = defaults.veyloBlocklistUrls;
       List<String> autoOrder = defaults.autoOrder;
       List<String> astralCarrierOrder = defaults.astralCarrierOrder;
+      List<String> masqueSniList = defaults.masqueSniList;
+
+      if (masque is Map<String, dynamic>) {
+        final parsedSnis = _parseHostnames(masque['sni_list']);
+        if (parsedSnis.isNotEmpty) masqueSniList = parsedSnis;
+      }
 
       if (tests is Map<String, dynamic>) {
         final parsedProbes = _parseUris(tests['probe_urls']);
@@ -263,6 +286,7 @@ class NetworkConfigSnapshot {
         veyloBlocklistUrls: veyloBlocklistUrls,
         autoOrder: autoOrder,
         astralCarrierOrder: astralCarrierOrder,
+        masqueSniList: masqueSniList,
         ttlHours: ttlHours,
         cachedFilePath: cachedFilePath,
       );
@@ -277,6 +301,20 @@ class NetworkConfigSnapshot {
     for (final item in raw) {
       if (item is String && item.trim().isNotEmpty) {
         out.add(item.trim());
+      }
+    }
+    return out;
+  }
+
+  static final RegExp _hostnameRe = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$');
+
+  static List<String> _parseHostnames(Object? raw) {
+    final out = <String>[];
+    final seen = <String>{};
+    for (final s in _parseStrings(raw)) {
+      final host = s.toLowerCase();
+      if (_hostnameRe.hasMatch(host) && seen.add(host)) {
+        out.add(host);
       }
     }
     return out;

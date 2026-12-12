@@ -661,13 +661,18 @@ class XrayEngine {
   }
 
   /// Generates a complete, valid `xray-core` `config.json` string from [profile] and [settings].
-  static List<Map<String, dynamic>> _buildCustomXrayRules(List<String> entries, String outboundTag) {
+  static List<Map<String, dynamic>> _buildCustomXrayRules(
+    List<String> entries,
+    String outboundTag, {
+    required bool android,
+  }) {
     final domains = <String>[];
     final ips = <String>[];
     final ipLike = RegExp(r'^[0-9a-fA-F:.]+(/[0-9]+)?$');
     for (final raw in entries) {
       final e = raw.trim();
       if (e.isEmpty) continue;
+      if (android && (e.startsWith('geosite:') || e.startsWith('geoip:'))) continue;
       if (e.startsWith('ip:') || e.startsWith('cidr:')) {
         final v = e.substring(e.indexOf(':') + 1).trim();
         if (v.isNotEmpty) ips.add(v);
@@ -773,8 +778,8 @@ class XrayEngine {
           'outboundTag': 'direct',
         },
       ],
-      ..._buildCustomXrayRules(settings.parsedRouteDirectEntries, 'direct'),
-      ..._buildCustomXrayRules(settings.parsedRouteBlockEntries, 'block'),
+      ..._buildCustomXrayRules(settings.parsedRouteDirectEntries, 'direct', android: android),
+      ..._buildCustomXrayRules(settings.parsedRouteBlockEntries, 'block', android: android),
     ];
 
     final config = <String, dynamic>{

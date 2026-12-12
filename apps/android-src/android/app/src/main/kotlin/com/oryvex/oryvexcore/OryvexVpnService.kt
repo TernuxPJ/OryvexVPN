@@ -207,12 +207,18 @@ class OryvexVpnService : VpnService() {
             .directory(filesDir)
             .redirectErrorStream(true)
         val bypassBin = File(applicationInfo.nativeLibraryDir, "liboryvex_bypass.so")
+        val lyrebirdBin = File(applicationInfo.nativeLibraryDir, "liblyrebird.so")
         pb.environment().apply {
             put("HOME", filesDir.absolutePath)
             put("TMPDIR", cacheDir.absolutePath)
             put("RUST_LOG_STYLE", "never")
             put("NO_COLOR", "1")
             if (bypassBin.exists()) put("ORYVEXCORE_BYPASS_BIN", bypassBin.absolutePath)
+            if (lyrebirdBin.exists()) {
+                val lp = lyrebirdBin.absolutePath
+                put("ORYVEXCORE_TOR_PT_DIR", applicationInfo.nativeLibraryDir)
+                put("ORYVEXCORE_TOR_PT", "obfs4=$lp;snowflake=$lp;webtunnel=$lp;meek_lite=$lp;obfs3=$lp;scramblesuit=$lp")
+            }
             File(filesDir, "network-config.json").takeIf { it.exists() }?.let {
                 put("ORYVEX_NETWORK_CONFIG", it.absolutePath)
             }
@@ -251,7 +257,7 @@ class OryvexVpnService : VpnService() {
 
     /** Runs the bundled Firefox Account core inside this app process and, if selected, the TUN. */
     private fun launchFox(req: StartRequest) {
-        if (foxActive || process != null) {
+        if (foxActive || dnsActive || process != null) {
             queued = req
             shutdown()
             return
@@ -278,6 +284,9 @@ class OryvexVpnService : VpnService() {
             watchFox(req)
         } catch (e: Throwable) {
             CoreBus.line(req.runId, "[-] Fox could not start: ${e.message ?: e.javaClass.simpleName}")
+            foxActive = false
+            foxReady = false
+            stopFoxNetwork()
             stopFoxCore()
             CoreBus.exit(req.runId, 1)
             syncTileState(false)
@@ -642,6 +651,9 @@ class OryvexVpnService : VpnService() {
         val proc = process
         val run = request?.runId ?: CoreBus.runId
         if (proc == null) {
+            stopping = true
+            try { companionProcess?.destroyForcibly() } catch (_: Throwable) {}
+            companionProcess = null
             closeTun(run)
             if (CoreBus.running) CoreBus.exit(run, null)
             syncTileState(false)
@@ -709,13 +721,20 @@ class OryvexVpnService : VpnService() {
             "--astral-ip", "--astral-fragment", "--astral-relay-url"
         )
 
-        // OryvexPulse-style unified Aether + Psiphon Core on 64-bit arm64-v8a
-        if (aetherBin.exists() && psiphonBin.exists()) {
+        // Only use Linux-musl Aether fallback if native Android liboryvex_astral.so is absent
+        // (Linux-musl process spawning triggers Android seccomp SIGSYS / exit code 159).
+        if (!astralBin.exists() && aetherBin.exists() && psiphonBin.exists()) {
             updateNotification("Astral Core · ${country.ifEmpty { "Auto" }}")
             thread(name = "oryvex-astral-pulse-$run", isDaemon = true) {
                 try {
                     val dataFolder = File(dataDir).apply { mkdirs() }
-                    val storeDir = File(dataFolder, "psiphon-store").apply { mkdirs() }
+                    // Prune old per-run BoltDB dirs (ignore any still-locked dir from an exiting child).
+                    dataFolder.listFiles()?.forEach { f ->
+                        if (f.isDirectory && f.name.startsWith("store-run-")) {
+                            runCatching { f.deleteRecursively() }
+                        }
+                    }
+                    val storeDir = File(dataFolder, "store-run-$run").apply { mkdirs() }
                     val entriesFile = File(dataFolder, "psiphon_entries.txt")
                     if (!entriesFile.exists() || entriesFile.length() < 1000L) {
                         runCatching {
@@ -898,9 +917,17 @@ class OryvexVpnService : VpnService() {
                 val cCmd = mutableListOf(coreBin.absolutePath)
                 cCmd.addAll(carrierArgs)
                 carrierProc = try {
-                    val cpb = ProcessBuilder(cCmd).redirectErrorStream(true)
-                    File(filesDir, "network-config.json").takeIf { it.exists() }?.let {
-                        cpb.environment()["ORYVEX_NETWORK_CONFIG"] = it.absolutePath
+                    val cpb = ProcessBuilder(cCmd)
+                        .directory(filesDir)
+                        .redirectErrorStream(true)
+                    cpb.environment().apply {
+                        put("HOME", filesDir.absolutePath)
+                        put("TMPDIR", cacheDir.absolutePath)
+                        put("RUST_LOG_STYLE", "never")
+                        put("NO_COLOR", "1")
+                        File(filesDir, "network-config.json").takeIf { it.exists() }?.let {
+                            put("ORYVEX_NETWORK_CONFIG", it.absolutePath)
+                        }
                     }
                     cpb.start()
                 } catch (e: Throwable) {
@@ -914,6 +941,7 @@ class OryvexVpnService : VpnService() {
                 companionProcess = carrierProc
                 val cp = carrierProc
                 val carrierSignaled = java.util.concurrent.atomic.AtomicBoolean(false)
+                val carrierExited = java.util.concurrent.atomic.AtomicBoolean(false)
                 thread(name = "oryvex-astral-carrier-$run", isDaemon = true) {
                     try {
                         cp.inputStream.bufferedReader().forEachLine { line ->
@@ -923,10 +951,20 @@ class OryvexVpnService : VpnService() {
                             CoreBus.line(run, "[carrier] $line")
                         }
                     } catch (_: Throwable) {}
+                    carrierExited.set(true)
+                    if (!stopping && companionProcess === cp) {
+                        CoreBus.line(run, "[-] astral: outer carrier exited unexpectedly")
+                        main.post {
+                            val active = process
+                            if (active != null && !stopping && companionProcess === cp) {
+                                try { active.destroyForcibly() } catch (_: Throwable) {}
+                            }
+                        }
+                    }
                 }
                 val deadline = System.currentTimeMillis() + 90_000L
                 var carrierReady = false
-                while (System.currentTimeMillis() < deadline && !stopping) {
+                while (System.currentTimeMillis() < deadline && !stopping && !carrierExited.get()) {
                     if (carrierSignaled.get()) {
                         try {
                             java.net.Socket().use { s ->
@@ -953,10 +991,17 @@ class OryvexVpnService : VpnService() {
             }
 
             if (stopping) return@thread
+            val astralDataFolder = File(dataDir).apply { mkdirs() }
+            astralDataFolder.listFiles()?.forEach { f ->
+                if (f.isDirectory && f.name.startsWith("store-run-")) {
+                    runCatching { f.deleteRecursively() }
+                }
+            }
+            val astralRunStore = File(astralDataFolder, "store-run-$run").apply { mkdirs() }
             val aCmd = mutableListOf(
                 astralBin.absolutePath,
                 "--listen", "127.0.0.1:${req.socksPort}",
-                "--data-dir", dataDir
+                "--data-dir", astralRunStore.absolutePath
             )
             if (mode != "only" && carrierPort > 0) {
                 aCmd.add("--upstream")
@@ -968,7 +1013,14 @@ class OryvexVpnService : VpnService() {
             }
             CoreBus.line(run, "[*] astral: starting Astral Core (${country.ifEmpty { "Auto" }})")
             val proc = try {
-                ProcessBuilder(aCmd).redirectErrorStream(true).start()
+                val apb = ProcessBuilder(aCmd)
+                    .directory(astralRunStore)
+                    .redirectErrorStream(true)
+                apb.environment().apply {
+                    put("HOME", astralRunStore.absolutePath)
+                    put("TMPDIR", cacheDir.absolutePath)
+                }
+                apb.start()
             } catch (e: Throwable) {
                 try { carrierProc?.destroyForcibly() } catch (_: Throwable) {}
                 companionProcess = null
@@ -1035,7 +1087,15 @@ class OryvexVpnService : VpnService() {
         val cmd = mutableListOf(bin.absolutePath)
         cmd.addAll(cleanArgs)
         val proc = try {
-            ProcessBuilder(cmd).redirectErrorStream(true).start()
+            val xpb = ProcessBuilder(cmd)
+                .directory(filesDir)
+                .redirectErrorStream(true)
+            xpb.environment().apply {
+                put("HOME", filesDir.absolutePath)
+                put("TMPDIR", cacheDir.absolutePath)
+                put("XRAY_LOCATION_ASSET", filesDir.absolutePath)
+            }
+            xpb.start()
         } catch (e: Throwable) {
             CoreBus.line(run, "[-] xray: failed to launch (${e.message})")
             CoreBus.exit(run, 1)
@@ -1044,22 +1104,48 @@ class OryvexVpnService : VpnService() {
         }
         process = proc
         updateNotification("Xray · $serverName")
+        val xrayExited = java.util.concurrent.atomic.AtomicBoolean(false)
         thread(name = "oryvex-xray-$run", isDaemon = true) {
             try {
                 proc.inputStream.bufferedReader().forEachLine { line ->
                     CoreBus.line(run, line)
                 }
             } catch (_: Throwable) {}
+            xrayExited.set(true)
             val code = try { proc.waitFor() } catch (_: Throwable) { null }
             main.post { onCoreExit(proc, code) }
         }
-        schedule(700L) {
-            if (process === proc && !stopping) {
-                CoreBus.line(run, "[+] socks5 server listening on 127.0.0.1:${req.socksPort}")
-                CoreBus.line(run, "[+] xray is ready · $serverName")
-                onTunnelUp(proc)
-                if (apiPort != null && apiPort > 0) {
-                    startXrayStatsThread(run, proc, bin, apiPort)
+        thread(name = "oryvex-xray-probe-$run", isDaemon = true) {
+            val deadline = System.currentTimeMillis() + 15_000L
+            var ready = false
+            while (System.currentTimeMillis() < deadline && !stopping && !xrayExited.get()) {
+                try {
+                    java.net.Socket().use { s ->
+                        s.connect(InetSocketAddress("127.0.0.1", req.socksPort), 350)
+                    }
+                    ready = true
+                    break
+                } catch (_: Throwable) {
+                    try { Thread.sleep(200L) } catch (_: Throwable) {}
+                }
+            }
+            if (ready && !stopping && !xrayExited.get()) {
+                main.post {
+                    if (process === proc && !stopping) {
+                        CoreBus.line(run, "[+] socks5 server listening on 127.0.0.1:${req.socksPort}")
+                        CoreBus.line(run, "[+] xray is ready · $serverName")
+                        onTunnelUp(proc)
+                        if (apiPort != null && apiPort > 0) {
+                            startXrayStatsThread(run, proc, bin, apiPort)
+                        }
+                    }
+                }
+            } else if (!stopping && !xrayExited.get()) {
+                main.post {
+                    if (process === proc && !stopping) {
+                        CoreBus.line(run, "[-] xray: port 127.0.0.1:${req.socksPort} did not open in time")
+                        try { proc.destroyForcibly() } catch (_: Throwable) {}
+                    }
                 }
             }
         }

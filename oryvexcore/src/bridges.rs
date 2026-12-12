@@ -222,6 +222,17 @@ const PT_BINARIES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "liblyrebird.so",
+        &[
+            "obfs4",
+            "snowflake",
+            "webtunnel",
+            "meek_lite",
+            "obfs3",
+            "scramblesuit",
+        ],
+    ),
+    (
         "obfs4proxy",
         &["obfs4", "obfs3", "obfs2", "scramblesuit", "meek_lite"],
     ),

@@ -217,7 +217,9 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
           String extra = '';
           if (id == 'network_config' && decoded is Map<String, dynamic>) {
             final schema = decoded['schema'] ?? 1;
-            extra = ' · schema v$schema';
+            final masque = decoded['masque'];
+            final sniCount = masque is Map && masque['sni_list'] is List ? (masque['sni_list'] as List).length : 0;
+            extra = sniCount > 0 ? ' · schema v$schema · $sniCount SNIs' : ' · schema v$schema';
           }
           final kb = (reply.bodyBytes.length / 1024).toStringAsFixed(1);
           return _MirrorProbeItem(

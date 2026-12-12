@@ -722,12 +722,15 @@ try {
     final carrier = const <String>{'masque', 'wg', 'gool', 'mim'}.contains(settings.astralCarrier)
         ? settings.astralCarrier
         : 'masque';
-    final storeDir = Directory('${astralDir.path}${_sep}psiphon-store');
-    if (!await storeDir.exists()) await storeDir.create(recursive: true);
     try {
-      final lock = File('${storeDir.path}${_sep}psiphon.boltdb.lock');
-      if (lock.existsSync()) lock.deleteSync();
+      for (final ent in astralDir.listSync()) {
+        if (ent is Directory && ent.path.split(_sep).last.startsWith('store-run-')) {
+          try { ent.deleteSync(recursive: true); } catch (_) {}
+        }
+      }
     } catch (_) {}
+    final storeDir = Directory('${astralDir.path}${_sep}store-run-$run');
+    if (!await storeDir.exists()) await storeDir.create(recursive: true);
 
     final innerBindPort = (mode == 'chain')
         ? (await _pickRandomFreePort(avoid: <int>{settings.socksPort, settings.httpPort, settings.torPort}) ?? 18725)
@@ -980,23 +983,31 @@ try {
       }
       unawaited(carrierProc.stdin.close().catchError((_) {}));
       var carrierSignaled = false;
+      var carrierStreamsDone = 0;
       for (final st in [carrierProc.stdout, carrierProc.stderr]) {
         unawaited(
           st.transform(const Utf8Decoder(allowMalformed: true))
               .transform(const LineSplitter())
-              .listen((line) {
-            if (line.contains('listening on 127.0.0.1:$pickedPort')) {
-              carrierSignaled = true;
-            }
-            if (_latestRun == run) _events.add(LineEvent(run, '[carrier] $line'));
-          }).asFuture<void>().catchError((_) {}),
+              .listen(
+            (line) {
+              if (line.contains('listening on 127.0.0.1:$pickedPort')) {
+                carrierSignaled = true;
+              }
+              if (targetRun == _latestRun) _events.add(LineEvent(run, '[carrier] $line'));
+            },
+            onDone: () {
+              carrierStreamsDone++;
+            },
+          ).asFuture<void>().catchError((_) {
+            carrierStreamsDone++;
+          }),
         );
       }
 
-      // Wait up to 40s for the outer carrier to finish provisioning/connecting and open SOCKS5.
+      // Wait up to 90s for the outer carrier to finish provisioning/connecting and open SOCKS5.
       final deadline = DateTime.now().add(const Duration(seconds: 90));
       var carrierUp = false;
-      while (DateTime.now().isBefore(deadline) && targetRun == _latestRun) {
+      while (DateTime.now().isBefore(deadline) && targetRun == _latestRun && carrierStreamsDone < 2) {
         if (carrierSignaled) {
           try {
             final sock = await Socket.connect(
@@ -1026,12 +1037,21 @@ try {
       }
     }
 
+    try {
+      for (final ent in astralDir.listSync()) {
+        if (ent is Directory && ent.path.split(_sep).last.startsWith('store-run-')) {
+          try { ent.deleteSync(recursive: true); } catch (_) {}
+        }
+      }
+    } catch (_) {}
+    final astralRunDir = Directory('${astralDir.path}${_sep}store-run-$run');
+    if (!await astralRunDir.exists()) await astralRunDir.create(recursive: true);
     final astralArgs = <String>[
       '--listen', '$host:${settings.socksPort}',
       if (wantHttp) ...['--http-listen', '$host:${settings.httpPort}'],
       if (carrierPort != null) ...['--upstream', '127.0.0.1:$carrierPort'],
       if (region.isNotEmpty) ...['--country', region],
-      '--data-dir', astralDir.path,
+      '--data-dir', astralRunDir.path,
     ];
 
     final Process proc;
