@@ -220,6 +220,10 @@ class CoreController extends ChangeNotifier {
   bool _verifying = false;
   int? _coreVerifiedMs;
   int _consecutivePingFails = 0;
+  int _stallReconnects = 0;
+  static const int _maxStallReconnects = 3;
+  String? _connectedNetworkKey;
+  int _astralCarrierRotationOffset = 0;
 
   /// Cached count of Fox accounts and revision counter so the Connect button and FoxControls stay in sync.
   int? foxAccountCount;
@@ -795,6 +799,16 @@ class CoreController extends ChangeNotifier {
           _autoOrderForRun.insert(0, hint.protocol);
           _gui('[gui] smart memory (${hint.networkKey}): trying ${Choices.protocolLong(hint.protocol)} first');
         }
+        final demoted = await NetworkMemory.demotedProtocolsForCurrentNetwork()
+            .timeout(const Duration(seconds: 2), onTimeout: () => const <String>{});
+        if (demoted.isNotEmpty && _autoOrderForRun.length > 1) {
+          final healthy = _autoOrderForRun.where((p) => !demoted.contains(p)).toList();
+          final failed = _autoOrderForRun.where((p) => demoted.contains(p)).toList();
+          if (healthy.isNotEmpty && failed.isNotEmpty) {
+            _autoOrderForRun = <String>[...healthy, ...failed];
+            _gui('[gui] smart memory: demoted recently failed routes (${failed.map(Choices.protocolLong).join(', ')})');
+          }
+        }
       } catch (_) {}
       _gui('[gui] auto: will try ${_autoOrderForRun.map(Choices.protocolLong).join(', then ')}');
     }
@@ -814,7 +828,7 @@ class CoreController extends ChangeNotifier {
     if (s.astralOnly && s.astralCarrier == 'auto') {
       final remoteCarriers = NetworkConfigService.current.astralCarrierOrder;
       final carrierOrder = remoteCarriers.isNotEmpty ? remoteCarriers : AstralCatalog.autoCarrierOrder;
-      final idx = (connectAttempt > 0 ? connectAttempt - 1 : 0) % carrierOrder.length;
+      final idx = ((connectAttempt > 0 ? connectAttempt - 1 : 0) + _astralCarrierRotationOffset) % carrierOrder.length;
       final resolved = carrierOrder[idx];
       s.astralCarrier = resolved;
       activeAstralCarrier = resolved;
@@ -979,7 +993,11 @@ class CoreController extends ChangeNotifier {
     _switching = true;
     _attemptTimer?.cancel();
     _attemptTimer = null;
-    final from = Choices.protocolLong(activeProtocol ?? '');
+    final failedProto = activeProtocol ?? '';
+    if (failedProto.isNotEmpty) {
+      unawaited(NetworkMemory.recordFailure(protocol: failedProto));
+    }
+    final from = Choices.protocolLong(failedProto);
     final last = autoIndex + 1 >= _autoOrderForRun.length;
     // Whatever the dropped session still says no longer counts.
     _run = run + 1;
@@ -1185,7 +1203,7 @@ class CoreController extends ChangeNotifier {
   }
 
   /// The tunnel dropped by itself after it had been connected: try again, a few times.
-  void _scheduleReconnect() {
+  void _scheduleReconnect({bool fast = false}) {
     if (!settings.autoReconnect || _disposed || _reconnectTimer != null) return;
     if (_isFatalLocalError(lastError)) {
       _gui('[gui] auto reconnect skipped due to local port or configuration error');
@@ -1196,7 +1214,7 @@ class CoreController extends ChangeNotifier {
       return;
     }
     _reconnectTries++;
-    final wait = Duration(seconds: 2 * _reconnectTries + 1);
+    final wait = fast ? const Duration(seconds: 2) : Duration(seconds: 2 * _reconnectTries + 1);
     _gui('[gui] auto reconnect: try $_reconnectTries of $_maxReconnectTries in ${wait.inSeconds} s');
     _reconnectTimer = Timer(wait, () {
       _reconnectTimer = null;
@@ -1213,6 +1231,7 @@ class CoreController extends ChangeNotifier {
     _verifying = false;
     _coreVerifiedMs = null;
     _consecutivePingFails = 0;
+    _connectedNetworkKey = null;
     pingBusy = false;
     pingMs = null;
     pingSamples.clear();
@@ -1535,7 +1554,14 @@ class CoreController extends ChangeNotifier {
               ? 'The core stopped (exit code $code). Open Activity to see why.'
               : 'The core stopped unexpectedly. Open Activity to see why.';
         }
-        if (!wasStopping && (wasUp)) _scheduleReconnect();
+        if (!wasStopping && (wasUp)) {
+          final rotateAstral = settings.astralOnly && settings.astralCarrier == 'auto';
+          if (rotateAstral) {
+            _astralCarrierRotationOffset++;
+            _gui('[gui] astral: carrier dropped mid-session — rotating to next carrier');
+          }
+          _scheduleReconnect(fast: rotateAstral);
+        }
       case VpnEvent(:final up, :final error):
         vpnUp = up;
         plan.vpn(up);
@@ -1978,6 +2004,12 @@ class CoreController extends ChangeNotifier {
         _gui('[gui] connected: tunnel and proxy are up');
       }
       _openSession();
+      _stallReconnects = 0;
+      if (backend.platformLabel != 'test') {
+        unawaited(NetworkMemory.detectCurrentNetworkKey().then((k) {
+          if (_run == run && state == CoreState.connected) _connectedNetworkKey = k;
+        }));
+      }
       final connectedProto = activeProtocol ?? settings.protocol;
       if (connectedProto.isNotEmpty && connectedProto != 'auto') {
         unawaited(NetworkMemory.recordSuccess(protocol: connectedProto, pingMs: verifiedMs));
@@ -2008,12 +2040,42 @@ class CoreController extends ChangeNotifier {
         }
       }
     });
-    _pingTimer = Timer.periodic(const Duration(seconds: 12), (_) {
+    _pingTimer = Timer.periodic(const Duration(seconds: 12), (_) async {
       if (_run != run || state != CoreState.connected) {
         _pingTimer?.cancel();
         _pingTimer = null;
         return;
       }
+      // Lightweight local interface check (no external traffic) to catch Wi-Fi <-> 4G/5G
+      // or adapter changes on Windows/Android and verify/recover the tunnel immediately.
+      try {
+        final currentNet = await NetworkMemory.detectCurrentNetworkKey()
+            .timeout(const Duration(seconds: 2), onTimeout: () => null);
+        if (_run != run || state != CoreState.connected) return;
+        if (currentNet != null &&
+            _connectedNetworkKey != null &&
+            currentNet != _connectedNetworkKey) {
+          final prevNet = _connectedNetworkKey;
+          _connectedNetworkKey = currentNet;
+          _gui('[gui] network changed ($prevNet -> $currentNet) — verifying tunnel');
+          await measurePing();
+          if (_run == run &&
+              state == CoreState.connected &&
+              pingMs == null &&
+              settings.autoReconnect &&
+              !_switching) {
+            _gui('[gui] network switch broke active sockets — reconnecting immediately');
+            if (isAuto && _autoOrderForRun.length > 1) {
+              unawaited(_midSessionAutoFailover(run));
+            } else {
+              unawaited(reconnect());
+            }
+          }
+          return;
+        } else if (currentNet != null && _connectedNetworkKey == null) {
+          _connectedNetworkKey = currentNet;
+        }
+      } catch (_) {}
       if (!pingBusy) unawaited(measurePing());
     });
   }
@@ -2140,6 +2202,10 @@ class CoreController extends ChangeNotifier {
   /// Rotates to the next protocol in [_autoOrderForRun] when an active Auto tunnel stalls.
   Future<void> _midSessionAutoFailover(int run) async {
     if (_run != run || _switching || !isAuto || state != CoreState.connected) return;
+    final stalledProto = activeProtocol ?? '';
+    if (stalledProto.isNotEmpty) {
+      unawaited(NetworkMemory.recordFailure(protocol: stalledProto));
+    }
     _switching = true;
     _run = run + 1;
     state = CoreState.reconnecting;
@@ -2359,6 +2425,7 @@ class CoreController extends ChangeNotifier {
       if (_run == run && state == CoreState.connected) {
         if (measured != null) {
           _consecutivePingFails = 0;
+          _stallReconnects = 0;
           pingMs = measured;
           pingAt = DateTime.now();
           pingSamples.add(measured);
@@ -2378,6 +2445,14 @@ class CoreController extends ChangeNotifier {
                   settings.xrayProfiles.length > 1) {
                 _consecutivePingFails = 0;
                 _gui('[gui] smart failover: re-selecting fastest Xray server');
+                unawaited(reconnect());
+              } else if (_stallReconnects < _maxStallReconnects) {
+                _consecutivePingFails = 0;
+                _stallReconnects++;
+                if (settings.astralOnly && settings.astralCarrier == 'auto') {
+                  _astralCarrierRotationOffset++;
+                }
+                _gui('[gui] watchdog: silent tunnel stall detected — reconnecting (attempt $_stallReconnects/$_maxStallReconnects)');
                 unawaited(reconnect());
               }
             }

@@ -364,9 +364,9 @@ class _Hero extends StatelessWidget {
     } else if (s.dnsOnly) {
       route = c.routeLabel;
     } else if (s.foxOnly) {
-      route = 'Fox · Firefox Account VPN';
+      route = 'Fox · Firefox Account VPN · TCP-only';
     } else if (s.towixOnly) {
-      route = c.routeLabel;
+      route = '${c.routeLabel} · TCP-only';
     } else if (s.bypassOnly) {
       route = 'Bypass · direct, packets reshaped';
     } else {

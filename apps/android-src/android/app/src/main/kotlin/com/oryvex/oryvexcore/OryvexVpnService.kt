@@ -473,6 +473,10 @@ class OryvexVpnService : VpnService() {
                 current = network
                 try { setUnderlyingNetworks(arrayOf(network)) } catch (_: Throwable) {}
                 if (changed) {
+                    val activeRun = request?.runId ?: 0L
+                    if (activeRun > 0L) {
+                        CoreBus.line(activeRun, "[*] network changed; rebinding active tunnel")
+                    }
                     try {
                         proc.outputStream.write("NET-CHANGED\n".toByteArray())
                         proc.outputStream.flush()
@@ -1031,7 +1035,10 @@ class OryvexVpnService : VpnService() {
                 }
                 return@thread
             }
-            main.post { process = proc }
+            main.post {
+                process = proc
+                watchCoreNetwork(carrierProc ?: proc)
+            }
             var tunSignaled = false
             try {
                 proc.inputStream.bufferedReader().forEachLine { line ->

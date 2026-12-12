@@ -46,6 +46,11 @@ class NetworkMemory {
 
   static const _prefsKey = 'oryvexcore.network_memory.v1';
   static const _maxEntries = 32;
+  static const _failureCooldownMs = 30 * 60 * 1000; // 30 minutes
+
+  // In-memory per-network failure tracking: networkKey -> { protocol -> (count, lastFailMs) }
+  static final Map<String, Map<String, ({int count, int lastMs})>> _recentFailures =
+      <String, Map<String, ({int count, int lastMs})>>{};
 
   /// Detects a stable identifier for the current local network (Wi-Fi SSID on Windows,
   /// or local subnet fallback) without sending any external requests.
@@ -117,6 +122,7 @@ class NetworkMemory {
     if (key == null || key.isEmpty) return;
     try {
       final map = await loadAll();
+      _recentFailures[key]?.remove(protocol);
       map[key] = NetworkRouteHint(
         networkKey: key,
         protocol: protocol,
@@ -139,11 +145,60 @@ class NetworkMemory {
     } catch (_) {}
   }
 
+  /// Records that [protocol] failed or stalled on the current network so Auto
+  /// demotes it behind healthier routes for the next 30 minutes.
+  static Future<void> recordFailure({required String protocol}) async {
+    if (protocol.isEmpty || protocol == 'auto') return;
+    final key = await detectCurrentNetworkKey();
+    if (key == null || key.isEmpty) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final perNet = _recentFailures.putIfAbsent(
+      key,
+      () => <String, ({int count, int lastMs})>{},
+    );
+    final prev = perNet[protocol];
+    final freshCount = (prev != null && (now - prev.lastMs) < _failureCooldownMs)
+        ? prev.count + 1
+        : 1;
+    perNet[protocol] = (count: freshCount, lastMs: now);
+
+    // If the remembered top route failed twice on this network, clear it so
+    // Auto does not keep retrying a newly blocked route first.
+    if (freshCount >= 2) {
+      try {
+        final map = await loadAll();
+        if (map[key]?.protocol == protocol) {
+          map.remove(key);
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(
+            _prefsKey,
+            jsonEncode(<String, dynamic>{for (final e in map.entries) e.key: e.value.toJson()}),
+          );
+        }
+      } catch (_) {}
+    }
+  }
+
+  /// Returns protocols that recently failed on the current network (within 30 min).
+  static Future<Set<String>> demotedProtocolsForCurrentNetwork() async {
+    final key = await detectCurrentNetworkKey();
+    if (key == null) return const <String>{};
+    final perNet = _recentFailures[key];
+    if (perNet == null || perNet.isEmpty) return const <String>{};
+    final now = DateTime.now().millisecondsSinceEpoch;
+    perNet.removeWhere((_, v) => (now - v.lastMs) >= _failureCooldownMs);
+    return Set<String>.of(perNet.keys);
+  }
+
   /// Returns the remembered protocol hint for the current network, if any.
   static Future<NetworkRouteHint?> hintForCurrentNetwork() async {
     final key = await detectCurrentNetworkKey();
     if (key == null) return null;
     final map = await loadAll();
-    return map[key];
+    final hint = map[key];
+    if (hint == null) return null;
+    final demoted = await demotedProtocolsForCurrentNetwork();
+    if (demoted.contains(hint.protocol)) return null;
+    return hint;
   }
 }
