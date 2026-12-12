@@ -349,11 +349,10 @@ try {
     if (Platform.isWindows && _current == null) await _reclaimStaleOryvexProcesses();
     if (targetRun != _latestRun) return;
     try {
-      final cfgDir = await _configDir();
       await NetworkConfigService.syncMirrorFirst(
-        cachePath: '${cfgDir.path}${_sep}network-config.json',
+        cachePath: '$dataDir${_sep}network-config.json',
         timeout: const Duration(seconds: 4),
-        log: (m) => _emit(run, m),
+        log: (m) => _events.add(LineEvent(run, m)),
       );
     } catch (_) {}
     if (targetRun != _latestRun) return;
@@ -775,8 +774,8 @@ try {
       'AETHER_PSIPHON_DIR': storeDir.path,
       'NO_COLOR': '1',
       'RUST_LOG_STYLE': 'never',
-      if (File('${dir.path}${_sep}network-config.json').existsSync())
-        'ORYVEX_NETWORK_CONFIG': '${dir.path}${_sep}network-config.json',
+      if (File('$dataDir${_sep}network-config.json').existsSync())
+        'ORYVEX_NETWORK_CONFIG': '$dataDir${_sep}network-config.json',
     };
 
     final Process proc;

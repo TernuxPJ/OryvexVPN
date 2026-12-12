@@ -77,28 +77,6 @@ class _TimeSample {
 class NetworkDoctor {
   NetworkDoctor._();
 
-  /// Domestic Iran + Global HTTP/HTTPS endpoints that return an authoritative
-  /// RFC 7231 `Date` response header (checked concurrently in batches so
-  /// filtered ISPs never block clock verification).
-  static final List<(String, Uri)> _httpTimeSources = <(String, Uri)>[
-    ('oryvex.top', Uri.https('oryvex.top', '/')),
-    ('aparat.com (IR)', Uri.https('www.aparat.com', '/')),
-    ('digikala.com (IR)', Uri.https('www.digikala.com', '/')),
-    ('time.ir (IR)', Uri.https('www.time.ir', '/')),
-    ('Cloudflare', Uri.https('cp.cloudflare.com', '/generate_204')),
-    ('Google', Uri.https('connectivitycheck.gstatic.com', '/generate_204')),
-    ('Microsoft', Uri.http('www.msftconnecttest.com', '/connecttest.txt')),
-    ('Apple', Uri.http('captive.apple.com', '/hotspot-detect.html')),
-  ];
-
-  /// Raw UDP NTP servers (port 123, RFC 5905) — bypasses TLS/SNI filtering and
-  /// still works even when the device clock is off by years.
-  static const List<String> _ntpHosts = <String>[
-    'ir.pool.ntp.org',
-    'time.cloudflare.com',
-    'time.windows.com',
-    'pool.ntp.org',
-  ];
 
   /// Runs all diagnostic checks for the current OryvexVPN environment.
   static Future<List<DoctorCheckItem>> runDiagnostics(CoreController controller) async {

@@ -324,7 +324,7 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
         OxToast.show(
           context,
           'Mirror unreachable — using built-in / cached config.',
-          kind: OxToastKind.warning,
+          kind: OxToastKind.warn,
         );
       }
       setState(() {});
@@ -480,7 +480,7 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
                                       '${item.target}  ·  ${item.detail}',
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: Ox.mono(11, color: Ox.muted),
+                                      style: Ox.code(11, color: Ox.muted),
                                     ),
                                   ],
                                 ),
@@ -489,7 +489,7 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
                                 const SizedBox(width: 8),
                                 Text(
                                   '${item.latencyMs} ms',
-                                  style: Ox.mono(11.5, color: color),
+                                  style: Ox.code(11.5, color: color),
                                 ),
                               ],
                             ],
