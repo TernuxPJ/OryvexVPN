@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'controller.dart';
 import 'history.dart';
+import 'network_config_service.dart';
 import 'internet_check.dart';
 import 'port_conflict.dart';
 import 'ports.dart';
@@ -249,8 +250,8 @@ class NetworkDoctor {
   static Future<_TimeSample?> _fetchAuthoritativeUtcTime() async {
     final completer = Completer<_TimeSample?>();
     final tasks = <Future<_TimeSample?>>[
-      for (final src in _httpTimeSources) _fetchHttpDate(src.$1, src.$2),
-      for (final host in _ntpHosts) _fetchNtpTime(host),
+      for (final src in NetworkConfigService.current.httpTimeSources) _fetchHttpDate(src.$1, src.$2),
+      for (final host in NetworkConfigService.current.ntpServers) _fetchNtpTime(host),
     ];
     var remaining = tasks.length;
     for (final t in tasks) {

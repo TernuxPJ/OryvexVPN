@@ -18,6 +18,7 @@ pub mod lastconn;
 pub mod masque;
 pub mod masque_h2;
 pub mod netstack;
+pub mod network_config;
 pub mod noize;
 pub mod prober;
 pub mod quic;
@@ -1232,7 +1233,7 @@ async fn select_peer(identity: &account::Identity, protocol: Protocol) -> Result
                 key_pem: std::sync::Arc::from(identity.key_pem.clone()),
                 ech_config_list: None,
                 noize: noize_config(),
-                ports: prober::MASQUE_PORTS.to_vec(),
+                ports: prober::masque_ports().to_vec(),
                 ip,
                 local_ipv4: parse_local_v4(&identity.ipv4),
             };
@@ -1268,7 +1269,7 @@ async fn select_wg_peers(
     let private_key = identity.private_key_bytes()?;
     let peer_public = identity.peer_public_key_bytes()?;
 
-    let ports = wireguard::WG_PORTS.to_vec();
+    let ports = wireguard::wg_ports().to_vec();
     let excluded: HashSet<SocketAddr> = avoid
         .iter()
         .flat_map(|address| {
@@ -1390,7 +1391,7 @@ async fn hunt_masque_peer(
         key_pem: std::sync::Arc::from(identity.key_pem.clone()),
         ech_config_list: tls::session_ech().map(std::sync::Arc::from),
         noize: noize_config(),
-        ports: prober::MASQUE_PORTS.to_vec(),
+        ports: prober::masque_ports().to_vec(),
         ip,
         local_ipv4: parse_local_v4(&identity.ipv4),
     };
@@ -2364,7 +2365,7 @@ async fn hunt_wg_peer_with_profile(
             .parse()
             .map_err(|_| OryvexCoreError::Other("invalid ipv4".into()))?,
         oryvexnoize: profile,
-        ports: wireguard::WG_PORTS.to_vec(),
+        ports: wireguard::wg_ports().to_vec(),
         ip,
         excluded: excluded.clone(),
     };

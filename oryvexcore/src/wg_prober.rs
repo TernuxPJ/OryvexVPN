@@ -387,7 +387,7 @@ fn build_wg_candidates(
     }
 
     if ip.want_v6() {
-        for s in wireguard::WG_SEEDS_V6 {
+        for s in wireguard::wg_seeds_v6() {
             if let Ok(a) = s.parse::<Ipv6Addr>() {
                 anchors.push(IpAddr::V6(a));
             }

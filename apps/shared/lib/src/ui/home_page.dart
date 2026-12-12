@@ -27,6 +27,7 @@ import 'widgets/xray_controls.dart';
 import 'widgets/astral_controls.dart';
 import 'widgets/fox_controls.dart';
 import 'widgets/lan_share_modal.dart';
+import 'widgets/mirror_test_modal.dart';
 import 'widgets/network_doctor_modal.dart';
 import 'widgets/astral_relay_card.dart';
 import 'widgets/towix_relay_card.dart';
@@ -1269,6 +1270,37 @@ class _DashboardRightExtras extends StatelessWidget {
                         Flexible(
                           child: Text(
                             'Share on LAN',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Ox.body(13, weight: FontWeight.w600, color: Ox.text),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Pressable(
+                  onTap: () => unawaited(showMirrorTestModal(context, c)),
+                  semanticLabel: 'Test Mirror Endpoints',
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: Ox.field,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Ox.hairline),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.cloud_sync_rounded, size: 17, color: Ox.link),
+                        const SizedBox(width: 7),
+                        Flexible(
+                          child: Text(
+                            'Mirror Test',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Ox.body(13, weight: FontWeight.w600, color: Ox.text),

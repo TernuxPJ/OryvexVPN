@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'args.dart';
 import 'backend.dart';
+import 'network_config_service.dart';
 import 'controller.dart';
 import 'dns_engine.dart';
 import 'xray_engine.dart';
@@ -347,6 +348,15 @@ try {
   Future<void> _startSerialized(CoreSettings settings, int run, int targetRun) async {
     if (Platform.isWindows && _current == null) await _reclaimStaleOryvexProcesses();
     if (targetRun != _latestRun) return;
+    try {
+      final cfgDir = await _configDir();
+      await NetworkConfigService.syncMirrorFirst(
+        cachePath: '${cfgDir.path}${_sep}network-config.json',
+        timeout: const Duration(seconds: 4),
+        log: (m) => _emit(run, m),
+      );
+    } catch (_) {}
+    if (targetRun != _latestRun) return;
     if (settings.xrayOnly) {
       final old = _current;
       if (old != null && old.alive) await _stopSession(old);
@@ -405,6 +415,7 @@ try {
       android: false,
     );
 
+    final netCfgPath = '${dir.path}${_sep}network-config.json';
     final Process proc;
     try {
       proc = await Process.start(
@@ -414,6 +425,8 @@ try {
         environment: <String, String>{
           'RUST_LOG_STYLE': 'never',
           'NO_COLOR': '1',
+          if (File(netCfgPath).existsSync())
+            'ORYVEX_NETWORK_CONFIG': netCfgPath,
           if (Directory('${File(coreExe).parent.path}${_sep}towix-cache').existsSync())
             'ORYVEX_TOWIX_SEED_CACHE': '${File(coreExe).parent.path}${_sep}towix-cache',
         },
@@ -762,6 +775,8 @@ try {
       'AETHER_PSIPHON_DIR': storeDir.path,
       'NO_COLOR': '1',
       'RUST_LOG_STYLE': 'never',
+      if (File('${dir.path}${_sep}network-config.json').existsSync())
+        'ORYVEX_NETWORK_CONFIG': '${dir.path}${_sep}network-config.json',
     };
 
     final Process proc;
@@ -953,7 +968,12 @@ try {
           coreExe,
           carrierArgs,
           workingDirectory: dir.path,
-          environment: const <String, String>{'RUST_LOG_STYLE': 'never', 'NO_COLOR': '1'},
+          environment: <String, String>{
+            'RUST_LOG_STYLE': 'never',
+            'NO_COLOR': '1',
+            if (File('${dir.path}${_sep}network-config.json').existsSync())
+              'ORYVEX_NETWORK_CONFIG': '${dir.path}${_sep}network-config.json',
+          },
           mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
         );
       } on ProcessException catch (e) {
@@ -1376,8 +1396,9 @@ try {
           _emitDns(run, '[+] dns race: ${r.server.name} (${r.server.ip}) · ${r.medianMs} ms ($pct%)');
         }
       } else if (primary.isEmpty) {
-        primary = DirectDnsEngine.defaults.first.ip;
-        secondary = DirectDnsEngine.defaults[1].ip;
+        final dnsList = DirectDnsEngine.effectiveDefaults();
+        primary = dnsList.first.ip;
+        secondary = dnsList.length > 1 ? dnsList[1].ip : dnsList.first.ip;
         _emitDns(run, '[-] dns race: no resolver answered; falling back to $primary / $secondary');
       }
     } else {

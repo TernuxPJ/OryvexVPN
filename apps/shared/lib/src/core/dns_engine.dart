@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'network_config_service.dart';
+
 /// Category of a Direct/DNS resolver (ported from Blackdey GameDns).
 enum DnsCategory {
   gamingIr('Gaming (IR)'),
@@ -82,6 +84,20 @@ class DirectDnsEngine {
     DnsServerEntry(ip: '8.8.8.8', name: 'Google', category: DnsCategory.publicGlobal),
     DnsServerEntry(ip: '9.9.9.9', name: 'Quad9', category: DnsCategory.publicGlobal),
   ];
+
+  /// Returns DNS presets from mirror when available, falling back to built-in [defaults].
+  static List<DnsServerEntry> effectiveDefaults() {
+    final remote = NetworkConfigService.current.antiSanctionDns;
+    if (remote.isEmpty) return defaults;
+    return remote.map((r) {
+      final cat = switch (r.category) {
+        'gamingIr' => DnsCategory.gamingIr,
+        'bypassIr' => DnsCategory.bypassIr,
+        _ => DnsCategory.publicGlobal,
+      };
+      return DnsServerEntry(ip: r.ip, name: r.name, category: cat);
+    }).toList(growable: false);
+  }
 
   static const List<String> defaultDomains = <String>[
     'api.steampowered.com',

@@ -1,0 +1,576 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'repo_fetch.dart';
+
+/// Tracks where the active [NetworkConfigSnapshot] came from so callers can
+/// self-heal (e.g., retry fetching from mirror through the active VPN tunnel
+/// when the mirror was blocked prior to connect).
+enum NetworkConfigSource {
+  mirror,
+  cache,
+  builtin,
+}
+
+/// A single DNS resolver preset loaded from mirror or built-in defaults.
+class RemoteDnsPreset {
+  const RemoteDnsPreset({
+    required this.ip,
+    required this.name,
+    required this.category,
+  });
+
+  final String ip;
+  final String name;
+  final String category;
+}
+
+/// Remote-configurable endpoints, ports, routing priorities, DNS presets, and
+/// connectivity test URLs fetched from `mirror/network-config.json` (primary
+/// `oryvex.top` with automatic failover to `TernuxPJ/OryvexVirtualVP`).
+///
+/// Resolution order on every connect:
+/// 1. **Mirror first** (bounded timeout so blocked networks never hang).
+/// 2. **Last good disk cache** (if mirror is unreachable or timed out).
+/// 3. **Compiled-in built-in defaults** (if neither mirror nor cache is available,
+///    or per-field whenever an individual key is missing/invalid in mirror JSON).
+class NetworkConfigSnapshot {
+  const NetworkConfigSnapshot({
+    required this.schemaVersion,
+    required this.probeUrls,
+    required this.tcpProbes,
+    required this.tunnelProbes,
+    required this.torTunnelProbes,
+    required this.ipLookupUrls,
+    required this.ntpServers,
+    required this.httpTimeSources,
+    required this.dohServers,
+    required this.odohTarget,
+    required this.odohRelay,
+    required this.antiSanctionDns,
+    required this.veyloBlocklistUrls,
+    required this.autoOrder,
+    required this.astralCarrierOrder,
+    required this.ttlHours,
+    this.cachedFilePath,
+  });
+
+  final int schemaVersion;
+  final List<Uri> probeUrls;
+  final List<(String, int)> tcpProbes;
+  final List<(String, String)> tunnelProbes;
+  final List<(String, String)> torTunnelProbes;
+  final List<String> ipLookupUrls;
+  final List<String> ntpServers;
+  final List<(String, Uri)> httpTimeSources;
+  final List<String> dohServers;
+  final String odohTarget;
+  final String odohRelay;
+  final List<RemoteDnsPreset> antiSanctionDns;
+  final Map<String, String> veyloBlocklistUrls;
+  final List<String> autoOrder;
+  final List<String> astralCarrierOrder;
+  final int ttlHours;
+  final String? cachedFilePath;
+
+  static const Set<String> _validAutoProtocols = <String>{'wg', 'masque', 'mim', 'gool'};
+  static const Set<String> _validAstralCarriers = <String>{'masque', 'wg', 'gool', 'mim'};
+
+  /// Complete compiled-in built-in configuration used when mirror & cache are
+  /// unavailable, and as per-field fallback when mirror JSON omits a section.
+  static final NetworkConfigSnapshot defaults = NetworkConfigSnapshot(
+    schemaVersion: 2,
+    probeUrls: <Uri>[
+      Uri.https('cp.cloudflare.com', '/generate_204'),
+      Uri.https('connectivitycheck.gstatic.com', '/generate_204'),
+      Uri.https('www.google.com', '/generate_204'),
+    ],
+    tcpProbes: const <(String, int)>[
+      ('1.1.1.1', 443),
+      ('8.8.8.8', 443),
+      ('9.9.9.9', 443),
+    ],
+    tunnelProbes: const <(String, String)>[
+      ('connectivitycheck.gstatic.com', '/generate_204'),
+      ('detectportal.firefox.com', '/canonical.html'),
+      ('cp.cloudflare.com', '/generate_204'),
+      ('www.gstatic.com', '/generate_204'),
+      ('example.com', '/'),
+      ('clients3.google.com', '/generate_204'),
+    ],
+    torTunnelProbes: const <(String, String)>[
+      ('detectportal.firefox.com', '/canonical.html'),
+      ('example.com', '/'),
+      ('cp.cloudflare.com', '/generate_204'),
+      ('connectivitycheck.gstatic.com', '/generate_204'),
+      ('www.gstatic.com', '/generate_204'),
+    ],
+    ipLookupUrls: const <String>[
+      'https://myip.oryvex.top/api/ip',
+      'https://myip.oryvex.top/json',
+      'http://ip-api.com/json/?fields=query,country,countryCode,city',
+    ],
+    ntpServers: const <String>[
+      'ir.pool.ntp.org',
+      'time.cloudflare.com',
+      'time.windows.com',
+      'pool.ntp.org',
+    ],
+    httpTimeSources: <(String, Uri)>[
+      ('oryvex.top', Uri.https('oryvex.top', '/')),
+      ('aparat.com (IR)', Uri.https('www.aparat.com', '/')),
+      ('digikala.com (IR)', Uri.https('www.digikala.com', '/')),
+      ('time.ir (IR)', Uri.https('www.time.ir', '/')),
+      ('Cloudflare', Uri.https('cp.cloudflare.com', '/generate_204')),
+      ('Google', Uri.https('connectivitycheck.gstatic.com', '/generate_204')),
+      ('Microsoft', Uri.http('www.msftconnecttest.com', '/connecttest.txt')),
+      ('Apple', Uri.http('captive.apple.com', '/hotspot-detect.html')),
+    ],
+    dohServers: const <String>[
+      'https://cloudflare-dns.com/dns-query',
+      'https://dns.google/dns-query',
+      'https://dns.quad9.net/dns-query',
+      'https://dns.adguard-dns.com/dns-query',
+      'https://sky.rethinkdns.com/dns-query',
+      'https://max.rethinkdns.com/dns-query',
+    ],
+    odohTarget: 'https://odoh.cloudflare-dns.com/dns-query',
+    odohRelay: 'https://odoh1.surfdomeinen.nl/proxy',
+    antiSanctionDns: const <RemoteDnsPreset>[
+      RemoteDnsPreset(ip: '10.202.10.10', name: 'Radar Game', category: 'gamingIr'),
+      RemoteDnsPreset(ip: '10.202.10.11', name: 'Radar Game 2', category: 'gamingIr'),
+      RemoteDnsPreset(ip: '78.157.42.100', name: 'Electro', category: 'gamingIr'),
+      RemoteDnsPreset(ip: '78.157.42.101', name: 'Electro 2', category: 'gamingIr'),
+      RemoteDnsPreset(ip: '178.22.122.100', name: 'Shecan', category: 'bypassIr'),
+      RemoteDnsPreset(ip: '185.51.200.2', name: 'Shecan 2', category: 'bypassIr'),
+      RemoteDnsPreset(ip: '10.202.10.202', name: '403.online', category: 'bypassIr'),
+      RemoteDnsPreset(ip: '10.202.10.102', name: '403.online 2', category: 'bypassIr'),
+      RemoteDnsPreset(ip: '185.55.226.26', name: 'Begzar', category: 'bypassIr'),
+      RemoteDnsPreset(ip: '185.55.225.25', name: 'Begzar 2', category: 'bypassIr'),
+      RemoteDnsPreset(ip: '1.1.1.1', name: 'Cloudflare', category: 'publicGlobal'),
+      RemoteDnsPreset(ip: '8.8.8.8', name: 'Google', category: 'publicGlobal'),
+      RemoteDnsPreset(ip: '9.9.9.9', name: 'Quad9', category: 'publicGlobal'),
+    ],
+    veyloBlocklistUrls: const <String, String>{
+      'oisd_ads': 'https://small.oisd.nl/domainswild2',
+      'hagezi_multi': 'https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0',
+      'malware_phishing': 'https://urlhaus.abuse.ch/downloads/hostfile/',
+      'telemetry': 'https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0',
+    },
+    autoOrder: const <String>['wg', 'masque', 'mim', 'gool'],
+    astralCarrierOrder: const <String>['masque', 'wg', 'gool', 'mim'],
+    ttlHours: 6,
+  );
+
+  static NetworkConfigSnapshot? tryParse(String raw, {String? cachedFilePath}) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return null;
+      final schemaRaw = decoded['schema'];
+      final schemaVersion = schemaRaw is int && schemaRaw >= 1 ? schemaRaw : 1;
+      final ttlRaw = decoded['ttl_hours'];
+      final ttlHours = ttlRaw is int && ttlRaw >= 1 && ttlRaw <= 168 ? ttlRaw : 6;
+
+      final tests = decoded['connectivity_tests'];
+      final dns = decoded['dns'];
+      final routing = decoded['routing'];
+
+      List<Uri> probeUrls = defaults.probeUrls;
+      List<(String, int)> tcpProbes = defaults.tcpProbes;
+      List<(String, String)> tunnelProbes = defaults.tunnelProbes;
+      List<(String, String)> torTunnelProbes = defaults.torTunnelProbes;
+      List<String> ipLookupUrls = defaults.ipLookupUrls;
+      List<String> ntpServers = defaults.ntpServers;
+      List<(String, Uri)> httpTimeSources = defaults.httpTimeSources;
+      List<String> dohServers = defaults.dohServers;
+      String odohTarget = defaults.odohTarget;
+      String odohRelay = defaults.odohRelay;
+      List<RemoteDnsPreset> antiSanctionDns = defaults.antiSanctionDns;
+      Map<String, String> veyloBlocklistUrls = defaults.veyloBlocklistUrls;
+      List<String> autoOrder = defaults.autoOrder;
+      List<String> astralCarrierOrder = defaults.astralCarrierOrder;
+
+      if (tests is Map<String, dynamic>) {
+        final parsedProbes = _parseUris(tests['probe_urls']);
+        if (parsedProbes.isNotEmpty) probeUrls = parsedProbes;
+
+        final parsedTcp = _parseTcpProbes(tests['tcp_probes']);
+        if (parsedTcp.isNotEmpty) tcpProbes = parsedTcp;
+
+        final parsedTunnel = _parseHostPaths(tests['tunnel_probes']);
+        if (parsedTunnel.isNotEmpty) tunnelProbes = parsedTunnel;
+
+        final parsedTor = _parseHostPaths(tests['tor_tunnel_probes']);
+        if (parsedTor.isNotEmpty) torTunnelProbes = parsedTor;
+
+        final parsedIp = _parseHttpStrings(tests['ip_lookup_urls']);
+        if (parsedIp.isNotEmpty) ipLookupUrls = parsedIp;
+
+        final parsedNtp = _parseStrings(tests['ntp_servers']);
+        if (parsedNtp.isNotEmpty) ntpServers = parsedNtp;
+
+        final parsedTime = _parseTimeSources(tests['http_time_sources']);
+        if (parsedTime.isNotEmpty) httpTimeSources = parsedTime;
+      }
+
+      if (dns is Map<String, dynamic>) {
+        final parsedDoh = _parseHttpsStrings(dns['doh_servers']);
+        if (parsedDoh.isNotEmpty) dohServers = parsedDoh;
+
+        final rawOdohTarget = dns['odoh_target'];
+        if (rawOdohTarget is String && rawOdohTarget.trim().startsWith('https://')) {
+          odohTarget = rawOdohTarget.trim();
+        }
+        final rawOdohRelay = dns['odoh_relay'];
+        if (rawOdohRelay is String && rawOdohRelay.trim().startsWith('https://')) {
+          odohRelay = rawOdohRelay.trim();
+        }
+
+        final parsedDnsPresets = _parseDnsPresets(dns['anti_sanction_dns']);
+        if (parsedDnsPresets.isNotEmpty) antiSanctionDns = parsedDnsPresets;
+
+        final parsedVeylo = _parseStringMap(dns['veylo_blocklist_urls']);
+        if (parsedVeylo.isNotEmpty) {
+          veyloBlocklistUrls = <String, String>{
+            ...defaults.veyloBlocklistUrls,
+            ...parsedVeylo,
+          };
+        }
+      }
+
+      if (routing is Map<String, dynamic>) {
+        final parsedAuto = _parseFilteredStrings(routing['auto_order'], _validAutoProtocols);
+        if (parsedAuto.isNotEmpty) autoOrder = parsedAuto;
+
+        final parsedAstral = _parseFilteredStrings(routing['astral_carrier_order'], _validAstralCarriers);
+        if (parsedAstral.isNotEmpty) astralCarrierOrder = parsedAstral;
+      }
+
+      return NetworkConfigSnapshot(
+        schemaVersion: schemaVersion,
+        probeUrls: probeUrls,
+        tcpProbes: tcpProbes,
+        tunnelProbes: tunnelProbes,
+        torTunnelProbes: torTunnelProbes,
+        ipLookupUrls: ipLookupUrls,
+        ntpServers: ntpServers,
+        httpTimeSources: httpTimeSources,
+        dohServers: dohServers,
+        odohTarget: odohTarget,
+        odohRelay: odohRelay,
+        antiSanctionDns: antiSanctionDns,
+        veyloBlocklistUrls: veyloBlocklistUrls,
+        autoOrder: autoOrder,
+        astralCarrierOrder: astralCarrierOrder,
+        ttlHours: ttlHours,
+        cachedFilePath: cachedFilePath,
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  static List<String> _parseStrings(Object? raw) {
+    if (raw is! List) return const <String>[];
+    final out = <String>[];
+    for (final item in raw) {
+      if (item is String && item.trim().isNotEmpty) {
+        out.add(item.trim());
+      }
+    }
+    return out;
+  }
+
+  static List<String> _parseFilteredStrings(Object? raw, Set<String> allowed) {
+    final out = <String>[];
+    final seen = <String>{};
+    for (final s in _parseStrings(raw)) {
+      final key = s.toLowerCase();
+      if (allowed.contains(key) && seen.add(key)) {
+        out.add(key);
+      }
+    }
+    return out;
+  }
+
+  static List<String> _parseHttpStrings(Object? raw) {
+    final out = <String>[];
+    for (final s in _parseStrings(raw)) {
+      final uri = Uri.tryParse(s);
+      if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http') && uri.host.isNotEmpty) {
+        out.add(s);
+      }
+    }
+    return out;
+  }
+
+  static List<String> _parseHttpsStrings(Object? raw) {
+    final out = <String>[];
+    for (final s in _parseStrings(raw)) {
+      final uri = Uri.tryParse(s);
+      if (uri != null && uri.scheme == 'https' && uri.host.isNotEmpty) {
+        out.add(s);
+      }
+    }
+    return out;
+  }
+
+  static List<Uri> _parseUris(Object? raw) {
+    final out = <Uri>[];
+    for (final s in _parseStrings(raw)) {
+      final uri = Uri.tryParse(s);
+      if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http') && uri.host.isNotEmpty) {
+        out.add(uri);
+      }
+    }
+    return out;
+  }
+
+  static List<(String, int)> _parseTcpProbes(Object? raw) {
+    final out = <(String, int)>[];
+    for (final s in _parseStrings(raw)) {
+      final idx = s.lastIndexOf(':');
+      if (idx <= 0 || idx >= s.length - 1) continue;
+      final host = s.substring(0, idx).trim();
+      final port = int.tryParse(s.substring(idx + 1).trim());
+      if (host.isNotEmpty && port != null && port > 0 && port <= 65535) {
+        out.add((host, port));
+      }
+    }
+    return out;
+  }
+
+  static List<(String, String)> _parseHostPaths(Object? raw) {
+    final out = <(String, String)>[];
+    for (final uri in _parseUris(raw)) {
+      final path = uri.path.isEmpty ? '/' : (uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path);
+      out.add((uri.host, path));
+    }
+    return out;
+  }
+
+  static List<(String, Uri)> _parseTimeSources(Object? raw) {
+    if (raw is! List) return const <(String, Uri)>[];
+    final out = <(String, Uri)>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final label = item['label'];
+      final url = item['url'];
+      if (label is! String || url is! String) continue;
+      final uri = Uri.tryParse(url.trim());
+      if (label.trim().isNotEmpty &&
+          uri != null &&
+          (uri.scheme == 'https' || uri.scheme == 'http') &&
+          uri.host.isNotEmpty) {
+        out.add((label.trim(), uri));
+      }
+    }
+    return out;
+  }
+
+  static List<RemoteDnsPreset> _parseDnsPresets(Object? raw) {
+    if (raw is! List) return const <RemoteDnsPreset>[];
+    final out = <RemoteDnsPreset>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final ip = item['ip'];
+      final name = item['name'];
+      final category = item['category'];
+      if (ip is! String || name is! String || category is! String) continue;
+      final trimmedIp = ip.trim();
+      final trimmedName = name.trim();
+      final trimmedCat = category.trim();
+      if (trimmedIp.isNotEmpty && trimmedName.isNotEmpty && trimmedCat.isNotEmpty) {
+        out.add(RemoteDnsPreset(ip: trimmedIp, name: trimmedName, category: trimmedCat));
+      }
+    }
+    return out;
+  }
+
+  static Map<String, String> _parseStringMap(Object? raw) {
+    if (raw is! Map) return const <String, String>{};
+    final out = <String, String>{};
+    raw.forEach((k, v) {
+      if (k is String && v is String) {
+        final key = k.trim();
+        final val = v.trim();
+        final uri = Uri.tryParse(val);
+        if (key.isNotEmpty &&
+            uri != null &&
+            (uri.scheme == 'https' || uri.scheme == 'http') &&
+            uri.host.isNotEmpty) {
+          out[key] = val;
+        }
+      }
+    });
+    return out;
+  }
+}
+
+class NetworkConfigService {
+  NetworkConfigService._();
+
+  static NetworkConfigSnapshot _current = NetworkConfigSnapshot.defaults;
+  static NetworkConfigSource _source = NetworkConfigSource.builtin;
+  static String? _cachePath;
+  static DateTime? _lastFetchedAt;
+  static Future<bool>? _inFlight;
+
+  static NetworkConfigSnapshot get current => _current;
+  static NetworkConfigSource get source => _source;
+  static String? get cachePath => _cachePath;
+
+  /// **Mirror-first** loader called before starting a VPN session:
+  /// 1. If already synced from mirror within [ttlHours] (and not [force]),
+  ///    returns immediately with zero network delay.
+  /// 2. Otherwise actively awaits fetching `mirror/network-config.json` from
+  ///    mirror (primary `oryvex.top` -> `OryvexVirtualVP`) bounded by [timeout].
+  ///    If it succeeds, saves atomically to [cachePath] and continues with it.
+  /// 3. If mirror is unreachable or times out, falls back to the last valid
+  ///    cached `network-config.json` on disk (if present).
+  /// 4. If neither mirror nor cache is available, falls back cleanly to the
+  ///    complete compiled-in built-in defaults (`NetworkConfigSnapshot.defaults`).
+  static Future<NetworkConfigSource> syncMirrorFirst({
+    required String cachePath,
+    int? socksPort,
+    Duration timeout = const Duration(seconds: 4),
+    bool force = false,
+    void Function(String line)? log,
+  }) async {
+    _cachePath = cachePath;
+
+    // Fast path: already synced live from mirror within TTL.
+    if (!force &&
+        _source == NetworkConfigSource.mirror &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < Duration(hours: _current.ttlHours)) {
+      return _source;
+    }
+
+    // 1. Try mirror first (bounded timeout so censored/offline networks never hang).
+    bool fetchedFromMirror = false;
+    try {
+      fetchedFromMirror = await refreshInBackground(
+        cachePath: cachePath,
+        socksPort: socksPort,
+        force: force,
+      ).timeout(timeout, onTimeout: () => false);
+    } on Object {
+      fetchedFromMirror = false;
+    }
+
+    if (fetchedFromMirror && _source == NetworkConfigSource.mirror) {
+      log?.call('[gui] network config loaded from mirror (v${_current.schemaVersion})');
+      return _source;
+    }
+
+    // 2. Fallback to last good disk cache if available.
+    final loadedCache = await _tryLoadDiskCache(cachePath);
+    if (loadedCache) {
+      log?.call('[gui] mirror unreachable — using cached network config (v${_current.schemaVersion})');
+      return _source;
+    }
+
+    // 3. Final fallback: compiled-in built-in defaults.
+    _current = NetworkConfigSnapshot.defaults;
+    _source = NetworkConfigSource.builtin;
+    log?.call('[gui] mirror unreachable — using built-in network config');
+    return _source;
+  }
+
+  /// Non-blocking startup loader: loads valid disk cache immediately and kicks
+  /// off a background mirror refresh when missing or stale.
+  static Future<void> ensureLoaded({required String cachePath, int? socksPort}) async {
+    _cachePath = cachePath;
+    final loadedCache = await _tryLoadDiskCache(cachePath);
+    if (loadedCache && _lastFetchedAt != null) {
+      final age = DateTime.now().difference(_lastFetchedAt!);
+      if (age < Duration(hours: _current.ttlHours)) {
+        return;
+      }
+    }
+    unawaited(refreshInBackground(cachePath: cachePath, socksPort: socksPort));
+  }
+
+  static Future<bool> _tryLoadDiskCache(String cachePath) async {
+    try {
+      final f = File(cachePath);
+      if (!await f.exists()) return false;
+      final raw = await f.readAsString();
+      final parsed = NetworkConfigSnapshot.tryParse(raw, cachedFilePath: cachePath);
+      if (parsed == null) return false;
+      _current = parsed;
+      if (_source != NetworkConfigSource.mirror) {
+        _source = NetworkConfigSource.cache;
+      }
+      final stat = await f.stat();
+      _lastFetchedAt ??= stat.modified;
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Fetches `mirror/network-config.json` from `oryvex.top` / mirror and writes
+  /// it atomically to disk so both Flutter and `oryvexcore` pick up updates.
+  /// Returns `true` if a valid config was fetched from the mirror.
+  static Future<bool> refreshInBackground({
+    String? cachePath,
+    int? socksPort,
+    bool force = false,
+  }) async {
+    final targetPath = cachePath ?? _cachePath;
+    if (targetPath != null) _cachePath = targetPath;
+
+    if (!force &&
+        _source == NetworkConfigSource.mirror &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < Duration(hours: _current.ttlHours)) {
+      return true;
+    }
+
+    if (_inFlight != null) return _inFlight!;
+
+    final task = _doRefresh(targetPath: targetPath, socksPort: socksPort);
+    _inFlight = task;
+    try {
+      return await task;
+    } finally {
+      if (identical(_inFlight, task)) _inFlight = null;
+    }
+  }
+
+  static Future<bool> _doRefresh({String? targetPath, int? socksPort}) async {
+    try {
+      final reply = await RepoFetch.fetchFile(
+        'mirror/network-config.json',
+        ref: 'live',
+        bust: 0,
+        socksPort: socksPort,
+      );
+      if (reply == null || reply.statusCode != 200 || reply.bodyBytes.isEmpty) {
+        return false;
+      }
+      final raw = utf8.decode(reply.bodyBytes, allowMalformed: true);
+      final parsed = NetworkConfigSnapshot.tryParse(raw, cachedFilePath: targetPath);
+      if (parsed == null) return false;
+
+      _current = parsed;
+      _source = NetworkConfigSource.mirror;
+      _lastFetchedAt = DateTime.now();
+
+      if (targetPath != null && targetPath.isNotEmpty) {
+        final f = File(targetPath);
+        await f.parent.create(recursive: true);
+        final tmp = File('$targetPath.tmp');
+        await tmp.writeAsString(raw, flush: true);
+        await tmp.rename(targetPath);
+      }
+      return true;
+    } on Object {
+      // Silent fallback — cached or compiled built-in defaults remain active.
+      return false;
+    }
+  }
+}

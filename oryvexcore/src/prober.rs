@@ -400,11 +400,21 @@ pub fn prioritize(all: &[&'static str], first: &[&'static str]) -> Vec<&'static 
     out
 }
 
+pub fn masque_ports() -> &'static [u16] {
+    crate::network_config::masque_ports().unwrap_or(MASQUE_PORTS)
+}
+
 pub fn masque_cidrs_v4() -> Vec<&'static str> {
+    if let Some(remote) = crate::network_config::masque_cidrs_v4() {
+        return remote;
+    }
     prioritize(MASQUE_CIDRS_V4, MASQUE_ZT_CIDRS_V4)
 }
 
 pub fn masque_cidrs_v6() -> Vec<&'static str> {
+    if let Some(remote) = crate::network_config::masque_cidrs_v6() {
+        return remote;
+    }
     prioritize(MASQUE_CIDRS_V6, MASQUE_ZT_CIDRS_V6)
 }
 
@@ -821,17 +831,27 @@ fn build_candidates(st: &Strategy, ports: &[u16], ip: IpScan, team: bool) -> Vec
     let mut seen: HashSet<(IpAddr, u16)> = HashSet::new();
 
     // Regular WARP's IPv4 scan is its gateways alone; a team's is the seeds, then the ranges.
-    let (v4_seeds, ranges) = if team {
-        (MASQUE_SEEDS, masque_cidrs_v4())
+    let (v4_seeds, ranges): (Vec<&'static str>, Vec<&'static str>) = if team {
+        (
+            crate::network_config::masque_seeds_v4().unwrap_or_else(|| MASQUE_SEEDS.to_vec()),
+            masque_cidrs_v4(),
+        )
     } else {
-        (MASQUE_GATEWAYS_V4, Vec::new())
+        (
+            crate::network_config::masque_gateways_v4()
+                .unwrap_or_else(|| MASQUE_GATEWAYS_V4.to_vec()),
+            Vec::new(),
+        )
     };
     // Over IPv6, regular WARP's is its gateway, then its one range; a team's, the seeds, then
     // every range.
-    let (v6_seeds, ranges6) = if team {
-        (MASQUE_SEEDS_V6, masque_cidrs_v6())
+    let (v6_seeds, ranges6): (Vec<&'static str>, Vec<&'static str>) = if team {
+        (
+            crate::network_config::masque_seeds_v6().unwrap_or_else(|| MASQUE_SEEDS_V6.to_vec()),
+            masque_cidrs_v6(),
+        )
     } else {
-        (MASQUE_GATEWAYS_V6, MASQUE_WARP_CIDRS_V6.to_vec())
+        (MASQUE_GATEWAYS_V6.to_vec(), MASQUE_WARP_CIDRS_V6.to_vec())
     };
     let seeds: Vec<Ipv4Addr> = v4_seeds.iter().filter_map(|s| s.parse().ok()).collect();
     let seeds6: Vec<Ipv6Addr> = v6_seeds.iter().filter_map(|s| s.parse().ok()).collect();

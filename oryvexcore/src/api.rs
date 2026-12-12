@@ -39,8 +39,8 @@ impl Transport {
 
     pub fn default_ports(&self) -> Vec<u16> {
         match self {
-            Transport::Masque => prober::MASQUE_PORTS.to_vec(),
-            Transport::WireGuard => wireguard::WG_PORTS.to_vec(),
+            Transport::Masque => prober::masque_ports().to_vec(),
+            Transport::WireGuard => wireguard::wg_ports().to_vec(),
         }
     }
 }

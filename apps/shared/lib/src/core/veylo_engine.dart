@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import 'network_config_service.dart';
 import 'settings.dart';
 
 /// Metadata for an installed app (used by Veylo Per-App Firewall on Android).
@@ -221,17 +222,15 @@ class VeyloCatalog {
       final relay = s.veyloOdohRelay.trim();
       if (relay.startsWith('https://')) urls.add(relay);
       if (custom.startsWith('https://')) urls.add(custom);
-      urls.add('https://odoh.cloudflare-dns.com/dns-query');
+      urls.add(NetworkConfigService.current.odohTarget);
     } else if (proto == 'dot' || proto == 'dnscrypt') {
       // Pair native DoT/DNSCrypt metadata with encrypted HTTPS upstreams for core racing.
       if (custom.startsWith('https://')) urls.add(custom);
-      urls.add('https://cloudflare-dns.com/dns-query');
-      urls.add('https://dns.quad9.net/dns-query');
+      urls.addAll(NetworkConfigService.current.dohServers.take(2));
     }
 
     if (urls.isEmpty) {
-      urls.add('https://cloudflare-dns.com/dns-query');
-      urls.add('https://dns.quad9.net/dns-query');
+      urls.addAll(NetworkConfigService.current.dohServers.take(2));
     }
 
     // Deduplicate while preserving order.
@@ -399,9 +398,11 @@ class VeyloNetworkMonitor extends ChangeNotifier {
     try {
       for (final id in enabledPackIds) {
         final pack = VeyloCatalog.packById(id);
-        if (pack == null || pack.sourceUrl.isEmpty) continue;
+        if (pack == null) continue;
+        final effectiveUrl = NetworkConfigService.current.veyloBlocklistUrls[pack.id] ?? pack.sourceUrl;
+        if (effectiveUrl.isEmpty) continue;
         try {
-          final req = await client.getUrl(Uri.parse(pack.sourceUrl));
+          final req = await client.getUrl(Uri.parse(effectiveUrl));
           req.headers.set('User-Agent', 'OryvexVPN-Veylo/1.0');
           final res = await req.close().timeout(const Duration(seconds: 10));
           if (res.statusCode == 200) {

@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'args.dart';
 import 'astral_engine.dart';
 import 'backend.dart';
+import 'network_config_service.dart';
 import 'country_names.dart';
 import 'dns_engine.dart';
 import 'xray_engine.dart';
@@ -745,8 +746,11 @@ class CoreController extends ChangeNotifier {
       return;
     }
 
+    _busy = true;
     _cancelRequested = false;
+    state = CoreState.starting;
     lastError = null;
+    _notify();
     up = '0 B';
     down = '0 B';
     settingsDirty = false;
@@ -780,7 +784,8 @@ class CoreController extends ChangeNotifier {
     pingAt = null;
     pingSamples.clear();
 
-    _autoOrderForRun = List<String>.of(Choices.autoOrder);
+    final remoteOrder = NetworkConfigService.current.autoOrder;
+    _autoOrderForRun = List<String>.of(remoteOrder.isNotEmpty ? remoteOrder : Choices.autoOrder);
     if (isAuto) {
       try {
         final hint = await NetworkMemory.hintForCurrentNetwork()
@@ -793,6 +798,12 @@ class CoreController extends ChangeNotifier {
       } catch (_) {}
       _gui('[gui] auto: will try ${_autoOrderForRun.map(Choices.protocolLong).join(', then ')}');
     }
+    if (_cancelRequested) {
+      _busy = false;
+      _markStopped();
+      _notify();
+      return;
+    }
     await _launch();
   }
 
@@ -801,8 +812,10 @@ class CoreController extends ChangeNotifier {
     final s = settings.copy();
     if (isAuto) s.protocol = _autoOrderForRun[autoIndex % _autoOrderForRun.length];
     if (s.astralOnly && s.astralCarrier == 'auto') {
-      final idx = (connectAttempt > 0 ? connectAttempt - 1 : 0) % AstralCatalog.autoCarrierOrder.length;
-      final resolved = AstralCatalog.autoCarrierOrder[idx];
+      final remoteCarriers = NetworkConfigService.current.astralCarrierOrder;
+      final carrierOrder = remoteCarriers.isNotEmpty ? remoteCarriers : AstralCatalog.autoCarrierOrder;
+      final idx = (connectAttempt > 0 ? connectAttempt - 1 : 0) % carrierOrder.length;
+      final resolved = carrierOrder[idx];
       s.astralCarrier = resolved;
       activeAstralCarrier = resolved;
     } else if (s.astralOnly) {
@@ -1867,22 +1880,8 @@ class CoreController extends ChangeNotifier {
         final port = (settings.bypassOnly || settings.veyloOnly) ? null : settings.socksPort;
         // Put non-Cloudflare endpoints first so Cloudflare Worker VLESS/Trojan/SS tunnels
         // (which block outbound connect() to Cloudflare-proxied domains) verify immediately.
-        final probes = usesTor
-            ? const <(String, String)>[
-                ('detectportal.firefox.com', '/canonical.html'),
-                ('example.com', '/'),
-                ('cp.cloudflare.com', '/generate_204'),
-                ('connectivitycheck.gstatic.com', '/generate_204'),
-                ('www.gstatic.com', '/generate_204'),
-              ]
-            : const <(String, String)>[
-                ('connectivitycheck.gstatic.com', '/generate_204'),
-                ('detectportal.firefox.com', '/canonical.html'),
-                ('cp.cloudflare.com', '/generate_204'),
-                ('www.gstatic.com', '/generate_204'),
-                ('example.com', '/'),
-                ('clients3.google.com', '/generate_204'),
-              ];
+        final netCfg = NetworkConfigService.current;
+        final probes = usesTor ? netCfg.torTunnelProbes : netCfg.tunnelProbes;
         final probeTimeout = (usesTor || settings.astralOnly) ? const Duration(seconds: 16) : const Duration(seconds: 12);
         final maxOkStatus = usesTor ? 500 : 400;
 
@@ -1958,6 +1957,12 @@ class CoreController extends ChangeNotifier {
       final first = connectedAt == null;
       state = CoreState.connected;
       _reconnectTries = 0;
+      if (backend.platformLabel != 'test') {
+        unawaited(NetworkConfigService.refreshInBackground(
+          socksPort: (settings.bypassOnly || settings.veyloOnly) ? null : settings.socksPort,
+          force: NetworkConfigService.source != NetworkConfigSource.mirror,
+        ));
+      }
       _consecutivePingFails = 0;
       exitNodeFailCount = 0;
       _exitNodeModalTriggered = false;

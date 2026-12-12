@@ -816,7 +816,7 @@ pub fn default_path() -> &'static str {
 
 /// The server name the MASQUE handshakes send without --masque-sni.
 pub fn default_sni() -> &'static str {
-    consts::DEFAULT_MASQUE_SNI
+    crate::network_config::masque_default_sni().unwrap_or(consts::DEFAULT_MASQUE_SNI)
 }
 
 /// The server name the MASQUE handshakes put in their ClientHello, over HTTP/3 and HTTP/2:

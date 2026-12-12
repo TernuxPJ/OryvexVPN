@@ -213,6 +213,9 @@ class OryvexVpnService : VpnService() {
             put("RUST_LOG_STYLE", "never")
             put("NO_COLOR", "1")
             if (bypassBin.exists()) put("ORYVEXCORE_BYPASS_BIN", bypassBin.absolutePath)
+            File(filesDir, "network-config.json").takeIf { it.exists() }?.let {
+                put("ORYVEX_NETWORK_CONFIG", it.absolutePath)
+            }
             ensureTowixSeedCache()?.let { put("ORYVEX_TOWIX_SEED_CACHE", it.absolutePath) }
         }
 
@@ -771,6 +774,9 @@ class OryvexVpnService : VpnService() {
                     env["TMPDIR"] = cacheDir.absolutePath
                     env["NO_COLOR"] = "1"
                     env["RUST_LOG_STYLE"] = "never"
+                    File(filesDir, "network-config.json").takeIf { it.exists() }?.let {
+                        env["ORYVEX_NETWORK_CONFIG"] = it.absolutePath
+                    }
 
                     val proc = pb.start()
                     try { proc.outputStream.close() } catch (_: Throwable) {}
@@ -892,7 +898,11 @@ class OryvexVpnService : VpnService() {
                 val cCmd = mutableListOf(coreBin.absolutePath)
                 cCmd.addAll(carrierArgs)
                 carrierProc = try {
-                    ProcessBuilder(cCmd).redirectErrorStream(true).start()
+                    val cpb = ProcessBuilder(cCmd).redirectErrorStream(true)
+                    File(filesDir, "network-config.json").takeIf { it.exists() }?.let {
+                        cpb.environment()["ORYVEX_NETWORK_CONFIG"] = it.absolutePath
+                    }
+                    cpb.start()
                 } catch (e: Throwable) {
                     main.post {
                         CoreBus.line(run, "[-] astral: failed to start carrier (${e.message})")

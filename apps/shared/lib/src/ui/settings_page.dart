@@ -329,9 +329,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     onPressed: () async {
                       final msg = await c.regenerateWarpKey();
                       if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(msg)),
-                      );
+                      OxToast.show(context, msg);
                     },
                     icon: const Icon(Icons.key_rounded, size: 16),
                     label: const Text('Regenerate'),

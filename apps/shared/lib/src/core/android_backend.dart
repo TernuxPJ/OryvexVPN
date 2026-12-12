@@ -8,6 +8,7 @@ import 'args.dart';
 import 'dns_engine.dart';
 import 'xray_engine.dart';
 import 'backend.dart';
+import 'network_config_service.dart';
 import 'settings.dart';
 
 /// Talks to OryvexVpnService (apps/android-src/android/.../OryvexVpnService.kt), which runs the
@@ -268,6 +269,12 @@ class AndroidBackend implements CoreBackend {
     } on MissingPluginException {
       throw BackendException('The Android service is not available in this build.');
     }
+    if (dir.isNotEmpty) {
+      await NetworkConfigService.syncMirrorFirst(
+        cachePath: '$dir/network-config.json',
+        timeout: const Duration(seconds: 4),
+      );
+    }
     var args = buildCoreArgs(settings, configPath: '$dir/oryvexcore.toml', android: true);
     if (settings.xrayOnly) {
       if (settings.xrayProfiles.isEmpty) {
@@ -370,8 +377,9 @@ class AndroidBackend implements CoreBackend {
           primary = ranked.first.server.ip;
           if (ranked.length > 1) secondary = ranked[1].server.ip;
         } else if (primary.isEmpty) {
-          primary = DirectDnsEngine.defaults.first.ip;
-          secondary = DirectDnsEngine.defaults[1].ip;
+          final dnsList = DirectDnsEngine.effectiveDefaults();
+          primary = dnsList.first.ip;
+          secondary = dnsList.length > 1 ? dnsList[1].ip : dnsList.first.ip;
         }
       }
       args = <String>['--dns-primary', primary, if (secondary.isNotEmpty) ...<String>['--dns-secondary', secondary]];

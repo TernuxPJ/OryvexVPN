@@ -1,0 +1,175 @@
+//! Optional remote network configuration loaded from `ORYVEX_NETWORK_CONFIG`
+//! (a cached copy of `mirror/network-config.json` managed by the OryvexVPN app).
+//!
+//! When unset, missing, or malformed, every accessor returns `None` and the
+//! core seamlessly falls back to its compiled-in Cloudflare WARP/MASQUE ranges,
+//! API hosts, SNIs, ports, and Towix/Tor bridges.
+
+use std::sync::OnceLock;
+
+use serde::Deserialize;
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct WireGuardConfig {
+    pub cidrs_v4: Vec<String>,
+    pub seeds_v4: Vec<String>,
+    pub cidrs_v6: Vec<String>,
+    pub seeds_v6: Vec<String>,
+    pub ports: Vec<u16>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct MasqueConfig {
+    pub default_sni: Option<String>,
+    pub connect_sni: Option<String>,
+    pub l4_connect_sni: Option<String>,
+    pub connect_uri: Option<String>,
+    pub ech_public_name: Option<String>,
+    pub cdn_anycast_pool: Vec<String>,
+    pub cidrs_v4: Vec<String>,
+    pub seeds_v4: Vec<String>,
+    pub gateways_v4: Vec<String>,
+    pub cidrs_v6: Vec<String>,
+    pub seeds_v6: Vec<String>,
+    pub ports: Vec<u16>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct WarpApiConfig {
+    pub host: Option<String>,
+    pub fallback_host: Option<String>,
+    pub front_addresses: Vec<String>,
+    pub api_version: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct TorConfig {
+    pub extra_bridges: Vec<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct RemoteNetworkConfig {
+    pub wireguard: WireGuardConfig,
+    pub masque: MasqueConfig,
+    pub warp_api: WarpApiConfig,
+    pub tor: TorConfig,
+}
+
+static LOADED: OnceLock<Option<RemoteNetworkConfig>> = OnceLock::new();
+
+pub fn get() -> Option<&'static RemoteNetworkConfig> {
+    LOADED
+        .get_or_init(|| {
+            let path = std::env::var("ORYVEX_NETWORK_CONFIG").ok()?;
+            let trimmed = path.trim();
+            if trimmed.is_empty() {
+                return None;
+            }
+            let raw = std::fs::read_to_string(trimmed).ok()?;
+            match serde_json::from_str::<RemoteNetworkConfig>(&raw) {
+                Ok(cfg) => {
+                    log::info!("[+] loaded remote network-config from {trimmed}");
+                    Some(cfg)
+                }
+                Err(e) => {
+                    log::warn!("[-] ignoring invalid network-config at {trimmed}: {e}");
+                    None
+                }
+            }
+        })
+        .as_ref()
+}
+
+fn non_empty_opt(s: &'static Option<String>) -> Option<&'static str> {
+    s.as_deref().map(str::trim).filter(|v| !v.is_empty())
+}
+
+pub fn wg_cidrs_v4() -> Option<Vec<&'static str>> {
+    let v = &get()?.wireguard.cidrs_v4;
+    if v.is_empty() { None } else { Some(v.iter().map(String::as_str).collect()) }
+}
+
+pub fn wg_seeds_v4() -> Option<Vec<&'static str>> {
+    let v = &get()?.wireguard.seeds_v4;
+    if v.is_empty() { None } else { Some(v.iter().map(String::as_str).collect()) }
+}
+
+pub fn wg_cidrs_v6() -> Option<Vec<&'static str>> {
+    let v = &get()?.wireguard.cidrs_v6;
+    if v.is_empty() { None } else { Some(v.iter().map(String::as_str).collect()) }
+}
+
+pub fn wg_seeds_v6() -> Option<Vec<&'static str>> {
+    let v = &get()?.wireguard.seeds_v6;
+    if v.is_empty() { None } else { Some(v.iter().map(String::as_str).collect()) }
+}
+
+pub fn wg_ports() -> Option<&'static [u16]> {
+    let v = &get()?.wireguard.ports;
+    if v.is_empty() { None } else { Some(v.as_slice()) }
+}
+
+pub fn masque_default_sni() -> Option<&'static str> {
+    non_empty_opt(&get()?.masque.default_sni)
+}
+
+pub fn masque_cidrs_v4() -> Option<Vec<&'static str>> {
+    let v = &get()?.masque.cidrs_v4;
+    if v.is_empty() { None } else { Some(v.iter().map(String::as_str).collect()) }
+}
+
+pub fn masque_seeds_v4() -> Option<Vec<&'static str>> {
+    let v = &get()?.masque.seeds_v4;
+    if v.is_empty() { None } else { Some(v.iter().map(String::as_str).collect()) }
+}
+
+pub fn masque_gateways_v4() -> Option<Vec<&'static str>> {
+    let v = &get()?.masque.gateways_v4;
+    if v.is_empty() { None } else { Some(v.iter().map(String::as_str).collect()) }
+}
+
+pub fn masque_cidrs_v6() -> Option<Vec<&'static str>> {
+    let v = &get()?.masque.cidrs_v6;
+    if v.is_empty() { None } else { Some(v.iter().map(String::as_str).collect()) }
+}
+
+pub fn masque_seeds_v6() -> Option<Vec<&'static str>> {
+    let v = &get()?.masque.seeds_v6;
+    if v.is_empty() { None } else { Some(v.iter().map(String::as_str).collect()) }
+}
+
+pub fn masque_ports() -> Option<&'static [u16]> {
+    let v = &get()?.masque.ports;
+    if v.is_empty() { None } else { Some(v.as_slice()) }
+}
+
+pub fn api_host() -> Option<&'static str> {
+    non_empty_opt(&get()?.warp_api.host)
+}
+
+pub fn api_fallback_host() -> Option<&'static str> {
+    non_empty_opt(&get()?.warp_api.fallback_host)
+}
+
+pub fn api_front_addresses() -> Option<Vec<&'static str>> {
+    let v = &get()?.warp_api.front_addresses;
+    if v.is_empty() { None } else { Some(v.iter().map(String::as_str).collect()) }
+}
+
+pub fn tor_extra_bridges() -> Vec<String> {
+    match get() {
+        Some(cfg) => cfg
+            .tor
+            .extra_bridges
+            .iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect(),
+        None => Vec::new(),
+    }
+}

@@ -535,13 +535,15 @@ fn api_routes_of(
             front: false,
         }
     };
+    let default_host = crate::network_config::api_host().unwrap_or(consts::API_HOST);
+    let fallback_host = crate::network_config::api_fallback_host().unwrap_or(consts::API_FALLBACK_HOST);
     if host.is_some() || sni.is_some() {
-        let host = host.unwrap_or_else(|| consts::API_HOST.to_string());
+        let host = host.unwrap_or_else(|| default_host.to_string());
         let sni = sni.unwrap_or_else(|| host.clone());
         return vec![route(host, sni)];
     }
-    let mut names = [consts::API_HOST, consts::API_FALLBACK_HOST];
-    if answered == Some(consts::API_FALLBACK_HOST) {
+    let mut names = [default_host, fallback_host];
+    if answered == Some(fallback_host) {
         names.reverse();
     }
     let mut routes: Vec<ApiRoute> = names
@@ -550,7 +552,9 @@ fn api_routes_of(
         .collect();
     if address.is_none() {
         let name = names[0];
-        routes.extend(consts::API_FRONT_ADDRESSES.map(|edge| ApiRoute {
+        let fronts: Vec<&str> = crate::network_config::api_front_addresses()
+            .unwrap_or_else(|| consts::API_FRONT_ADDRESSES.to_vec());
+        routes.extend(fronts.into_iter().map(|edge| ApiRoute {
             host: name.to_string(),
             sni: name.to_string(),
             address: edge.to_string(),

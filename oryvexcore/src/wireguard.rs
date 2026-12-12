@@ -762,16 +762,36 @@ pub const WG_SEEDS_V6: &[&str] = &[
     "2606:4700:d0::bc72:6001",
 ];
 
+pub fn wg_ports() -> &'static [u16] {
+    crate::network_config::wg_ports().unwrap_or(WG_PORTS)
+}
+
 pub fn wg_prefixes_v4() -> Vec<&'static str> {
+    if let Some(remote) = crate::network_config::wg_cidrs_v4() {
+        return remote;
+    }
     crate::prober::prioritize(WG_PREFIXES_V4, WG_ZT_PREFIXES_V4)
 }
 
 pub fn wg_prefixes_v6() -> Vec<&'static str> {
+    if let Some(remote) = crate::network_config::wg_cidrs_v6() {
+        return remote;
+    }
     crate::prober::prioritize(WG_PREFIXES_V6, WG_ZT_PREFIXES_V6)
 }
 
 pub fn wg_seeds_v4() -> Vec<&'static str> {
+    if let Some(remote) = crate::network_config::wg_seeds_v4() {
+        return remote;
+    }
     crate::prober::prioritize(WG_SEEDS_V4, &["162.159.193.1"])
+}
+
+pub fn wg_seeds_v6() -> Vec<&'static str> {
+    if let Some(remote) = crate::network_config::wg_seeds_v6() {
+        return remote;
+    }
+    WG_SEEDS_V6.to_vec()
 }
 
 #[cfg(test)]

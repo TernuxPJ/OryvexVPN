@@ -742,8 +742,17 @@
     return av;
   }
 
+  const DEFAULT_FAQS = [
+    { id: 1, question: 'Why does OryvexVPN include 11 routing engines instead of just one?', answer: 'Different ISPs and firewalls block different protocols. By bundling Auto, WireGuard, MASQUE (HTTP/3), MASQUE² (MIM), Gool, Astral Core, Towix Core, DPI Bypass v2, Veylo, Fox, and Xray in one client, OryvexVPN adapts automatically when a single transport is throttled or blocked.' },
+    { id: 2, question: 'Do I need an account, email, or subscription to use OryvexVPN?', answer: 'No. OryvexVPN requires zero accounts, zero email addresses, and zero subscriptions. All configuration stays strictly local on your Windows or Android device with zero third-party analytics or tracking SDKs.' },
+    { id: 3, question: 'What happens if oryvex.top is blocked on my network?', answer: 'OryvexVPN uses a Mirror-First architecture with automatic failover to the public OryvexVirtualVP mirror and a complete compiled-in built-in fallback. Even if both domains are unreachable before connecting, the app connects using built-in endpoints and automatically syncs fresh mirror configs through the active tunnel.' },
+    { id: 4, question: 'How can I verify that my Windows installer or Android APK is authentic?', answer: 'Every official release publishes a signed SHA-256 checksum on the Downloads page and GitHub Releases. You can compare the hash locally before installing to confirm the binary has not been modified.' },
+    { id: 5, question: 'When should I use Auto vs. Astral Core or Towix Core?', answer: 'Start with Auto for fast daily browsing—it races WireGuard, MASQUE, MASQUE², and Gool to lock onto the best route. Choose Astral Core when standard Cloudflare routes are heavily restricted, or Towix Core when you need to select a specific exit country across 53+ locations.' }
+  ];
+
   function applyLiveFaqs(boot) {
-    const faqs = Array.isArray(boot?.faqs) ? boot.faqs : [];
+    const rawFaqs = Array.isArray(boot?.faqs) ? boot.faqs : [];
+    const faqs = rawFaqs.length ? rawFaqs : DEFAULT_FAQS;
     const fullList = document.getElementById('ox-faq-list');
     if (fullList) {
       fullList.innerHTML = '';

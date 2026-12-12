@@ -503,7 +503,6 @@ function buildHome() {
             <span>Android</span>
           </button>
           ${protocols
-            .slice(0, 8)
             .map(
               (p) =>
                 `<button type="button" class="pv-plat-btn" data-platform-btn aria-pressed="false" data-platform-desc="${esc(p.description)}"><img src="/assets/protocols/${p.icon}" alt="" width="26" height="26"><span>${esc(p.name)}</span></button>`
@@ -581,13 +580,13 @@ function buildHome() {
                 <span class="pv-acc-icon" aria-hidden="true"></span>
               </button>
               <div class="pv-acc-panel">
-                Instead of relying on a single easily blocked protocol, OryvexVPN races ${protocols.length} specialized routing engines — from local C11 DPI desync to HTTP/3 MASQUE, WireGuard, Fox Relay, Xray, and Towix Auto &amp; country exits, all with unified .ir &amp; custom domain whitelisting.
+                Instead of relying on a single easily blocked protocol, OryvexVPN races ${protocols.length} specialized routing engines — from local C11 DPI desync and Veylo Shield to HTTP/3 MASQUE, WireGuard, Astral Core, Fox Relay, Xray, and Towix Auto &amp; country exits, all with unified .ir &amp; custom domain whitelisting.
               </div>
             </div>
           </div>
 
           <div class="relative overflow-hidden rounded-hero border border-line bg-surface-1 p-2 shadow-elev-2">
-            <img class="block w-full h-auto rounded-[20px] object-cover" src="/assets/images/why-privacy.webp" alt="Nine adaptive glass routing conduits converging into a royal blue optical core" width="1200" height="900" loading="lazy">
+            <img class="block w-full h-auto rounded-[20px] object-cover" src="/assets/images/why-privacy.webp" alt="Eleven adaptive glass routing conduits converging into a royal blue optical core" width="1200" height="900" loading="lazy">
             <div class="absolute bottom-5 left-5 right-5 flex flex-wrap gap-3" aria-hidden="true">
               <div class="flex items-center gap-3 rounded-card border border-line bg-surface-1 px-4 py-2.5 shadow-elev-1">
                 <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-wash text-brand-ink border border-brand-border">
@@ -1861,6 +1860,13 @@ function buildStaticApiAndRepoMirror() {
     outputs.set('api/towix/exits', rawExits);
     outputs.set('api/tor/exits', rawExits);
     outputs.set('mirror/tor-exits-cities.json', rawExits);
+  }
+
+  // 10. Network Config Mirror (/api/network-config, /mirror/network-config.json)
+  const rawNetCfg = readRepoFile('mirror/network-config.json', '');
+  if (rawNetCfg) {
+    outputs.set('api/network-config', rawNetCfg);
+    outputs.set('mirror/network-config.json', rawNetCfg);
   }
 }
 

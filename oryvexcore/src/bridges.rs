@@ -917,6 +917,7 @@ pub async fn fetch(
                 }
             }
         }
+        out.extend(crate::network_config::tor_extra_bridges());
         if let Some(entry) = cached {
             out.extend(entry.lines);
         }
@@ -1048,7 +1049,7 @@ fn fallback(cached: Option<Cached>) -> (Vec<String>, &'static str) {
     }
 
     log::info!("[*] falling back on the bridges built into this binary");
-    let mut built_in: Vec<String> = Vec::new();
+    let mut built_in: Vec<String> = crate::network_config::tor_extra_bridges();
     if is_towix() {
         built_in.extend(EMBEDDED_WEBTUNNEL.iter().map(|line| (*line).to_string()));
     }

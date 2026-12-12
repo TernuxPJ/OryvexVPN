@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'network_config_service.dart';
+
 /// Fast, censorship-resilient internet connectivity check.
 ///
 /// Races multiple independent probes in parallel and resolves `true` as soon as
@@ -11,12 +13,12 @@ import 'dart:io';
 /// Intentionally does NOT probe `oryvex.top/api/health` to keep Cloudflare
 /// Workers request usage strictly within the free tier.
 Future<bool> hasInternetAccess() async {
+  final cfg = NetworkConfigService.current;
   final probes = <Future<bool>>[
-    _httpProbe(Uri.https('cp.cloudflare.com', '/generate_204'), accept200: true),
-    _httpProbe(Uri.https('connectivitycheck.gstatic.com', '/generate_204'), accept200: false),
-    _tcpProbe('1.1.1.1', 443),
-    _tcpProbe('8.8.8.8', 443),
-    _tcpProbe('9.9.9.9', 443),
+    for (final uri in cfg.probeUrls)
+      _httpProbe(uri, accept200: uri.host.contains('cloudflare')),
+    for (final tcp in cfg.tcpProbes)
+      _tcpProbe(tcp.$1, tcp.$2),
   ];
 
   final completer = Completer<bool>();
