@@ -27,9 +27,15 @@ func waitMessage(t *testing.T, d *Daemon, phase, message string) {
 func setNetwork(t *testing.T) *atomic.Bool {
 	t.Helper()
 	var online atomic.Bool
+	networkHookMu.Lock()
 	oldConnected, oldPoll := networkConnected, networkPoll
 	networkConnected, networkPoll = online.Load, 10*time.Millisecond
-	t.Cleanup(func() { networkConnected, networkPoll = oldConnected, oldPoll })
+	networkHookMu.Unlock()
+	t.Cleanup(func() {
+		networkHookMu.Lock()
+		networkConnected, networkPoll = oldConnected, oldPoll
+		networkHookMu.Unlock()
+	})
 	return &online
 }
 

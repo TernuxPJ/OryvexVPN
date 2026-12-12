@@ -55,12 +55,29 @@ const (
 	CodeStartFailed = "start_failed"
 )
 
+// networkHookMu protects networkConnected and networkPoll when tests replace them.
+var networkHookMu sync.RWMutex
+
 // networkConnected reports a connected network; tests replace it.
 var networkConnected = netstate.Connected
 
 // networkPoll is how often a wait for the network looks again; the check
 // reads the adapter list and sends nothing. Tests shorten it.
 var networkPoll = 2 * time.Second
+
+func isNetworkConnected() bool {
+	networkHookMu.RLock()
+	fn := networkConnected
+	networkHookMu.RUnlock()
+	return fn()
+}
+
+func getNetworkPoll() time.Duration {
+	networkHookMu.RLock()
+	poll := networkPoll
+	networkHookMu.RUnlock()
+	return poll
+}
 
 // networkSettleRetry retries a failed start soon after the network
 // connected, when DNS or DHCP may still be settling.
@@ -444,7 +461,7 @@ func (d *Daemon) superviseEngine() {
 // default gateway; on Android, what the app reports), the proxy start
 // waits instead of retrying Mozilla.
 func (d *Daemon) mustWaitForNetwork() bool {
-	return !networkConnected()
+	return !isNetworkConnected()
 }
 
 // waitForNetwork shows the wait and returns once a network connects or a
@@ -453,7 +470,7 @@ func (d *Daemon) mustWaitForNetwork() bool {
 func (d *Daemon) waitForNetwork() bool {
 	d.setStateCode(engineState{Phase: PhaseWaiting, Message: MessageWaitingForNetwork, Code: CodeWaitingForNetwork})
 	logx.Info("no network connected; the proxy starts when one connects")
-	ticker := time.NewTicker(networkPoll)
+	ticker := time.NewTicker(getNetworkPoll())
 	defer ticker.Stop()
 	for {
 		select {

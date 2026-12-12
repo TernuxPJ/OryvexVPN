@@ -100,11 +100,11 @@ func (d *Daemon) runAutoConnect(attempt chan struct{}) {
 		defer d.mu.Unlock()
 		return d.autoConnect == attempt
 	}
-	for !networkConnected() {
+	for !isNetworkConnected() {
 		select {
 		case <-d.stop:
 			return
-		case <-time.After(networkPoll):
+		case <-time.After(getNetworkPoll()):
 		}
 		if !current() {
 			return

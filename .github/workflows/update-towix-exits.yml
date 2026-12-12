@@ -1,0 +1,86 @@
+name: update-towix-exits
+
+# Scans ALL live running Tor Exit relays from Onionoo with GeoIP city/region/ISP
+# enrichment via tools/sync_towix_exits.py, updates mirror/tor-exits-cities.json
+# (and site mirror copies), and publishes to BOTH TernuxPJ/OryvexVPN (main) and
+# TernuxPJ/OryvexVirtualVP (public mirror) every 12 hours.
+
+on:
+  schedule:
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-towix-exits
+  cancel-in-progress: true
+
+jobs:
+  sync-towix-exits:
+    name: Fetch & Mirror Towix Exit Directory
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+
+      - name: Scan live Towix exit relays & verify directory
+        run: |
+          set -euo pipefail
+          python3 tools/sync_towix_exits.py \
+            --out mirror/tor-exits-cities.json \
+            --existing mirror/tor-exits-cities.json \
+            --verify
+          mkdir -p site/api/public/mirror site/gh-pages-src/public/mirror
+          cp mirror/tor-exits-cities.json site/api/public/mirror/tor-exits-cities.json
+          cp mirror/tor-exits-cities.json site/gh-pages-src/public/mirror/tor-exits-cities.json
+
+      - name: Commit & push Towix exits to OryvexVPN main
+        run: |
+          set -euo pipefail
+          git config user.name "oryvexofficial"
+          git config user.email "oryvex_official@proton.me"
+          git add mirror/tor-exits-cities.json \
+            site/api/public/mirror/tor-exits-cities.json \
+            site/gh-pages-src/public/mirror/tor-exits-cities.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(towix): update Towix exit directory & city map [skip ci]"
+            for i in 1 2 3; do
+              git fetch origin main
+              git rebase origin/main
+              if git push origin HEAD:main; then break; fi
+              sleep 3
+            done
+          else
+            echo "No changes in Towix exit directory."
+          fi
+
+      - name: Mirror Towix exits to TernuxPJ/OryvexVirtualVP
+        env:
+          MIRROR_PAT: ${{ secrets.MIRROR_PAT }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MIRROR_PAT:-}" ]; then
+            echo "MIRROR_PAT secret not configured; skipping mirror push."
+            exit 0
+          fi
+          rm -rf /tmp/oryvex-mirror
+          git clone --depth 1 "https://x-access-token:${MIRROR_PAT}@github.com/TernuxPJ/OryvexVirtualVP.git" /tmp/oryvex-mirror
+          mkdir -p /tmp/oryvex-mirror/mirror
+          cp mirror/tor-exits-cities.json /tmp/oryvex-mirror/mirror/tor-exits-cities.json
+          cd /tmp/oryvex-mirror
+          git config user.name "oryvexofficial"
+          git config user.email "oryvex_official@proton.me"
+          git add mirror/tor-exits-cities.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(towix): sync Towix exit directory & city map"
+            for i in 1 2 3; do
+              git fetch origin main
+              git rebase origin/main
+              if git push origin HEAD:main; then break; fi
+              sleep 3
+            done
+          fi
