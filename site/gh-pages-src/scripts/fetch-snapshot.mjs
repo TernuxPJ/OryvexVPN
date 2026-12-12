@@ -6,12 +6,29 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_ROOT = path.resolve(ROOT, '..', '..');
 const SNAPSHOT_PATH = path.join(ROOT, 'site-src', 'data', 'snapshot.json');
 const MIRROR_REPO = process.env.ORYVEX_MIRROR_REPO || 'TernuxPJ/OryvexVirtualVP';
+const MAIN_REPO = process.env.ORYVEX_MAIN_REPO || 'TernuxPJ/OryvexVPN';
+
+function semverKey(tag) {
+  const m = String(tag || '').match(/(\d+)\.(\d+)\.(\d+)/);
+  return m ? Number(m[1]) * 1e8 + Number(m[2]) * 1e4 + Number(m[3]) : 0;
+}
+
+function readGitLatestTag() {
+  try {
+    const out = execSync('git tag --list "v*" --sort=-v:refname', { cwd: REPO_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const first = out.split(/\r?\n/).map((s) => s.trim()).find((t) => /^v?\d+\.\d+\.\d+$/.test(t));
+    return first || '';
+  } catch {
+    return '';
+  }
+}
 
 async function getJson(url) {
   const headers = { 'User-Agent': 'oryvex-site-snapshot/3.0', Accept: 'application/vnd.github+json' };
@@ -50,9 +67,32 @@ async function main() {
       const t = String(r.tag_name || r.tag || '').trim();
       return Boolean(t) && !/-(alpha|beta|rc|pre|dev|nightly|canary|snapshot)/i.test(t);
     };
-    const list = await getJson(`https://api.github.com/repos/${MIRROR_REPO}/releases?per_page=30`);
-    const valid = Array.isArray(list) ? list.filter(isStableRelease) : [];
-    const latest = valid.find((r) => Array.isArray(r.assets) && r.assets.some((a) => /\.(exe|msi|apk)$/i.test(a?.name || ''))) || valid[0] || null;
+    const repoLists = await Promise.allSettled([
+      getJson(`https://api.github.com/repos/${MIRROR_REPO}/releases?per_page=30`),
+      getJson(`https://api.github.com/repos/${MAIN_REPO}/releases?per_page=30`),
+    ]);
+    const combined = [];
+    for (const res of repoLists) {
+      if (res.status === 'fulfilled' && Array.isArray(res.value)) {
+        combined.push(...res.value.filter(isStableRelease));
+      }
+    }
+    combined.sort((a, b) => {
+      const diff = semverKey(b.tag_name) - semverKey(a.tag_name);
+      if (diff !== 0) return diff;
+      const aHas = Array.isArray(a.assets) && a.assets.some((x) => /\.(exe|msi|apk)$/i.test(x?.name || '')) ? 1 : 0;
+      const bHas = Array.isArray(b.assets) && b.assets.some((x) => /\.(exe|msi|apk)$/i.test(x?.name || '')) ? 1 : 0;
+      return bHas - aHas;
+    });
+    const dedup = [];
+    const seenTags = new Set();
+    for (const r of combined) {
+      const t = String(r.tag_name || '').trim();
+      if (!t || seenTags.has(t)) continue;
+      seenTags.add(t);
+      dedup.push(r);
+    }
+    const latest = dedup.find((r) => Array.isArray(r.assets) && r.assets.some((a) => /\.(exe|msi|apk)$/i.test(a?.name || ''))) || dedup[0] || null;
     if (latest) {
       release = {
         tag: String(latest.tag_name),
@@ -68,9 +108,20 @@ async function main() {
         })),
       };
     }
-    changelogs = valid.map(releaseToChangelogEntry).filter((e) => e.version);
+    changelogs = dedup.map(releaseToChangelogEntry).filter((e) => e.version);
   } catch (err) {
     console.warn('[snapshot] GitHub releases fetch skipped:', err.message);
+  }
+
+  if (!release.tag) {
+    const gitTag = readGitLatestTag();
+    if (gitTag) {
+      release = {
+        ...release,
+        tag: gitTag.startsWith('v') ? gitTag : `v${gitTag}`,
+        name: `OryvexVPN ${gitTag.startsWith('v') ? gitTag : `v${gitTag}`}`,
+      };
+    }
   }
 
   // Sync real changelogs into changelogs/changelog.txt when we got real releases

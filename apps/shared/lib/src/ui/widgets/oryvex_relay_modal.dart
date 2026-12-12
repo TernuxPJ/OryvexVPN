@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import '../../core/controller.dart';
 import '../../core/oryvex_relay_script.dart';
 import '../theme.dart';
-import 'toast.dart';
+import 'ox_toast.dart';
 
 /// Opens the dedicated **OryvexVPN Relay** setup & one-click Cloudflare Worker deployer.
 /// Completely separate from Fox Relay — deploys a unified `oryvexvpn-relay` Worker
@@ -331,15 +331,15 @@ class _OryvexRelaySheetState extends State<_OryvexRelaySheet> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
-                    color: _statusIsError ? Ox.errWash : Ox.okWash,
+                    color: (_statusIsError ? Ox.danger : Ox.ok).withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: (_statusIsError ? Ox.err : Ox.ok).withValues(alpha: 0.35),
+                      color: (_statusIsError ? Ox.danger : Ox.ok).withValues(alpha: 0.35),
                     ),
                   ),
                   child: Text(
                     _status!,
-                    style: Ox.body(12.5, color: _statusIsError ? Ox.err : Ox.ok),
+                    style: Ox.body(12.5, color: _statusIsError ? Ox.danger : Ox.ok),
                   ),
                 ),
               ],

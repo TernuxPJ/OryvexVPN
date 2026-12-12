@@ -205,7 +205,7 @@ class _AstralControlsState extends State<AstralControls> {
         s.astralCarrier == 'masque' ||
         s.astralCarrier == 'gool' ||
         s.astralCarrier == 'mim';
-    final sniPresets = NetworkConfigService.current.masqueSniPresets;
+    final sniPresets = NetworkConfigService.current.masqueSniList;
     final sniOptions = <String, String>{
       for (final h in sniPresets) h: h,
       if (s.astralMasqueSni.trim().isNotEmpty && !sniPresets.contains(s.astralMasqueSni.trim()))

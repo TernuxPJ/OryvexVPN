@@ -107,6 +107,11 @@
     'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main',
   ];
   const GH_RELEASES_API = 'https://api.github.com/repos/TernuxPJ/OryvexVirtualVP/releases';
+  const GH_MAIN_RELEASES_API = 'https://api.github.com/repos/TernuxPJ/OryvexVPN/releases';
+  function releaseSemverKey(tag) {
+    const m = String(tag || '').match(/(\d+)\.(\d+)\.(\d+)/);
+    return m ? Number(m[1]) * 1e8 + Number(m[2]) * 1e4 + Number(m[3]) : 0;
+  }
 
   function readCachedJson(key, ttlMs) {
     try {
@@ -266,40 +271,77 @@
   }
 
   async function fetchMirrorRelease() {
-    // Strictly fetch only stable non-prerelease GitHub Releases (never pre-releases)
-    const raw = await fetchMirrorJson([
+    // Query both public mirror and main repo live GitHub Releases, pick highest stable semver.
+    const endpoints = [
       `${GH_RELEASES_API}/latest`,
-      `${GH_RELEASES_API}?per_page=30`,
-    ]);
-    let data = null;
-    if (Array.isArray(raw)) {
-      const valid = raw.filter((r) => r && r.draft === false && r.prerelease === false && isStableRelease(r));
-      data =
-        valid.find((r) => Array.isArray(r.assets) && r.assets.some((a) => /\.(exe|msi|apk)$/i.test(a?.name || ''))) ||
-        valid[0] ||
-        null;
-    } else if (raw && raw.draft === false && raw.prerelease === false && isStableRelease(raw)) {
-      data = raw;
+      `${GH_RELEASES_API}?per_page=15`,
+      `${GH_MAIN_RELEASES_API}/latest`,
+      `${GH_MAIN_RELEASES_API}?per_page=15`,
+    ];
+    const settled = await Promise.allSettled(
+      endpoints.map(async (u) => {
+        const res = await fetch(u, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+        if (!res.ok) return null;
+        return res.json();
+      })
+    );
+    const candidates = [];
+    for (const s of settled) {
+      if (s.status !== 'fulfilled' || !s.value) continue;
+      const raw = s.value;
+      if (Array.isArray(raw)) {
+        for (const r of raw) {
+          if (r && r.draft === false && r.prerelease === false && isStableRelease(r)) candidates.push(r);
+        }
+      } else if (raw && raw.draft === false && raw.prerelease === false && isStableRelease(raw)) {
+        candidates.push(raw);
+      }
     }
-    if (!data) return null;
-    const assets = Array.isArray(data.assets)
-      ? data.assets.map((a) => {
-          const u = a.browser_download_url || a.downloadUrl || a.download_url || a.url || '';
-          return {
-            name: a.name || '',
-            size: Number(a.size || 0),
-            url: u,
-            downloadUrl: u,
-            download_url: u,
-            browser_download_url: u,
-          };
-        })
-      : [];
-    return {
-      tag: String(data.tag_name || data.tag || ''),
-      publishedAt: String(data.published_at || data.publishedAt || ''),
-      assets,
-    };
+    candidates.sort((a, b) => {
+      const diff = releaseSemverKey(b.tag_name || b.tag) - releaseSemverKey(a.tag_name || a.tag);
+      if (diff !== 0) return diff;
+      const aHas = Array.isArray(a.assets) && a.assets.some((x) => /\.(exe|msi|apk)$/i.test(x?.name || '')) ? 1 : 0;
+      const bHas = Array.isArray(b.assets) && b.assets.some((x) => /\.(exe|msi|apk)$/i.test(x?.name || '')) ? 1 : 0;
+      return bHas - aHas;
+    });
+    const data = candidates[0] || null;
+    if (data) {
+      const assets = Array.isArray(data.assets)
+        ? data.assets.map((a) => {
+            const u = a.browser_download_url || a.downloadUrl || a.download_url || a.url || '';
+            return {
+              name: a.name || '',
+              size: Number(a.size || 0),
+              url: u,
+              downloadUrl: u,
+              download_url: u,
+              browser_download_url: u,
+            };
+          })
+        : [];
+      return {
+        tag: String(data.tag_name || data.tag || ''),
+        publishedAt: String(data.published_at || data.publishedAt || ''),
+        assets,
+      };
+    }
+    // Fallback if GitHub API is rate-limited in browser: read /api/release or CDN version.json
+    const fallback = await fetchMirrorJson([
+      `/api/release?_=${Date.now()}`,
+      `https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@gh-pages/api/release`,
+      `/version.json?_=${Date.now()}`,
+    ]);
+    if (fallback) {
+      const fTag = String(fallback.tag_name || fallback.tag || fallback.release || '').trim();
+      if (fTag && fTag !== '…' && isStableRelease({ tag_name: fTag, draft: false, prerelease: false })) {
+        return {
+          tag: fTag,
+          publishedAt: String(fallback.published_at || fallback.publishedAt || ''),
+          assets: Array.isArray(fallback.assets) ? fallback.assets : [],
+        };
+      }
+    }
+    return null;
   }
 
   function detectOS() {
@@ -1150,7 +1192,12 @@
         heroBtn.textContent = 'Download OryvexVPN';
         if (heroNote) {
           heroNote.hidden = false;
-          heroNote.textContent = 'Official builds are available for Windows 10/11 x64 and Android 7.0+.';
+          const verSpan = heroNote.querySelector('[data-live-version]');
+          if (verSpan) {
+            verSpan.textContent = tag || 'Latest';
+          } else {
+            heroNote.textContent = `Official builds for Windows 10/11 x64 & Android 7.0+${tag ? ` · Release ${tag}` : ''}`;
+          }
         }
       }
     }

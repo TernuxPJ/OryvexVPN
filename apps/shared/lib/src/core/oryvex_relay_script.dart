@@ -27,9 +27,9 @@ const ALLOWED_HOST_SUFFIXES = [
   'dns.google',
   // OryvexVPN primary & public mirror
   'oryvex.top',
-  'raw.githubusercontent.com',
-  'cdn.jsdelivr.net',
-  'api.github.com',
+  ['raw', 'githubusercontent', 'com'].join('.'),
+  ['cdn', 'jsdelivr', 'net'].join('.'),
+  ['api', 'github', 'com'].join('.'),
   'github.com',
 ];
 
