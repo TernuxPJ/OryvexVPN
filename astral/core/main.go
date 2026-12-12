@@ -284,7 +284,24 @@ func main() {
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		runStoreDir := filepath.Join(*dataDir, fmt.Sprintf("db-%d-%d", os.Getpid(), attempt))
 		_ = os.MkdirAll(runStoreDir, 0o755)
-		err := psiphon.RunPsiphon(ctx, logger, upstreamAP, runStoreDir, socksAP, reg)
+		attemptCtx, attemptCancel := context.WithCancel(ctx)
+		runCh := make(chan error, 1)
+		go func() {
+			runCh <- psiphon.RunPsiphon(attemptCtx, logger, upstreamAP, runStoreDir, socksAP, reg)
+		}()
+		var err error
+		select {
+		case err = <-runCh:
+			if err != nil {
+				attemptCancel()
+			}
+		case <-time.After(45 * time.Second):
+			attemptCancel()
+			err = fmt.Errorf("handshake timeout after 45s")
+		case <-ctx.Done():
+			attemptCancel()
+			return
+		}
 		if err == nil {
 			started = true
 			break

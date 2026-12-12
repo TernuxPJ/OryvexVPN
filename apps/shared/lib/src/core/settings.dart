@@ -235,6 +235,24 @@ class CoreSettings {
   bool astralRelayEnabled = false;
   String astralRelayUrl = '';
 
+  /// Optional global OryvexVPN Relay for heavily filtered networks (off by default).
+  /// Acts as a unified fallback relay for Towix, Astral, Fox, and mirror/config requests.
+  bool globalRelayEnabled = false;
+  String globalRelayUrl = '';
+
+  String get effectiveGlobalRelay =>
+      globalRelayEnabled ? globalRelayUrl.trim() : '';
+
+  String get effectiveTowixRelay =>
+      (towixRelayEnabled && towixRelayUrl.trim().isNotEmpty)
+          ? towixRelayUrl.trim()
+          : effectiveGlobalRelay;
+
+  String get effectiveAstralRelay =>
+      (astralRelayEnabled && astralRelayUrl.trim().isNotEmpty)
+          ? astralRelayUrl.trim()
+          : effectiveGlobalRelay;
+
   /// h2 | h3. Only the MASQUE carriers (masque, gool, mim) read it. HTTP/2 is the default: it
   /// rides TCP and looks like ordinary HTTPS, so it gets through where QUIC/UDP is filtered.
   String transport = 'h2';
@@ -575,6 +593,8 @@ class CoreSettings {
         'towixRelayUrl': towixRelayUrl,
         'astralRelayEnabled': astralRelayEnabled,
         'astralRelayUrl': astralRelayUrl,
+        'globalRelayEnabled': globalRelayEnabled,
+        'globalRelayUrl': globalRelayUrl,
         'transport': transport,
         'carrierVersion': _carrierVersion,
         'scan': scan,
@@ -771,6 +791,8 @@ class CoreSettings {
     s.towixRelayUrl = str('towixRelayUrl', s.towixRelayUrl);
     s.astralRelayEnabled = flag('astralRelayEnabled', s.astralRelayEnabled);
     s.astralRelayUrl = str('astralRelayUrl', s.astralRelayUrl);
+    s.globalRelayEnabled = flag('globalRelayEnabled', s.globalRelayEnabled);
+    s.globalRelayUrl = str('globalRelayUrl', s.globalRelayUrl);
     s.transport = str('transport', s.transport, Choices.transports);
     final carrier = j['carrierVersion'];
     if (carrier is! int || carrier < 1) s.transport = 'h2';

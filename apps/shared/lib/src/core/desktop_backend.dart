@@ -832,7 +832,7 @@ try {
     _recent.clear();
     unawaited(proc.stdin.close().catchError((_) {}));
     _emit(s, '[*] astral: starting Astral Engine (${mode == 'only' ? 'Direct' : carrier.toUpperCase()} · ${region.isEmpty ? 'Auto' : region})');
-    if (settings.astralRelayEnabled && settings.astralRelayUrl.trim().isNotEmpty) {
+    if (settings.effectiveAstralRelay.isNotEmpty) {
       _emit(s, '[*] astral: optional Cloudflare Relay active');
     }
 

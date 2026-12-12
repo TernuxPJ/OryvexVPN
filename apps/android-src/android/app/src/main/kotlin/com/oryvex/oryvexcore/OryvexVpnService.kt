@@ -727,9 +727,10 @@ class OryvexVpnService : VpnService() {
             "--astral-ip", "--astral-fragment", "--astral-relay-url"
         )
 
-        // Only use Linux-musl Aether fallback if native Android liboryvex_astral.so is absent
-        // (Linux-musl process spawning triggers Android seccomp SIGSYS / exit code 159).
-        if (!astralBin.exists() && aetherBin.exists() && psiphonBin.exists()) {
+        // Prefer bundled Aether + Psiphon tunnel core whenever present (uses fresh
+        // psiphon_servers.dat and connects in ~3s). Falls back to liboryvex_astral.so
+        // on ABIs without Aether (e.g. armeabi-v7a).
+        if (aetherBin.exists() && psiphonBin.exists()) {
             updateNotification("Astral Core · ${country.ifEmpty { "Auto" }}")
             thread(name = "oryvex-astral-pulse-$run", isDaemon = true) {
                 try {
@@ -1374,7 +1375,9 @@ class OryvexVpnService : VpnService() {
                     val procUid = uidLine.removePrefix("Uid:").trim().split(Regex("\\s+")).firstOrNull()?.toIntOrNull()
                     if (procUid != myUid) return@forEach
                     val cmdline = File(entry, "cmdline").readBytes().toString(Charsets.UTF_8)
-                    if (cmdline.contains("libastral_tunnel_core.so") ||
+                    if (cmdline.contains("libpsiphon_tunnel_core.so") ||
+                        cmdline.contains("libastral_tunnel_core.so") ||
+                        cmdline.contains("liboryvex_aether.so") ||
                         cmdline.contains("liboryvex_astral.so") ||
                         cmdline.contains("libaether.so")
                     ) {

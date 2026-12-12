@@ -32,6 +32,7 @@ enum _SettingsCategory {
   all('All', 'Every setting organized by topic', Icons.grid_view_rounded),
   general('General', 'Appearance, launch & window behavior', Icons.widgets_outlined),
   whitelist('Whitelist', 'Direct .ir & custom domain/IP bypass for all connections', Icons.alt_route_rounded),
+  oryvexRelay('OryvexVPN Relay', 'Optional global relay for heavily filtered networks', Icons.cell_tower_rounded),
   towix('Towix', 'Exit location, Strict mode, fastest exit & personal relay', Icons.public_rounded),
   tunnel('Tunnel', 'WG · MASQUE · Gool protocol, carrier, scan & obfuscation', Icons.bolt_rounded),
   bypass('DPI Bypass', 'Encrypted DNS, bypass profile, QUIC & strategy cache', Icons.shield_outlined),
@@ -613,6 +614,40 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         );
 
+        final oryvexRelaySection = OxSection(
+          title: 'OryvexVPN Relay (Optional)',
+          icon: Icons.cell_tower_rounded,
+          footer: 'Completely optional. Turn this on only if your network heavily filters direct connections — it acts as a unified fallback relay across Towix, Astral, and Fox whenever a route-specific relay is not set.',
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
+              child: Text(
+                'Use a single personal Cloudflare Worker relay across all OryvexVPN routes when your ISP aggressively blocks direct handshakes or mirrors.',
+                style: Ox.body(13.5, color: Ox.secondary),
+              ),
+            ),
+            SwitchRow(
+              title: 'Enable OryvexVPN Relay (Optional)',
+              subtitle: 'Route fallback relay traffic through your personal OryvexVPN Relay URL.',
+              value: s.globalRelayEnabled,
+              onChanged: (v) => set((x) => x.globalRelayEnabled = v),
+            ),
+            FieldRow(
+              label: 'OryvexVPN Relay URL',
+              hint: 'https://oryvex-relay-xxxx.workers.dev/?secret=...',
+              value: s.globalRelayUrl,
+              mono: true,
+              onChanged: (v) => set((x) => x.globalRelayUrl = v.trim()),
+            ),
+            NavRow(
+              title: 'Deploy Cloudflare relay',
+              value: 'Cloudflare token',
+              icon: Icons.cloud_upload_outlined,
+              onTap: () => showCloudflareRelaySetup(context, backend: c.backend),
+            ),
+          ],
+        );
+
         final foxSection = OxSection(
           title: 'Fox Connection',
           icon: Icons.bolt_rounded,
@@ -1085,6 +1120,10 @@ class _SettingsPageState extends State<SettingsPage> {
           if (show(_SettingsCategory.whitelist)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.whitelist),
             whitelistSection,
+          ],
+          if (show(_SettingsCategory.oryvexRelay)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.oryvexRelay),
+            oryvexRelaySection,
           ],
           if (show(_SettingsCategory.towix)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.towix),

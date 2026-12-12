@@ -323,7 +323,7 @@ class AndroidBackend implements CoreBackend {
       final mode = settings.astralCoreMode.trim().toLowerCase();
       final region = settings.astralRegion.trim().toUpperCase();
       final astralDir = '$dir/astral';
-      final relayUrl = settings.astralRelayEnabled ? settings.astralRelayUrl.trim() : '';
+      final relayUrl = settings.effectiveAstralRelay;
       final extraPulse = <String>[
         '--astral-carrier', settings.astralCarrier,
         '--astral-transport', settings.astralTransport,

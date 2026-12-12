@@ -506,43 +506,76 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header + Action Toolbar
-          Row(
-            children: [
-              Icon(Icons.hub_rounded, size: 18, color: Color(0xFF38BDF8)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Xray Servers (${s.xrayProfiles.length})', style: Ox.body(14, weight: FontWeight.w600)),
-                    Text(
-                      c.selectedXrayProfile != null
-                          ? 'Active: ${c.selectedXrayProfile!.name}'
-                          : 'Auto · picks fastest live server',
-                      style: Ox.body(12, color: Ox.secondary),
-                      overflow: TextOverflow.ellipsis,
+          // Header + Action Toolbar (responsive for narrow mobile screens)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final narrow = constraints.maxWidth < 460;
+              final titleRow = Row(
+                children: [
+                  const Icon(Icons.hub_rounded, size: 18, color: Color(0xFF38BDF8)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Xray Servers (${s.xrayProfiles.length})',
+                          style: Ox.body(14, weight: FontWeight.w600),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          c.selectedXrayProfile != null
+                              ? 'Active: ${c.selectedXrayProfile!.name}'
+                              : 'Auto · picks fastest live server',
+                          style: Ox.body(12, color: Ox.secondary),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-              if (s.xrayProfiles.length > 1) ...[
+                  ),
+                ],
+              );
+              final actions = <Widget>[
+                if (s.xrayProfiles.length > 1)
+                  Pressable(
+                    onTap: () async {
+                      final res = await c.cleanXrayProfiles();
+                      if (!context.mounted) return;
+                      final total = res.duplicatesRemoved + res.deadRemoved;
+                      if (total == 0) {
+                        OxToast.show(context, 'All Xray servers are clean.');
+                      } else {
+                        final parts = <String>[
+                          if (res.duplicatesRemoved > 0) '${res.duplicatesRemoved} duplicate${res.duplicatesRemoved == 1 ? '' : 's'}',
+                          if (res.deadRemoved > 0) '${res.deadRemoved} dead',
+                        ];
+                        OxToast.show(context, 'Removed ${parts.join(' & ')} server${total == 1 ? '' : 's'}.');
+                      }
+                    },
+                    semanticLabel: 'Clean duplicate and dead servers',
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: Ox.surface,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: Ox.hairline),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.cleaning_services_outlined, size: 13.5, color: Ox.secondary),
+                          const SizedBox(width: 5),
+                          Text('Clean', style: Ox.body(12, weight: FontWeight.w600, color: Ox.text)),
+                        ],
+                      ),
+                    ),
+                  ),
                 Pressable(
-                  onTap: () async {
-                    final res = await c.cleanXrayProfiles();
-                    if (!context.mounted) return;
-                    final total = res.duplicatesRemoved + res.deadRemoved;
-                    if (total == 0) {
-                      OxToast.show(context, 'All Xray servers are clean.');
-                    } else {
-                      final parts = <String>[
-                        if (res.duplicatesRemoved > 0) '${res.duplicatesRemoved} duplicate${res.duplicatesRemoved == 1 ? '' : 's'}',
-                        if (res.deadRemoved > 0) '${res.deadRemoved} dead',
-                      ];
-                      OxToast.show(context, 'Removed ${parts.join(' & ')} server${total == 1 ? '' : 's'}.');
-                    }
-                  },
-                  semanticLabel: 'Clean duplicate and dead servers',
+                  onTap: () => unawaited(_importFromClipboard(context, c)),
+                  semanticLabel: 'Paste from clipboard',
                   borderRadius: BorderRadius.circular(999),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -554,58 +587,52 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.cleaning_services_outlined, size: 13.5, color: Ox.secondary),
+                        Icon(Icons.content_paste_rounded, size: 14, color: Ox.accentHi),
                         const SizedBox(width: 5),
-                        Text('Clean', style: Ox.body(12, weight: FontWeight.w600, color: Ox.text)),
+                        Text('Paste', style: Ox.body(12, weight: FontWeight.w600, color: Ox.text)),
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
-              ],
-              Pressable(
-                onTap: () => unawaited(_importFromClipboard(context, c)),
-                semanticLabel: 'Paste from clipboard',
-                borderRadius: BorderRadius.circular(999),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: Ox.surface,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: Ox.hairline),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.content_paste_rounded, size: 14, color: Ox.accentHi),
-                      const SizedBox(width: 5),
-                      Text('Paste', style: Ox.body(12, weight: FontWeight.w600, color: Ox.text)),
-                    ],
+                Pressable(
+                  onTap: () => unawaited(_openAddConfigModal(context, c)),
+                  semanticLabel: 'Add Xray config',
+                  borderRadius: BorderRadius.circular(999),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: Ox.blueCta,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.add_rounded, size: 15, color: Colors.white),
+                        const SizedBox(width: 4),
+                        Text('Add', style: Ox.body(12.5, weight: FontWeight.w600, color: Colors.white)),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Pressable(
-                onTap: () => unawaited(_openAddConfigModal(context, c)),
-                semanticLabel: 'Add Xray config',
-                borderRadius: BorderRadius.circular(999),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: Ox.blueCta,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.add_rounded, size: 15, color: Colors.white),
-                      const SizedBox(width: 4),
-                      Text('Add', style: Ox.body(12.5, weight: FontWeight.w600, color: Colors.white)),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+              ];
+              if (narrow) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    titleRow,
+                    const SizedBox(height: 10),
+                    Wrap(spacing: 6, runSpacing: 6, children: actions),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: titleRow),
+                  const SizedBox(width: 8),
+                  Wrap(spacing: 6, runSpacing: 6, children: actions),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 10),
           // Secondary toolbar: Ping All, Sort, Refresh Subs
