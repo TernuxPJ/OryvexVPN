@@ -311,13 +311,24 @@ jobs:
         working-directory: astral/core
         env:
           GOTOOLCHAIN: local
+          ANDROID_NDK_HOME: ${{ steps.fox-ndk.outputs.ndk-path }}
         run: |
           set -euo pipefail
           go version
           go mod tidy
           mkdir -p ../../apps/android-src/android/app/src/main/jniLibs/arm64-v8a ../../apps/android-src/android/app/src/main/jniLibs/armeabi-v7a
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o ../../apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_astral.so .
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o ../../apps/android-src/android/app/src/main/jniLibs/armeabi-v7a/liboryvex_astral.so .
+          ndk_root="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-${ANDROID_NDK_LATEST_HOME:-}}}"
+          ndk_bin="$(ls -d "$ndk_root/toolchains/llvm/prebuilt"/*/bin | head -n 1)"
+          CGO_ENABLED=1 GOOS=android GOARCH=arm64 \
+            CC="$ndk_bin/aarch64-linux-android24-clang" \
+            CGO_LDFLAGS="-Wl,-z,max-page-size=16384" \
+            go build -trimpath -ldflags="-s -w" \
+            -o ../../apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_astral.so .
+          CGO_ENABLED=1 GOOS=android GOARCH=arm GOARM=7 \
+            CC="$ndk_bin/armv7a-linux-androideabi24-clang" \
+            CGO_LDFLAGS="-Wl,-z,max-page-size=16384" \
+            go build -trimpath -ldflags="-s -w" \
+            -o ../../apps/android-src/android/app/src/main/jniLibs/armeabi-v7a/liboryvex_astral.so .
           chmod +x ../../apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_astral.so ../../apps/android-src/android/app/src/main/jniLibs/armeabi-v7a/liboryvex_astral.so
 
       - name: Bundle OryvexPulse-style Aether + Psiphon Core & Signed Server List (Android arm64-v8a)

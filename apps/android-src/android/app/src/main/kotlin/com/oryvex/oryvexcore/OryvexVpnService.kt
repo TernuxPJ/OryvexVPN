@@ -700,6 +700,8 @@ class OryvexVpnService : VpnService() {
     }
 
     /** Launches bundled liboryvex_astral.so (optionally chained over liboryvexcore_cli.so) into the whole-device TUN. */
+    @Volatile private var aetherSigsysBlocked = false
+
     private fun launchAstral(req: StartRequest) {
         if (process != null || foxActive || dnsActive) {
             queued = req
@@ -746,7 +748,11 @@ class OryvexVpnService : VpnService() {
         // Prefer bundled Aether + Psiphon tunnel core whenever present (uses fresh
         // psiphon_servers.dat and connects in ~3s). Falls back to liboryvex_astral.so
         // on ABIs without Aether (e.g. armeabi-v7a).
-        if (aetherBin.exists() && psiphonBin.exists()) {
+        val canUseLinuxAether = android.os.Build.VERSION.SDK_INT >= 30 && !aetherSigsysBlocked
+        if (!canUseLinuxAether && aetherBin.exists()) {
+            CoreBus.line(run, "[*] astral: Android API ${android.os.Build.VERSION.SDK_INT} — using native Android NDK Astral Core (seccomp-safe)")
+        }
+        if (canUseLinuxAether && aetherBin.exists() && psiphonBin.exists()) {
             updateNotification("Astral Core · ${country.ifEmpty { "Auto" }}")
             thread(name = "oryvex-astral-pulse-$run", isDaemon = true) {
                 try {
@@ -946,6 +952,10 @@ class OryvexVpnService : VpnService() {
                         }
                     }
                     val code = try { proc.waitFor() } catch (_: Throwable) { null }
+                    if (code == 159) {
+                        aetherSigsysBlocked = true
+                        CoreBus.line(run, "[!] astral: seccomp SIGSYS (159) detected — switching next attempt to native Android NDK Astral Core")
+                    }
                     syncAetherCache(storeDir, dataFolder)
                     killOrphanedAstralChildren()
                     main.post { onCoreExit(proc, code) }

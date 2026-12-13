@@ -9,7 +9,7 @@ on:
         description: "Publish as pre-release (uncheck for stable Latest release)"
         type: boolean
         required: false
-        default: false
+        default: true
       include_source:
         description: "Include private source archive in internal release (closed-source default: false)"
         type: boolean
@@ -143,8 +143,8 @@ jobs:
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
             echo "make_latest=false" >> "$GITHUB_OUTPUT"
           elif [[ "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "prerelease=false" >> "$GITHUB_OUTPUT"
-            echo "make_latest=true" >> "$GITHUB_OUTPUT"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "make_latest=false" >> "$GITHUB_OUTPUT"
           else
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
             echo "make_latest=false" >> "$GITHUB_OUTPUT"
