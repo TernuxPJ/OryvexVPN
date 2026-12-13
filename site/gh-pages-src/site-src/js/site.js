@@ -279,8 +279,10 @@
   }
 
   async function fetchMirrorRelease() {
-    // Query both public mirror and main repo live GitHub Releases, pick highest stable semver.
+    // Query static site release metadata + live GitHub Releases in parallel and pick highest stable semver.
     const endpoints = [
+      `/api/release?_=${Date.now()}`,
+      `/version.json?_=${Date.now()}`,
       `${GH_RELEASES_API}/latest`,
       `${GH_RELEASES_API}?per_page=15`,
       `${GH_MAIN_RELEASES_API}/latest`,
@@ -291,8 +293,9 @@
         const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
         const timer = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
         try {
+          const isGh = u.startsWith('https://api.github.com/');
           const res = await fetch(u, {
-            headers: { Accept: 'application/vnd.github+json' },
+            headers: isGh ? { Accept: 'application/vnd.github+json' } : { Accept: 'application/json' },
             cache: 'no-store',
             signal: ctrl ? ctrl.signal : undefined,
           });
@@ -311,8 +314,18 @@
         for (const r of raw) {
           if (r && r.draft === false && r.prerelease === false && isStableRelease(r)) candidates.push(r);
         }
-      } else if (raw && raw.draft === false && raw.prerelease === false && isStableRelease(raw)) {
-        candidates.push(raw);
+      } else if (raw && typeof raw === 'object') {
+        const normalizedTag = String(raw.tag_name || raw.tag || raw.release || '').trim();
+        const isLocalStatic = !('draft' in raw) && !('prerelease' in raw) && Boolean(normalizedTag);
+        if (isLocalStatic && isStableRelease({ tag_name: normalizedTag, draft: false, prerelease: false })) {
+          candidates.push({
+            tag_name: normalizedTag,
+            published_at: raw.published_at || raw.publishedAt || '',
+            assets: Array.isArray(raw.assets) ? raw.assets : [],
+          });
+        } else if (raw.draft === false && raw.prerelease === false && isStableRelease(raw)) {
+          candidates.push(raw);
+        }
       }
     }
     candidates.sort((a, b) => {
@@ -1186,7 +1199,11 @@
     const tag = rel.tag ? (rel.tag.startsWith('v') ? rel.tag : `v${rel.tag}`) : '';
     const relPageUrl = 'https://github.com/TernuxPJ/OryvexVirtualVP/releases/latest';
     document.querySelectorAll('[data-live-version]').forEach((el) => {
-      el.textContent = tag || 'Latest';
+      const cur = String(el.textContent || '').trim();
+      if (!tag) return;
+      if (!cur || cur === '…' || releaseSemverKey(tag) >= releaseSemverKey(cur)) {
+        el.textContent = tag;
+      }
     });
     const pubDate = String(rel.publishedAt || rel.published_at || '').slice(0, 10);
     if (pubDate) {
@@ -1428,16 +1445,25 @@
 
       const probeLatestRelease = async () => {
         const endpoints = [
+          `/api/release?_=${Date.now()}`,
+          `/version.json?_=${Date.now()}`,
           `${GH_RELEASES_API}/latest`,
           'https://api.github.com/repos/TernuxPJ/OryvexVPN/releases/latest',
         ];
         const results = await Promise.all(endpoints.map((u) => probeUrl(u, true)));
         let best = null;
         for (const r of results) {
-          if (!r.ok) continue;
-          const item = Array.isArray(r.data) ? r.data.find(isStableRelease) : (isStableRelease(r.data) ? r.data : null);
+          if (!r.ok || !r.data) continue;
+          const raw = r.data;
+          const item = Array.isArray(raw)
+            ? raw.find(isStableRelease)
+            : (isStableRelease({
+                tag_name: raw?.tag_name || raw?.tag || raw?.release || '',
+                draft: Boolean(raw?.draft),
+                prerelease: Boolean(raw?.prerelease),
+              }) ? raw : null);
           if (!item) continue;
-          const tag = item?.tag_name || item?.tag || '';
+          const tag = item?.tag_name || item?.tag || item?.release || '';
           if (!best || semverKey(tag) > semverKey(best.tag)) {
             best = { ok: true, ms: r.ms, tag: tag || 'Latest' };
           }
