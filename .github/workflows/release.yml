@@ -9,7 +9,7 @@ on:
         description: "Publish as pre-release (uncheck for stable Latest release)"
         type: boolean
         required: false
-        default: true
+        default: false
       include_source:
         description: "Include private source archive in internal release (closed-source default: false)"
         type: boolean

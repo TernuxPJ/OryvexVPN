@@ -23,7 +23,7 @@ on:
         description: "Publish as pre-release (uncheck for stable Latest release)"
         type: boolean
         required: false
-        default: true
+        default: false
 
 permissions:
   contents: write
@@ -62,12 +62,13 @@ jobs:
 
           bumped=false
           version="$base"
-          highest_tag=$(git tag -l "v*" | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          local_high=$(git tag -l "v*" | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          mirror_high=$(curl -fsSL -H "Accept: application/vnd.github+json" "https://api.github.com/repos/TernuxPJ/OryvexVirtualVP/releases?per_page=30" 2>/dev/null | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"v?[0-9]+\.[0-9]+\.[0-9]+"' | sed -E 's/.*"v?([0-9]+\.[0-9]+\.[0-9]+)".*/\1/' | sort -V | tail -1 || true)
+          highest_tag=$(printf '%s\n%s\n' "$local_high" "$mirror_high" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
           if [ -n "$highest_tag" ]; then
             top=$(printf '%s\n%s\n' "$base" "$highest_tag" | sort -V | tail -1)
             if [ "$top" = "$highest_tag" ]; then
-              # Either highest_tag == base or highest_tag > base (e.g., v4.1.24 > 4.0.x):
-              # bump patch on highest_tag so app kAppVersion is ALWAYS strictly newer than every existing tag/release.
+              # Always stay strictly above every tag in BOTH OryvexVPN and OryvexVirtualVP
               IFS=. read -r h_maj h_min h_pat <<< "$highest_tag"
               version="$h_maj.$h_min.$((h_pat + 1))"
               bumped=true
@@ -125,7 +126,7 @@ jobs:
       - name: Start the release build
         env:
           GH_TOKEN: ${{ github.token }}
-          IS_PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.prerelease || 'true' }}
+          IS_PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.prerelease || 'false' }}
         run: |
           gh workflow run release.yml \
             --repo "${{ github.repository }}" \
