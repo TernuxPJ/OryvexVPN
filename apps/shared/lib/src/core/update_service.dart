@@ -121,6 +121,9 @@ class ReleaseInfo {
       final j = jsonDecode(body);
       if (j is! Map) return null;
       if (j['draft'] == true || j['prerelease'] == true) return null;
+      if (j['prerelease'] is bool && j['prerelease'] != false) return null;
+      final rawTagStr = (j['tag_name'] ?? j['tag'] ?? '').toString();
+      if (RegExp(r'-(alpha|beta|rc|pre|dev|nightly|canary)', caseSensitive: false).hasMatch(rawTagStr)) return null;
       final tag = j['tag_name'] ?? j['tag'];
       if (tag is! String) return null;
       final version = tag.trim().replaceFirst(RegExp(r'^[vV]'), '');
