@@ -211,7 +211,7 @@ class UpdateService extends ChangeNotifier {
 
   final CoreController controller;
 
-  static const interval = Duration(hours: 6);
+  static const interval = Duration(hours: 1);
   static const _cacheKey = 'oryvexcore.updates.v1';
 
   UpdateStatus status = UpdateStatus.idle;
@@ -238,6 +238,7 @@ class UpdateService extends ChangeNotifier {
 
   HttpClient? _activeDownloadClient;
   int _downloadRunId = 0;
+  int _checkSeq = 0;
   bool _pauseRequested = false;
   String? _activePartPath;
   String? _activeFinalPath;
@@ -335,9 +336,14 @@ class UpdateService extends ChangeNotifier {
     }
   }
 
-  Future<void> check({bool force = false}) async {
-    if (_disposed || status == UpdateStatus.checking) return;
-    if (force) PrimarySiteHealth.markHealthy();
+  Future<void> check({bool force = false, bool manual = false}) async {
+    if (_disposed) return;
+    if (status == UpdateStatus.checking && !manual) return;
+    final seq = ++_checkSeq;
+    if (force || manual) {
+      PrimarySiteHealth.markHealthy();
+      if (manual) AppSyncService.clearCache();
+    }
     status = UpdateStatus.checking;
     error = null;
     _notify();
@@ -347,15 +353,22 @@ class UpdateService extends ChangeNotifier {
     String? problem;
     var fromMirror = false;
 
-    // 1. Unified single-request /api/app-sync endpoint (shared with Maintenance & Notice)
-    final snap = await AppSyncService.fetch(
-      socksPort: viaTunnel ? controller.settings.socksPort : null,
-      forceRefresh: force,
-    );
-    if (snap?.release != null) {
-      found = snap!.release;
-      fromMirror = false;
-    }
+    try {
+      // 1. Unified single-request /api/app-sync endpoint (shared with Maintenance & Notice)
+      final snap = await AppSyncService.fetch(
+        socksPort: viaTunnel ? controller.settings.socksPort : null,
+        forceRefresh: force || manual,
+        bypassCache: manual,
+      ).timeout(const Duration(seconds: 9), onTimeout: () => null);
+      if (snap?.release != null) {
+        found = snap!.release;
+        fromMirror = false;
+      }
+
+      // On manual check, if app-sync returned no newer release, also query live GitHub mirror
+      // so a brand-new release is detected immediately even before static pages rebuild.
+      final shouldQueryLiveMirror =
+          found == null || (manual && !isNewerVersion(found.version, currentVersion));
 
     final sources = <(String, String, Map<String, String>)>[
       (
@@ -376,7 +389,7 @@ class UpdateService extends ChangeNotifier {
     ];
 
     final portsToTry = <int?>[if (viaTunnel) controller.settings.socksPort, null];
-    if (found == null) {
+    if (shouldQueryLiveMirror) {
       outer:
       for (final (host, reqPath, hdrs) in sources) {
       final isPrimary = host == 'oryvex.top';
@@ -399,8 +412,10 @@ class UpdateService extends ChangeNotifier {
             final parsed = ReleaseInfo.fromGitHub(reply.body);
             if (parsed != null) {
               if (isPrimary) PrimarySiteHealth.markHealthy();
-              found = parsed;
-              fromMirror = !isPrimary;
+              if (found == null || isNewerVersion(parsed.version, found.version)) {
+                found = parsed;
+                fromMirror = !isPrimary;
+              }
               problem = null;
               break outer;
             }
@@ -421,7 +436,10 @@ class UpdateService extends ChangeNotifier {
         }
       }
     }
-    if (_disposed) return;
+    } on Object {
+      problem ??= 'Update check timed out. Try again or connect VPN.';
+    }
+    if (_disposed || seq != _checkSeq) return;
 
     checkedViaTunnel = viaTunnel;
     if (found != null) {
@@ -432,7 +450,7 @@ class UpdateService extends ChangeNotifier {
       if (updateAvailable) unawaited(_notifyUpdate(found));
       unawaited(_saveCache());
     } else {
-      error = problem;
+      error = problem ?? 'Update service is temporarily unavailable. Please try again later.';
       status = UpdateStatus.failed;
     }
     _notify();

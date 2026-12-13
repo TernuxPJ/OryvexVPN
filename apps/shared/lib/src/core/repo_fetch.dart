@@ -85,16 +85,27 @@ class RepoFetch {
       if (ifNoneMatch != null && ifNoneMatch.isNotEmpty) 'If-None-Match': ifNoneMatch,
       if (bust > 0 || forcePrimary) 'Cache-Control': 'no-cache, no-store, max-age=0',
     };
+    final isLiveControlFile = clean.startsWith('notice/') || clean.startsWith('maintenance/');
+    final rawSuffix = bust > 0 ? '?_t=$bust' : '';
     final sources = <(String, String)>[
-      // 1. Official primary API ALWAYS first
-      if (forcePrimary || !PrimarySiteHealth.isDegraded) (_siteHost, primaryPath),
-      // 2. Mirror fallbacks (mirror/ directory first, matching TernuxPJ/OryvexVirtualVP layout)
-      if (!clean.startsWith('mirror/'))
-        ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/mirror/$clean'),
-      if (!clean.startsWith('mirror/'))
-        ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/mirror/$clean'),
-      ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/$clean'),
-      ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/$clean'),
+      if (isLiveControlFile) ...[
+        // Live notice & maintenance files: check GitHub Raw directly first so edits in
+        // TernuxPJ/OryvexVirtualVP appear immediately without stale static/CDN cache.
+        ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/$clean$rawSuffix'),
+        if (forcePrimary || !PrimarySiteHealth.isDegraded) (_siteHost, primaryPath),
+        ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/mirror/$clean$rawSuffix'),
+        ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/$clean'),
+      ] else ...[
+        // 1. Official primary API ALWAYS first
+        if (forcePrimary || !PrimarySiteHealth.isDegraded) (_siteHost, primaryPath),
+        // 2. Mirror fallbacks (mirror/ directory first, matching TernuxPJ/OryvexVirtualVP layout)
+        if (!clean.startsWith('mirror/'))
+          ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/mirror/$clean'),
+        if (!clean.startsWith('mirror/'))
+          ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/mirror/$clean$rawSuffix'),
+        ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/$clean'),
+        ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/$clean$rawSuffix'),
+      ],
     ];
     for (final (host, reqPath) in sources) {
       final isPrimary = host == _siteHost;

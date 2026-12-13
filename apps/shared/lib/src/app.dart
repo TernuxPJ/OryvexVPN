@@ -117,9 +117,12 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
       if (Platform.isAndroid) {
         unawaited(widget.controller.syncWithBackend());
       }
-      unawaited(widget.maintenance?.checkNow(force: true));
+      unawaited(widget.maintenance?.checkNow(force: false));
       if (widget.controller.settings.checkUpdates) {
-        unawaited(widget.updates.check(force: true));
+        final last = widget.updates.checkedAt;
+        if (last == null || DateTime.now().difference(last) >= UpdateService.interval) {
+          unawaited(widget.updates.check(force: false));
+        }
       }
     }
   }

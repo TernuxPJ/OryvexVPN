@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
@@ -1453,13 +1454,35 @@ class _UpdatesState extends State<_Updates> {
   Future<void> _checkFallback() async {
     if (_fallbackChecking) return;
     setState(() => _fallbackChecking = true);
-    final info = await checkForUpdate(kAppVersion);
+    final port = widget.controller.state == CoreState.connected
+        ? widget.controller.settings.socksPort
+        : null;
+    final info = await checkForUpdate(kAppVersion, socksPort: port, force: true);
     if (!mounted) return;
     setState(() {
       _fallbackChecking = false;
       _fallbackChecked = true;
       _fallbackInfo = info;
     });
+    if (info == null) {
+      OxToast.show(context, 'Update check failed. Try again.');
+    } else if (info.updateAvailable) {
+      OxToast.show(context, 'Version ${info.latestVersion} is available!');
+    } else {
+      OxToast.show(context, 'You are on the latest version (v$kAppVersion)');
+    }
+  }
+
+  Future<void> _runManualUpdateCheck(UpdateService u) async {
+    await u.check(force: true, manual: true);
+    if (!mounted) return;
+    if (u.status == UpdateStatus.available && u.latest != null) {
+      OxToast.show(context, 'Update v${u.latest!.version} is available!');
+    } else if (u.status == UpdateStatus.upToDate) {
+      OxToast.show(context, 'You are on the latest version (v$kAppVersion)');
+    } else if (u.status == UpdateStatus.failed) {
+      OxToast.show(context, u.error ?? 'Update check failed. Try again.');
+    }
   }
 
   String _formatCheckedAt(DateTime? dt) {
@@ -1565,11 +1588,11 @@ class _UpdatesState extends State<_Updates> {
                   ? Icons.new_releases_rounded
                   : (checking ? Icons.sync_rounded : Icons.system_update_alt_rounded),
               iconColor: hasUpdate ? accent : (u.status == UpdateStatus.failed ? Ox.danger : null),
-              onTap: checking ? null : () => u.check(force: true),
+              onTap: () => unawaited(_runManualUpdateCheck(u)),
             ),
             SwitchRow(
               title: 'Check automatically',
-              subtitle: 'Look for new releases on launch and every 6 hours',
+              subtitle: 'Look for new releases on launch and every hour',
               value: widget.controller.settings.checkUpdates,
               onChanged: (v) => u.setAutoCheck(v),
             ),

@@ -18,15 +18,17 @@ class NoticeBanners extends StatefulWidget {
   final CoreController controller;
 
   /// How often to silently check GitHub for updated, added, or removed notices.
-  static const pollInterval = Duration(minutes: 30);
+  static const pollInterval = Duration(hours: 1);
 
   @override
   State<NoticeBanners> createState() => _NoticeBannersState();
 }
 
 class _NoticeBannersState extends State<NoticeBanners> {
+  static final Set<String> _sessionDismissed = <String>{};
+  static DateTime? _lastPollAt;
+
   List<NoticeEntry> _notices = const <NoticeEntry>[];
-  final Set<String> _dismissed = <String>{};
   final Set<String> _exiting = <String>{};
   bool _loaded = false;
   bool _fetching = false;
@@ -39,8 +41,17 @@ class _NoticeBannersState extends State<NoticeBanners> {
   void initState() {
     super.initState();
     _lastState = widget.controller.state;
+    final cached = cachedNotices;
+    if (cached.isNotEmpty) {
+      _notices = cached;
+      _loaded = true;
+    }
     widget.controller.addListener(_onController);
-    unawaited(_load(forceRefresh: true));
+    final stale = _lastPollAt == null ||
+        DateTime.now().difference(_lastPollAt!) >= NoticeBanners.pollInterval;
+    if (!_loaded || stale) {
+      unawaited(_load(forceRefresh: true));
+    }
     _pollTimer = Timer.periodic(
       NoticeBanners.pollInterval,
       (_) => unawaited(_load(forceRefresh: true)),
@@ -59,7 +70,8 @@ class _NoticeBannersState extends State<NoticeBanners> {
     final now = widget.controller.state;
     final becameConnected = now == CoreState.connected && _lastState != CoreState.connected;
     _lastState = now;
-    if (becameConnected) {
+    // Only re-fetch on connect if no notices have been loaded yet (e.g. offline at launch).
+    if (becameConnected && _notices.isEmpty) {
       unawaited(_load(forceRefresh: true));
     }
   }
@@ -86,6 +98,7 @@ class _NoticeBannersState extends State<NoticeBanners> {
         return;
       }
       _retryTimer?.cancel();
+      _lastPollAt = DateTime.now();
       final incomingIds = items.map((e) => e.id).toSet();
       final currentIds = _notices.map((e) => e.id).toSet();
       final changed = !_loaded ||
@@ -139,7 +152,7 @@ class _NoticeBannersState extends State<NoticeBanners> {
       if (!mounted) return;
       setState(() {
         _exiting.remove(id);
-        _dismissed.add(id);
+        _sessionDismissed.add(id);
       });
     });
   }
@@ -147,7 +160,7 @@ class _NoticeBannersState extends State<NoticeBanners> {
   @override
   Widget build(BuildContext context) {
     if (!_loaded) return const SizedBox.shrink();
-    final visible = _notices.where((n) => !_dismissed.contains(n.id)).toList(growable: false);
+    final visible = _notices.where((n) => !_sessionDismissed.contains(n.id)).toList(growable: false);
     if (visible.isEmpty) return const SizedBox.shrink();
 
     return AnimatedSize(

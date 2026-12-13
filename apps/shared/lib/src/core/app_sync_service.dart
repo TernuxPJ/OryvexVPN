@@ -37,7 +37,7 @@ class AppSyncSnapshot {
 class AppSyncService {
   AppSyncService._();
 
-  static const Duration _normalTtl = Duration(minutes: 15);
+  static const Duration _normalTtl = Duration(hours: 1);
   static const Duration _forceCoalesceWindow = Duration(seconds: 30);
 
   static AppSyncSnapshot? _cached;

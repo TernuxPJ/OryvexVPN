@@ -132,14 +132,17 @@ List<NoticeEntry> parseNoticeTxt(String type, String content) {
 
 List<NoticeEntry>? _noticesCache;
 
+/// Returns the last successfully fetched notices (for instant sticky render across tab switches).
+List<NoticeEntry> get cachedNotices => _noticesCache ?? const <NoticeEntry>[];
+
 /// Clears the in-memory notice cache (used by Refresh and tests).
 void clearNoticesCache() {
   _noticesCache = null;
 }
 
-/// Fetches all active notices from `/notice/<type>.txt` and matching `<type>.svg`/`.png`
-/// icons from the GitHub repository. Returns `null` when the network is unreachable so
-/// callers preserve any already-loaded notices instead of clearing them.
+/// Fetches all active notices from `/notice/<type>.txt` and `/api/app-sync`.
+/// Never allows a stale/empty static `/api/app-sync` response or a partial network
+/// failure to wipe out active notices. Returns `null` when completely unreachable.
 Future<List<NoticeEntry>?> fetchNotices({
   int? socksPort,
   bool forceRefresh = false,
@@ -151,30 +154,63 @@ Future<List<NoticeEntry>?> fetchNotices({
 
   final bust = DateTime.now().millisecondsSinceEpoch;
 
-  // 1. Unified single-request /api/app-sync endpoint (shared with Maintenance & Update)
-  final snap = await AppSyncService.fetch(socksPort: socksPort, forceRefresh: forceRefresh);
-  if (snap?.notices != null) {
-    _noticesCache = snap!.notices;
-    return snap.notices;
-  }
-
-  // 2. Fallback: official /notice/<type>.txt -> TernuxPJ/OryvexVirtualVP mirror
+  // 1. Check live /notice/<type>.txt from TernuxPJ/OryvexVirtualVP (and oryvex.top)
   final ref = await RepoFetch.resolveLiveRef(socksPort: socksPort, forceRefresh: forceRefresh);
   final perType = await Future.wait(
-    kNoticeTypes.map((type) => _fetchNoticeType(type, ref: ref, bust: bust, socksPort: socksPort, forcePrimary: forceRefresh)),
+    kNoticeTypes.map(
+      (type) => _fetchNoticeType(
+        type,
+        ref: ref,
+        bust: bust,
+        socksPort: socksPort,
+        forcePrimary: forceRefresh,
+      ),
+    ),
   );
 
-  // If every single type failed to reach the network, signal a network error (null).
-  if (perType.every((list) => list == null)) {
-    return null;
+  final liveSucceeded = perType.any((list) => list != null);
+  if (liveSucceeded) {
+    final prevByType = <String, List<NoticeEntry>>{};
+    for (final existing in _noticesCache ?? const <NoticeEntry>[]) {
+      prevByType.putIfAbsent(existing.type, () => <NoticeEntry>[]).add(existing);
+    }
+    final all = <NoticeEntry>[];
+    for (var i = 0; i < kNoticeTypes.length; i++) {
+      final type = kNoticeTypes[i];
+      final fetched = perType[i];
+      if (fetched != null) {
+        all.addAll(fetched);
+      } else if (prevByType.containsKey(type)) {
+        // Preserve previously loaded notices of a type whose fetch transiently failed.
+        all.addAll(prevByType[type]!);
+      }
+    }
+    if (all.isNotEmpty) {
+      _noticesCache = all;
+      return all;
+    }
+    // Live files confirmed empty: still check /api/app-sync in case notices were set there.
+    final snap = await AppSyncService.fetch(socksPort: socksPort, forceRefresh: false);
+    if (snap?.notices != null && snap!.notices!.isNotEmpty) {
+      _noticesCache = snap.notices;
+      return snap.notices;
+    }
+    _noticesCache = all;
+    return all;
   }
 
-  final all = <NoticeEntry>[
-    for (final list in perType)
-      if (list != null) ...list,
-  ];
-  _noticesCache = all;
-  return all;
+  // 2. Fallback to unified /api/app-sync when direct live files were unreachable
+  final snap = await AppSyncService.fetch(socksPort: socksPort, forceRefresh: forceRefresh);
+  if (snap?.notices != null) {
+    // Only overwrite non-empty cache if app-sync actually returned notices,
+    // preventing a stale empty app-sync from wiping already-loaded live notices.
+    if (snap!.notices!.isNotEmpty || _noticesCache == null || _noticesCache!.isEmpty) {
+      _noticesCache = snap.notices;
+    }
+    return _noticesCache;
+  }
+
+  return null;
 }
 
 Future<List<NoticeEntry>?> _fetchNoticeType(

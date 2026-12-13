@@ -308,7 +308,7 @@ class OryvexUpdateNoticeJobService : JobService() {
                 val comp = ComponentName(context, OryvexUpdateNoticeJobService::class.java)
                 val info = JobInfo.Builder(JOB_ID, comp)
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                    .setPeriodic(6L * 60L * 60L * 1000L) // Check every 6 hours via unified /api/app-sync
+                    .setPeriodic(1L * 60L * 60L * 1000L) // Check every 6 hours via unified /api/app-sync
                     .setPersisted(true)
                     .build()
                 scheduler.schedule(info)
