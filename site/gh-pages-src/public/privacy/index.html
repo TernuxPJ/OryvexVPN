@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="ox-build" content="99efba923d">
+  <meta name="ox-build" content="451a46431d">
   <title>Privacy Policy — OryvexVPN</title>
   <meta name="description" content="Transparent privacy policy detailing what OryvexVPN does and does not store, including Worker D1 retention periods.">
   <link rel="canonical" href="https://oryvex.top/privacy/">
@@ -48,7 +48,7 @@
           <img class="h-7 w-7 rounded-lg shadow-sm" src="/assets/icons/icon-192.png" alt="OryvexVPN" width="28" height="28">
           <span>Oryvex<span class="text-brand-ink">VPN</span></span>
         </a>
-        <span class="hidden sm:inline-flex items-center rounded-pill border border-brand-border bg-brand-wash px-2.5 py-0.5 font-mono text-[0.72rem] font-semibold text-brand-ink" data-live-version>v4.1.24</span>
+        <span class="hidden sm:inline-flex items-center rounded-pill border border-brand-border bg-brand-wash px-2.5 py-0.5 font-mono text-[0.72rem] font-semibold text-brand-ink" data-live-version>v4.1.26</span>
       </div>
 
       <nav class="hidden lg:flex items-center gap-1" aria-label="Primary">
@@ -115,17 +115,17 @@
     <section class="py-12 sm:py-16">
       <div class="wrap">
         <div class="mb-10 flex flex-col gap-3">
-          <span class="t-cap">Last updated 2026-12-12</span>
+          <span class="t-cap">Last updated 2026-12-13</span>
           <h1 class="t-h1">Privacy Policy</h1>
-          <p class="t-lead">Plain-language summary: the OryvexVPN desktop and Android apps collect zero telemetry, zero browsing history, and zero third-party analytics. This website's Cloudflare Worker stores minimal operational security records in D1 with strict retention limits described below.</p>
+          <p class="t-lead">Plain-language summary: the OryvexVPN desktop and Android apps and this 100% static website collect zero telemetry, zero browsing history, zero server-side IP logs, and zero third-party analytics.</p>
         </div>
         <div class="grid grid-cols-1 gap-8 lg:grid-cols-[240px_minmax(0,1fr)] items-start">
           <aside class="card lg:sticky lg:top-24 p-5" aria-label="Table of contents">
             <strong class="text-xs font-semibold uppercase tracking-widest text-ink">Contents</strong>
             <ul class="mt-2 flex flex-col gap-2 list-none p-0 m-0 text-sm">
               <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="#client-app">1. OryvexVPN Client App</a></li>
-              <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="#website-d1">2. Website &amp; Worker D1 Storage</a></li>
-              <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="#retention">3. Automated Retention &amp; Cleanup</a></li>
+              <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="#static-hosting">2. 100% Static Website Hosting</a></li>
+              <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="#myip-diagnostics">3. Client-Side MyIP Diagnostics</a></li>
               <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="#third-parties">4. Third-Party Services</a></li>
             </ul>
           </aside>
@@ -135,25 +135,18 @@
               <p class="text-sm sm:text-base leading-relaxed text-ink-2">OryvexVPN runs locally on Windows and Android. It does not require an account, does not embed analytics or advertising SDKs, and does not transmit your browsing history or DNS queries to Oryvex servers.</p>
               <p class="text-sm sm:text-base leading-relaxed text-ink-2">Periodic update, notice, and exit-directory checks make standard read-only HTTPS requests to <code>oryvex.top</code> (or the public GitHub mirror if unreachable).</p>
             </section>
-            <section id="website-d1" class="card scroll-mt-24">
-              <h2 class="t-h2">2. Website &amp; Worker D1 Storage</h2>
-              <p class="text-sm sm:text-base leading-relaxed text-ink-2">To protect the website and download proxy from abuse, the Cloudflare Worker maintains minimal operational tables in Cloudflare D1 (verifiable in <code>schema.sql</code>):</p>
+            <section id="static-hosting" class="card scroll-mt-24">
+              <h2 class="t-h2">2. 100% Static Website Hosting</h2>
+              <p class="text-sm sm:text-base leading-relaxed text-ink-2">This website is served 100% statically via GitHub Pages with <strong>zero backend server, zero Cloudflare Worker, and zero database</strong>:</p>
               <ul class="prose-list">
-                <li><strong><code>traffic_ip_stats</code></strong>: Aggregated request counters, country/city edge metadata, and last-seen path per client IP for DDoS monitoring.</li>
-                <li><strong><code>blocked_ips</code></strong>: Manually blocked abusive IP addresses until removed by an administrator.</li>
-                <li><strong><code>rate_limits</code></strong>: Short-lived 15-minute buckets used to rate-limit failed admin login attempts across Worker isolates.</li>
-                <li><strong><code>audit_logs</code></strong>: Administrative action logs (login, settings updates, cache purges) for the Admin Console.</li>
-                <li><strong><code>live_viewers</code></strong>: Anonymous random session token (stored only in browser <code>sessionStorage</code>, zero IP address) to display the live online viewer count; automatically pruned after 5 minutes.</li>
+                <li><strong>Zero server-side logging</strong>: OryvexVPN does not collect, store, or process visitor IP addresses, cookies, or usage profiles.</li>
+                <li><strong>Zero trackers</strong>: No analytics scripts, advertising pixels, fingerprinting libraries, or external font CDNs are loaded.</li>
+                <li><strong>Local preference only</strong>: Your dark/light theme choice is saved solely inside your browser's <code>localStorage</code>.</li>
               </ul>
             </section>
-            <section id="retention" class="card scroll-mt-24">
-              <h2 class="t-h2">3. Automated Retention &amp; Cleanup</h2>
-              <p class="text-sm sm:text-base leading-relaxed text-ink-2">A scheduled Cloudflare Worker cron trigger runs daily at <code>03:00 UTC</code> to enforce automatic data retention:</p>
-              <ul class="prose-list">
-                <li><code>rate_limits</code> rows are purged as soon as their 15-minute window expires.</li>
-                <li><code>traffic_ip_stats</code> rows older than <strong>30 days</strong> are permanently deleted.</li>
-                <li><code>audit_logs</code> rows older than <strong>90 days</strong> are permanently deleted.</li>
-              </ul>
+            <section id="myip-diagnostics" class="card scroll-mt-24">
+              <h2 class="t-h2">3. Client-Side MyIP Diagnostics</h2>
+              <p class="text-sm sm:text-base leading-relaxed text-ink-2">When you visit <code>/myip/</code>, all IPv4/IPv6, GeoIP, reverse PTR, and WebRTC checks execute directly from your browser without passing through any Oryvex backend server. Results remain strictly in your browser memory and are never logged by OryvexVPN.</p>
             </section>
             <section id="third-parties" class="card scroll-mt-24">
               <h2 class="t-h2">4. Third-Party Services</h2>
@@ -175,7 +168,7 @@
             <span>Oryvex<span class="text-brand-ink">VPN</span></span>
           </a>
           <p class="t-small max-w-xs" data-setting="footer_tagline" dir="auto">Private adaptive multi-route VPN client for Windows and Android.</p>
-          <p class="t-cap">Release <span class="font-mono text-brand-ink" data-live-version>v4.1.24</span><span data-live-release-date></span></p>
+          <p class="t-cap">Release <span class="font-mono text-brand-ink" data-live-version>v4.1.26</span><span data-live-release-date></span></p>
         </div>
         <div class="flex flex-col gap-3">
           <h3 class="text-xs font-semibold uppercase tracking-widest text-ink">Product</h3>
@@ -213,6 +206,6 @@
   </footer>
   <div id="ox-live" class="sr-only" aria-live="polite"></div>
   <div id="ox-toast" class="ox-toast" role="status" aria-live="polite"></div>
-  <script defer src="/assets/js/site.js?v=b5da3be67d"></script>
+  <script defer src="/assets/js/site.js?v=20a0087ffe"></script>
 </body>
 </html>

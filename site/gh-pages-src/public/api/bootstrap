@@ -71,11 +71,11 @@
   "release": {
     "ok": true,
     "source": "github-pages",
-    "tag": "",
-    "tag_name": "",
-    "name": "OryvexVPN",
-    "published_at": "2026-12-07T06:12:36Z",
-    "html_url": "https://oryvex.top/downloads/",
+    "tag": "v4.1.26",
+    "tag_name": "v4.1.26",
+    "name": "OryvexVPN v4.1.26",
+    "published_at": "2026-12-12T17:00:00Z",
+    "html_url": "https://github.com/TernuxPJ/OryvexVirtualVP/releases/tag/v4.1.26",
     "page_url": "https://oryvex.top/downloads/",
     "assets": []
   },

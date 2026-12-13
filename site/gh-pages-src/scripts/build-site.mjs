@@ -1339,15 +1339,15 @@ function buildPrivacy() {
         <div class="mb-10 flex flex-col gap-3">
           <span class="t-cap">Last updated ${esc(BUILD_DATE)}</span>
           <h1 class="t-h1">Privacy Policy</h1>
-          <p class="t-lead">Plain-language summary: the OryvexVPN desktop and Android apps collect zero telemetry, zero browsing history, and zero third-party analytics. This website's Cloudflare Worker stores minimal operational security records in D1 with strict retention limits described below.</p>
+          <p class="t-lead">Plain-language summary: the OryvexVPN desktop and Android apps and this 100% static website collect zero telemetry, zero browsing history, zero server-side IP logs, and zero third-party analytics.</p>
         </div>
         <div class="grid grid-cols-1 gap-8 lg:grid-cols-[240px_minmax(0,1fr)] items-start">
           <aside class="card lg:sticky lg:top-24 p-5" aria-label="Table of contents">
             <strong class="text-xs font-semibold uppercase tracking-widest text-ink">Contents</strong>
             <ul class="mt-2 flex flex-col gap-2 list-none p-0 m-0 text-sm">
               <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="#client-app">1. OryvexVPN Client App</a></li>
-              <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="#website-d1">2. Website &amp; Worker D1 Storage</a></li>
-              <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="#retention">3. Automated Retention &amp; Cleanup</a></li>
+              <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="#static-hosting">2. 100% Static Website Hosting</a></li>
+              <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="#myip-diagnostics">3. Client-Side MyIP Diagnostics</a></li>
               <li><a class="text-ink-2 no-underline transition-colors hover:text-brand-ink" href="#third-parties">4. Third-Party Services</a></li>
             </ul>
           </aside>
@@ -1357,25 +1357,18 @@ function buildPrivacy() {
               <p class="text-sm sm:text-base leading-relaxed text-ink-2">OryvexVPN runs locally on Windows and Android. It does not require an account, does not embed analytics or advertising SDKs, and does not transmit your browsing history or DNS queries to Oryvex servers.</p>
               <p class="text-sm sm:text-base leading-relaxed text-ink-2">Periodic update, notice, and exit-directory checks make standard read-only HTTPS requests to <code>oryvex.top</code> (or the public GitHub mirror if unreachable).</p>
             </section>
-            <section id="website-d1" class="card scroll-mt-24">
-              <h2 class="t-h2">2. Website &amp; Worker D1 Storage</h2>
-              <p class="text-sm sm:text-base leading-relaxed text-ink-2">To protect the website and download proxy from abuse, the Cloudflare Worker maintains minimal operational tables in Cloudflare D1 (verifiable in <code>schema.sql</code>):</p>
+            <section id="static-hosting" class="card scroll-mt-24">
+              <h2 class="t-h2">2. 100% Static Website Hosting</h2>
+              <p class="text-sm sm:text-base leading-relaxed text-ink-2">This website is served 100% statically via GitHub Pages with <strong>zero backend server, zero Cloudflare Worker, and zero database</strong>:</p>
               <ul class="prose-list">
-                <li><strong><code>traffic_ip_stats</code></strong>: Aggregated request counters, country/city edge metadata, and last-seen path per client IP for DDoS monitoring.</li>
-                <li><strong><code>blocked_ips</code></strong>: Manually blocked abusive IP addresses until removed by an administrator.</li>
-                <li><strong><code>rate_limits</code></strong>: Short-lived 15-minute buckets used to rate-limit failed admin login attempts across Worker isolates.</li>
-                <li><strong><code>audit_logs</code></strong>: Administrative action logs (login, settings updates, cache purges) for the Admin Console.</li>
-                <li><strong><code>live_viewers</code></strong>: Anonymous random session token (stored only in browser <code>sessionStorage</code>, zero IP address) to display the live online viewer count; automatically pruned after 5 minutes.</li>
+                <li><strong>Zero server-side logging</strong>: OryvexVPN does not collect, store, or process visitor IP addresses, cookies, or usage profiles.</li>
+                <li><strong>Zero trackers</strong>: No analytics scripts, advertising pixels, fingerprinting libraries, or external font CDNs are loaded.</li>
+                <li><strong>Local preference only</strong>: Your dark/light theme choice is saved solely inside your browser's <code>localStorage</code>.</li>
               </ul>
             </section>
-            <section id="retention" class="card scroll-mt-24">
-              <h2 class="t-h2">3. Automated Retention &amp; Cleanup</h2>
-              <p class="text-sm sm:text-base leading-relaxed text-ink-2">A scheduled Cloudflare Worker cron trigger runs daily at <code>03:00 UTC</code> to enforce automatic data retention:</p>
-              <ul class="prose-list">
-                <li><code>rate_limits</code> rows are purged as soon as their 15-minute window expires.</li>
-                <li><code>traffic_ip_stats</code> rows older than <strong>30 days</strong> are permanently deleted.</li>
-                <li><code>audit_logs</code> rows older than <strong>90 days</strong> are permanently deleted.</li>
-              </ul>
+            <section id="myip-diagnostics" class="card scroll-mt-24">
+              <h2 class="t-h2">3. Client-Side MyIP Diagnostics</h2>
+              <p class="text-sm sm:text-base leading-relaxed text-ink-2">When you visit <code>/myip/</code>, all IPv4/IPv6, GeoIP, reverse PTR, and WebRTC checks execute directly from your browser without passing through any Oryvex backend server. Results remain strictly in your browser memory and are never logged by OryvexVPN.</p>
             </section>
             <section id="third-parties" class="card scroll-mt-24">
               <h2 class="t-h2">4. Third-Party Services</h2>
@@ -1503,10 +1496,14 @@ function buildMyIp() {
             <div id="myip-main-ip" class="font-mono text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-ink break-all">Checking…</div>
             <div class="flex flex-wrap items-center gap-3 pt-1">
               <button type="button" id="myip-copy-ip-btn" class="btn btn-primary">Copy IP</button>
-              <button type="button" id="myip-refresh-btn" class="btn btn-secondary">Recheck</button>
+              <button type="button" id="myip-refresh-btn" class="btn btn-secondary">Recheck My IP</button>
               <a class="btn btn-ghost" href="/myip/api/">JSON API</a>
               <a class="btn btn-ghost" href="/downloads/">Download OryvexVPN</a>
             </div>
+            <form id="myip-lookup-form" class="mt-2 flex w-full max-w-md flex-wrap items-center gap-2" autocomplete="off">
+              <input id="myip-lookup-input" type="text" inputmode="url" placeholder="Lookup any IPv4 or IPv6 (e.g. 1.1.1.1)" aria-label="Lookup any IPv4 or IPv6 address" class="min-w-[200px] flex-1 rounded-ctrl border border-line bg-surface-2 px-3.5 py-2 font-mono text-sm text-ink placeholder:text-muted focus:border-brand focus:outline-none">
+              <button type="submit" class="btn btn-secondary btn-sm">Lookup IP</button>
+            </form>
           </div>
         </div>
       </section>
@@ -1606,7 +1603,7 @@ function buildMyIp() {
 function buildErrorPages() {
   for (const [code, heading, desc] of [
     ['404', 'Page not found', 'The URL you requested does not exist on OryvexVPN or may have moved.'],
-    ['500', 'Internal server error', 'The OryvexVPN edge worker encountered an unexpected error. Please retry shortly.'],
+    ['500', 'Internal server error', 'The OryvexVPN site encountered an unexpected error. Please retry shortly.'],
     ['503', 'Service temporarily unavailable', 'OryvexVPN is undergoing brief maintenance or experiencing elevated load. Please try again in a few minutes.'],
   ]) {
     const bodyHtml = `

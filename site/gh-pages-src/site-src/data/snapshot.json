@@ -4,7 +4,7 @@
     "brand_name": "OryvexVPN",
     "hero_title": "High-speed VPN built for",
     "hero_accent": "privacy and freedom.",
-    "hero_subtitle": "Protect your connection and bypass network restrictions on Windows and Android with eleven built-in connection engines—including Auto, WireGuard, HTTP/3 MASQUE, MASQUE², Gool, Bypass, Veylo, Fox, Towix Core, Xray, and Astral Core.",
+    "hero_subtitle": "Protect your connection and bypass network restrictions on Windows and Android with eleven built-in connection engines\u2014including Auto, WireGuard, HTTP/3 MASQUE, MASQUE\u00b2, Gool, Bypass, Veylo, Fox, Towix Core, Xray, and Astral Core.",
     "trust_1": "Strict no-logs policy",
     "trust_2": "11 built-in engines",
     "trust_3": "Direct edge downloads",
@@ -16,10 +16,10 @@
     "about_card2_title": "Privacy-First Architecture",
     "about_card2_desc": "Zero user accounts required for core routes, zero analytics SDKs, and strictly local configuration across Windows and Android.",
     "about_card3_title": "Continuous Protocol Evolution",
-    "about_card3_desc": "From WireGuard, HTTP/3 MASQUE, and double-hop MASQUE² to Gool, Bypass, Veylo, Fox, Towix Core, Xray, and Astral Core—designed to adapt as network filters change.",
+    "about_card3_desc": "From WireGuard, HTTP/3 MASQUE, and double-hop MASQUE\u00b2 to Gool, Bypass, Veylo, Fox, Towix Core, Xray, and Astral Core\u2014designed to adapt as network filters change.",
     "creator_name": "Muvixo",
     "creator_badge": "Creator & Lead Developer",
-    "creator_bio": "Creator of OryvexVPN—crafting resilient multi-route networking, clean matte interfaces, and edge-accelerated privacy tools for Windows and Android.",
+    "creator_bio": "Creator of OryvexVPN\u2014crafting resilient multi-route networking, clean matte interfaces, and edge-accelerated privacy tools for Windows and Android.",
     "creator_chips": "Multi-Route Core, Windows & Android, Cloudflare Edge, Zero-Log Design",
     "cta_title": "Take back your privacy today",
     "cta_subtitle": "Download OryvexVPN directly for your device and stay connected on any network.",
@@ -37,7 +37,7 @@
     {
       "id": 1,
       "question": "Why does OryvexVPN include 11 routing engines instead of just one?",
-      "answer": "Different ISPs and firewalls block different protocols. By bundling Auto, WireGuard, MASQUE (HTTP/3), MASQUE² (MIM), Gool, Astral Core, Towix Core, DPI Bypass v2, Veylo, Fox, and Xray in one client, OryvexVPN adapts automatically when a single transport is throttled or blocked."
+      "answer": "Different ISPs and firewalls block different protocols. By bundling Auto, WireGuard, MASQUE (HTTP/3), MASQUE\u00b2 (MIM), Gool, Astral Core, Towix Core, DPI Bypass v2, Veylo, Fox, and Xray in one client, OryvexVPN adapts automatically when a single transport is throttled or blocked."
     },
     {
       "id": 2,
@@ -57,7 +57,7 @@
     {
       "id": 5,
       "question": "When should I use Auto vs. Astral Core or Towix Core?",
-      "answer": "Start with Auto for fast daily browsing—it races WireGuard, MASQUE, MASQUE², and Gool to lock onto the best route. Choose Astral Core when standard Cloudflare routes are heavily restricted, or Towix Core when you need to select a specific exit country across 53+ locations."
+      "answer": "Start with Auto for fast daily browsing\u2014it races WireGuard, MASQUE, MASQUE\u00b2, and Gool to lock onto the best route. Choose Astral Core when standard Cloudflare routes are heavily restricted, or Towix Core when you need to select a specific exit country across 53+ locations."
     },
     {
       "id": 6,
@@ -795,8 +795,8 @@
   },
   "changelogs": [],
   "release": {
-    "tag": "v4.1.24",
-    "name": "OryvexVPN v4.1.24",
+    "tag": "v4.1.26",
+    "name": "OryvexVPN v4.1.26",
     "publishedAt": "2026-12-12T17:00:00Z",
     "assets": []
   },
@@ -836,7 +836,7 @@
             "nodes": 4
           },
           {
-            "name": "Übach-Palenberg",
+            "name": "\u00dcbach-Palenberg",
             "nodes": 4
           },
           {
@@ -1050,7 +1050,7 @@
             "nodes": 51
           },
           {
-            "name": "Haßfurt",
+            "name": "Ha\u00dffurt",
             "nodes": 24
           },
           {
@@ -1118,7 +1118,7 @@
             "nodes": 1
           },
           {
-            "name": "Saarbrücken",
+            "name": "Saarbr\u00fccken",
             "nodes": 1
           }
         ]
@@ -1133,7 +1133,7 @@
             "nodes": 160
           },
           {
-            "name": "Bollnäs",
+            "name": "Bolln\u00e4s",
             "nodes": 3
           },
           {
@@ -1149,7 +1149,7 @@
             "nodes": 1
           },
           {
-            "name": "Malmö",
+            "name": "Malm\u00f6",
             "nodes": 1
           },
           {
@@ -1183,7 +1183,7 @@
             "nodes": 42
           },
           {
-            "name": "Fillière",
+            "name": "Filli\u00e8re",
             "nodes": 16
           },
           {
@@ -1210,7 +1210,7 @@
             "nodes": 1
           },
           {
-            "name": "Orăştie",
+            "name": "Or\u0103\u015ftie",
             "nodes": 1
           },
           {
@@ -1244,7 +1244,7 @@
             "nodes": 7
           },
           {
-            "name": "Rümlang",
+            "name": "R\u00fcmlang",
             "nodes": 5
           },
           {
@@ -1290,7 +1290,7 @@
         "nodes": 17,
         "cities": [
           {
-            "name": "Græsted",
+            "name": "Gr\u00e6sted",
             "nodes": 14
           },
           {
@@ -1347,11 +1347,11 @@
             "nodes": 4
           },
           {
-            "name": "Ločenice",
+            "name": "Lo\u010denice",
             "nodes": 4
           },
           {
-            "name": "Třebenice",
+            "name": "T\u0159ebenice",
             "nodes": 3
           },
           {
@@ -1359,7 +1359,7 @@
             "nodes": 1
           },
           {
-            "name": "Hradec Králové",
+            "name": "Hradec Kr\u00e1lov\u00e9",
             "nodes": 1
           }
         ]
@@ -1431,7 +1431,7 @@
             "nodes": 2
           },
           {
-            "name": "Ciechanów",
+            "name": "Ciechan\u00f3w",
             "nodes": 1
           },
           {
@@ -1516,7 +1516,7 @@
             "nodes": 5
           },
           {
-            "name": "Nyíregyháza",
+            "name": "Ny\u00edregyh\u00e1za",
             "nodes": 4
           }
         ]
@@ -1757,11 +1757,11 @@
             "nodes": 1
           },
           {
-            "name": "Quận Bình Thạnh",
+            "name": "Qu\u1eadn B\u00ecnh Th\u1ea1nh",
             "nodes": 1
           },
           {
-            "name": "Quận Năm",
+            "name": "Qu\u1eadn N\u0103m",
             "nodes": 1
           }
         ]

@@ -4,7 +4,7 @@ name: security
 #   1. Secret, private-key, and closed-source hygiene scan
 #   2. Rust (oryvexcore) dependency advisory audit
 #   3. Go (fox/core) vulnerability scan (govulncheck)
-#   4. Node (site/api & site/gh-pages-src) dependency audit
+#   4. Node (site/gh-pages-src) dependency audit
 
 on:
   push:
@@ -14,7 +14,6 @@ on:
       - "oryvexcore/Cargo.lock"
       - "fox/core/go.mod"
       - "fox/core/go.sum"
-      - "site/api/package*.json"
       - "site/gh-pages-src/package*.json"
       - ".github/workflows/security.yml"
   pull_request:
@@ -134,10 +133,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
-
-      - name: Audit site/api dependencies
-        working-directory: site/api
-        run: npm audit --audit-level=high || echo "::warning::High/critical advisories in site/api — review npm audit."
 
       - name: Audit site/gh-pages-src dependencies
         working-directory: site/gh-pages-src

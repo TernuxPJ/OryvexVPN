@@ -134,14 +134,14 @@ jobs:
           assert "'tor': 'Tor'" not in pathlib.Path("apps/shared/lib/src/core/settings.dart").read_text("utf-8")
           assert "id: 'tor'" not in pathlib.Path("site/gh-pages-src/site-src/js/site.js").read_text("utf-8")
 
-          # Verify legacy oryvex-site-worker/ folder is removed and site/api + site/gh-pages-src exist
+          # Verify legacy oryvex-site-worker/ & site/api/ folders are removed (100% static GitHub Pages, zero Worker)
           assert not pathlib.Path("oryvex-site-worker").exists(), "Legacy oryvex-site-worker/ folder should be deleted"
-          assert pathlib.Path("site/api/wrangler.toml").is_file(), "Missing site/api/wrangler.toml"
+          assert not pathlib.Path("site/api").exists(), "Legacy site/api/ Worker folder should be deleted"
           assert pathlib.Path("site/gh-pages-src/scripts/build-site.mjs").is_file(), "Missing site/gh-pages-src/scripts/build-site.mjs"
           icons = ["auto.svg", "wg.svg", "masque.svg", "mim.svg", "gool.svg", "bypass.svg", "veylo.svg", "fox.svg", "towix.svg", "xray.svg"]
           for ic in icons:
               a = (pathlib.Path("apps/shared/assets/protocols") / ic).read_bytes()
-              c = (pathlib.Path("site/api/public/assets/protocols") / ic).read_bytes()
+              c = (pathlib.Path("site/gh-pages-src/public/assets/protocols") / ic).read_bytes()
               assert a == c and len(a) > 200, f"Icon mismatch or empty: {ic}"
 
           # Verify UI Real Black & Blue + zero BoxShadow + zero raw showDialog
@@ -225,25 +225,18 @@ jobs:
           }
           '
 
-      - name: Audit site/api (MyIP-only Worker, wrangler.toml, static repo data & GitHub Pages site)
+      - name: Audit static GitHub Pages site (Zero Cloudflare Worker)
         run: |
           set -euo pipefail
           node --check site/gh-pages-src/site-src/js/site.js
+          node --check site/gh-pages-src/site-src/js/myip-page.js
           node --check fox-relay/worker.js && node --check towix-relay/worker.js
           python3 - <<'PY'
           import json, pathlib, re
 
-          w = pathlib.Path("site/api")
           gh = pathlib.Path("site/gh-pages-src")
-          toml = (w / "wrangler.toml").read_text("utf-8")
-          assert toml.index("routes =") < toml.index("[assets]"), "routes must be above [assets]"
-          assert "run_worker_first =" in toml, "run_worker_first missing"
-          assert "routes = []" in toml, "wrangler.toml must have zero routes (oryvex.top/myip/ is GitHub Pages, zero Worker)"
-          assert "myip.oryvex.top" not in toml, "Legacy myip subdomain should remain removed from wrangler.toml"
-          assert "manage.oryvex.top" not in toml, "Admin route should remain removed from wrangler.toml"
-          assert "d1_databases" not in toml, "D1 binding should remain removed from MyIP-only wrangler.toml"
-          assert not (w / "schema.sql").exists(), "Legacy D1 schema.sql should remain removed"
-          assert not (w / "public/admin.js").exists(), "Legacy admin.js should remain removed"
+          assert not pathlib.Path("site/api").exists(), "site/api/ Worker directory must stay removed"
+          assert not (gh / "public/admin.js").exists(), "Legacy admin.js should remain removed"
 
           css_files = list((gh / "public/assets/css").glob("site.*.css"))
           assert css_files, "Missing built site.*.css in site/gh-pages-src/public/assets/css/"
@@ -268,7 +261,7 @@ jobs:
           assert (gh / "public/maintenance/maintenance.txt").is_file(), "Missing static /maintenance/maintenance.txt"
           assert (gh / "public/changelogs/changelog.txt").is_file(), "Missing static /changelogs/changelog.txt"
           assert json.loads((gh / "public/api/app-sync").read_text("utf-8")).get("ok") is True
-          print("site/api + static GitHub Pages API audit PASSED (MyIP-only Worker + zero D1/Admin)!")
+          print("Static GitHub Pages site audit PASSED (Zero Cloudflare Worker + /myip/ verified)!")
           PY
 
   rust-and-bypass-tests:
@@ -585,23 +578,14 @@ jobs:
           protos = ["auto", "wg", "masque", "mim", "gool", "bypass", "veylo", "fox", "towix", "xray", "astral"]
           for p in protos:
               assert Path(f"apps/shared/assets/protocols/{p}.svg").is_file(), f"Missing app icon {p}.svg"
-              assert Path(f"site/api/public/assets/protocols/{p}.svg").is_file(), f"Missing site icon {p}.svg"
+              assert Path(f"site/gh-pages-src/public/assets/protocols/{p}.svg").is_file(), f"Missing site icon {p}.svg"
           for removed in ("cbypass", "vpngate"):
               assert not Path(f"apps/shared/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in app"
-              assert not Path(f"site/api/public/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in site"
+              assert not Path(f"site/gh-pages-src/public/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in site"
           cli_rs = Path("oryvexcore/src/cli.rs").read_text(encoding="utf-8")
           assert "--route-direct" in cli_rs, "Missing --route-direct in cli.rs"
           print("[OK] 11 protocol icons + Rust --route-direct verified!")
           PY
-      - name: Verify site/api (MyIP-only TypeScript typecheck & static assets)
-        working-directory: site/api
-        run: |
-          node --check ../gh-pages-src/site-src/js/site.js
-          test -f public/myip/index.html
-          node ../gh-pages-src/scripts/check-assets.mjs
-          npm ci --no-audit --no-fund
-          npm run typecheck
-          echo "[OK] MyIP-only site/api typecheck & static assets verified!"
       - name: Verify site/gh-pages-src static site build
         working-directory: site/gh-pages-src
         run: |

@@ -51,8 +51,8 @@
     "path": "/status/",
     "nav": "primary",
     "label": "Status",
-    "title": "System Status — Live Edge & D1 Health · OryvexVPN",
-    "description": "Real-time operational health for the OryvexVPN edge worker, D1 database, release pipeline, Towix exits, and MyIP."
+    "title": "System Status — Live Mirror & Release Health · OryvexVPN",
+    "description": "Real-time operational health for the OryvexVPN static site, GitHub Pages mirror, release pipeline, Towix exits, and MyIP."
   },
   {
     "id": "about",

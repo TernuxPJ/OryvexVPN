@@ -1,4 +1,4 @@
-/* OryvexVPN · WhatIsMyIPAddress (GitHub Pages · Zero Worker · Zero Tracker) */
+/* OryvexVPN · WhatIsMyIPAddress (GitHub Pages · Fast Parallel GeoIP · Zero Tracker) */
 (function () {
   'use strict';
 
@@ -6,25 +6,29 @@
 
   var GEO_PROVIDERS = [
     {
-      name: 'SeeIP GeoIP',
-      url: function (ip) { return ip ? 'https://api.seeip.org/geoip/' + encodeURIComponent(ip) : 'https://api.seeip.org/geoip'; },
+      name: 'ipwho.is',
+      url: function (ip) { return ip ? 'https://ipwho.is/' + encodeURIComponent(ip) : 'https://ipwho.is/'; },
       parse: function (d) {
-        if (!d || !d.ip) return null;
+        if (!d || d.success === false || !d.ip) return null;
+        var conn = d.connection || {};
+        var tz = d.timezone || {};
         return {
-          source: 'SeeIP GeoIP',
+          source: 'ipwho.is',
           ip: d.ip,
           country: d.country || null,
           country_code: (d.country_code || '').toUpperCase() || null,
           continent: d.continent_code || null,
           region: d.region || null,
           city: d.city || null,
-          postal: d.postal_code || null,
+          postal: d.postal || null,
           latitude: d.latitude != null ? Number(d.latitude) : null,
           longitude: d.longitude != null ? Number(d.longitude) : null,
-          timezone: d.timezone || null,
-          isp: d.organization || null,
-          organization: d.organization || null,
-          asn: d.asn ? ('AS' + String(d.asn).replace(/^AS/i, '')) : null,
+          timezone: tz.id || null,
+          currency: d.currency && d.currency.name ? (d.currency.name + (d.currency.code ? ' (' + d.currency.code + ')' : '')) : null,
+          calling_code: d.calling_code ? ('+' + String(d.calling_code).replace(/^\+/, '')) : null,
+          isp: conn.isp || conn.org || null,
+          organization: conn.org || conn.isp || null,
+          asn: conn.asn ? ('AS' + String(conn.asn).replace(/^AS/i, '')) : null,
           security: null
         };
       }
@@ -63,29 +67,49 @@
       }
     },
     {
-      name: 'ipwho.is',
-      url: function (ip) { return ip ? 'https://ipwho.is/' + encodeURIComponent(ip) : 'https://ipwho.is/'; },
+      name: 'SeeIP GeoIP',
+      url: function (ip) { return ip ? 'https://api.seeip.org/geoip/' + encodeURIComponent(ip) : 'https://api.seeip.org/geoip'; },
       parse: function (d) {
-        if (!d || d.success === false || !d.ip) return null;
-        var conn = d.connection || {};
-        var tz = d.timezone || {};
+        if (!d || !d.ip) return null;
         return {
-          source: 'ipwho.is',
+          source: 'SeeIP GeoIP',
           ip: d.ip,
           country: d.country || null,
           country_code: (d.country_code || '').toUpperCase() || null,
           continent: d.continent_code || null,
           region: d.region || null,
           city: d.city || null,
-          postal: d.postal || null,
+          postal: d.postal_code || null,
           latitude: d.latitude != null ? Number(d.latitude) : null,
           longitude: d.longitude != null ? Number(d.longitude) : null,
-          timezone: tz.id || null,
-          currency: d.currency && d.currency.name ? (d.currency.name + (d.currency.code ? ' (' + d.currency.code + ')' : '')) : null,
-          calling_code: d.calling_code ? ('+' + String(d.calling_code).replace(/^\+/, '')) : null,
-          isp: conn.isp || conn.org || null,
-          organization: conn.org || conn.isp || null,
-          asn: conn.asn ? ('AS' + String(conn.asn).replace(/^AS/i, '')) : null,
+          timezone: d.timezone || null,
+          isp: d.organization || null,
+          organization: d.organization || null,
+          asn: d.asn ? ('AS' + String(d.asn).replace(/^AS/i, '')) : null,
+          security: null
+        };
+      }
+    },
+    {
+      name: 'GeoJS',
+      url: function (ip) { return ip ? 'https://get.geojs.io/v1/ip/geo/' + encodeURIComponent(ip) + '.json' : 'https://get.geojs.io/v1/ip/geo.json'; },
+      parse: function (d) {
+        if (!d || !d.ip) return null;
+        return {
+          source: 'GeoJS',
+          ip: d.ip,
+          country: d.country || null,
+          country_code: (d.country_code || '').toUpperCase() || null,
+          continent: d.continent_code || null,
+          region: d.region || null,
+          city: d.city || null,
+          postal: null,
+          latitude: d.latitude != null ? Number(d.latitude) : null,
+          longitude: d.longitude != null ? Number(d.longitude) : null,
+          timezone: d.timezone || null,
+          isp: d.organization_name || d.organization || null,
+          organization: d.organization_name || d.organization || null,
+          asn: d.asn ? ('AS' + String(d.asn).replace(/^AS/i, '')) : null,
           security: null
         };
       }
@@ -112,30 +136,6 @@
           organization: null,
           asn: null,
           security: d.isProxy != null ? { is_proxy: !!d.isProxy } : null
-        };
-      }
-    },
-    {
-      name: 'GeoJS',
-      url: function (ip) { return ip ? 'https://get.geojs.io/v1/ip/geo/' + encodeURIComponent(ip) + '.json' : 'https://get.geojs.io/v1/ip/geo.json'; },
-      parse: function (d) {
-        if (!d || !d.ip) return null;
-        return {
-          source: 'GeoJS',
-          ip: d.ip,
-          country: d.country || null,
-          country_code: (d.country_code || '').toUpperCase() || null,
-          continent: d.continent_code || null,
-          region: d.region || null,
-          city: d.city || null,
-          postal: null,
-          latitude: d.latitude != null ? Number(d.latitude) : null,
-          longitude: d.longitude != null ? Number(d.longitude) : null,
-          timezone: d.timezone || null,
-          isp: d.organization_name || d.organization || null,
-          organization: d.organization_name || d.organization || null,
-          asn: d.asn ? ('AS' + String(d.asn).replace(/^AS/i, '')) : null,
-          security: null
         };
       }
     },
@@ -205,7 +205,7 @@
 
   function fetchJson(url, timeoutMs) {
     var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs || 5500) : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs || 4500) : null;
     return fetch(url, {
       method: 'GET',
       cache: 'no-store',
@@ -240,10 +240,10 @@
   }
 
   function detectDualStack() {
-    var p4 = fetchJson('https://api.ipify.org?format=json', 4000)
+    var p4 = fetchJson('https://api.ipify.org?format=json', 3800)
       .then(function (d) { return (d && isIPv4(d.ip)) ? d.ip : null; })
       .catch(function () { return null; });
-    var p6 = fetchJson('https://api6.ipify.org?format=json', 4000)
+    var p6 = fetchJson('https://api6.ipify.org?format=json', 3800)
       .then(function (d) { return (d && isIPv6(d.ip)) ? d.ip : null; })
       .catch(function () { return null; });
     return Promise.all([p4, p6]).then(function (res) {
@@ -274,28 +274,80 @@
       }).catch(function () { return null; });
   }
 
+  function raceProviders(list, targetIp, timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      var remaining = list.length;
+      if (!remaining) { reject(new Error('No providers')); return; }
+      list.forEach(function (p) {
+        fetchJson(p.url(targetIp), timeoutMs)
+          .then(function (data) {
+            var parsed = p.parse(data);
+            if (parsed && parsed.ip && !settled) {
+              settled = true;
+              resolve(parsed);
+              return;
+            }
+            remaining--;
+            if (remaining <= 0 && !settled) reject(new Error('Wave failed'));
+          })
+          .catch(function () {
+            remaining--;
+            if (remaining <= 0 && !settled) reject(new Error('Wave failed'));
+          });
+      });
+    });
+  }
+
   function resolveGeo(targetIp) {
-    var idx = 0;
-    function next() {
-      if (idx >= GEO_PROVIDERS.length) {
-        return Promise.reject(new Error('All public GeoIP providers were unreachable'));
+    var wave1 = GEO_PROVIDERS.slice(0, 3);
+    var wave2 = GEO_PROVIDERS.slice(3);
+    return raceProviders(wave1, targetIp, 4200)
+      .catch(function () { return raceProviders(wave2, targetIp, 4500); })
+      .catch(function () {
+        if (targetIp) {
+          return Promise.reject(new Error('All public GeoIP providers were unreachable'));
+        }
+        return fetchJson('https://api.ipify.org?format=json', 3800).then(function (d) {
+          if (d && d.ip) {
+            return {
+              source: 'ipify',
+              ip: d.ip,
+              country: null,
+              country_code: null,
+              continent: null,
+              region: null,
+              city: null,
+              postal: null,
+              latitude: null,
+              longitude: null,
+              timezone: null,
+              isp: null,
+              organization: null,
+              asn: null,
+              security: null
+            };
+          }
+          throw new Error('All public GeoIP providers were unreachable');
+        });
+      });
+  }
+
+  function countryNameFromCode(cc) {
+    if (!cc || !/^[A-Z]{2}$/.test(cc)) return null;
+    try {
+      if (typeof Intl !== 'undefined' && Intl.DisplayNames) {
+        return new Intl.DisplayNames(['en'], { type: 'region' }).of(cc) || null;
       }
-      var p = GEO_PROVIDERS[idx++];
-      return fetchJson(p.url(targetIp), 5500)
-        .then(function (data) {
-          var parsed = p.parse(data);
-          if (parsed && parsed.ip) return parsed;
-          return next();
-        })
-        .catch(function () { return next(); });
-    }
-    return next();
+    } catch (_) {}
+    return null;
   }
 
   function buildNormalizedPayload(geo, dual, ptr) {
     var cc = geo.country_code ? geo.country_code.toUpperCase() : null;
     var meta = (cc && COUNTRY_META[cc]) ? COUNTRY_META[cc] : {};
     var flagUrl = cc ? (ORIGIN + '/assets/flags/' + cc.toLowerCase() + '.png') : null;
+    var country = geo.country || countryNameFromCode(cc) || null;
     return {
       ok: true,
       service: 'WhatIsMyIPAddress',
@@ -309,7 +361,7 @@
         ipv6: ipVersion(geo.ip) === 'IPv6' ? geo.ip : null
       },
       location: {
-        country: geo.country || null,
+        country: country,
         country_code: cc,
         flag_url: flagUrl,
         continent: geo.continent || null,
@@ -350,7 +402,6 @@
         pc.onicecandidate = function (ev) {
           if (!ev || !ev.candidate) { finish(); return; }
           var cand = String(ev.candidate.candidate || '');
-          // RFC 5245 candidate line: "candidate:<foundation> <component> <proto> <prio> <ip> <port> typ <type> ..."
           var parts = cand.trim().split(/\s+/);
           var addr = parts.length >= 5 ? parts[4] : '';
           if (addr && isValidIp(addr)) {
@@ -385,6 +436,7 @@
     var img = $('myip-flag');
     if (!img) return;
     if (cc && /^[a-zA-Z]{2}$/.test(cc)) {
+      img.onerror = function () { img.classList.add('hidden'); };
       img.src = '/assets/flags/' + cc.toLowerCase() + '.png';
       img.alt = (countryName || cc.toUpperCase()) + ' flag';
       img.classList.remove('hidden');
@@ -416,7 +468,7 @@
 
     setText('myip-city', loc.city || '—');
     setText('myip-region', loc.region || '—');
-    setText('myip-postal', loc.postal || '—');
+    setText('myip-postal', loc.postal || '');
     setText('myip-timezone', loc.timezone || '—');
     setText('myip-coords', (loc.latitude != null && loc.longitude != null)
       ? (loc.latitude.toFixed(4) + ', ' + loc.longitude.toFixed(4))
@@ -454,7 +506,7 @@
 
   function runSelfCheck(mode, targetIp) {
     if (mode === 'dashboard') {
-      setText('myip-status-pill', 'Detecting IP & GeoIP…');
+      setText('myip-status-pill', targetIp ? ('Looking up ' + targetIp + '…') : 'Detecting IP & GeoIP…');
     } else {
       setText('myip-api-status', 'Fetching live JSON…');
     }
@@ -507,15 +559,38 @@
 
     if (mode === 'dashboard') {
       var refreshBtn = $('myip-refresh-btn');
-      if (refreshBtn) refreshBtn.addEventListener('click', function () { runSelfCheck('dashboard', ''); });
+      if (refreshBtn) refreshBtn.addEventListener('click', function () {
+        var inp = $('myip-lookup-input');
+        if (inp) inp.value = '';
+        runSelfCheck('dashboard', '');
+      });
 
       var copyBtn = $('myip-copy-ip-btn');
       if (copyBtn) copyBtn.addEventListener('click', function () {
         if (lastPayload && lastPayload.ip) copyText(lastPayload.ip, copyBtn);
       });
 
+      var lookupForm = $('myip-lookup-form');
+      var lookupInput = $('myip-lookup-input');
+      if (lookupInput && queryIp) lookupInput.value = queryIp;
+      if (lookupForm && lookupInput) {
+        lookupForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var val = lookupInput.value.trim();
+          if (!val) {
+            runSelfCheck('dashboard', '');
+            return;
+          }
+          if (!isValidIp(val)) {
+            setText('myip-status-pill', 'Invalid IPv4 / IPv6 address');
+            return;
+          }
+          runSelfCheck('dashboard', val);
+        });
+      }
+
       probeWebRtc().then(function (webrtcText) { setText('myip-webrtc', webrtcText); });
-      runSelfCheck('dashboard', '');
+      runSelfCheck('dashboard', isValidIp(queryIp) ? queryIp : '');
     } else {
       var apiRefreshBtn = $('myip-api-refresh-btn');
       if (apiRefreshBtn) apiRefreshBtn.addEventListener('click', function () { runSelfCheck('api', queryIp); });
