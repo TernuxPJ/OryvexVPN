@@ -552,8 +552,9 @@ class OryvexVpnService : VpnService() {
             return
         }
         val isBypass = req.protocol == "bypass" || req.protocol == "veylo"
-        val useFakeDns = req.fakeDns || isBypass
-        val mtu = if (isBypass) 1500 else 8500
+        val isTcpOnly = req.protocol == "astral" || req.protocol == "fox" || req.protocol == "tor"
+        val useFakeDns = req.fakeDns || isBypass || isTcpOnly
+        val mtu = if (isBypass || isTcpOnly) 1500 else 8500
         val builder = Builder()
             .setSession("OryvexVPN")
             .setMtu(mtu)
@@ -609,17 +610,20 @@ class OryvexVpnService : VpnService() {
 
     private fun hevConfig(req: StartRequest): String = buildString {
         val isBypass = req.protocol == "bypass" || req.protocol == "veylo"
-        val useFakeDns = req.fakeDns || isBypass
-        val mtu = if (isBypass) 1500 else 8500
+        val isTcpOnly = req.protocol == "astral" || req.protocol == "fox" || req.protocol == "tor"
+        val useFakeDns = req.fakeDns || isBypass || isTcpOnly
+        val mtu = if (isBypass || isTcpOnly) 1500 else 8500
         appendLine("tunnel:")
         appendLine("  mtu: $mtu")
         appendLine("  ipv4: 198.18.0.1")
         if (req.ipv6) appendLine("  ipv6: 'fc00::1'")
-        val isTcpOnly = req.protocol == "astral" || req.protocol == "fox" || req.protocol == "tor"
         appendLine("socks5:")
         appendLine("  port: ${req.socksPort}")
         appendLine("  address: 127.0.0.1")
-        appendLine("  udp: '${if (isTcpOnly) "tcp" else "udp"}'")
+        // Always use RFC 1928 UDP ASSOCIATE ('udp', cmd 0x03).
+        // hev-socks5-tunnel's 'tcp' mode sends proprietary cmd 0x05 (UDP-in-TCP), which
+        // Astral/Psiphon/Tor reject ("command was 0x05, not 0x01 or 0x03"), breaking Chrome.
+        appendLine("  udp: 'udp'")
         if (useFakeDns) {
             appendLine("mapdns:")
             appendLine("  address: 198.18.0.2")

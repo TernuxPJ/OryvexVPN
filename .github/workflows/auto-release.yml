@@ -62,11 +62,20 @@ jobs:
 
           bumped=false
           version="$base"
+          highest_tag=$(git tag -l "v*" | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          if [ -n "$highest_tag" ]; then
+            top=$(printf '%s\n%s\n' "$base" "$highest_tag" | sort -V | tail -1)
+            if [ "$top" = "$highest_tag" ]; then
+              # Either highest_tag == base or highest_tag > base (e.g., v4.1.24 > 4.0.x):
+              # bump patch on highest_tag so app kAppVersion is ALWAYS strictly newer than every existing tag/release.
+              IFS=. read -r h_maj h_min h_pat <<< "$highest_tag"
+              version="$h_maj.$h_min.$((h_pat + 1))"
+              bumped=true
+            fi
+          fi
           if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
-            IFS=. read -r major minor patch <<< "$base"
-            latest=$(git tag -l "v$major.$minor.*" | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
-            IFS=. read -r _ _ lpatch <<< "${latest:-$base}"
-            version="$major.$minor.$((lpatch + 1))"
+            IFS=. read -r major minor patch <<< "$version"
+            version="$major.$minor.$((patch + 1))"
             bumped=true
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
