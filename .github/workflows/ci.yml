@@ -581,7 +581,7 @@ jobs:
             test -s "$so" || { echo "::error::Missing or empty $so"; exit 1; }
             file "$so"
           done
-          align_hex=$(readelf -l apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_snispoof.so | awk '/LOAD/ {print $NF}' | head -n 1)
+          align_hex=$(readelf -lW apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_snispoof.so | awk '$1 == "LOAD" {print $NF}' | head -n 1)
           echo "arm64-v8a liboryvex_snispoof.so LOAD align -> $align_hex"
           test "$align_hex" = "0x4000" -o "$align_hex" = "0x10000" || { echo "::error::arm64-v8a liboryvex_snispoof.so failed 16 KB alignment ($align_hex)"; exit 1; }
           echo "[OK] Android liboryvex_snispoof.so (arm64-v8a & armeabi-v7a) compiled & verified!"

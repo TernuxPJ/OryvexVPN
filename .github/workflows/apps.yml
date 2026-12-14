@@ -571,7 +571,7 @@ jobs:
             for so in liboryvexcore_cli.so liboryvex_bypass.so libhev-socks5-tunnel.so liboryvex_astral.so liblyrebird.so liboryvex_snispoof.so; do
               so_path="$tmp_elf/lib/arm64-v8a/$so"
               if [ -f "$so_path" ]; then
-                align_hex=$(readelf -l "$so_path" | awk '/LOAD/ {print $NF}' | head -n 1)
+                align_hex=$(readelf -lW "$so_path" | awk '$1 == "LOAD" {print $NF}' | head -n 1)
                 echo "ELF LOAD align $so -> $align_hex"
                 if [ "$align_hex" != "0x4000" ] && [ "$align_hex" != "0x10000" ]; then
                   echo "::warning::$so has LOAD alignment $align_hex (expected >= 0x4000 for 16 KB pages)"
