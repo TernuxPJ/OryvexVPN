@@ -5,7 +5,7 @@
     "icon": "auto.svg",
     "category": "Adaptive",
     "tagline": "Smart multi-engine race and automatic failover",
-    "description": "Probes WireGuard, MASQUE, MASQUE², and Gool in parallel and locks onto the fastest reachable route for your current network.",
+    "description": "Probes WireGuard, MASQUE, MASQUE\u00b2, and Gool in parallel and locks onto the fastest reachable route for your current network.",
     "speedRating": "Very High",
     "stealthRating": "High",
     "hop": "Smart Failover",
@@ -36,7 +36,7 @@
     "faqs": [
       {
         "q": "Which engines does Auto race?",
-        "a": "Auto probes WireGuard, MASQUE, MASQUE², and Gool and connects using the first healthy tunnel."
+        "a": "Auto probes WireGuard, MASQUE, MASQUE\u00b2, and Gool and connects using the first healthy tunnel."
       }
     ]
   },
@@ -122,7 +122,7 @@
   },
   {
     "id": "masque2",
-    "name": "MASQUE²",
+    "name": "MASQUE\u00b2",
     "icon": "mim.svg",
     "category": "Stealth",
     "tagline": "Nested double-hop MASQUE-in-MASQUE HTTP/3 tunnel",
@@ -154,7 +154,7 @@
     ],
     "faqs": [
       {
-        "q": "Does MASQUE² add latency?",
+        "q": "Does MASQUE\u00b2 add latency?",
         "a": "Slightly, because packets traverse two hops instead of one, in exchange for stronger resilience against edge throttling."
       }
     ]
@@ -409,7 +409,7 @@
     "name": "Astral",
     "icon": "astral.svg",
     "category": "Multi-Carrier",
-    "tagline": "Gool · MIM · WireGuard · MASQUE + Astral Core 25+ exit countries",
+    "tagline": "Gool \u00b7 MIM \u00b7 WireGuard \u00b7 MASQUE + Astral Core 25+ exit countries",
     "description": "Pair your choice of MASQUE, WireGuard, Gool, or MIM carrier with Astral Core country routing, live mirror server sync, custom MASQUE SNI, TLS ClientHello fragmentation, and CDN fronting.",
     "speedRating": "High",
     "stealthRating": "Very High",
@@ -440,7 +440,47 @@
     "faqs": [
       {
         "q": "How does Astral Core keep its country list updated?",
-        "a": "OryvexVPN automatically syncs the signed Astral Core server directory from the public mirror every 12 hours, and you can refresh it anytime inside the Astral connection card."
+        "a": "OryvexVPN automatically syncs the signed Astral Core server directory from the public mirror every 6 hours, and you can refresh it anytime inside the Astral connection card."
+      }
+    ]
+  },
+  {
+    "id": "snispoof",
+    "name": "SNI Spoofing",
+    "icon": "snispoof.svg",
+    "category": "Packet DPI",
+    "tagline": "Fake TLS ClientHello SNI injection \u00b7 Mirror/Built-in SNI pool + Xray chain",
+    "description": "Packet-level TLS ClientHello SNI spoofing engine powered by a native Rust core with WinDivert/raw-socket injection on desktop, non-root TLS fragmentation on Android, 50-domain Mirror + Built-in clean SNI pool, and optional Xray (VLESS/VMess/Trojan) chaining.",
+    "speedRating": "Very High",
+    "stealthRating": "Very High",
+    "hop": "Local Packet Spoof (+ optional Xray)",
+    "topology": [
+      "Device",
+      "SNI Spoofing Engine",
+      "DPI Firewall (sees Fake SNI)",
+      "Upstream Target / Xray"
+    ],
+    "bestFor": [
+      "Bypassing SNI-based DPI firewalls without changing your upstream server",
+      "Chaining VLESS, VMess, or Trojan Xray servers behind a spoofed TLS ClientHello"
+    ],
+    "notIdealFor": [
+      "Networks that block destination IPs directly without inspecting SNI"
+    ],
+    "appSettings": [
+      "SNI Proxy & SNI + Xray All-in-One modes",
+      "Fake SNI picker with 50 Mirror + Built-in clean SNIs & Auto-SNI",
+      "Full target, listen port, buffer size, timeouts & keepalive tuning"
+    ],
+    "related": [
+      "xray",
+      "bypass",
+      "masque"
+    ],
+    "faqs": [
+      {
+        "q": "What happens if the Mirror is unreachable when picking a Fake SNI?",
+        "a": "OryvexVPN includes the complete 50-domain clean SNI pool and defaults built directly into the app, so SNI Spoofing works offline immediately without requiring mirror access."
       }
     ]
   }

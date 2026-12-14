@@ -12,11 +12,11 @@
 
 [![Website](https://img.shields.io/badge/Website-oryvex.top-2563EB?style=for-the-badge&logo=googlechrome&logoColor=white)](https://oryvex.top)
 [![Releases](https://img.shields.io/badge/Downloads-Latest%20Release-1D4ED8?style=for-the-badge&logo=github&logoColor=white)](https://github.com/TernuxPJ/OryvexVirtualVP/releases)
-[![Engines](https://img.shields.io/badge/Routing%20Engines-11%20Built--In-0F172A?style=for-the-badge&logo=cloudflare&logoColor=60A5FA)](https://oryvex.top/protocols/)
+[![Engines](https://img.shields.io/badge/Routing%20Engines-12%20Built--In-0F172A?style=for-the-badge&logo=cloudflare&logoColor=60A5FA)](https://oryvex.top/protocols/)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android-0F172A?style=for-the-badge&logo=windows11&logoColor=60A5FA)](https://oryvex.top/downloads/)
 [![Privacy](https://img.shields.io/badge/Telemetry-Zero%20Trackers-10B981?style=for-the-badge&logo=shield&logoColor=white)](https://oryvex.top/privacy/)
 
-[Downloads](https://oryvex.top/downloads/) · [11 Engines](#-11-adaptive-routing-engines) · [Astral Core](#-astral-core-engine) · [Reliability](#-connection-reliability--system-integration) · [Verify SHA-256](#-verify-your-download-sha-256)
+[Downloads](https://oryvex.top/downloads/) · [12 Engines](#-12-adaptive-routing-engines) · [Astral Core](#-astral-core-engine) · [Reliability](#-connection-reliability--system-integration) · [Verify SHA-256](#-verify-your-download-sha-256)
 
 </div>
 
@@ -24,7 +24,7 @@
 
 ## Overview
 
-**OryvexVPN** is an offline-first, Ink Obsidian & Royal Blue multi-protocol VPN client engineered for hostile and heavily filtered networks. Instead of locking you into a single protocol that can be throttled or blocked, OryvexVPN bundles **11 adaptive routing engines** — including the flagship **Astral Core** multi-carrier tunnel, **Towix** (53+ exit countries), **MASQUE / MASQUE² (MIM)**, **WireGuard**, **Gool**, **C11 DPI Bypass v2**, **Veylo** local shield, **Fox**, and **Xray** — inside a unified native experience on Windows and Android.
+**OryvexVPN** is an offline-first, Ink Obsidian & Royal Blue multi-protocol VPN client engineered for hostile and heavily filtered networks. Instead of locking you into a single protocol that can be throttled or blocked, OryvexVPN bundles **12 adaptive routing engines** — including the flagship **Astral Core** multi-carrier tunnel, **Towix** (53+ exit countries), **MASQUE / MASQUE² (MIM)**, **WireGuard**, **Gool**, **C11 DPI Bypass v2**, **Veylo** local shield, **Fox**, **Xray**, and **SNI Spoofing** — inside a unified native experience on Windows and Android.
 
 - **Zero Trackers & Offline-First Assets:** No third-party analytics, no ad SDKs, bundled typography and protocol icons, and signed SHA-256 checksums for every release binary.
 - **Clean Android Packaging:** Minimal permissions (`REQUEST_INSTALL_PACKAGES` removed, `android:allowBackup="false"`) for cleaner Play Protect verification and transparent device security.
@@ -32,7 +32,7 @@
 
 ---
 
-## 11 Adaptive Routing Engines
+## 12 Adaptive Routing Engines
 
 | Icon | # | Engine | Transport / Architecture | Best For |
 | :---: | :-: | :--- | :--- | :--- |
@@ -47,6 +47,7 @@
 | <img src="apps/shared/assets/protocols/towix.svg" width="24" alt="Towix" /> | 9 | **Towix** | Full-auto obfuscated engine with warm-cache fast resume & **53+ exit countries** | Deep censorship evasion with instant country switching |
 | <img src="apps/shared/assets/protocols/xray.svg" width="24" alt="Xray" /> | 10 | **Xray** | VLESS, VMess, Trojan, Shadowsocks, Reality & subscription importer | Importing personal or community Xray / Reality configs |
 | <img src="apps/shared/assets/protocols/astral.svg" width="24" alt="Astral" /> | 11 | **Astral** | Multi-carrier (**MASQUE / WireGuard / Gool / MIM**) + **Astral Core** (**45+ exit countries**) | Maximum flexibility with carrier switching, TLS fragmentation & live country flags |
+| <img src="apps/shared/assets/protocols/snispoof.svg" width="24" alt="SNI Spoofing" /> | 12 | **SNI Spoofing** | Packet-level fake TLS `ClientHello` SNI injection (**WinDivert / raw socket** + Xray chain) with 50 Mirror + Built-in clean SNIs | Bypassing SNI-based DPI firewalls or chaining VLESS/VMess/Trojan behind spoofed SNIs |
 
 ---
 
@@ -94,13 +95,15 @@ sha256sum OryvexVPN-arm64-v8a.apk
 ```text
 OryvexVPN/
 ├── apps/
-│   ├── shared/              # Flutter UI, 11-engine controller, Astral Core & protocol assets
+│   ├── shared/              # Flutter UI, 12-engine controller, Astral Core & protocol assets
 │   ├── windows-src/         # Windows desktop runner, WinTUN & system proxy bridge
 │   └── android-src/         # Android VpnService, per-app split tunnel & clean manifest
+├── snispoof/                # Rust packet-level TLS/SNI spoofing engine & SNI scanner
+├── scheduler/               # 6-hour Cloudflare Cron Worker (oryvex-scheduler)
 ├── mirror/                  # Automated Astral Core & Towix server/country directories
 ├── site/
-│   ├── gh-pages-src/        # Static site generator for oryvex.top (11 engines + live releases)
+│   ├── gh-pages-src/        # Static site generator for oryvex.top (12 engines + live releases)
 │   └── api/                 # Cloudflare Worker + MyIP diagnostic backend
 ├── branding/                # Ink Obsidian & Royal Blue logos, icons & hero banners
-└── .github/workflows/       # Automated builds, live site deploys & 12h Astral mirror sync
+└── .github/workflows/       # Automated builds, live site deploys & 6h mirror, Astral & Towix sync + Cloudflare scheduler
 ```
