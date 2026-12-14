@@ -137,7 +137,7 @@ jobs:
           assert not pathlib.Path("oryvex-site-worker").exists(), "Legacy oryvex-site-worker/ folder should be deleted"
           assert not pathlib.Path("site/api").exists(), "Legacy site/api/ Worker folder should be deleted"
           assert pathlib.Path("site/gh-pages-src/scripts/build-site.mjs").is_file(), "Missing site/gh-pages-src/scripts/build-site.mjs"
-          icons = ["auto.svg", "wg.svg", "masque.svg", "mim.svg", "gool.svg", "bypass.svg", "veylo.svg", "fox.svg", "towix.svg", "xray.svg"]
+          icons = ["auto.svg", "wg.svg", "masque.svg", "mim.svg", "gool.svg", "bypass.svg", "veylo.svg", "fox.svg", "towix.svg", "xray.svg", "astral.svg", "snispoof.svg"]
           for ic in icons:
               a = (pathlib.Path("apps/shared/assets/protocols") / ic).read_bytes()
               c = (pathlib.Path("site/gh-pages-src/public/assets/protocols") / ic).read_bytes()
@@ -251,6 +251,7 @@ jobs:
           assert (gh / "public/downloads/index.html").is_file(), "Missing prerendered /downloads/index.html"
           assert (gh / "public/protocols/towix/index.html").is_file(), "Missing prerendered /protocols/towix/index.html"
           assert (gh / "public/protocols/veylo/index.html").is_file(), "Missing prerendered /protocols/veylo/index.html"
+          assert (gh / "public/protocols/snispoof/index.html").is_file(), "Missing prerendered /protocols/snispoof/index.html"
           assert (gh / "public/myip/index.html").is_file(), "Missing prerendered /myip/index.html"
           assert (gh / "public/myip/api/index.html").is_file(), "Missing prerendered /myip/api/index.html"
           assert json.loads((gh / "public/myip/api/providers.json").read_text("utf-8")).get("ok") is True, "Invalid /myip/api/providers.json"
@@ -321,7 +322,14 @@ jobs:
                       ipaddress.ip_network(c, strict=False)
               for port in sec.get("ports", []):
                   assert isinstance(port, int) and 1 <= port <= 65535
-          print(f"mirror/network-config.json schema OK ({len(snis)} SNIs, opener={masque.get('opener', 'auto')})")
+          sni_spoof = cfg.get("sni_spoof")
+          assert isinstance(sni_spoof, dict), "Missing sni_spoof section in mirror/network-config.json"
+          spoof_snis = sni_spoof.get("scan_snis", [])
+          assert isinstance(spoof_snis, list) and len(spoof_snis) >= 40 and len(spoof_snis) == len(set(spoof_snis)), "sni_spoof.scan_snis must have >= 40 unique hosts"
+          assert isinstance(sni_spoof.get("default_fake_sni"), str) and "." in sni_spoof["default_fake_sni"]
+          assert isinstance(sni_spoof.get("default_target"), str) and ":" in sni_spoof["default_target"]
+          assert isinstance(sni_spoof.get("default_listen_port"), int) and 1024 <= sni_spoof["default_listen_port"] <= 65535
+          print(f"mirror/network-config.json schema OK ({len(snis)} MASQUE SNIs, {len(spoof_snis)} SNI Spoofing hosts, opener={masque.get('opener', 'auto')})")
           PY
 
       - name: Aether CLI/UI Parity, Zero-Trust Removal & Site Open-Source Cleanup Gate
@@ -488,10 +496,49 @@ jobs:
         run: |
           cargo test --lib
           cargo check --bins
-          (cd ../snispoof/core && cargo check --bins)
+          (cd ../snispoof/core && cargo test --all-targets -- --nocapture && cargo check --bins)
 
       - name: Build C bypass engine (Linux native)
         run: bash oryvexcore/bypass/build.sh native /tmp/bypass-linux
+
+  snispoof-core-tests:
+    name: SNI Spoofing Rust Core Full Tests (${{ matrix.os }})
+    needs: [changes]
+    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.apps == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: snispoof/core -> target
+          key: ci-snispoof-${{ matrix.os }}
+
+      - name: Run full SNI Spoofing Rust unit tests, binary compile check & config validation
+        working-directory: snispoof/core
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --all-targets -- --nocapture
+          cargo check --bins
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          cfg = json.loads(Path("config.json").read_text("utf-8"))
+          assert cfg.get("listeners") and len(cfg["listeners"]) >= 1
+          snis = [l.strip() for l in Path("data/scan-snis.txt").read_text("utf-8").splitlines() if l.strip() and not l.strip().startswith("#")]
+          assert len(snis) >= 40, f"Expected >= 40 scan SNIs, got {len(snis)}"
+          print(f"[OK] snispoof/core tests, binary check, config.json & {len(snis)} scan-snis verified!")
+          PY
 
   go-fox-and-lite-tests:
     name: Go Fox Core
@@ -594,7 +641,7 @@ jobs:
           if (Test-Path $out) { Remove-Item -Recurse -Force $out }
           New-Item -ItemType Directory -Force -Path (Join-Path $src "core") | Out-Null
           Set-Content -Path (Join-Path $src "OryvexVPN.exe") -Value "ci-stub"
-          foreach ($b in @("oryvexcore.exe", "xray.exe")) {
+          foreach ($b in @("oryvexcore.exe", "xray.exe", "oryvex-snispoof.exe")) {
             Set-Content -Path (Join-Path $src "core\$b") -Value "ci-stub"
           }
           & .\installer\windows\build-installer.ps1 -Source $src -Version "3.9.9" -OutDir $out
@@ -762,7 +809,7 @@ jobs:
           Write-Host "[OK] Tor/Towix core verified cleanly on Windows!"
 
   verify-all-connections:
-    name: Verify All 11 Connections, Zero-Dallas Towix & Site Worker (E2E)
+    name: Verify All 12 Connections, SNI Spoofing, Zero-Dallas Towix & Site (E2E)
     needs: [changes]
     if: ${{ needs.changes.outputs.apps == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.go == 'true' || needs.changes.outputs.site == 'true' }}
     runs-on: ubuntu-latest
@@ -772,21 +819,32 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
-      - name: Verify all 11 protocol icons, Zero-Dallas Towix mirror & Rust --route-direct
+      - name: Verify all 12 protocol icons, SNI Spoofing core/mirror/builtin, Zero-Dallas Towix & Rust --route-direct
         run: |
           python3 - <<'PY'
           import json
           from pathlib import Path
-          protos = ["auto", "wg", "masque", "mim", "gool", "bypass", "veylo", "fox", "towix", "xray", "astral"]
+          protos = ["auto", "wg", "masque", "mim", "gool", "bypass", "veylo", "fox", "towix", "xray", "astral", "snispoof"]
+          assert len(protos) == 12
           for p in protos:
-              assert Path(f"apps/shared/assets/protocols/{p}.svg").is_file(), f"Missing app icon {p}.svg"
-              assert Path(f"site/gh-pages-src/public/assets/protocols/{p}.svg").is_file(), f"Missing site icon {p}.svg"
+              app_ic = Path(f"apps/shared/assets/protocols/{p}.svg")
+              site_ic = Path(f"site/gh-pages-src/public/assets/protocols/{p}.svg")
+              assert app_ic.is_file(), f"Missing app icon {p}.svg"
+              assert site_ic.is_file(), f"Missing site icon {p}.svg"
+              assert app_ic.read_bytes() == site_ic.read_bytes(), f"Icon byte mismatch for {p}.svg"
           for removed in ("cbypass", "vpngate"):
               assert not Path(f"apps/shared/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in app"
               assert not Path(f"site/gh-pages-src/public/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in site"
           cli_rs = Path("oryvexcore/src/cli.rs").read_text(encoding="utf-8")
           assert "--route-direct" in cli_rs, "Missing --route-direct in cli.rs"
-          print("[OK] 11 protocol icons + Rust --route-direct verified!")
+          assert Path("snispoof/core/Cargo.toml").is_file(), "Missing snispoof/core/Cargo.toml"
+          assert Path("snispoof/core/config.json").is_file(), "Missing snispoof/core/config.json"
+          assert Path("snispoof/core/data/scan-snis.txt").is_file(), "Missing snispoof/core/data/scan-snis.txt"
+          net_cfg = json.loads(Path("mirror/network-config.json").read_text(encoding="utf-8"))
+          assert len(net_cfg.get("sni_spoof", {}).get("scan_snis", [])) >= 40, "mirror/network-config.json missing sni_spoof.scan_snis"
+          net_dart = Path("apps/shared/lib/src/core/network_config_service.dart").read_text(encoding="utf-8")
+          assert "sniSpoofScanSnis" in net_dart and "security.vercel.com" in net_dart, "Missing built-in SNI Spoofing fallback"
+          print("[OK] All 12 protocol icons, SNI Spoofing core/mirror/built-in & Rust --route-direct verified!")
           PY
       - name: Verify site/gh-pages-src static site build
         working-directory: site/gh-pages-src
@@ -804,6 +862,7 @@ jobs:
       - secret-hygiene-gate
       - repo-and-worker-checks
       - rust-and-bypass-tests
+      - snispoof-core-tests
       - go-fox-and-lite-tests
       - flutter-shared-and-android
       - windows-installer-check

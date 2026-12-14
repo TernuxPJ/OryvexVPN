@@ -41,6 +41,7 @@ enum _SettingsCategory {
   fox('Fox', 'Fox connection & personal Cloudflare relay', Icons.cloud_outlined),
   xray('Xray', 'VLESS/VMess/Trojan routing, DoH, MTU, Mux & Fragment', Icons.hub_rounded),
   astral('Astral', 'Astral Core carrier (WG/MASQUE/Gool/MIM), SNI, fragment & countries', Icons.auto_awesome_rounded),
+  sniSpoof('SNI Spoofing', 'Fake TLS ClientHello injection, SNI pool, timing & Xray chain', Icons.security_rounded),
   proxyVpn('Proxy & VPN', 'Local ports, Android VPN & system proxy', Icons.lan_rounded),
   advanced('Advanced', 'Peer override, tunnel DNS & logs', Icons.code_rounded),
   system('System', 'Changelogs, updates & about OryvexVPN', Icons.info_outline_rounded);
@@ -1267,12 +1268,49 @@ class _SettingsPageState extends State<SettingsPage> {
               value: s.logLevel,
               onChanged: (v) => set((x) => x.logLevel = v),
             ),
+            FieldRow(
+              label: 'Force peer (IP:port)',
+              hint: 'Skip the scan, e.g. 162.159.198.1:443',
+              value: s.peer,
+              mono: true,
+              onChanged: (v) => set((x) => x.peer = v),
+            ),
+            FieldRow(
+              label: 'DNS servers inside the tunnel',
+              hint: '1.1.1.1,1.0.0.1',
+              value: s.dns,
+              mono: true,
+              onChanged: (v) => set((x) => x.dns = v),
+            ),
+            FieldRow(
+              label: 'Extra core arguments',
+              hint: '--masque-sni www.cloudflare.com',
+              value: s.extraArgs,
+              mono: true,
+              onChanged: (v) => set((x) => x.extraArgs = v),
+            ),
+            SwitchRow(
+              title: 'Verbose logs',
+              subtitle: 'Shortcut for debug log level in Activity to troubleshoot connections.',
+              value: s.verbose,
+              onChanged: (v) => set((x) => x.verbose = v),
+            ),
+            NavRow(
+              title: 'Reset all OryvexCore tuning defaults',
+              value: 'Recommended defaults',
+              icon: Icons.restart_alt_rounded,
+              onTap: () {
+                set((x) => x.resetCoreTuningDefaults());
+                OxToast.show(context, 'OryvexCore tunnel, TLS/ECH & API settings reset to defaults.');
+              },
+            ),
           ],
-        ),
-        const SizedBox(height: 16),
-        SectionCard(
+        );
+
+        final sniSpoofSection = OxSection(
           title: 'SNI Spoofing',
-          subtitle: 'Packet-level fake TLS ClientHello injection with Mirror + Built-in SNI pool and Xray chaining (smart defaults included).',
+          icon: Icons.security_rounded,
+          footer: 'Packet-level fake TLS ClientHello injection with Mirror + Built-in SNI pool and Xray chaining (smart defaults included).',
           children: [
             ChoiceRow(
               label: 'SNI Spoofing mode',
@@ -1303,9 +1341,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 spacing: 6,
                 runSpacing: 6,
                 children: [
-                  for (final host in NetworkConfigService.instance.snapshot.sniSpoofScanSnis.take(12))
+                  for (final host in NetworkConfigService.current.sniSpoofScanSnis.take(12))
                     ChoiceChip(
-                      label: Text(host, style: Ox.mono(11)),
+                      label: Text(host, style: Ox.code(11)),
                       selected: s.sniSpoofFakeSni.trim().toLowerCase() == host,
                       onSelected: (_) {
                         FocusScope.of(context).unfocus();
@@ -1419,42 +1457,6 @@ class _SettingsPageState extends State<SettingsPage> {
               value: s.sniSpoofCustomScanList,
               mono: true,
               onChanged: (v) => set((x) => x.sniSpoofCustomScanList = v),
-            ),
-            FieldRow(
-              label: 'Force peer (IP:port)',
-              hint: 'Skip the scan, e.g. 162.159.198.1:443',
-              value: s.peer,
-              mono: true,
-              onChanged: (v) => set((x) => x.peer = v),
-            ),
-            FieldRow(
-              label: 'DNS servers inside the tunnel',
-              hint: '1.1.1.1,1.0.0.1',
-              value: s.dns,
-              mono: true,
-              onChanged: (v) => set((x) => x.dns = v),
-            ),
-            FieldRow(
-              label: 'Extra core arguments',
-              hint: '--masque-sni www.cloudflare.com',
-              value: s.extraArgs,
-              mono: true,
-              onChanged: (v) => set((x) => x.extraArgs = v),
-            ),
-            SwitchRow(
-              title: 'Verbose logs',
-              subtitle: 'Shortcut for debug log level in Activity to troubleshoot connections.',
-              value: s.verbose,
-              onChanged: (v) => set((x) => x.verbose = v),
-            ),
-            NavRow(
-              title: 'Reset all OryvexCore tuning defaults',
-              value: 'Recommended defaults',
-              icon: Icons.restart_alt_rounded,
-              onTap: () {
-                set((x) => x.resetCoreTuningDefaults());
-                OxToast.show(context, 'OryvexCore tunnel, TLS/ECH & API settings reset to defaults.');
-              },
             ),
           ],
         );
@@ -1627,6 +1629,10 @@ class _SettingsPageState extends State<SettingsPage> {
           if (show(_SettingsCategory.astral)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.astral),
             astralSection,
+          ],
+          if (show(_SettingsCategory.sniSpoof)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.sniSpoof),
+            sniSpoofSection,
           ],
         ];
 

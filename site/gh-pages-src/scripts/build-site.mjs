@@ -1395,6 +1395,22 @@ function buildAbout() {
 
 // === 11. WHATISMYIPADDRESS FULL DIAGNOSTIC SUITE (oryvex.top/myip/ — GitHub Pages, Zero Worker) ===
 function buildMyIp() {
+  // Ensure all protocol icons from apps/shared/assets/protocols are bundled into public/assets/protocols
+  const srcProtoDir = path.resolve(ROOT, '../../apps/shared/assets/protocols');
+  const dstProtoDir = path.join(PUB, 'assets/protocols');
+  if (fs.existsSync(srcProtoDir)) {
+    fs.mkdirSync(dstProtoDir, { recursive: true });
+    for (const f of fs.readdirSync(srcProtoDir)) {
+      if (f.endsWith('.svg')) {
+        const srcFile = path.join(srcProtoDir, f);
+        const dstFile = path.join(dstProtoDir, f);
+        if (!fs.existsSync(dstFile) || !fs.readFileSync(srcFile).equals(fs.readFileSync(dstFile))) {
+          fs.copyFileSync(srcFile, dstFile);
+        }
+      }
+    }
+  }
+
   // Ensure all 258 country flags from apps/shared/assets/flags are bundled into public/assets/flags
   const srcFlagsDir = path.resolve(ROOT, '../../apps/shared/assets/flags');
   const dstFlagsDir = path.join(PUB, 'assets/flags');

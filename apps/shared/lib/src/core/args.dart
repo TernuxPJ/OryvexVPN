@@ -16,7 +16,7 @@ List<String> buildCoreArgs(
   // Its platform backend starts that service; it is not an OryvexCore protocol.
   if (s.foxOnly || s.dnsOnly || s.xrayOnly) return const <String>[];
   if (s.sniSpoofOnly) {
-    final snap = NetworkConfigService.instance.snapshot;
+    final snap = NetworkConfigService.current;
     final fakeSni = (s.sniSpoofAutoSelectSni || s.sniSpoofFakeSni.trim().isEmpty)
         ? (snap.sniSpoofScanSnis.isNotEmpty ? snap.sniSpoofScanSnis.first : snap.sniSpoofDefaultFakeSni)
         : s.sniSpoofFakeSni.trim();

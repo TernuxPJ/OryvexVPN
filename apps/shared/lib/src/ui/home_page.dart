@@ -1060,12 +1060,14 @@ class _RouteAndMode extends StatelessWidget {
               runSpacing: 8,
               children: [
                 _QuickTogglePill(
+                  icon: Icons.auto_awesome_rounded,
                   label: 'Auto SNI',
                   active: s.sniSpoofAutoSelectSni,
                   onTap: () => c.updateSettings((x) => x.sniSpoofAutoSelectSni = !x.sniSpoofAutoSelectSni),
                 ),
-                for (final host in NetworkConfigService.instance.snapshot.sniSpoofScanSnis.take(8))
+                for (final host in NetworkConfigService.current.sniSpoofScanSnis.take(8))
                   _QuickTogglePill(
+                    icon: Icons.shield_outlined,
                     label: host,
                     active: !s.sniSpoofAutoSelectSni && s.sniSpoofFakeSni.trim().toLowerCase() == host,
                     onTap: () => c.updateSettings((x) {

@@ -836,18 +836,19 @@ class DesktopBackend implements CoreBackend {
   }
 
   Future<void> _startSniSpoofSession(CoreSettings settings, int run, int targetRun) async {
-    final cDir = coreDir();
+    final cDir = coreDir;
     final exeName = Platform.isWindows ? 'oryvex-snispoof.exe' : 'oryvex-snispoof';
     final binPath = '$cDir$_sep$exeName';
     if (!File(binPath).existsSync()) {
       throw BackendException('SNI Spoofing engine ($exeName) is missing from $cDir. Reinstall or update OryvexVPN.');
     }
 
-    final dir = await ensureDataDir();
+    final dir = Directory(dataDir);
+    if (!await dir.exists()) await dir.create(recursive: true);
     final spoofDir = Directory('${dir.path}${_sep}snispoof');
     if (!await spoofDir.exists()) await spoofDir.create(recursive: true);
 
-    final snap = NetworkConfigService.instance.snapshot;
+    final snap = NetworkConfigService.current;
     final pool = <String>[
       ...settings.sniSpoofCustomScanList
           .split(RegExp(r'[\r\n,]+'))

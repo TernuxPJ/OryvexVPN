@@ -9,6 +9,7 @@ import 'package:oryvex_shared/src/core/backend.dart';
 import 'package:oryvex_shared/src/core/veylo_engine.dart';
 import 'package:oryvex_shared/src/core/controller.dart';
 import 'package:oryvex_shared/src/core/log_line.dart';
+import 'package:oryvex_shared/src/core/network_config_service.dart';
 import 'package:oryvex_shared/src/core/repo_fetch.dart';
 import 'package:oryvex_shared/src/core/route_about.dart';
 import 'package:oryvex_shared/src/core/settings.dart';

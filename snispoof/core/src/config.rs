@@ -120,3 +120,57 @@ impl Default for ListenerConfig {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_config_is_valid_and_roundtrips() {
+        let cfg = Config::default();
+        assert!(validate(&cfg).is_ok());
+        assert_eq!(cfg.buffer_size, 8);
+        assert_eq!(cfg.listeners.len(), 1);
+        assert_eq!(cfg.listeners[0].fake_sni, "security.vercel.com");
+        let json = to_pretty_json(&cfg).expect("serialize default config");
+        let parsed = load_from_str("default.json", &json).expect("parse roundtrip config");
+        assert_eq!(parsed.listeners[0].listen, cfg.listeners[0].listen);
+        assert_eq!(parsed.listeners[0].connect, cfg.listeners[0].connect);
+        assert_eq!(parsed.listeners[0].fake_sni, cfg.listeners[0].fake_sni);
+    }
+
+    #[test]
+    fn shipped_config_json_loads_cleanly() {
+        let cfg = load("config.json").expect("shipped snispoof/core/config.json should be valid");
+        assert!(!cfg.listeners.is_empty());
+        assert!(validate(&cfg).is_ok());
+    }
+
+    #[test]
+    fn rejects_empty_listeners() {
+        let cfg = Config {
+            listeners: vec![],
+            ..Config::default()
+        };
+        assert!(matches!(validate(&cfg), Err(crate::error::ConfigError::Empty)));
+    }
+
+    #[test]
+    fn rejects_sni_over_219_bytes() {
+        let mut cfg = Config::default();
+        cfg.listeners[0].fake_sni = "a".repeat(220);
+        assert!(matches!(validate(&cfg), Err(crate::error::ConfigError::SniTooLong(_))));
+    }
+
+    #[test]
+    fn rejects_self_loop_listeners() {
+        let mut cfg = Config::default();
+        cfg.listeners[0].listen = "127.0.0.1:40443".parse().unwrap();
+        cfg.listeners[0].connect = "127.0.0.1:40443".parse().unwrap();
+        assert!(matches!(validate(&cfg), Err(crate::error::ConfigError::SelfLoop(_))));
+
+        cfg.listeners[0].listen = "0.0.0.0:40443".parse().unwrap();
+        cfg.listeners[0].connect = "127.0.0.1:40443".parse().unwrap();
+        assert!(matches!(validate(&cfg), Err(crate::error::ConfigError::SelfLoop(_))));
+    }
+}
