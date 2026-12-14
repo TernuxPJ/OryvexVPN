@@ -43,7 +43,7 @@ android {
         applicationId = "com.oryvex.oryvexcore"
         // Fox's gomobile binding is built for API 24; ARMv7 remains supported on older devices.
         minSdk = 24
-        targetSdk = flutter.targetSdkVersion
+        targetSdk = 35
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         // Strictly filter native libraries (jniLibs + foxcore.aar + Flutter) to ONLY the target
@@ -66,6 +66,7 @@ android {
                 enableV1Signing = true
                 enableV2Signing = true
                 enableV3Signing = true
+                enableV4Signing = false
             }
         }
         // Consistent fallback keystore so every build (CI or local) shares the exact same signing
@@ -79,11 +80,13 @@ android {
             enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true
+            enableV4Signing = false
         }
     }
 
     buildTypes {
         release {
+            isDebuggable = false
             signingConfig = when {
                 keystorePropertiesFile.exists() -> signingConfigs.getByName("release")
                 file("oryvex-default.jks").exists() -> signingConfigs.getByName("consistent")

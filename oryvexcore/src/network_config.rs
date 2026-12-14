@@ -23,6 +23,8 @@ pub struct WireGuardConfig {
 #[serde(default)]
 pub struct MasqueConfig {
     pub default_sni: Option<String>,
+    pub sni_list: Vec<String>,
+    pub opener: Option<String>,
     pub connect_sni: Option<String>,
     pub l4_connect_sni: Option<String>,
     pub connect_uri: Option<String>,
@@ -116,6 +118,21 @@ pub fn wg_ports() -> Option<&'static [u16]> {
 
 pub fn masque_default_sni() -> Option<&'static str> {
     non_empty_opt(&get()?.masque.default_sni)
+}
+
+pub fn masque_sni_list() -> Option<Vec<&'static str>> {
+    let v = &get()?.masque.sni_list;
+    let out: Vec<&'static str> = v
+        .iter()
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if out.is_empty() { None } else { Some(out) }
+}
+
+pub fn masque_opener() -> Option<&'static str> {
+    non_empty_opt(&get()?.masque.opener)
 }
 
 pub fn masque_cidrs_v4() -> Option<Vec<&'static str>> {

@@ -485,12 +485,15 @@ jobs:
           #   2. armeabi-v7a APK contains ONLY armeabi-v7a native libs (no broken arm64-v8a leftovers)
           #   3. universal APK contains BOTH complete ABIs (libflutter.so + libapp.so + all cores)
           #   4. All 3 APKs share the exact same versionCode and signing cert for in-place updates.
+          rm -rf build/app/intermediates/merged_native_libs build/app/intermediates/stripped_native_libs "$out"
           ORG_GRADLE_PROJECT_targetAbis="arm64-v8a,armeabi-v7a" run_apk_build --target-platform android-arm,android-arm64
           cp "$out/app-release.apk" ../../dist/OryvexVPN-android-universal.apk
 
+          rm -rf build/app/intermediates/merged_native_libs build/app/intermediates/stripped_native_libs "$out"
           ORG_GRADLE_PROJECT_targetAbis="arm64-v8a" run_apk_build --target-platform android-arm64
           cp "$out/app-release.apk" ../../dist/OryvexVPN-android-arm64-v8a.apk
 
+          rm -rf build/app/intermediates/merged_native_libs build/app/intermediates/stripped_native_libs "$out"
           ORG_GRADLE_PROJECT_targetAbis="armeabi-v7a" run_apk_build --target-platform android-arm
           cp "$out/app-release.apk" ../../dist/OryvexVPN-android-armeabi-v7a.apk
 
@@ -502,6 +505,7 @@ jobs:
           ref_vc=""
           for f in ../../dist/*.apk; do
             echo "== $f"
+            "$bt/zipalign" -c 4 "$f" || { echo "::error::$f failed zipalign 4-byte alignment check!"; exit 1; }
             sig_out=$("$bt/apksigner" verify --verbose --print-certs "$f" 2>&1)
             echo "$sig_out" | grep -E "Verifies|v1 scheme|v2 scheme|v3 scheme|certificate DN:|certificate SHA-256 digest:" || true
             if echo "$sig_out" | grep -qi "CN=Android Debug"; then
@@ -547,6 +551,45 @@ jobs:
           done
           unzip -l "$universal" "assets/psiphon_servers.dat" | grep -q "assets/psiphon_servers.dat" || { echo "universal APK is missing assets/psiphon_servers.dat"; exit 1; }
           "$bt/aapt" dump badging "$universal" | grep "^sdkVersion:'24'" || { echo "minSdk is not 24"; exit 1; }
+          "$bt/aapt" dump badging "$universal" | grep "^targetSdkVersion:'35'" || { echo "targetSdk is not 35"; exit 1; }
+
+          # Play Protect Hygiene Gate on compiled APKs
+          for f in ../../dist/*.apk; do
+            perms=$("$bt/aapt" dump permissions "$f")
+            if echo "$perms" | grep -qE "REQUEST_INSTALL_PACKAGES|RECEIVE_BOOT_COMPLETED"; then
+              echo "::error::$f contains banned Play Protect trigger permission!"
+              echo "$perms"
+              exit 1
+            fi
+          done
+
+          # 16 KB page-size ELF alignment verification on arm64-v8a compiled native libs
+          if command -v readelf >/dev/null 2>&1; then
+            tmp_elf=$(mktemp -d)
+            unzip -q -o "$arm64" "lib/arm64-v8a/*.so" -d "$tmp_elf"
+            for so in liboryvexcore_cli.so liboryvex_bypass.so libhev-socks5-tunnel.so liboryvex_astral.so liblyrebird.so; do
+              so_path="$tmp_elf/lib/arm64-v8a/$so"
+              if [ -f "$so_path" ]; then
+                align_hex=$(readelf -l "$so_path" | awk '/LOAD/ {print $NF}' | head -n 1)
+                echo "ELF LOAD align $so -> $align_hex"
+                if [ "$align_hex" != "0x4000" ] && [ "$align_hex" != "0x10000" ]; then
+                  echo "::warning::$so has LOAD alignment $align_hex (expected >= 0x4000 for 16 KB pages)"
+                fi
+              fi
+            done
+            rm -rf "$tmp_elf"
+          fi
+
+          {
+            echo "## Android APK Verification Dashboard"
+            echo ""
+            echo "| APK | Size | versionCode | minSdk / targetSdk | zipalign | Play Protect Hygiene |"
+            echo "| --- | --- | --- | --- | --- | --- |"
+            for f in ../../dist/*.apk; do
+              sz=$(du -h "$f" | awk '{print $1}')
+              echo "| \`$(basename "$f")\` | $sz | $ref_vc | 24 / 35 | PASS (4B) | PASS (Clean) |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

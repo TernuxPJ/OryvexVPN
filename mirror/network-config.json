@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "updated_at": "2026-12-12T09:35:00Z",
+  "updated_at": "2026-12-14T08:50:00Z",
   "ttl_hours": 6,
   "wireguard": {
     "cidrs_v4": [
@@ -90,10 +90,15 @@
   "masque": {
     "default_sni": "www.cloudflare.com",
     "sni_list": [
-      "chatgpt.com",
       "www.cloudflare.com",
-      "speed.cloudflare.com",
+      "cdnjs.cloudflare.com",
+      "imagedelivery.net",
+      "static.cloudflareinsights.com",
       "developers.cloudflare.com",
+      "blog.cloudflare.com",
+      "speed.cloudflare.com",
+      "dash.cloudflare.com",
+      "chatgpt.com",
       "one.one.one.one",
       "discord.com",
       "www.udemy.com",
@@ -478,7 +483,8 @@
       "188.114.97.0",
       "188.114.98.0",
       "188.114.99.0"
-    ]
+    ],
+    "opener": "auto"
   },
   "connectivity_tests": {
     "probe_urls": [

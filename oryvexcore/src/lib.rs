@@ -20,10 +20,12 @@ pub mod masque_h2;
 pub mod netstack;
 pub mod network_config;
 pub mod noize;
+pub mod opener;
 pub mod prober;
 pub mod quic;
 pub mod routing;
 pub mod sniff;
+pub mod sni;
 pub mod socks;
 pub mod stats;
 pub mod sysprofile;
@@ -105,6 +107,7 @@ pub async fn run_with(args: Vec<String>) -> Result<()> {
     // --upstream oryvexcore cannot dial through, stops the core here, with its option named.
     tls::check_tls_options()?;
     quic::masque_sni()?;
+    opener::candidates()?;
     account::check_api_settings()?;
     upstream::check_setting()?;
     // The key of the WARP API calls of an earlier run of the library is not this run's, and
@@ -1226,7 +1229,7 @@ async fn select_peer(identity: &account::Identity, protocol: Protocol) -> Result
             log::info!("[*] hunting for a working MASQUE gateway (deep connect-ip verification)");
             let mode = prober::ScanMode::parse(&mode_str);
             let probe = prober::MasqueProbe {
-                sni: quic::masque_sni()?,
+                guises: std::sync::Arc::from(prober::guises()?),
                 authority: quic::default_authority().to_string(),
                 path: quic::default_path().to_string(),
                 cert_pem: std::sync::Arc::from(identity.cert_pem.clone()),
@@ -1384,7 +1387,7 @@ async fn hunt_masque_peer(
     );
     let mode = prober::ScanMode::parse(mode_str);
     let probe = prober::MasqueProbe {
-        sni: quic::masque_sni()?,
+        guises: std::sync::Arc::from(prober::guises()?),
         authority: quic::default_authority().to_string(),
         path: quic::default_path().to_string(),
         cert_pem: std::sync::Arc::from(identity.cert_pem.clone()),
@@ -1454,6 +1457,7 @@ async fn quick_verify_masque_peer(
         noize: noize_config(),
         timeout: std::time::Duration::from_secs(5),
         local_ipv4: parse_local_v4(&identity.ipv4),
+        opener: opener::current().unwrap_or(opener::Opener::NONE),
     };
 
     if masque_h2::enabled() {
@@ -1530,6 +1534,12 @@ async fn run_masque(
 
     if forced.is_none() && quick_peer.is_none() {
         if let Some(cached) = lastconn::load(&lastconn_path) {
+            if !cached.sni.is_empty() {
+                sni::adopt(&cached.sni);
+            }
+            if !cached.opener.is_empty() {
+                opener::adopt_named(&cached.opener);
+            }
             let ring = lastconn::usable_peers(&cached, masque_carrier());
             if !ring.is_empty() && want_quick_reconnect(&cached).await {
                 for peer in ring {
@@ -1638,11 +1648,15 @@ async fn run_masque(
 
         if forced.is_none() {
             let profile = std::env::var("ORYVEXCORE_NOIZE").unwrap_or_else(|_| "firewall".to_string());
-            lastconn::save(
+            let adopted_sni = quic::masque_sni().unwrap_or_default();
+            let adopted_opener = opener::current().map(|o| o.to_string()).unwrap_or_default();
+            lastconn::save_masque(
                 &lastconn_path,
                 &peer.to_string(),
                 &profile,
                 masque_carrier(),
+                &adopted_sni,
+                &adopted_opener,
             );
         }
 
@@ -1808,6 +1822,11 @@ async fn establish_masque(
             Some(ready_tx),
         ))
     } else {
+        let opener = if version_bait {
+            opener::current()?
+        } else {
+            opener::Opener::NONE
+        };
         let cfg = quic::TunnelConfig {
             peer,
             sni,
@@ -1821,7 +1840,7 @@ async fn establish_masque(
             local_ipv4: parse_local_v4(&identity.ipv4),
             quiet: false,
             max_datagram: datagram,
-            version_bait,
+            opener,
         };
         log::info!(
             "[+] [{label}] MASQUE transport: HTTP/3 (QUIC) to {peer} (inner mtu {mtu}, datagram {})",

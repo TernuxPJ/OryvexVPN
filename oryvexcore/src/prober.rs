@@ -8,6 +8,7 @@ use rand::RngExt;
 
 use crate::error::{OryvexCoreError, Result};
 use crate::noize::NoizeConfig;
+use crate::opener::Opener;
 use crate::quic;
 
 pub const MASQUE_DOCUMENTED_CIDRS_V4: &[&str] = &["162.159.197.0/24", "162.159.198.0/24"];
@@ -443,6 +444,65 @@ pub struct ProbeResult {
     pub ip: IpAddr,
     pub port: u16,
     pub rtt: Duration,
+    pub guise: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Guise {
+    pub sni: String,
+    pub opener: Opener,
+}
+
+impl Guise {
+    pub fn adopt(&self) {
+        crate::sni::adopt(&self.sni);
+        if !crate::masque_h2::enabled() {
+            crate::opener::adopt(self.opener);
+        }
+    }
+
+    pub fn apart_from(&self, lead: &Self) -> Option<String> {
+        if self.sni != lead.sni {
+            Some(format!("sni={}", self.sni))
+        } else if self.opener != lead.opener {
+            Some(format!("opener={}", self.opener))
+        } else {
+            None
+        }
+    }
+}
+
+pub fn guises() -> Result<Vec<Guise>> {
+    let names = crate::sni::candidates()?;
+    let openers = if crate::masque_h2::enabled() {
+        vec![Opener::NONE]
+    } else {
+        crate::opener::candidates()?
+    };
+    let guise = |sni: &str, opener: Opener| Guise {
+        sni: sni.to_string(),
+        opener,
+    };
+    let other_openers = openers[1..].iter().map(|opener| guise(&names[0], *opener));
+    let mut guises = vec![guise(&names[0], openers[0])];
+    if names.len() == 1 {
+        guises.extend(other_openers.clone());
+    }
+    for name in &names[1..] {
+        guises.extend(other_openers.clone());
+        guises.push(guise(name, openers[0]));
+    }
+    Ok(guises)
+}
+
+const ALWAYS_THE_LEAD: usize = 8;
+
+fn guise_of(index: usize, turn: usize, count: usize) -> usize {
+    let (group, place) = (index / 4, index % 4);
+    if count < 2 || index < ALWAYS_THE_LEAD || place != (group + turn % 4) % 4 {
+        return 0;
+    }
+    1 + (group + turn / 4) % (count - 1)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -579,7 +639,7 @@ struct Strategy {
 
 #[derive(Clone)]
 pub struct MasqueProbe {
-    pub sni: String,
+    pub guises: Arc<[Guise]>,
     pub authority: String,
     pub path: String,
     pub cert_pem: Arc<[u8]>,
@@ -645,11 +705,17 @@ pub async fn hunt_best_gateway_avoiding(
     );
 
     let ironclad = mode == ScanMode::Ironclad;
+    let turn = rand::random::<u32>() as usize;
+    let guise_count = probe.guises.len();
 
     let stream = futures::stream::iter(
         candidates
             .into_iter()
-            .map(|(ip, port)| verify_one(probe, ip, port, timeout, ironclad)),
+            .enumerate()
+            .map(|(idx, (ip, port))| {
+                let g = guise_of(idx, turn, guise_count);
+                verify_one(probe, ip, port, timeout, ironclad, g)
+            }),
     )
     .buffer_unordered(st.concurrency);
     tokio::pin!(stream);
@@ -686,6 +752,14 @@ pub async fn hunt_best_gateway_avoiding(
                     Some(Some(pr)) => {
                         log::info!("[+] candidate ok {}:{} rtt={:?}", pr.ip, pr.port, pr.rtt);
                         if st.early_exit_first {
+                            if let Some(chosen) = probe.guises.get(pr.guise) {
+                                chosen.adopt();
+                                if let Some(lead) = probe.guises.first() {
+                                    if let Some(diff) = chosen.apart_from(lead) {
+                                        log::info!("[+] adopted working guise ({diff}) from scan");
+                                    }
+                                }
+                            }
                             return Ok(pr);
                         }
                         best = Some(match best {
@@ -722,6 +796,14 @@ pub async fn hunt_best_gateway_avoiding(
 
     match best {
         Some(pr) => {
+            if let Some(chosen) = probe.guises.get(pr.guise) {
+                chosen.adopt();
+                if let Some(lead) = probe.guises.first() {
+                    if let Some(diff) = chosen.apart_from(lead) {
+                        log::info!("[+] adopted working guise ({diff}) from scan");
+                    }
+                }
+            }
             log::info!("[+] best gateway {}:{} rtt={:?}", pr.ip, pr.port, pr.rtt);
             Ok(pr)
         }
@@ -743,11 +825,16 @@ async fn verify_one(
     port: u16,
     timeout: Duration,
     ironclad: bool,
+    guise_idx: usize,
 ) -> Option<ProbeResult> {
+    let guise = probe
+        .guises
+        .get(guise_idx)
+        .or_else(|| probe.guises.first())?;
     if ironclad {
         let params = crate::tunnelping::MasquePingParams {
             peer: SocketAddr::new(ip, port),
-            sni: probe.sni.clone(),
+            sni: guise.sni.clone(),
             authority: probe.authority.clone(),
             path: probe.path.clone(),
             cert_pem: probe.cert_pem.to_vec(),
@@ -757,6 +844,7 @@ async fn verify_one(
             local_ipv4: probe.local_ipv4,
             local_ipv4_str: probe.local_ipv4.to_string(),
             local_ipv6_str: String::new(),
+            opener: guise.opener,
         };
         return match crate::tunnelping::masque_http_ping(&params, IRONCLAD_TCPING_TIMEOUT).await {
             Ok(rtt) => {
@@ -764,7 +852,7 @@ async fn verify_one(
                     "[+] ironclad verified {ip}:{port} real http round trip rtt={:?}",
                     rtt
                 );
-                Some(ProbeResult { ip, port, rtt })
+                Some(ProbeResult { ip, port, rtt, guise: guise_idx })
             }
             Err(e) => {
                 log::trace!("[-] ironclad {ip}:{port} failed real http check: {e}");
@@ -776,7 +864,7 @@ async fn verify_one(
     if crate::masque_h2::enabled() {
         let cfg = crate::masque_h2::H2TunnelConfig {
             peer: SocketAddr::new(ip, port),
-            sni: probe.sni.clone(),
+            sni: guise.sni.clone(),
             authority: probe.authority.clone(),
             path: probe.path.clone(),
             cert_pem: probe.cert_pem.to_vec(),
@@ -791,7 +879,7 @@ async fn verify_one(
             ech_config_list: probe.ech_config_list.as_ref().map(|a| a.to_vec()),
         };
         return match crate::masque_h2::verify_h2(&cfg, timeout).await {
-            Ok(rtt) => Some(ProbeResult { ip, port, rtt }),
+            Ok(rtt) => Some(ProbeResult { ip, port, rtt, guise: guise_idx }),
             Err(e) => {
                 log::trace!("h2 probe {ip}:{port} -> {e}");
                 None
@@ -801,7 +889,7 @@ async fn verify_one(
 
     let vp = quic::VerifyParams {
         peer: SocketAddr::new(ip, port),
-        sni: probe.sni.clone(),
+        sni: guise.sni.clone(),
         authority: probe.authority.clone(),
         path: probe.path.clone(),
         cert_pem: probe.cert_pem.to_vec(),
@@ -814,10 +902,11 @@ async fn verify_one(
         noize: probe.noize.clone(),
         timeout,
         local_ipv4: probe.local_ipv4,
+        opener: guise.opener,
     };
 
     match quic::verify_masque(&vp).await {
-        Ok(rtt) => Some(ProbeResult { ip, port, rtt }),
+        Ok(rtt) => Some(ProbeResult { ip, port, rtt, guise: guise_idx }),
         Err(e) => {
             log::trace!("probe {ip}:{port} -> {e}");
             None
@@ -1460,7 +1549,10 @@ mod tests {
         let peer = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let address = peer.local_addr().unwrap();
         let probe = |ech: Option<Vec<u8>>| MasqueProbe {
-            sni: crate::consts::CONNECT_SNI.to_string(),
+            guises: Arc::from([Guise {
+                sni: crate::consts::CONNECT_SNI.to_string(),
+                opener: Opener::NONE,
+            }]),
             authority: quic::default_authority().to_string(),
             path: quic::default_path().to_string(),
             cert_pem: Arc::from(identity.cert_pem.clone()),
@@ -1476,14 +1568,14 @@ mod tests {
         // Given a key BoringSSL offers nothing from (its one config is of another version), the
         // check sends no ClientHello; the version bait may go out before it.
         let unusable = probe(Some(vec![0, 6, 0xfe, 0x0c, 0, 2, 0, 0]));
-        let checked = verify_one(&unusable, address.ip(), address.port(), timeout, true).await;
+        let checked = verify_one(&unusable, address.ip(), address.port(), timeout, true, 0).await;
         assert!(checked.is_none());
         assert!(!quic::hears_a_client_hello(&peer, Duration::from_millis(300)).await);
 
         // Without a key, the same check does send one, with the server name in the clear.
         let plain = probe(None);
         let check = tokio::spawn(async move {
-            verify_one(&plain, address.ip(), address.port(), timeout, true).await
+            verify_one(&plain, address.ip(), address.port(), timeout, true, 0).await
         });
         assert!(quic::hears_a_client_hello(&peer, Duration::from_secs(4)).await);
         check.abort();

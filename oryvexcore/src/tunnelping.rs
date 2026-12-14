@@ -8,6 +8,7 @@ use crate::error::{OryvexCoreError, Result};
 use crate::masque_h2;
 use crate::netstack;
 use crate::noize::NoizeConfig;
+use crate::opener::Opener;
 use crate::quic;
 use crate::socks;
 use crate::wireguard;
@@ -103,6 +104,7 @@ pub struct MasquePingParams {
     pub local_ipv4: Ipv4Addr,
     pub local_ipv4_str: String,
     pub local_ipv6_str: String,
+    pub opener: Opener,
 }
 
 pub async fn masque_http_ping(p: &MasquePingParams, timeout: Duration) -> Result<Duration> {
@@ -164,7 +166,7 @@ pub async fn masque_http_ping(p: &MasquePingParams, timeout: Duration) -> Result
                 local_ipv4: p.local_ipv4,
                 quiet: true,
                 max_datagram: quic::MAX_DATAGRAM_SIZE,
-                version_bait: true,
+                opener: p.opener,
             };
             AbortGuard(tokio::spawn(quic::run(
                 cfg,

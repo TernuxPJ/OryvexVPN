@@ -1,0 +1,116 @@
+name: sync-network-config
+
+# Live Mirror Network-Config CD (Zero App Reinstall):
+#   1. Validates mirror/network-config.json schema (MASQUE SNI list, opener, CIDRs, ports, WARP API)
+#   2. Live-probes TLS reachability of every MASQUE SNI domain in the pool
+#   3. Immediately mirrors mirror/network-config.json to TernuxPJ/OryvexVirtualVP (main)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mirror/network-config.json"
+      - ".github/workflows/sync-network-config.yml"
+  schedule:
+    - cron: "15 */12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-network-config
+  cancel-in-progress: false
+
+jobs:
+  validate-and-sync:
+    name: Validate & Mirror network-config.json
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Validate mirror/network-config.json schema & live-probe SNI pool
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import ipaddress, json, os, socket, ssl, time
+          from pathlib import Path
+
+          cfg = json.loads(Path("mirror/network-config.json").read_text("utf-8"))
+          assert isinstance(cfg.get("schema"), int) and cfg["schema"] >= 2, "Invalid schema version"
+
+          masque = cfg.get("masque", {})
+          sni_list = masque.get("sni_list", [])
+          assert isinstance(sni_list, list) and len(sni_list) >= 3, "masque.sni_list must have >= 3 domains"
+          assert len(sni_list) == len(set(sni_list)), "Duplicate domains in masque.sni_list"
+          opener = masque.get("opener", "auto")
+          assert opener in {"auto", "stun", "quic-v2", "off", "none"}, f"Invalid masque.opener: {opener}"
+
+          for section in ("wireguard", "masque"):
+              sec = cfg.get(section, {})
+              for key in ("cidrs_v4", "cidrs_v6"):
+                  for cidr in sec.get(key, []):
+                      ipaddress.ip_network(cidr, strict=False)
+              for port in sec.get("ports", []):
+                  assert isinstance(port, int) and 1 <= port <= 65535, f"Invalid port {port} in {section}"
+
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          lines = [
+              "## Mirror `network-config.json` Audit & SNI Probe",
+              "",
+              f"- **Schema:** `{cfg['schema']}` | **Opener:** `{opener}` | **SNI Pool:** `{len(sni_list)}` domains",
+              "",
+              "| SNI Domain | TLS 443 | Latency (ms) |",
+              "| --- | --- | --- |",
+          ]
+          ctx = ssl.create_default_context()
+          ok_count = 0
+          for domain in sni_list:
+              t0 = time.monotonic()
+              try:
+                  with socket.create_connection((domain, 443), timeout=5) as sock:
+                      with ctx.wrap_socket(sock, server_hostname=domain):
+                          ms = int((time.monotonic() - t0) * 1000)
+                          lines.append(f"| `{domain}` | PASS | {ms} ms |")
+                          ok_count += 1
+              except Exception as exc:
+                  lines.append(f"| `{domain}` | WARN (`{type(exc).__name__}`) | - |")
+          lines.append("")
+          lines.append(f"**Reachable SNIs:** `{ok_count}/{len(sni_list)}`")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(lines) + "\n")
+          assert ok_count >= 3, f"Too few reachable SNIs ({ok_count}/{len(sni_list)})"
+          print(f"Schema OK; {ok_count}/{len(sni_list)} MASQUE SNIs reachable over TLS 443.")
+          PY
+
+      - name: Mirror network-config.json to TernuxPJ/OryvexVirtualVP
+        env:
+          MIRROR_PAT: ${{ secrets.MIRROR_GITHUB_TOKEN || secrets.MIRROR_PAT }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MIRROR_PAT:-}" ]; then
+            echo "MIRROR_GITHUB_TOKEN/MIRROR_PAT not set; skipping public mirror sync."
+            exit 0
+          fi
+          rm -rf /tmp/oryvex-mirror
+          git clone --depth 1 --branch main \
+            "https://x-access-token:${MIRROR_PAT}@github.com/TernuxPJ/OryvexVirtualVP.git" \
+            /tmp/oryvex-mirror
+          mkdir -p /tmp/oryvex-mirror/mirror
+          cp -f mirror/network-config.json /tmp/oryvex-mirror/mirror/network-config.json
+          cd /tmp/oryvex-mirror
+          git config user.name "oryvexofficial"
+          git config user.email "oryvex_official@proton.me"
+          if git diff --quiet -- mirror/network-config.json; then
+            echo "Public mirror network-config.json is already up to date."
+            exit 0
+          fi
+          git add mirror/network-config.json
+          git commit -m "chore(mirror): sync network-config.json from OryvexVPN"
+          git push origin main
+          echo "Synced mirror/network-config.json to TernuxPJ/OryvexVirtualVP (main)."

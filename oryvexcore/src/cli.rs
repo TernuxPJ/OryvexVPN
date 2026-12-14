@@ -113,6 +113,8 @@ Obfuscation:
 MASQUE transport:
   --h2, --http2            use HTTP/2 (TCP) instead of HTTP/3 (QUIC)
   --h3, --quic             use HTTP/3 (QUIC), without asking
+  --opener <what>          UDP opener ahead of HTTP/3 handshakes: auto (default,
+                           STUN + QUIC v2), stun, quic-v2, or off
   --no-quic-v2             do not send the QUIC v2 version-negotiation opener
                            (it is on by default; it opens a path for HTTP/3 on
                            networks that block QUIC v1 but let QUIC v2 through)
@@ -440,6 +442,7 @@ Environment variables:
   ORYVEXCORE_SCAN                      --scan
   ORYVEXCORE_NOIZE                     --noize
   ORYVEXCORE_MASQUE_HTTP2              --h2 (1), or --h3 (0)
+  ORYVEXCORE_OPENER                    --opener (auto, stun, quic-v2, off)
   ORYVEXCORE_QUIC_V2                   0 for --no-quic-v2 (the opener is on by default)
   ORYVEXCORE_MASQUE_H2_PEER            --h2-peer
   ORYVEXCORE_MASQUE_NO_DATA_CHECK      --no-data-check, MASQUE side
@@ -679,6 +682,7 @@ pub fn parse_args(args: Vec<String>) -> crate::error::Result<Parsed> {
 
             "--h2" | "--http2" => set("ORYVEXCORE_MASQUE_HTTP2", "1"),
             "--h3" | "--quic" => set("ORYVEXCORE_MASQUE_HTTP2", "0"),
+            "--opener" => set("ORYVEXCORE_OPENER", next_value!()),
             "--no-quic-v2" => set("ORYVEXCORE_QUIC_V2", "0"),
             "--h2-peer" => set("ORYVEXCORE_MASQUE_H2_PEER", next_value!()),
             "--masque-sni" => set("ORYVEXCORE_MASQUE_SNI", next_value!()),

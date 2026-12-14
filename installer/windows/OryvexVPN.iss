@@ -21,6 +21,11 @@ AppPublisher=OryvexVPN
 AppPublisherURL=https://oryvex.top
 AppSupportURL=https://oryvex.top
 AppUpdatesURL=https://oryvex.top/downloads
+VersionInfoVersion={#VERSION}
+VersionInfoCompany=OryvexVPN
+VersionInfoDescription=OryvexVPN Desktop Client Installer
+VersionInfoProductName=OryvexVPN
+VersionInfoCopyright=Copyright (C) OryvexVPN
 DefaultDirName={autopf}\OryvexVPN
 DefaultGroupName=OryvexVPN
 UsePreviousAppDir=yes
@@ -52,7 +57,6 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &Desktop shortcut"; GroupDescription: "Additional shortcuts:"
-Name: "defenderexcl"; Description: "Add Windows Defender exclusion for OryvexVPN core binaries (recommended)"; GroupDescription: "Performance & Compatibility:"
 
 [Files]
 Source: "{#SOURCE_DIR}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -62,7 +66,6 @@ Name: "{autoprograms}\OryvexVPN"; Filename: "{app}\OryvexVPN.exe"
 Name: "{autodesktop}\OryvexVPN"; Filename: "{app}\OryvexVPN.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command ""try {{ Add-MpPreference -ExclusionPath '{app}', (Join-Path $env:APPDATA 'OryvexCore'), (Join-Path $env:LOCALAPPDATA 'OryvexCore') -ErrorAction SilentlyContinue }} catch {{}}"""; Flags: runhidden waituntilterminated; Tasks: defenderexcl
 Filename: "{app}\OryvexVPN.exe"; Description: "Launch OryvexVPN"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]

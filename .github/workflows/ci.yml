@@ -264,6 +264,67 @@ jobs:
           print("Static GitHub Pages site audit PASSED (Zero Cloudflare Worker + /myip/ verified)!")
           PY
 
+      - name: Anti-AV & Play Protect Regression Gate
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+
+          errors = []
+          manifest = Path("apps/android-src/android/app/src/main/AndroidManifest.xml").read_text("utf-8")
+          for banned in ("REQUEST_INSTALL_PACKAGES", "RECEIVE_BOOT_COMPLETED", "OryvexBootReceiver"):
+              if banned in manifest:
+                  errors.append(f"AndroidManifest.xml must not contain {banned}")
+
+          gradle = Path("apps/android-src/android/app/build.gradle.kts").read_text("utf-8")
+          if "isDebuggable = true" in gradle:
+              errors.append("build.gradle.kts must not set isDebuggable = true")
+          if "enableV4Signing = true" in gradle:
+              errors.append("build.gradle.kts must keep enableV4Signing = false")
+
+          iss = Path("installer/windows/OryvexVPN.iss").read_text("utf-8")
+          for banned in ("Add-MpPreference", "defenderexcl", "-ExecutionPolicy Bypass"):
+              if banned in iss:
+                  errors.append(f"OryvexVPN.iss must not contain {banned}")
+
+          for dart_path in (
+              Path("apps/shared/lib/src/core/update_service.dart"),
+              Path("apps/shared/lib/src/core/desktop_backend.dart"),
+          ):
+              body = dart_path.read_text("utf-8")
+              for banned in ("-EncodedCommand", "WScript.Shell", "Register-ScheduledTask", "Add-MpPreference", "-ExecutionPolicy"):
+                  if banned in body:
+                      errors.append(f"{dart_path} must not contain {banned}")
+
+          if errors:
+              for e in errors:
+                  print(f"::error::{e}")
+              sys.exit(1)
+          print("AV & Play Protect Regression Gate PASSED!")
+          PY
+
+      - name: Validate mirror/network-config.json schema
+        run: |
+          python3 - <<'PY'
+          import ipaddress, json
+          from pathlib import Path
+
+          cfg = json.loads(Path("mirror/network-config.json").read_text("utf-8"))
+          assert isinstance(cfg.get("schema"), int) and cfg["schema"] >= 2
+          masque = cfg["masque"]
+          snis = masque["sni_list"]
+          assert isinstance(snis, list) and len(snis) >= 3 and len(snis) == len(set(snis))
+          assert masque.get("opener", "auto") in {"auto", "stun", "quic-v2", "off", "none"}
+          for sec_name in ("wireguard", "masque"):
+              sec = cfg[sec_name]
+              for k in ("cidrs_v4", "cidrs_v6"):
+                  for c in sec.get(k, []):
+                      ipaddress.ip_network(c, strict=False)
+              for port in sec.get("ports", []):
+                  assert isinstance(port, int) and 1 <= port <= 65535
+          print(f"mirror/network-config.json schema OK ({len(snis)} SNIs, opener={masque.get('opener', 'auto')})")
+          PY
+
   rust-and-bypass-tests:
     name: Rust Core & C Bypass (ubuntu-latest)
     needs: [changes]
@@ -284,9 +345,11 @@ jobs:
 
       - uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # latest
 
-      - name: Run Rust core unit tests
+      - name: Run Rust core unit tests & binary compile check
         working-directory: oryvexcore
-        run: cargo test --lib
+        run: |
+          cargo test --lib
+          cargo check --bins
 
       - name: Build C bypass engine (Linux native)
         run: bash oryvexcore/bypass/build.sh native /tmp/bypass-linux

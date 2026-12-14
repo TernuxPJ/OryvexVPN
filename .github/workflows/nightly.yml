@@ -42,7 +42,9 @@ jobs:
             "https://oryvex.top/downloads/" \
             "https://oryvex.top/api/app-sync" \
             "https://oryvex.top/myip/" \
-            "https://oryvex.top/myip/api/providers.json"; do
+            "https://oryvex.top/myip/api/providers.json" \
+            "https://oryvex.top/mirror/network-config.json" \
+            "https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/network-config.json"; do
             out=$(curl -sS -o /dev/null -w "%{http_code} %{time_total}" --max-time 20 -L "$url" || echo "000 0")
             code=$(echo "$out" | awk '{print $1}')
             t=$(echo "$out" | awk '{print $2}')
@@ -106,3 +108,46 @@ jobs:
           echo "Seeded cache size: ${TOTAL_BYTES} bytes"
           test "${TOTAL_BYTES}" -ge 262144
           echo "Towix consensus pre-bootstrap healthy (${TOTAL_BYTES} bytes)." >> "$GITHUB_STEP_SUMMARY"
+
+  masque-sni-health:
+    name: Live Mirror MASQUE SNI Pool Health
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe all SNIs in live mirror/network-config.json
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, socket, ssl, time, urllib.request
+
+          url = "https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/network-config.json"
+          req = urllib.request.Request(url, headers={"User-Agent": "OryvexVPN-Nightly-Monitor/1.0"})
+          with urllib.request.urlopen(req, timeout=20) as resp:
+              cfg = json.loads(resp.read().decode("utf-8"))
+          snis = cfg.get("masque", {}).get("sni_list", [])
+          assert snis, "Empty masque.sni_list in live mirror"
+
+          ctx = ssl.create_default_context()
+          ok = 0
+          lines = [
+              "## Nightly MASQUE SNI Pool Health",
+              "",
+              "| SNI Domain | TLS 443 | Latency |",
+              "| --- | --- | --- |",
+          ]
+          for sni in snis:
+              t0 = time.monotonic()
+              try:
+                  with socket.create_connection((sni, 443), timeout=5) as s:
+                      with ctx.wrap_socket(s, server_hostname=sni):
+                          ms = int((time.monotonic() - t0) * 1000)
+                          lines.append(f"| `{sni}` | PASS | {ms} ms |")
+                          ok += 1
+              except Exception as exc:
+                  lines.append(f"| `{sni}` | WARN (`{type(exc).__name__}`) | - |")
+          lines.append("")
+          lines.append(f"**Live SNI Health:** `{ok}/{len(snis)}` reachable")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write("\n".join(lines) + "\n")
+          assert ok >= 3, f"Only {ok}/{len(snis)} SNIs reachable!"
+          PY
