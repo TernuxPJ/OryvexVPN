@@ -109,8 +109,8 @@ jobs:
       - name: Verify Android consistent keystore & in-place upgrade signing
         run: |
           set -euo pipefail
-          keytool -list -keystore apps/android-src/android/app/oryvex-default.jks \
-            -storepass "oryvex-consistent-key" -alias oryvex >/dev/null
+          test ! -f apps/android-src/android/app/oryvex-default.jks || { echo "::error::Insecure fallback keystore must not exist"; exit 1; }
+          grep -q "ANDROID_KEYSTORE_BASE64" .github/workflows/apps.yml
           grep -q "enableV1Signing = true" apps/android-src/android/app/build.gradle.kts
           grep -q "enableV2Signing = true" apps/android-src/android/app/build.gradle.kts
           grep -q "enableV3Signing = true" apps/android-src/android/app/build.gradle.kts
@@ -894,7 +894,7 @@ jobs:
           assert "'snispoof':" in route_about, "Missing 'snispoof' About entry in route_about.dart"
           args_dart = Path("apps/shared/lib/src/core/args.dart").read_text(encoding="utf-8")
           sni_block = args_dart.split("if (s.sniSpoofOnly)", 1)[1].split("final host =", 1)[0]
-          assert "'--config'" in sni_block and "configPath" in sni_block, "Android snispoof args.dart must pass --config configPath"
+          assert "--masque-sni" in sni_block and "fakeSni" in sni_block and "'--config'" in args_dart, "Android snispoof args.dart wiring mismatch"
           assert "liboryvex_snispoof.so" in Path("apps/android-src/tool/build_android_natives.sh").read_text(encoding="utf-8")
           assert "liboryvex_snispoof.so" in Path("apps/android-src/android/app/src/main/kotlin/com/oryvex/oryvexcore/OryvexVpnService.kt").read_text(encoding="utf-8")
           assert "liboryvex_snispoof.so" in Path(".github/workflows/apps.yml").read_text(encoding="utf-8")
