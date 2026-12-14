@@ -9,6 +9,7 @@ import 'dns_engine.dart';
 import 'xray_engine.dart';
 import 'backend.dart';
 import 'network_config_service.dart';
+import 'persistent_db.dart';
 import 'settings.dart';
 
 /// Talks to OryvexVpnService (apps/android-src/android/.../OryvexVpnService.kt), which runs the
@@ -270,6 +271,7 @@ class AndroidBackend implements CoreBackend {
       throw BackendException('The Android service is not available in this build.');
     }
     if (dir.isNotEmpty) {
+      OryvexDb.setAndroidFilesDir(dir);
       await NetworkConfigService.syncMirrorFirst(
         cachePath: '$dir/network-config.json',
         timeout: const Duration(seconds: 4),
@@ -411,32 +413,58 @@ class AndroidBackend implements CoreBackend {
       final fakeSni = (settings.sniSpoofAutoSelectSni || settings.sniSpoofFakeSni.trim().isEmpty)
           ? (pool.isNotEmpty ? pool.first : snap.sniSpoofDefaultFakeSni)
           : settings.sniSpoofFakeSni.trim();
-      final target = settings.sniSpoofTarget.trim().contains(':')
-          ? settings.sniSpoofTarget.trim()
-          : snap.sniSpoofDefaultTarget;
       final listenPort = settings.sniSpoofListenPort >= 1024 && settings.sniSpoofListenPort <= 65535
           ? settings.sniSpoofListenPort
           : snap.sniSpoofDefaultListenPort;
-      final spoofDir = Directory('$dir/snispoof');
-      if (!await spoofDir.exists()) await spoofDir.create(recursive: true);
-      final cfgMap = <String, dynamic>{
-        if (settings.sniSpoofIdleTimeoutSec > 0) 'idle_timeout': settings.sniSpoofIdleTimeoutSec,
-        'buffer_size': settings.sniSpoofBufferSize,
-        'graceful_shutdown_sec': settings.sniSpoofGracefulShutdownSec,
-        'listeners': <Map<String, dynamic>>[
-          <String, dynamic>{
-            'listen': '127.0.0.1:$listenPort',
-            'connect': target,
-            'fake_sni': fakeSni,
-            'conn_timeout_sec': settings.sniSpoofConnTimeoutSec,
-            'handshake_timeout_sec': settings.sniSpoofHandshakeTimeoutSec,
-            'keepalive_time_sec': settings.sniSpoofKeepaliveTimeSec,
-            'keepalive_interval_sec': settings.sniSpoofKeepaliveIntervalSec,
-          },
-        ],
-      };
-      await File('${spoofDir.path}/config.json')
-          .writeAsString(const JsonEncoder.withIndent('  ').convert(cfgMap));
+      if (settings.sniSpoofMode == 'xray' && settings.sniSpoofXrayUri.trim().isNotEmpty) {
+        final xrayProfile = XrayEngine.parseUri(settings.sniSpoofXrayUri.trim());
+        if (xrayProfile == null) {
+          throw BackendException('Invalid SNI + Xray URI. Paste a valid vless://, vmess://, or trojan:// link.');
+        }
+        var resolvedHost = xrayProfile.host;
+        if (InternetAddress.tryParse(resolvedHost) == null) {
+          try {
+            final addrs = await InternetAddress.lookup(resolvedHost).timeout(const Duration(seconds: 5));
+            final v4 = addrs.where((a) => a.type == InternetAddressType.IPv4).toList();
+            resolvedHost = (v4.isNotEmpty ? v4.first : addrs.first).address;
+          } catch (_) {}
+        }
+        final formattedHost = resolvedHost.contains(':') ? '[$resolvedHost]' : resolvedHost;
+        final target = '$formattedHost:${xrayProfile.port}';
+        final spoofDir = Directory('$dir/snispoof');
+        if (!await spoofDir.exists()) await spoofDir.create(recursive: true);
+        final cfgMap = <String, dynamic>{
+          if (settings.sniSpoofIdleTimeoutSec > 0) 'idle_timeout': settings.sniSpoofIdleTimeoutSec,
+          'buffer_size': settings.sniSpoofBufferSize,
+          'graceful_shutdown_sec': settings.sniSpoofGracefulShutdownSec,
+          'listeners': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'listen': '127.0.0.1:$listenPort',
+              'connect': target,
+              'fake_sni': fakeSni,
+              'conn_timeout_sec': settings.sniSpoofConnTimeoutSec,
+              'handshake_timeout_sec': settings.sniSpoofHandshakeTimeoutSec,
+              'keepalive_time_sec': settings.sniSpoofKeepaliveTimeSec,
+              'keepalive_interval_sec': settings.sniSpoofKeepaliveIntervalSec,
+            },
+          ],
+        };
+        await File('${spoofDir.path}/config.json')
+            .writeAsString(const JsonEncoder.withIndent('  ').convert(cfgMap));
+
+        final chainedJson = Map<String, dynamic>.from(xrayProfile.toJson());
+        if ((chainedJson['sni'] as String? ?? '').isEmpty) {
+          chainedJson['sni'] = xrayProfile.host;
+        }
+        chainedJson['host'] = '127.0.0.1';
+        chainedJson['port'] = listenPort;
+        final chainedProfile = XrayProfile.fromJson(chainedJson) ?? xrayProfile;
+        final xrayCfgPath = '$dir/xray_config.json';
+        await File(xrayCfgPath).writeAsString(
+          XrayEngine.buildXrayConfig(chainedProfile, settings, android: true),
+        );
+        args = <String>['run', '-c', xrayCfgPath, '--snispoof-xray', '--xray-name', xrayProfile.name];
+      }
     }
     _exited.remove(run);
     _vpnUp = false;

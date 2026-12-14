@@ -292,13 +292,18 @@ class MainActivity : FlutterActivity() {
 
 
     private fun installDownloadedApk(apkPath: String): String {
-        // Redirect to the official downloads page instead of invoking self-installer APIs
+        // Redirect to the official download URL instead of invoking self-installer APIs
         // (ACTION_INSTALL_PACKAGE / REQUEST_INSTALL_PACKAGES), preventing Google Play Protect
         // and Samsung One UI 7 false-positive dropper blocks during installation.
+        val targetUrl = if (apkPath.startsWith("https://") || apkPath.startsWith("http://")) {
+            apkPath
+        } else {
+            "https://oryvex.top/downloads/"
+        }
         return try {
             val viewIntent = Intent(
                 Intent.ACTION_VIEW,
-                android.net.Uri.parse("https://oryvex.top/downloads/"),
+                android.net.Uri.parse(targetUrl),
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(viewIntent)
             "launched"

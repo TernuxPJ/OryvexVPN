@@ -11,13 +11,31 @@ use crate::error::SnifferError;
 pub struct AfPacketBackend {
     fd: RawFd,
     ifindex: i32,
+    frame_kind: crate::packet::FrameKind,
+}
+
+fn detect_frame_kind(fd: RawFd, ifname: &str) -> crate::packet::FrameKind {
+    let mut ifr: libc::ifreq = unsafe { mem::zeroed() };
+    let bytes = ifname.as_bytes();
+    let copy_len = bytes.len().min(libc::IFNAMSIZ - 1);
+    for (i, &b) in bytes[..copy_len].iter().enumerate() {
+        ifr.ifr_name[i] = b as libc::c_char;
+    }
+    let ret = unsafe { libc::ioctl(fd, libc::SIOCGIFHWADDR as _, &mut ifr) };
+    if ret == 0 {
+        let hatype = unsafe { ifr.ifr_ifru.ifru_hwaddr.sa_family };
+        if hatype == libc::ARPHRD_ETHER {
+            return crate::packet::FrameKind::Ethernet;
+        }
+        return crate::packet::FrameKind::RawIp;
+    }
+    crate::packet::FrameKind::Ethernet
 }
 
 impl AfPacketBackend {
     pub fn open(upstreams: &[SocketAddr]) -> Result<Self, SnifferError> {
         let first = upstreams.first().expect("no upstreams");
         let (ifname, ifindex) = get_interface_for(first.ip())?;
-        info!(interface = %ifname, ifindex, "binding AF_PACKET socket");
 
         let fd = unsafe {
             libc::socket(
@@ -61,15 +79,22 @@ impl AfPacketBackend {
             );
         }
 
-        attach_bpf_filter(fd, upstreams)?;
+        let frame_kind = detect_frame_kind(fd, &ifname);
+        info!(interface = %ifname, ifindex, ?frame_kind, "binding AF_PACKET socket");
 
-        Ok(AfPacketBackend { fd, ifindex })
+        attach_bpf_filter(fd, frame_kind, upstreams)?;
+
+        Ok(AfPacketBackend {
+            fd,
+            ifindex,
+            frame_kind,
+        })
     }
 }
 
 impl RawBackend for AfPacketBackend {
     fn frame_kind(&self) -> crate::packet::FrameKind {
-        crate::packet::FrameKind::Ethernet
+        self.frame_kind
     }
 
     fn recv_frame(&mut self, buf: &mut [u8]) -> Result<usize, SnifferError> {
@@ -92,10 +117,16 @@ impl RawBackend for AfPacketBackend {
     fn send_frame(&mut self, frame: &[u8]) -> Result<(), SnifferError> {
         let mut sll: libc::sockaddr_ll = unsafe { mem::zeroed() };
         sll.sll_family = libc::AF_PACKET as u16;
-        sll.sll_protocol = (libc::ETH_P_IP as u16).to_be();
+        let proto = match crate::packet::detect_ip_version(frame, self.frame_kind) {
+            Some(crate::packet::IpVersion::V6) => libc::ETH_P_IPV6 as u16,
+            _ => libc::ETH_P_IP as u16,
+        };
+        sll.sll_protocol = proto.to_be();
         sll.sll_ifindex = self.ifindex;
-        sll.sll_halen = 6;
-        sll.sll_addr[..6].copy_from_slice(&frame[0..6]);
+        if self.frame_kind == crate::packet::FrameKind::Ethernet && frame.len() >= 6 {
+            sll.sll_halen = 6;
+            sll.sll_addr[..6].copy_from_slice(&frame[0..6]);
+        }
 
         let ret = unsafe {
             libc::sendto(
@@ -161,7 +192,54 @@ fn get_interface_for(ip: IpAddr) -> Result<(String, i32), SnifferError> {
     )))
 }
 
-fn attach_bpf_filter(fd: RawFd, _upstreams: &[SocketAddr]) -> Result<(), SnifferError> {
+fn attach_bpf_filter(
+    fd: RawFd,
+    frame_kind: crate::packet::FrameKind,
+    _upstreams: &[SocketAddr],
+) -> Result<(), SnifferError> {
+    if frame_kind == crate::packet::FrameKind::RawIp {
+        // Raw IP interface (cellular rmnet_data*/ccmni* or TUN): byte 0 upper nibble is IP version.
+        let filter: Vec<libc::sock_filter> = vec![
+            // ldb [0]
+            libc::sock_filter { code: 0x30, jt: 0, jf: 0, k: 0x00000000 },
+            // rsh #4
+            libc::sock_filter { code: 0x74, jt: 0, jf: 0, k: 0x00000004 },
+            // jeq #4 -> IPv4 check, else check IPv6
+            libc::sock_filter { code: 0x15, jt: 0, jf: 2, k: 0x00000004 },
+            // ldb [9] (IPv4 protocol)
+            libc::sock_filter { code: 0x30, jt: 0, jf: 0, k: 0x00000009 },
+            // jeq #6 (TCP) -> accept, else drop
+            libc::sock_filter { code: 0x15, jt: 3, jf: 4, k: 0x00000006 },
+            // jeq #6 (IPv6) -> IPv6 check, else drop
+            libc::sock_filter { code: 0x15, jt: 0, jf: 3, k: 0x00000006 },
+            // ldb [6] (IPv6 next header)
+            libc::sock_filter { code: 0x30, jt: 0, jf: 0, k: 0x00000006 },
+            // jeq #6 (TCP) -> accept, else drop
+            libc::sock_filter { code: 0x15, jt: 0, jf: 1, k: 0x00000006 },
+            // ret #262144 (accept)
+            libc::sock_filter { code: 0x06, jt: 0, jf: 0, k: 0x00040000 },
+            // ret #0 (drop)
+            libc::sock_filter { code: 0x06, jt: 0, jf: 0, k: 0x00000000 },
+        ];
+        let prog = libc::sock_fprog {
+            len: filter.len() as u16,
+            filter: filter.as_ptr() as *mut libc::sock_filter,
+        };
+        let ret = unsafe {
+            libc::setsockopt(
+                fd,
+                libc::SOL_SOCKET,
+                libc::SO_ATTACH_FILTER,
+                &prog as *const libc::sock_fprog as *const libc::c_void,
+                mem::size_of::<libc::sock_fprog>() as libc::socklen_t,
+            )
+        };
+        if ret < 0 {
+            return Err(SnifferError::FilterAttach(io::Error::last_os_error()));
+        }
+        info!("BPF filter attached (RawIp TCP only)");
+        return Ok(());
+    }
     let filter: Vec<libc::sock_filter> = vec![
         libc::sock_filter {
             code: 0x28,

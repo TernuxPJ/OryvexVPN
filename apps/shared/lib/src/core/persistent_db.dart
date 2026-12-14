@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
+
 /// Update-safe, atomic local file database for OryvexVPN on Windows Desktop & Android.
 ///
 /// Mirrors every critical store (`settings`, `xray_configs`, `history`, `fox_relays`)
@@ -12,6 +14,35 @@ import 'dart:io';
 /// writes plus non-empty downgrade protection so updates never wipe user configs or history.
 class OryvexDb {
   OryvexDb._();
+
+  static const MethodChannel _coreChannel = MethodChannel('oryvexcore/core');
+  static String? _androidFilesDir;
+  static Future<String?>? _androidDirFuture;
+
+  /// Explicitly sets the resolved Android `context.filesDir` path (safe for secondary users & Work Profiles).
+  static void setAndroidFilesDir(String? dir) {
+    final trimmed = dir?.trim() ?? '';
+    if (trimmed.isNotEmpty) {
+      _androidFilesDir = trimmed;
+    }
+  }
+
+  static Future<void> _ensureAndroidDir() async {
+    if (_isTest || !Platform.isAndroid) return;
+    if (_androidFilesDir != null && _androidFilesDir!.isNotEmpty) return;
+    _androidDirFuture ??= () async {
+      try {
+        final dir = await _coreChannel.invokeMethod<String>('configDir');
+        final trimmed = dir?.trim() ?? '';
+        if (trimmed.isNotEmpty) {
+          _androidFilesDir = trimmed;
+          return trimmed;
+        }
+      } catch (_) {}
+      return null;
+    }();
+    await _androidDirFuture;
+  }
 
   static bool get _isTest =>
       Platform.environment.containsKey('FLUTTER_TEST') ||
@@ -35,10 +66,10 @@ class OryvexDb {
           dirs.add(Directory('${profile.trim()}\\.oryvexvpn\\db'));
         }
       } else if (Platform.isAndroid) {
-        dirs.add(Directory('/data/user/0/com.oryvex.oryvexcore/files/oryvex_db'));
-        dirs.add(Directory('/data/data/com.oryvex.oryvexcore/files/oryvex_db'));
-        dirs.add(Directory('/data/user/0/com.oryvex.oryvexvpn/files/oryvex_db'));
-        dirs.add(Directory('/data/data/com.oryvex.oryvexvpn/files/oryvex_db'));
+        final base = _androidFilesDir;
+        if (base != null && base.isNotEmpty) {
+          dirs.add(Directory('$base/oryvex_db'));
+        }
       } else {
         final home = Platform.environment['HOME'];
         if (home != null && home.trim().isNotEmpty) {
@@ -55,6 +86,7 @@ class OryvexDb {
   /// Atomically writes [payload] to all available DB directories with rolling `.bak`.
   static Future<void> writeRaw(String name, String payload) async {
     if (_isTest || payload.isEmpty) return;
+    await _ensureAndroidDir();
     final sep = _sep();
     for (final dir in _candidateDirs()) {
       try {
@@ -115,6 +147,7 @@ class OryvexDb {
   /// Returns all valid raw JSON strings found across primary, `.bak`, and mirror locations.
   static Future<List<String>> readAllCandidates(String name) async {
     if (_isTest) return const <String>[];
+    await _ensureAndroidDir();
     final results = <String>[];
     final sep = _sep();
     for (final dir in _candidateDirs()) {

@@ -175,7 +175,7 @@ class OryvexVpnService : VpnService() {
             launchDns(req)
             return
         }
-        if (req.protocol == "xray") {
+        if (req.protocol == "xray" || (req.protocol == "snispoof" && req.args.contains("--snispoof-xray"))) {
             launchXray(req)
             return
         }
@@ -205,40 +205,8 @@ class OryvexVpnService : VpnService() {
             return
         }
 
-        if (req.protocol == "snispoof") {
-            val spoofBin = File(applicationInfo.nativeLibraryDir, "liboryvex_snispoof.so")
-            val spoofCfg = File(filesDir, "snispoof/config.json")
-            if (spoofBin.exists() && spoofCfg.exists()) {
-                try {
-                    val spb = ProcessBuilder(listOf(spoofBin.absolutePath, spoofCfg.absolutePath))
-                        .directory(filesDir)
-                        .redirectErrorStream(true)
-                    spb.environment().apply {
-                        put("HOME", filesDir.absolutePath)
-                        put("TMPDIR", cacheDir.absolutePath)
-                        put("RUST_LOG", "info")
-                        put("NO_COLOR", "1")
-                    }
-                    val sp = spb.start()
-                    companionProcess = sp
-                    CoreBus.line(run, "[snispoof] started native liboryvex_snispoof.so")
-                    Thread({
-                        try {
-                            BufferedReader(InputStreamReader(sp.inputStream)).use { br ->
-                                var ln: String? = br.readLine()
-                                while (ln != null) {
-                                    CoreBus.line(run, "[snispoof] $ln")
-                                    ln = br.readLine()
-                                }
-                            }
-                        } catch (_: Throwable) {
-                        }
-                    }, "snispoof-log").apply { isDaemon = true }.start()
-                } catch (e: Throwable) {
-                    CoreBus.line(run, "[snispoof] native core warning: ${e.message}")
-                }
-            }
-        }
+        // Standard non-Xray SNI Spoofing mode on Android uses MASQUE SNI + TLS fragmentation
+        // directly in liboryvexcore_cli.so; do not spawn an unrouted liboryvex_snispoof.so sidecar.
 
         val pb = ProcessBuilder(listOf(bin.absolutePath) + req.args)
             .directory(filesDir)
@@ -1228,8 +1196,42 @@ class OryvexVpnService : VpnService() {
         val serverName = if (nameIdx >= 0 && nameIdx + 1 < req.args.size) req.args[nameIdx + 1] else "Xray"
         val apiIdx = req.args.indexOf("--xray-api-port")
         val apiPort = if (apiIdx >= 0 && apiIdx + 1 < req.args.size) req.args[apiIdx + 1].toIntOrNull() else null
-        val cleanArgs = req.args.filterIndexed { idx, _ ->
-            idx != nameIdx && idx != nameIdx + 1 && idx != apiIdx && idx != apiIdx + 1
+        val cleanArgs = req.args.filterIndexed { idx, arg ->
+            idx != nameIdx && idx != nameIdx + 1 && idx != apiIdx && idx != apiIdx + 1 && arg != "--snispoof-xray"
+        }
+        if (req.protocol == "snispoof" && req.args.contains("--snispoof-xray")) {
+            val spoofBin = File(applicationInfo.nativeLibraryDir, "liboryvex_snispoof.so")
+            val spoofCfg = File(filesDir, "snispoof/config.json")
+            if (spoofBin.exists() && spoofCfg.exists()) {
+                try {
+                    val spb = ProcessBuilder(listOf(spoofBin.absolutePath, spoofCfg.absolutePath))
+                        .directory(filesDir)
+                        .redirectErrorStream(true)
+                    spb.environment().apply {
+                        put("HOME", filesDir.absolutePath)
+                        put("TMPDIR", cacheDir.absolutePath)
+                        put("RUST_LOG", "info")
+                        put("NO_COLOR", "1")
+                    }
+                    val sp = spb.start()
+                    companionProcess = sp
+                    CoreBus.line(run, "[snispoof] started chained liboryvex_snispoof.so for Xray")
+                    Thread({
+                        try {
+                            BufferedReader(InputStreamReader(sp.inputStream)).use { br ->
+                                var ln: String? = br.readLine()
+                                while (ln != null) {
+                                    CoreBus.line(run, "[snispoof] $ln")
+                                    ln = br.readLine()
+                                }
+                            }
+                        } catch (_: Throwable) {
+                        }
+                    }, "snispoof-log").apply { isDaemon = true }.start()
+                } catch (e: Throwable) {
+                    CoreBus.line(run, "[snispoof] native core warning: ${e.message}")
+                }
+            }
         }
         CoreBus.line(run, "[*] xray: starting $serverName")
         val cmd = mutableListOf(bin.absolutePath)

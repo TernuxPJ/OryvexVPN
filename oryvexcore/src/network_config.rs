@@ -135,6 +135,33 @@ pub fn masque_opener() -> Option<&'static str> {
     non_empty_opt(&get()?.masque.opener)
 }
 
+pub fn masque_connect_sni() -> Option<&'static str> {
+    non_empty_opt(&get()?.masque.connect_sni)
+}
+
+pub fn masque_l4_connect_sni() -> Option<&'static str> {
+    non_empty_opt(&get()?.masque.l4_connect_sni)
+}
+
+pub fn masque_connect_uri() -> Option<&'static str> {
+    non_empty_opt(&get()?.masque.connect_uri)
+}
+
+pub fn masque_ech_public_name() -> Option<&'static str> {
+    non_empty_opt(&get()?.masque.ech_public_name)
+}
+
+pub fn masque_cdn_anycast_pool() -> Option<Vec<&'static str>> {
+    let v = &get()?.masque.cdn_anycast_pool;
+    let out: Vec<&'static str> = v
+        .iter()
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if out.is_empty() { None } else { Some(out) }
+}
+
 pub fn masque_cidrs_v4() -> Option<Vec<&'static str>> {
     let v = &get()?.masque.cidrs_v4;
     if v.is_empty() { None } else { Some(v.iter().map(String::as_str).collect()) }
@@ -176,6 +203,10 @@ pub fn api_fallback_host() -> Option<&'static str> {
 pub fn api_front_addresses() -> Option<Vec<&'static str>> {
     let v = &get()?.warp_api.front_addresses;
     if v.is_empty() { None } else { Some(v.iter().map(String::as_str).collect()) }
+}
+
+pub fn api_version() -> Option<&'static str> {
+    non_empty_opt(&get()?.warp_api.api_version)
 }
 
 pub fn tor_extra_bridges() -> Vec<String> {

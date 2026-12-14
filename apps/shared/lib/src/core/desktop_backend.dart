@@ -608,6 +608,7 @@ class DesktopBackend implements CoreBackend {
       'fox-core.exe',
       'oryvex-astral.exe',
       'oryvex-aether.exe',
+      'oryvex-snispoof.exe',
       'astral_core.exe',
       'psiphon-tunnel-core.exe',
       'xray.exe',
@@ -916,12 +917,33 @@ class DesktopBackend implements CoreBackend {
     final fakeSni = (settings.sniSpoofAutoSelectSni || settings.sniSpoofFakeSni.trim().isEmpty)
         ? (pool.isNotEmpty ? pool.first : snap.sniSpoofDefaultFakeSni)
         : settings.sniSpoofFakeSni.trim();
-    final target = settings.sniSpoofTarget.trim().contains(':')
-        ? settings.sniSpoofTarget.trim()
-        : snap.sniSpoofDefaultTarget;
     final listenPort = settings.sniSpoofListenPort >= 1024 && settings.sniSpoofListenPort <= 65535
         ? settings.sniSpoofListenPort
         : snap.sniSpoofDefaultListenPort;
+
+    final bool chainXray = settings.sniSpoofMode == 'xray' && settings.sniSpoofXrayUri.trim().isNotEmpty;
+    XrayProfile? xrayProfile;
+    String target;
+    if (chainXray) {
+      xrayProfile = XrayEngine.parseUri(settings.sniSpoofXrayUri.trim());
+      if (xrayProfile == null) {
+        throw BackendException('Invalid SNI + Xray URI. Paste a valid vless://, vmess://, or trojan:// link.');
+      }
+      var resolvedHost = xrayProfile.host;
+      if (InternetAddress.tryParse(resolvedHost) == null) {
+        try {
+          final addrs = await InternetAddress.lookup(resolvedHost).timeout(const Duration(seconds: 5));
+          final v4 = addrs.where((a) => a.type == InternetAddressType.IPv4).toList();
+          resolvedHost = (v4.isNotEmpty ? v4.first : addrs.first).address;
+        } catch (_) {}
+      }
+      final formattedHost = resolvedHost.contains(':') ? '[$resolvedHost]' : resolvedHost;
+      target = '$formattedHost:${xrayProfile.port}';
+    } else {
+      target = settings.sniSpoofTarget.trim().contains(':')
+          ? settings.sniSpoofTarget.trim()
+          : snap.sniSpoofDefaultTarget;
+    }
 
     final cfgMap = <String, dynamic>{
       if (settings.sniSpoofIdleTimeoutSec > 0) 'idle_timeout': settings.sniSpoofIdleTimeoutSec,
@@ -942,9 +964,9 @@ class DesktopBackend implements CoreBackend {
     final cfgFile = File('${spoofDir.path}${_sep}config.json');
     await cfgFile.writeAsString(const JsonEncoder.withIndent('  ').convert(cfgMap));
 
-    final Process proc;
+    final Process spoofProc;
     try {
-      proc = await Process.start(
+      spoofProc = await Process.start(
         binPath,
         <String>[cfgFile.path],
         workingDirectory: cDir,
@@ -955,13 +977,130 @@ class DesktopBackend implements CoreBackend {
       throw BackendException('Could not start SNI Spoofing engine: ${e.message}');
     }
 
-    final s = _Session(run, proc);
+    if (chainXray && xrayProfile != null) {
+      unawaited(spoofProc.stdin.close().catchError((_) {}));
+      final spoofDeadline = DateTime.now().add(const Duration(seconds: 12));
+      var spoofReady = false;
+      while (targetRun == _latestRun && DateTime.now().isBefore(spoofDeadline)) {
+        try {
+          final sock = await Socket.connect('127.0.0.1', listenPort, timeout: const Duration(milliseconds: 500));
+          sock.destroy();
+          spoofReady = true;
+          break;
+        } catch (_) {
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+        }
+      }
+      if (!spoofReady) {
+        try {
+          spoofProc.kill();
+        } catch (_) {}
+        throw BackendException(
+          'SNI Spoofing listener did not open on 127.0.0.1:$listenPort. On Windows/Linux, run as Administrator/root for packet-level SNI injection.',
+        );
+      }
+
+      final chainedJson = Map<String, dynamic>.from(xrayProfile.toJson());
+      if ((chainedJson['sni'] as String? ?? '').isEmpty) {
+        chainedJson['sni'] = xrayProfile.host;
+      }
+      chainedJson['host'] = '127.0.0.1';
+      chainedJson['port'] = listenPort;
+      final chainedProfile = XrayProfile.fromJson(chainedJson) ?? xrayProfile;
+
+      final xrayCfgFile = File('${spoofDir.path}${_sep}xray_snispoof_config.json');
+      xrayCfgFile.writeAsStringSync(
+        XrayEngine.buildXrayConfig(chainedProfile, settings, android: false),
+      );
+      final xrayExe = Platform.isWindows ? 'xray.exe' : 'xray';
+      final xrayCandidates = <String>['$cDir$_sep$xrayExe', '${dir.path}$_sep$xrayExe', xrayExe];
+      var xrayBin = xrayExe;
+      for (final c in xrayCandidates) {
+        if (c == xrayExe || File(c).existsSync()) {
+          xrayBin = c;
+          break;
+        }
+      }
+      final Process xrayProc;
+      try {
+        xrayProc = await Process.start(
+          xrayBin,
+          ['run', '-c', xrayCfgFile.path],
+          workingDirectory: dir.path,
+          environment: <String, String>{'XRAY_LOCATION_ASSET': cDir},
+          mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
+        );
+      } on ProcessException catch (e) {
+        try {
+          spoofProc.kill();
+        } catch (_) {}
+        throw BackendException('Could not start chained Xray binary ($xrayExe): ${e.message}');
+      }
+
+      final proxyHostPort = Platform.isWindows && settings.systemProxy
+          ? '127.0.0.1:${settings.httpPort}'
+          : null;
+      final s = _Session(
+        run,
+        xrayProc,
+        companionProc: spoofProc,
+        systemProxyHostPort: proxyHostPort,
+        proxyOverrides: settings.windowsProxyOverrides,
+      );
+      _current = s;
+      _recent.clear();
+      unawaited(xrayProc.stdin.close().catchError((_) {}));
+      _emit(s, '[*] snispoof+xray: $fakeSni -> 127.0.0.1:$listenPort -> $target (${xrayProfile.name})');
+
+      for (final stream in [spoofProc.stdout, spoofProc.stderr]) {
+        s.subs.add(stream
+            .transform(const Utf8Decoder(allowMalformed: true))
+            .transform(const LineSplitter())
+            .listen(
+              (line) => _emit(s, '[snispoof] $line'),
+              onError: (_) {},
+              cancelOnError: false,
+            ));
+      }
+      for (final stream in [xrayProc.stdout, xrayProc.stderr]) {
+        s.subs.add(stream
+            .transform(const Utf8Decoder(allowMalformed: true))
+            .transform(const LineSplitter())
+            .listen(
+              (line) => _emit(s, line),
+              onDone: () => _streamDone(s),
+              onError: (_) {},
+              cancelOnError: false,
+            ));
+      }
+      if (!Platform.isWindows) {
+        unawaited(xrayProc.exitCode.then((code) => _finish(s, code), onError: (_) => _finish(s, null)));
+      }
+
+      final wantHttp = settings.hasHttpProxyListener(android: false);
+      final socksReady = await _waitForLocalTcpReady(s, settings.socksPort, timeout: const Duration(seconds: 12));
+      final httpReady = !wantHttp ||
+          (socksReady && await _waitForLocalTcpReady(s, settings.httpPort, timeout: const Duration(seconds: 6)));
+      if (!identical(_current, s) || !s.alive) return;
+      if (!socksReady || !httpReady) {
+        await _stopSession(s);
+        throw BackendException('Chained Xray proxy did not open on 127.0.0.1:${settings.socksPort}.');
+      }
+      if (wantHttp) {
+        _emit(s, '[+] http proxy listening on 127.0.0.1:${settings.httpPort}');
+      }
+      _emit(s, '[+] socks5 server listening on 127.0.0.1:${settings.socksPort}');
+      _emit(s, '[+] snispoof+xray ready · $fakeSni -> $target');
+      return;
+    }
+
+    final s = _Session(run, spoofProc);
     _current = s;
     _recent.clear();
-    unawaited(proc.stdin.close().catchError((_) {}));
-    _emit(s, '[*] snispoof: starting SNI Spoofing ($fakeSni -> $target on 127.0.0.1:$listenPort)');
+    unawaited(spoofProc.stdin.close().catchError((_) {}));
+    _emit(s, '[*] snispoof: starting raw TCP/TLS forwarder ($fakeSni -> $target on 127.0.0.1:$listenPort)');
 
-    for (final stream in [proc.stdout, proc.stderr]) {
+    for (final stream in [spoofProc.stdout, spoofProc.stderr]) {
       s.subs.add(stream
           .transform(const Utf8Decoder(allowMalformed: true))
           .transform(const LineSplitter())
@@ -974,7 +1113,7 @@ class DesktopBackend implements CoreBackend {
     }
 
     if (!Platform.isWindows) {
-      unawaited(proc.exitCode.then((code) => _finish(s, code), onError: (_) => _finish(s, null)));
+      unawaited(spoofProc.exitCode.then((code) => _finish(s, code), onError: (_) => _finish(s, null)));
     }
 
     final deadline = DateTime.now().add(const Duration(seconds: 12));
@@ -996,8 +1135,7 @@ class DesktopBackend implements CoreBackend {
         'SNI Spoofing listener did not open on 127.0.0.1:$listenPort. On Windows/Linux, run as Administrator/root for packet-level SNI injection.',
       );
     }
-    _emit(s, '[+] socks5 server listening on 127.0.0.1:$listenPort');
-    _emit(s, '[+] snispoof ready · $fakeSni -> $target');
+    _emit(s, '[+] snispoof TCP forwarder listening on 127.0.0.1:$listenPort -> $target (fake SNI: $fakeSni)');
   }
 
   Future<void> _startAstralSession(CoreSettings settings, int run, int targetRun) async {

@@ -1108,7 +1108,7 @@ class CoreSettings {
     final rawSpoofScan = j['sniSpoofCustomScanList'];
     if (rawSpoofScan is String) s.sniSpoofCustomScanList = rawSpoofScan;
     s.astralCoreMode = str('astralCoreMode', s.astralCoreMode);
-    if (s.astralCoreMode == 'off' || s.astralCoreMode.isEmpty) s.astralCoreMode = 'chain';
+    if (s.astralCoreMode.isEmpty) s.astralCoreMode = 'chain';
     if (!const <String>{'chain', 'reverse', 'only', 'off'}.contains(s.astralCoreMode)) s.astralCoreMode = 'chain';
     s.astralRegion = str('astralRegion', s.astralRegion).trim().toUpperCase();
     s.astralCoreTransport = str('astralCoreTransport', s.astralCoreTransport);
@@ -1209,6 +1209,7 @@ class CoreSettings {
     final ports = <String, int>{'SOCKS5': socksPort};
     if (hasHttpProxyListener(android: android)) ports['HTTP'] = httpPort;
     if (!noTunnel && chain == 'tor') ports['Tor'] = torPort;
+    if (sniSpoofOnly) ports['SNI Spoof'] = sniSpoofListenPort;
     return ports;
   }
 
@@ -1225,6 +1226,18 @@ class CoreSettings {
     final p = peer.trim();
     if (!foxOnly && !dnsOnly && p.isNotEmpty && !RegExp(r'^(\[[0-9a-fA-F:.]+\]|[0-9a-zA-Z.\-:]+):\d{1,5}$').hasMatch(p)) {
       return 'The forced peer must look like ip:port, for example 162.159.198.1:443.';
+    }
+    if (sniSpoofOnly) {
+      if (sniSpoofMode == 'xray') {
+        if (sniSpoofXrayUri.trim().isEmpty) {
+          return 'Enter a VLESS, VMess, or Trojan URI for SNI + Xray mode in Settings.';
+        }
+      } else {
+        final tgt = sniSpoofTarget.trim();
+        if (tgt.isNotEmpty && !RegExp(r'^(\[[0-9a-fA-F:.]+\]|[0-9a-zA-Z.\-]+):\d{1,5}$').hasMatch(tgt)) {
+          return 'SNI Spoofing target must look like ip:port or host:port, for example 172.67.139.236:443.';
+        }
+      }
     }
     return null;
   }
@@ -1587,6 +1600,7 @@ class Choices {
         'towix' => 'Towix Core',
         'xray' => 'Xray',
         'astral' => 'Astral Core',
+        'veylo' => 'Veylo',
         'snispoof' => 'SNI Spoofing',
         _ => p,
       };

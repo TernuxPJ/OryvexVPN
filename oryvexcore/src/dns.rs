@@ -244,7 +244,7 @@ fn configured_domain(lookup: &EchLookup) -> std::result::Result<String, String> 
     let value = std::env::var(lookup.domain_variable).unwrap_or_default();
     let value = value.trim();
     let name = if value.is_empty() {
-        DEFAULT_ECH_DOMAIN
+        crate::network_config::masque_ech_public_name().unwrap_or(DEFAULT_ECH_DOMAIN)
     } else {
         value
     };

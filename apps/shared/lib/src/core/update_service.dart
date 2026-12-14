@@ -572,8 +572,26 @@ class UpdateService extends ChangeNotifier {
   }
 
   /// Downloads (or resumes) the platform installer in-app with real-time progress % and speed.
+  /// On Android, opens the direct download URL in the browser directly instead of downloading
+  /// a 50-100 MB APK into cacheDir/updates that cannot be self-installed without Play Protect friction.
   Future<void> startDownload({bool forceRestart = false, bool resume = false}) async {
     if (_disposed) return;
+    if (Platform.isAndroid) {
+      downloadError = null;
+      installNotice = null;
+      final targetUrl = directDownloadUrl.isNotEmpty ? directDownloadUrl : 'https://oryvex.top/downloads/';
+      final opened = await openExternal(targetUrl);
+      if (_disposed) return;
+      if (opened) {
+        downloadPhase = UpdateDownloadPhase.idle;
+        installNotice = 'Opened update download in your browser.';
+      } else {
+        downloadError = 'Could not open browser for update download.';
+        downloadPhase = UpdateDownloadPhase.failed;
+      }
+      _notify();
+      return;
+    }
     final targetVer = latest?.version ?? 'latest';
     if (!forceRestart && !resume) {
       if (downloadPhase == UpdateDownloadPhase.downloading) return;

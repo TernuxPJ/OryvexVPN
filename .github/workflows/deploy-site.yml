@@ -135,6 +135,22 @@ jobs:
               cp -R "${GITHUB_WORKSPACE}/${dir}" "${dir}"
             fi
           done
+          for relay in fox-relay towix-relay astral-relay oryvex-relay; do
+            if [ -f "${GITHUB_WORKSPACE}/${relay}/worker.js" ]; then
+              mkdir -p "./${relay}"
+              cp "${GITHUB_WORKSPACE}/${relay}/worker.js" "./${relay}/worker.js"
+              rm -f "./${relay}/${relay}-worker.js"
+            fi
+          done
+          if [ -d "${GITHUB_WORKSPACE}/site/gh-pages-src" ]; then
+            rm -rf ./site/gh-pages-src
+            mkdir -p ./site
+            cp -R "${GITHUB_WORKSPACE}/site/gh-pages-src" ./site/gh-pages-src
+          fi
+          if [ -d "${GITHUB_WORKSPACE}/site/gh-pages-src/public/assets/protocols" ] && [ -d "./site/api/public/assets" ]; then
+            mkdir -p ./site/api/public/assets/protocols
+            cp "${GITHUB_WORKSPACE}/site/gh-pages-src/public/assets/protocols/"*.svg ./site/api/public/assets/protocols/
+          fi
           rm -rf assets api
           cp -R /tmp/oryvex-pages-dist/assets ./assets
           mkdir -p ./api

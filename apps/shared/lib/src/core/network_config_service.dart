@@ -42,6 +42,7 @@ class NetworkConfigSnapshot {
     required this.tcpProbes,
     required this.tunnelProbes,
     required this.torTunnelProbes,
+    required this.traceUrls,
     required this.ipLookupUrls,
     required this.ntpServers,
     required this.httpTimeSources,
@@ -58,6 +59,13 @@ class NetworkConfigSnapshot {
     required this.sniSpoofDefaultFakeSni,
     required this.sniSpoofDefaultTarget,
     required this.sniSpoofDefaultListenPort,
+    required this.sniSpoofDefaultBufferSize,
+    required this.sniSpoofDefaultConnTimeoutSec,
+    required this.sniSpoofDefaultHandshakeTimeoutSec,
+    required this.sniSpoofDefaultKeepaliveTimeSec,
+    required this.sniSpoofDefaultKeepaliveIntervalSec,
+    required this.sniSpoofDefaultIdleTimeoutSec,
+    required this.sniSpoofDefaultGracefulShutdownSec,
     required this.sniSpoofScanSnis,
     required this.ttlHours,
     this.cachedFilePath,
@@ -68,6 +76,7 @@ class NetworkConfigSnapshot {
   final List<(String, int)> tcpProbes;
   final List<(String, String)> tunnelProbes;
   final List<(String, String)> torTunnelProbes;
+  final List<String> traceUrls;
   final List<String> ipLookupUrls;
   final List<String> ntpServers;
   final List<(String, Uri)> httpTimeSources;
@@ -84,6 +93,13 @@ class NetworkConfigSnapshot {
   final String sniSpoofDefaultFakeSni;
   final String sniSpoofDefaultTarget;
   final int sniSpoofDefaultListenPort;
+  final int sniSpoofDefaultBufferSize;
+  final int sniSpoofDefaultConnTimeoutSec;
+  final int sniSpoofDefaultHandshakeTimeoutSec;
+  final int sniSpoofDefaultKeepaliveTimeSec;
+  final int sniSpoofDefaultKeepaliveIntervalSec;
+  final int sniSpoofDefaultIdleTimeoutSec;
+  final int sniSpoofDefaultGracefulShutdownSec;
   final List<String> sniSpoofScanSnis;
   final int ttlHours;
   final String? cachedFilePath;
@@ -119,6 +135,9 @@ class NetworkConfigSnapshot {
       ('cp.cloudflare.com', '/generate_204'),
       ('connectivitycheck.gstatic.com', '/generate_204'),
       ('www.gstatic.com', '/generate_204'),
+    ],
+    traceUrls: const <String>[
+      'https://www.cloudflare.com/cdn-cgi/trace',
     ],
     ipLookupUrls: const <String>[
       'https://ipwho.is/',
@@ -173,9 +192,9 @@ class NetworkConfigSnapshot {
     ],
     veyloBlocklistUrls: const <String, String>{
       'oisd_ads': 'https://small.oisd.nl/domainswild2',
-      'hagezi_multi': 'https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0',
+      'hagezi_multi': 'https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/multi.txt',
       'malware_phishing': 'https://urlhaus.abuse.ch/downloads/hostfile/',
-      'telemetry': 'https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0',
+      'telemetry': 'https://v.firebog.net/hosts/Easyprivacy.txt',
     },
     autoOrder: const <String>['wg', 'masque', 'mim', 'gool'],
     astralCarrierOrder: const <String>['masque', 'wg', 'gool', 'mim'],
@@ -203,6 +222,13 @@ class NetworkConfigSnapshot {
     sniSpoofDefaultFakeSni: 'security.vercel.com',
     sniSpoofDefaultTarget: '172.67.139.236:443',
     sniSpoofDefaultListenPort: 40443,
+    sniSpoofDefaultBufferSize: 8,
+    sniSpoofDefaultConnTimeoutSec: 5,
+    sniSpoofDefaultHandshakeTimeoutSec: 2,
+    sniSpoofDefaultKeepaliveTimeSec: 11,
+    sniSpoofDefaultKeepaliveIntervalSec: 2,
+    sniSpoofDefaultIdleTimeoutSec: 0,
+    sniSpoofDefaultGracefulShutdownSec: 0,
     sniSpoofScanSnis: const <String>[
       'security.vercel.com',
       'www.cloudflare.com',
@@ -293,7 +319,15 @@ class NetworkConfigSnapshot {
       String sniSpoofDefaultFakeSni = defaults.sniSpoofDefaultFakeSni;
       String sniSpoofDefaultTarget = defaults.sniSpoofDefaultTarget;
       int sniSpoofDefaultListenPort = defaults.sniSpoofDefaultListenPort;
+      int sniSpoofDefaultBufferSize = defaults.sniSpoofDefaultBufferSize;
+      int sniSpoofDefaultConnTimeoutSec = defaults.sniSpoofDefaultConnTimeoutSec;
+      int sniSpoofDefaultHandshakeTimeoutSec = defaults.sniSpoofDefaultHandshakeTimeoutSec;
+      int sniSpoofDefaultKeepaliveTimeSec = defaults.sniSpoofDefaultKeepaliveTimeSec;
+      int sniSpoofDefaultKeepaliveIntervalSec = defaults.sniSpoofDefaultKeepaliveIntervalSec;
+      int sniSpoofDefaultIdleTimeoutSec = defaults.sniSpoofDefaultIdleTimeoutSec;
+      int sniSpoofDefaultGracefulShutdownSec = defaults.sniSpoofDefaultGracefulShutdownSec;
       List<String> sniSpoofScanSnis = defaults.sniSpoofScanSnis;
+      List<String> traceUrls = defaults.traceUrls;
 
       if (masque is Map<String, dynamic>) {
         final rawDefSni = masque['default_sni'];
@@ -321,6 +355,34 @@ class NetworkConfigSnapshot {
         if (rawPort is int && rawPort >= 1024 && rawPort <= 65535) {
           sniSpoofDefaultListenPort = rawPort;
         }
+        final rawBuf = sniSpoof['default_buffer_size'];
+        if (rawBuf is int && rawBuf >= 1 && rawBuf <= 256) {
+          sniSpoofDefaultBufferSize = rawBuf;
+        }
+        final rawConnT = sniSpoof['default_conn_timeout_sec'];
+        if (rawConnT is int && rawConnT >= 1 && rawConnT <= 60) {
+          sniSpoofDefaultConnTimeoutSec = rawConnT;
+        }
+        final rawHsT = sniSpoof['default_handshake_timeout_sec'];
+        if (rawHsT is int && rawHsT >= 1 && rawHsT <= 30) {
+          sniSpoofDefaultHandshakeTimeoutSec = rawHsT;
+        }
+        final rawKaT = sniSpoof['default_keepalive_time_sec'];
+        if (rawKaT is int && rawKaT >= 1 && rawKaT <= 120) {
+          sniSpoofDefaultKeepaliveTimeSec = rawKaT;
+        }
+        final rawKaI = sniSpoof['default_keepalive_interval_sec'];
+        if (rawKaI is int && rawKaI >= 1 && rawKaI <= 60) {
+          sniSpoofDefaultKeepaliveIntervalSec = rawKaI;
+        }
+        final rawIdle = sniSpoof['default_idle_timeout_sec'];
+        if (rawIdle is int && rawIdle >= 0 && rawIdle <= 3600) {
+          sniSpoofDefaultIdleTimeoutSec = rawIdle;
+        }
+        final rawGrace = sniSpoof['default_graceful_shutdown_sec'];
+        if (rawGrace is int && rawGrace >= 0 && rawGrace <= 60) {
+          sniSpoofDefaultGracefulShutdownSec = rawGrace;
+        }
         final parsedSpoofSnis = _parseHostnames(sniSpoof['scan_snis']);
         if (parsedSpoofSnis.isNotEmpty) sniSpoofScanSnis = parsedSpoofSnis;
       }
@@ -337,6 +399,9 @@ class NetworkConfigSnapshot {
 
         final parsedTor = _parseHostPaths(tests['tor_tunnel_probes']);
         if (parsedTor.isNotEmpty) torTunnelProbes = parsedTor;
+
+        final parsedTrace = _parseHttpStrings(tests['trace_urls']);
+        if (parsedTrace.isNotEmpty) traceUrls = parsedTrace;
 
         final parsedIp = _parseHttpStrings(tests['ip_lookup_urls']);
         if (parsedIp.isNotEmpty) ipLookupUrls = parsedIp;
@@ -387,6 +452,7 @@ class NetworkConfigSnapshot {
         tcpProbes: tcpProbes,
         tunnelProbes: tunnelProbes,
         torTunnelProbes: torTunnelProbes,
+        traceUrls: traceUrls,
         ipLookupUrls: ipLookupUrls,
         ntpServers: ntpServers,
         httpTimeSources: httpTimeSources,
@@ -403,6 +469,13 @@ class NetworkConfigSnapshot {
         sniSpoofDefaultFakeSni: sniSpoofDefaultFakeSni,
         sniSpoofDefaultTarget: sniSpoofDefaultTarget,
         sniSpoofDefaultListenPort: sniSpoofDefaultListenPort,
+        sniSpoofDefaultBufferSize: sniSpoofDefaultBufferSize,
+        sniSpoofDefaultConnTimeoutSec: sniSpoofDefaultConnTimeoutSec,
+        sniSpoofDefaultHandshakeTimeoutSec: sniSpoofDefaultHandshakeTimeoutSec,
+        sniSpoofDefaultKeepaliveTimeSec: sniSpoofDefaultKeepaliveTimeSec,
+        sniSpoofDefaultKeepaliveIntervalSec: sniSpoofDefaultKeepaliveIntervalSec,
+        sniSpoofDefaultIdleTimeoutSec: sniSpoofDefaultIdleTimeoutSec,
+        sniSpoofDefaultGracefulShutdownSec: sniSpoofDefaultGracefulShutdownSec,
         sniSpoofScanSnis: sniSpoofScanSnis,
         ttlHours: ttlHours,
         cachedFilePath: cachedFilePath,

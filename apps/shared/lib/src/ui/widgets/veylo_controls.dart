@@ -86,7 +86,7 @@ class VeyloControls extends StatelessWidget {
                       _StatPill(
                         label: 'Firewall',
                         value: s.veyloFirewallEnabled
-                            ? '${s.veyloBlockedApps.length} blocked · ${s.veyloBypassApps.length} bypass'
+                            ? '${s.veyloBypassApps.length} bypass'
                             : 'Off',
                       ),
                       _StatPill(
@@ -324,54 +324,26 @@ class _VeyloFirewallDialogState extends State<_VeyloFirewallDialog> {
                     itemBuilder: (_, i) {
                       final app = filtered[i];
                       final bypassed = s.veyloBypassApps.contains(app.packageName);
-                      final blocked = s.veyloBlockedApps.contains(app.packageName);
                       return ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         title: Text(app.label.isEmpty ? app.packageName : app.label, style: Ox.body(13.5)),
                         subtitle: Text(app.packageName, style: Ox.code(11, color: Ox.secondary)),
-                        trailing: Wrap(
-                          spacing: 6,
-                          children: [
-                            ChoiceChip(
-                              label: const Text('Bypass'),
-                              selected: bypassed,
-                              onSelected: (sel) {
-                                c.updateSettings((x) {
-                                  final b = List<String>.from(x.veyloBypassApps);
-                                  final bl = List<String>.from(x.veyloBlockedApps);
-                                  if (sel) {
-                                    if (!b.contains(app.packageName)) b.add(app.packageName);
-                                    bl.remove(app.packageName);
-                                  } else {
-                                    b.remove(app.packageName);
-                                  }
-                                  x.veyloBypassApps = b;
-                                  x.veyloBlockedApps = bl;
-                                });
-                                setState(() {});
-                              },
-                            ),
-                            ChoiceChip(
-                              label: const Text('Block'),
-                              selected: blocked,
-                              onSelected: (sel) {
-                                c.updateSettings((x) {
-                                  final b = List<String>.from(x.veyloBypassApps);
-                                  final bl = List<String>.from(x.veyloBlockedApps);
-                                  if (sel) {
-                                    if (!bl.contains(app.packageName)) bl.add(app.packageName);
-                                    b.remove(app.packageName);
-                                  } else {
-                                    bl.remove(app.packageName);
-                                  }
-                                  x.veyloBypassApps = b;
-                                  x.veyloBlockedApps = bl;
-                                });
-                                setState(() {});
-                              },
-                            ),
-                          ],
+                        trailing: ChoiceChip(
+                          label: const Text('Bypass VPN'),
+                          selected: bypassed,
+                          onSelected: (sel) {
+                            c.updateSettings((x) {
+                              final b = List<String>.from(x.veyloBypassApps);
+                              if (sel) {
+                                if (!b.contains(app.packageName)) b.add(app.packageName);
+                              } else {
+                                b.remove(app.packageName);
+                              }
+                              x.veyloBypassApps = b;
+                            });
+                            setState(() {});
+                          },
                         ),
                       );
                     },

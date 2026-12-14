@@ -15,41 +15,6 @@ List<String> buildCoreArgs(
   // Fox is a separate Mozilla VPN service with its own account store and API.
   // Its platform backend starts that service; it is not an OryvexCore protocol.
   if (s.foxOnly || s.dnsOnly || s.xrayOnly) return const <String>[];
-  if (s.sniSpoofOnly) {
-    final snap = NetworkConfigService.current;
-    final customPool = s.sniSpoofCustomScanList
-        .split(RegExp(r'[\r\n,]+'))
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty && e.contains('.'))
-        .toList();
-    final pool = <String>[...customPool, ...snap.sniSpoofScanSnis];
-    final fakeSni = (s.sniSpoofAutoSelectSni || s.sniSpoofFakeSni.trim().isEmpty)
-        ? (pool.isNotEmpty ? pool.first : snap.sniSpoofDefaultFakeSni)
-        : s.sniSpoofFakeSni.trim();
-    final bindHost = s.shareLan ? '0.0.0.0' : '127.0.0.1';
-    return <String>[
-      '--config',
-      configPath,
-      '--bind',
-      '$bindHost:${s.socksPort}',
-      '--protocol',
-      'masque',
-      '--masque-sni',
-      fakeSni,
-      '--opener',
-      'auto',
-      '--fragment',
-      '--fragment-size',
-      s.fragmentSize.trim().isEmpty ? '8-16' : s.fragmentSize.trim(),
-      '--fragment-delay',
-      s.fragmentDelay.trim().isEmpty ? '2-10' : s.fragmentDelay.trim(),
-      '--stats',
-      '--stats-secs',
-      '2',
-      '--log-level',
-      s.logLevel,
-    ];
-  }
   final host = s.shareLan ? '0.0.0.0' : '127.0.0.1';
   final args = <String>[
     '--config', configPath,
@@ -155,6 +120,30 @@ List<String> buildCoreArgs(
     }
     if (s.astralFragment) args.add('--fragment');
     if (s.astralNoize != 'auto') args.addAll(['--noize', s.astralNoize]);
+  } else if (s.sniSpoofOnly) {
+    final snap = NetworkConfigService.current;
+    final customPool = s.sniSpoofCustomScanList
+        .split(RegExp(r'[\r\n,]+'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty && e.contains('.'))
+        .toList();
+    final pool = <String>[...customPool, ...snap.sniSpoofScanSnis];
+    final fakeSni = (s.sniSpoofAutoSelectSni || s.sniSpoofFakeSni.trim().isEmpty)
+        ? (pool.isNotEmpty ? pool.first : snap.sniSpoofDefaultFakeSni)
+        : s.sniSpoofFakeSni.trim();
+    args.addAll([
+      '--protocol',
+      'masque',
+      '--masque-sni',
+      fakeSni,
+      '--opener',
+      'auto',
+      '--fragment',
+      '--fragment-size',
+      s.fragmentSize.trim().isEmpty ? '8-16' : s.fragmentSize.trim(),
+      '--fragment-delay',
+      s.fragmentDelay.trim().isEmpty ? '2-10' : s.fragmentDelay.trim(),
+    ]);
   } else if (s.torOnly) {
     // No tunnel: protocol, scan and carrier mean nothing, and Tor needs no WARP identity.
     args.add('--tor-only');

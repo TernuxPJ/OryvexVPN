@@ -694,7 +694,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               NavRow(
                 title: 'Manage per-app rules',
-                value: '${s.veyloBlockedApps.length} blocked · ${s.veyloBypassApps.length} bypass',
+                value: '${s.veyloBypassApps.length} bypass',
                 icon: Icons.apps_rounded,
                 onTap: () => showVeyloFirewallModal(context, c),
               ),

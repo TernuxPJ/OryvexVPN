@@ -9,9 +9,8 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Release signing: put a key.properties next to this folder's parent (gui/android/key.properties)
-// or let CI write one from secrets. Without it, release APKs are signed with the debug key so
-// they still install.
+// Release signing: requires CI-provided android/key.properties or ANDROID_KEYSTORE_* env vars.
+// Never falls back to debug or a committed default keystore so in-place APK updates never drift.
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
@@ -55,28 +54,30 @@ android {
         }
     }
 
+    val envKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+    val envStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    val envKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+    val envKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+    val hasEnvSigning = listOf(envKeystorePath, envStorePassword, envKeyAlias, envKeyPassword)
+        .all { !it.isNullOrBlank() }
+
     signingConfigs {
-        // CI supplies a private release key via key.properties when ANDROID_KEYSTORE_* secrets are set.
+        // CI supplies the permanent release key via android/key.properties or ANDROID_KEYSTORE_* env vars.
         create("release") {
-            if (keystorePropertiesFile.exists()) {
-                keyAlias = keystoreProperties["keyAlias"] as String
-                keyPassword = keystoreProperties["keyPassword"] as String
-                storeFile = file(keystoreProperties["storeFile"] as String)
-                storePassword = keystoreProperties["storePassword"] as String
-                enableV1Signing = true
-                enableV2Signing = true
-                enableV3Signing = true
-                enableV4Signing = false
+            when {
+                keystorePropertiesFile.exists() -> {
+                    keyAlias = keystoreProperties["keyAlias"] as String
+                    keyPassword = keystoreProperties["keyPassword"] as String
+                    storeFile = file(keystoreProperties["storeFile"] as String)
+                    storePassword = keystoreProperties["storePassword"] as String
+                }
+                hasEnvSigning -> {
+                    keyAlias = envKeyAlias!!
+                    keyPassword = envKeyPassword!!
+                    storeFile = file(envKeystorePath!!)
+                    storePassword = envStorePassword!!
+                }
             }
-        }
-        // Consistent fallback keystore so every build (CI or local) shares the exact same signing
-        // certificate when private secrets are not configured, allowing in-place APK updates
-        // without "App not installed" signature conflicts.
-        create("consistent") {
-            keyAlias = "oryvex"
-            keyPassword = "oryvex-consistent-key"
-            storeFile = file("oryvex-default.jks")
-            storePassword = "oryvex-consistent-key"
             enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true
@@ -89,12 +90,12 @@ android {
             isDebuggable = false
             isMinifyEnabled = false
             isShrinkResources = false
-            signingConfig = when {
-                keystorePropertiesFile.exists() -> signingConfigs.getByName("release")
-                file("oryvex-default.jks").exists() -> signingConfigs.getByName("consistent")
-                else -> throw GradleException(
-                    "Missing release signing keystore (key.properties or oryvex-default.jks). " +
-                        "Refusing to fall back to ephemeral debug keystore so APK updates never fail."
+            signingConfig = if (keystorePropertiesFile.exists() || hasEnvSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                throw GradleException(
+                    "Release signing secrets ANDROID_KEYSTORE_* (or android/key.properties) are required. " +
+                        "Refusing to fall back to debug or a committed default keystore."
                 )
             }
             proguardFiles(
@@ -122,8 +123,7 @@ android {
             keepDebugSymbols.add("**/liboryvex_bypass.so")
             keepDebugSymbols.add("**/liblyrebird.so")
             keepDebugSymbols.add("**/liboryvex_astral.so")
-            keepDebugSymbols.add("**/liboryvex_aether.so")
-            keepDebugSymbols.add("**/libpsiphon_tunnel_core.so")
+            keepDebugSymbols.add("**/liboryvex_snispoof.so")
             keepDebugSymbols.add("**/libxray.so")
             keepDebugSymbols.add("**/libhev-socks5-tunnel.so")
         }

@@ -1,6 +1,30 @@
-use std::net::SocketAddr;
+use std::net::{SocketAddr, ToSocketAddrs};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+
+fn deserialize_connect_addr<'de, D>(deserializer: D) -> Result<SocketAddr, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let raw = String::deserialize(deserializer)?;
+    let trimmed = raw.trim();
+    if let Ok(addr) = trimmed.parse::<SocketAddr>() {
+        return Ok(addr);
+    }
+    let mut resolved = trimmed
+        .to_socket_addrs()
+        .map_err(|e| serde::de::Error::custom(format!("invalid connect address '{trimmed}': {e}")))?;
+    let mut first_v6: Option<SocketAddr> = None;
+    for addr in resolved.by_ref() {
+        if addr.is_ipv4() {
+            return Ok(addr);
+        }
+        if first_v6.is_none() {
+            first_v6 = Some(addr);
+        }
+    }
+    first_v6.ok_or_else(|| serde::de::Error::custom(format!("could not resolve connect address '{trimmed}'")))
+}
 
 fn default_conn_timeout_sec() -> u64 {
     5
@@ -39,6 +63,7 @@ pub struct Config {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ListenerConfig {
     pub listen: SocketAddr,
+    #[serde(deserialize_with = "deserialize_connect_addr")]
     pub connect: SocketAddr,
     pub fake_sni: String,
     #[serde(default = "default_conn_timeout_sec")]

@@ -299,7 +299,7 @@ jobs:
           go install "golang.org/x/mobile/cmd/gobind@${mobile_version}"
           export PATH="$(go env GOPATH)/bin:$PATH"
           gomobile init
-          gomobile bind -target=android/arm,android/arm64 -androidapi 24 -o ../../apps/android-src/android/app/libs/foxcore.aar ./mobile
+          CGO_LDFLAGS="-Wl,-z,max-page-size=16384" gomobile bind -target=android/arm,android/arm64 -androidapi 24 -o ../../apps/android-src/android/app/libs/foxcore.aar ./mobile
 
       - name: Setup Go 1.24.3 for Astral Core
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
@@ -331,16 +331,16 @@ jobs:
             -o ../../apps/android-src/android/app/src/main/jniLibs/armeabi-v7a/liboryvex_astral.so .
           chmod +x ../../apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_astral.so ../../apps/android-src/android/app/src/main/jniLibs/armeabi-v7a/liboryvex_astral.so
 
-      - name: Bundle OryvexPulse-style Aether + Psiphon Core & Signed Server List (Android arm64-v8a)
+      - name: Bundle Signed Psiphon Server List for Android NDK Astral Core
         working-directory: .
         run: |
           set -euo pipefail
-          mkdir -p /tmp/aether-android apps/android-src/android/app/src/main/jniLibs/arm64-v8a apps/android-src/android/app/src/main/assets
+          mkdir -p /tmp/aether-android apps/android-src/android/app/src/main/assets
+          # Fetch and verify only the signed psiphon_servers.dat asset; never package desktop Linux musl
+          # binaries (liboryvex_aether.so / libpsiphon_tunnel_core.so) into Android jniLibs because they
+          # trigger seccomp SIGSYS and fail Android 15/16 16 KB ELF LOAD alignment. Android uses NDK liboryvex_astral.so.
           bash tools/fetch-aether-bundle.sh linux-arm64 /tmp/aether-android
-          cp /tmp/aether-android/core/oryvex-core apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_aether.so
-          [ -f /tmp/aether-android/core/psiphon-tunnel-core ] && cp /tmp/aether-android/core/psiphon-tunnel-core apps/android-src/android/app/src/main/jniLibs/arm64-v8a/libpsiphon_tunnel_core.so
           cp /tmp/aether-android/psiphon_servers.dat apps/android-src/android/app/src/main/assets/psiphon_servers.dat
-          chmod 755 apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_aether.so apps/android-src/android/app/src/main/jniLibs/arm64-v8a/libpsiphon_tunnel_core.so || true
           rm -rf /tmp/aether-android
 
       - name: Clean Fox build caches before Gradle
@@ -359,9 +359,7 @@ jobs:
           unzip -o -j /tmp/xray-android/arm64.zip xray -d /tmp/xray-android/arm64
           cp /tmp/xray-android/arm64/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
           chmod +x android/app/src/main/jniLibs/arm64-v8a/libxray.so
-          if ! curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-android-arm32-v7a.zip" -o /tmp/xray-android/arm32.zip; then
-            curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-linux-arm32-v7a.zip" -o /tmp/xray-android/arm32.zip
-          fi
+          curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-android-arm32-v7a.zip" -o /tmp/xray-android/arm32.zip
           unzip -o -j /tmp/xray-android/arm32.zip xray -d /tmp/xray-android/arm32
           cp /tmp/xray-android/arm32/xray android/app/src/main/jniLibs/armeabi-v7a/libxray.so
           chmod +x android/app/src/main/jniLibs/armeabi-v7a/libxray.so
@@ -400,10 +398,9 @@ jobs:
               echo "keyPassword=$KEY_PASSWORD"
             } > android/key.properties
             keytool -list -keystore android/app/release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
-          elif [ "$REF_TYPE" = "tag" ]; then
-            echo "::notice::ANDROID_KEYSTORE_* secrets are not set. Signing with the consistent repository keystore (oryvex-default.jks) so APK updates install in place without uninstalling."
           else
-            echo "No private signing key configured; signing with the consistent repository keystore (oryvex-default.jks) for in-place updates."
+            echo "::error::ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD secrets are required for Android release signing."
+            exit 1
           fi
 
       - name: Bootstrap Flutter project
@@ -499,6 +496,8 @@ jobs:
           cp "$out/app-release.apk" ../../dist/OryvexVPN-android-armeabi-v7a.apk
 
       - name: Verify APKs (signature consistency, strict ABIs, versionCode, minSdk)
+        env:
+          ANDROID_EXPECTED_CERT_SHA256: ${{ secrets.ANDROID_EXPECTED_CERT_SHA256 }}
         run: |
           set -euo pipefail
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
@@ -520,6 +519,14 @@ jobs:
             "$bt/aapt" dump badging "$f" | grep -E "^package:|^sdkVersion:|native-code:"
             if [ -z "$ref_sha" ]; then ref_sha="$sha"; elif [ "$sha" != "$ref_sha" ]; then
               echo "::error::Signing certificate mismatch on $f ($sha != $ref_sha)"; exit 1
+            fi
+            if [ -n "${ANDROID_EXPECTED_CERT_SHA256:-}" ]; then
+              norm_actual=$(echo "$sha" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+              norm_expected=$(echo "$ANDROID_EXPECTED_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+              if [ "$norm_actual" != "$norm_expected" ]; then
+                echo "::error::Signing certificate SHA-256 drift on $f! Actual=$norm_actual Expected=$norm_expected"
+                exit 1
+              fi
             fi
             if [ -z "$ref_vc" ]; then ref_vc="$vc"; elif [ "$vc" != "$ref_vc" ]; then
               echo "::error::versionCode mismatch on $f ($vc != $ref_vc)"; exit 1
@@ -547,8 +554,9 @@ jobs:
             done
           done
           for lib in liboryvex_aether.so libpsiphon_tunnel_core.so; do
-            unzip -l "$universal" "lib/arm64-v8a/$lib" | grep -q "lib/arm64-v8a/$lib" || { echo "universal APK is missing arm64-v8a/$lib"; exit 1; }
-            unzip -l "$arm64" "lib/arm64-v8a/$lib" | grep -q "lib/arm64-v8a/$lib" || { echo "arm64 APK is missing arm64-v8a/$lib"; exit 1; }
+            if unzip -l "$universal" | grep -q "$lib" || unzip -l "$arm64" | grep -q "$lib"; then
+              echo "::error::Desktop Linux musl binary $lib must not be packaged in Android APKs!"; exit 1
+            fi
           done
           unzip -l "$universal" "assets/psiphon_servers.dat" | grep -q "assets/psiphon_servers.dat" || { echo "universal APK is missing assets/psiphon_servers.dat"; exit 1; }
           "$bt/aapt" dump badging "$universal" | grep "^sdkVersion:'24'" || { echo "minSdk is not 24"; exit 1; }
@@ -564,21 +572,27 @@ jobs:
             fi
           done
 
-          # 16 KB page-size ELF alignment verification on arm64-v8a compiled native libs
-          if command -v readelf >/dev/null 2>&1; then
-            tmp_elf=$(mktemp -d)
-            unzip -q -o "$arm64" "lib/arm64-v8a/*.so" -d "$tmp_elf"
-            for so in liboryvexcore_cli.so liboryvex_bypass.so libhev-socks5-tunnel.so liboryvex_astral.so liblyrebird.so liboryvex_snispoof.so; do
-              so_path="$tmp_elf/lib/arm64-v8a/$so"
-              if [ -f "$so_path" ]; then
-                align_hex=$(readelf -lW "$so_path" | awk '$1 == "LOAD" {print $NF}' | head -n 1)
-                echo "ELF LOAD align $so -> $align_hex"
-                if [ "$align_hex" != "0x4000" ] && [ "$align_hex" != "0x10000" ]; then
-                  echo "::warning::$so has LOAD alignment $align_hex (expected >= 0x4000 for 16 KB pages)"
-                fi
-              fi
-            done
-            rm -rf "$tmp_elf"
+          # Strict 16 KB page-size ELF alignment verification on ALL arm64-v8a .so files (zero exemptions)
+          if ! command -v readelf >/dev/null 2>&1; then
+            echo "::error::readelf is required to verify 16 KB ELF LOAD alignment"; exit 1
+          fi
+          tmp_elf=$(mktemp -d)
+          unzip -q -o "$arm64" "lib/arm64-v8a/*.so" -d "$tmp_elf"
+          align_fail=0
+          for so_path in "$tmp_elf"/lib/arm64-v8a/*.so; do
+            [ -f "$so_path" ] || continue
+            so=$(basename "$so_path")
+            bad_aligns=$(readelf -lW "$so_path" | awk '$1 == "LOAD" { val = strtonum($NF); if (val < 16384) print $NF }')
+            first_align=$(readelf -lW "$so_path" | awk '$1 == "LOAD" {print $NF; exit}')
+            echo "ELF LOAD align $so -> ${first_align:-unknown}"
+            if [ -n "$bad_aligns" ]; then
+              echo "::error::$so has LOAD segment alignment < 16384 ($bad_aligns), which breaks Android 15/16 16 KB page devices!"
+              align_fail=1
+            fi
+          done
+          rm -rf "$tmp_elf"
+          if [ "$align_fail" -ne 0 ]; then
+            exit 1
           fi
 
           {

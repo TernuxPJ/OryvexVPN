@@ -920,7 +920,7 @@ pub async fn register(
         locale: locale.to_string(),
     };
 
-    let path = format!("/{}/reg", consts::API_VERSION);
+    let path = format!("/{}/reg", crate::network_config::api_version().unwrap_or(consts::API_VERSION));
     let encoded =
         serde_json::to_vec(&body).map_err(|e| OryvexCoreError::Api(format!("encode: {e}")))?;
 
@@ -929,7 +929,7 @@ pub async fn register(
 }
 
 pub async fn enable_warp(device_id: &str, token: &str) -> Result<()> {
-    let path = format!("/{}/reg/{}", consts::API_VERSION, device_id);
+    let path = format!("/{}/reg/{}", crate::network_config::api_version().unwrap_or(consts::API_VERSION), device_id);
     let body = serde_json::to_vec(&serde_json::json!({ "warp_enabled": true }))
         .map_err(|e| OryvexCoreError::Api(format!("encode: {e}")))?;
     api_call(
@@ -957,7 +957,7 @@ pub async fn enroll_key(
         name: name.map(|s| s.to_string()),
     };
 
-    let path = format!("/{}/reg/{}", consts::API_VERSION, device_id);
+    let path = format!("/{}/reg/{}", crate::network_config::api_version().unwrap_or(consts::API_VERSION), device_id);
     let encoded =
         serde_json::to_vec(&body).map_err(|e| OryvexCoreError::Api(format!("encode: {e}")))?;
 
@@ -995,7 +995,7 @@ pub async fn register_with_team(
     let (wg_private, wg_public) = generate_x25519_keypair();
     let body = team_registration_body(wg_public, model, locale);
 
-    let path = format!("/{}/reg", consts::API_VERSION);
+    let path = format!("/{}/reg", crate::network_config::api_version().unwrap_or(consts::API_VERSION));
     let encoded =
         serde_json::to_vec(&body).map_err(|e| OryvexCoreError::Api(format!("encode: {e}")))?;
 
@@ -1027,7 +1027,7 @@ pub async fn provision_wg(model: &str, locale: &str, jwt: Option<&str>) -> Resul
 }
 
 pub async fn fetch_device(device_id: &str, token: &str) -> Result<AccountData> {
-    let path = format!("/{}/reg/{}", consts::API_VERSION, device_id);
+    let path = format!("/{}/reg/{}", crate::network_config::api_version().unwrap_or(consts::API_VERSION), device_id);
 
     api_call("device refresh", "GET", &path, None, Some(token), None).await
 }
@@ -2203,7 +2203,7 @@ mod tests {
         };
 
         let encoded = serde_json::to_vec(&body).expect("encode");
-        let path = format!("/{}/reg", consts::API_VERSION);
+        let path = format!("/{}/reg", crate::network_config::api_version().unwrap_or(consts::API_VERSION));
 
         let account = api_call("registration", "POST", &path, Some(&encoded), None, None)
             .await

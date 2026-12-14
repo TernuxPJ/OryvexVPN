@@ -17,6 +17,8 @@ on:
       - "apps/**"
       - "oryvexcore/**"
       - "fox/**"
+      - "astral/**"
+      - "snispoof/**"
       - "installer/**"
   workflow_dispatch:
     inputs:
@@ -82,9 +84,12 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           IFS=. read -r v_maj v_min v_pat <<< "$version"
-          # Use 10M scale (e.g., 3.0.75 -> 30075001) so versionCode is strictly higher than all
-          # legacy --split-per-abi builds (+1000/+2000/+4000), preventing INSTALL_FAILED_VERSION_DOWNGRADE.
-          sem_code=$((v_maj * 10000000 + v_min * 100000 + v_pat * 1000 + 1))
+          if [ "$v_min" -ge 100 ] || [ "$v_pat" -ge 1000 ]; then
+            echo "::error::Version component out of versionCode bounds (v_min=$v_min < 100, v_pat=$v_pat < 1000)"; exit 1
+          fi
+          # 10M scale with 3-digit patch capacity (0-999) so v_pat >= 100 never collides with v_min + 1,
+          # while max(sem_code, build + 1) guarantees strict monotonicity above all existing builds.
+          sem_code=$((v_maj * 10000000 + v_min * 100000 + v_pat * 100 + 1))
           next_build=$((build + 1))
           if [ "$sem_code" -gt "$next_build" ]; then next_build="$sem_code"; fi
           echo "build=$next_build" >> "$GITHUB_OUTPUT"

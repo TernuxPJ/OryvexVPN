@@ -815,6 +815,16 @@ async fn do_migrate(
 }
 
 pub fn default_authority() -> &'static str {
+    if let Some(uri) = crate::network_config::masque_connect_uri() {
+        let stripped = uri
+            .trim()
+            .trim_start_matches("https://")
+            .trim_start_matches("http://")
+            .trim_end_matches('/');
+        if !stripped.is_empty() {
+            return stripped;
+        }
+    }
     "cloudflareaccess.com"
 }
 
