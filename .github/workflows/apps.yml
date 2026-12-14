@@ -359,7 +359,9 @@ jobs:
           unzip -o -j /tmp/xray-android/arm64.zip xray -d /tmp/xray-android/arm64
           cp /tmp/xray-android/arm64/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
           chmod +x android/app/src/main/jniLibs/arm64-v8a/libxray.so
-          curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-android-arm32-v7a.zip" -o /tmp/xray-android/arm32.zip
+          if ! curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-android-arm32-v7a.zip" -o /tmp/xray-android/arm32.zip; then
+            curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-linux-arm32-v7a.zip" -o /tmp/xray-android/arm32.zip
+          fi
           unzip -o -j /tmp/xray-android/arm32.zip xray -d /tmp/xray-android/arm32
           cp /tmp/xray-android/arm32/xray android/app/src/main/jniLibs/armeabi-v7a/libxray.so
           chmod +x android/app/src/main/jniLibs/armeabi-v7a/libxray.so
