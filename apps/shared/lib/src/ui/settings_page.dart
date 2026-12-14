@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/android_backend.dart';
+import '../core/backend.dart';
 import '../core/controller.dart';
 import '../core/dns_engine.dart';
 import '../core/xray_engine.dart';
@@ -33,6 +34,7 @@ import 'widgets/tor_exit_picker.dart';
 enum _SettingsCategory {
   all('All', 'Every setting organized by topic', Icons.grid_view_rounded),
   general('General', 'Appearance, launch & window behavior', Icons.widgets_outlined),
+  permissions('Permissions', 'VPN, notifications, battery & admin/root access', Icons.verified_user_outlined),
   whitelist('Whitelist', 'Direct .ir & custom domain/IP bypass for all connections', Icons.alt_route_rounded),
   oryvexRelay('OryvexVPN Relay', 'Optional global relay for heavily filtered networks', Icons.cell_tower_rounded),
   towix('Towix', 'Exit location, Strict mode, fastest exit & personal relay', Icons.public_rounded),
@@ -1593,6 +1595,10 @@ class _SettingsPageState extends State<SettingsPage> {
             appearanceSection,
             generalSection,
           ],
+          if (show(_SettingsCategory.permissions)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.permissions),
+            _PermissionsSection(controller: c),
+          ],
           if (show(_SettingsCategory.whitelist)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.whitelist),
             whitelistSection,
@@ -2494,6 +2500,164 @@ class _MasqueSniPresetRowState extends State<_MasqueSniPresetRow> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _PermissionsSection extends StatefulWidget {
+  const _PermissionsSection({required this.controller});
+  final CoreController controller;
+
+  @override
+  State<_PermissionsSection> createState() => _PermissionsSectionState();
+}
+
+class _PermissionsSectionState extends State<_PermissionsSection> {
+  AppPermissionsStatus _status = const AppPermissionsStatus();
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final next = await widget.controller.backend.checkPermissions();
+      if (mounted) setState(() => _status = next);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _runAction(Future<bool> Function() action, String okMsg, String failMsg) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final ok = await action();
+      final next = await widget.controller.backend.checkPermissions();
+      if (!mounted) return;
+      setState(() => _status = next);
+      OxToast.show(context, ok ? okMsg : failMsg);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _grantAllAndroid() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final b = widget.controller.backend;
+      await b.requestVpnPermission();
+      await b.requestNotificationPermission();
+      final next = await b.checkPermissions();
+      if (!mounted) return;
+      setState(() => _status = next);
+      OxToast.show(
+        context,
+        next.vpnGranted && next.notificationsGranted
+            ? 'Recommended Android permissions granted.'
+            : 'Completed permission check. Tap Battery Optimization to prevent background stops.',
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isAndroid = widget.controller.backend.isAndroid;
+    return OxSection(
+      title: 'Permissions & System Access',
+      icon: Icons.verified_user_outlined,
+      footer: isAndroid
+          ? 'All permissions are requested safely at runtime with zero restricted manifest flags (Google Play Protect safe).'
+          : 'OryvexVPN runs as a standard user by default (SmartScreen & AV safe). Elevate via Windows UAC only when using raw WinDivert SNI Spoofing.',
+      children: [
+        if (isAndroid) ...[
+          NavRow(
+            title: 'Grant all recommended permissions',
+            value: _busy ? 'Checking...' : '1-Tap Setup',
+            icon: Icons.done_all_rounded,
+            onTap: _grantAllAndroid,
+          ),
+          NavRow(
+            title: 'VPN Service permission',
+            value: _status.vpnGranted ? 'Granted' : 'Tap to grant',
+            icon: Icons.vpn_lock_rounded,
+            onTap: () => _runAction(
+              widget.controller.backend.requestVpnPermission,
+              'VPN permission granted.',
+              'VPN permission was not granted.',
+            ),
+          ),
+          NavRow(
+            title: 'Notifications (Android 13+)',
+            value: _status.notificationsGranted ? 'Granted' : 'Tap to allow',
+            icon: Icons.notifications_active_outlined,
+            onTap: () => _runAction(
+              widget.controller.backend.requestNotificationPermission,
+              'Notification settings updated.',
+              'Could not open notification permission prompt.',
+            ),
+          ),
+          NavRow(
+            title: 'Background battery unrestricted',
+            value: _status.batteryUnrestricted ? 'Unrestricted' : 'Open Settings',
+            icon: Icons.battery_charging_full_rounded,
+            onTap: () => _runAction(
+              widget.controller.backend.openBatteryOptimizationSettings,
+              'Opened Android Battery Optimization settings.',
+              'Could not open Battery Optimization settings.',
+            ),
+          ),
+          NavRow(
+            title: 'Native SNI Spoofing core (liboryvex_snispoof.so)',
+            value: _status.sniSpoofNativeReady ? 'Bundled & Ready' : 'MASQUE Fallback',
+            icon: Icons.security_rounded,
+            onTap: _refresh,
+          ),
+          NavRow(
+            title: 'Optional Root access (Raw AF_PACKET SNI Spoofing)',
+            value: _status.elevatedOrRoot ? 'Root Active' : 'Non-Root Mode',
+            icon: Icons.admin_panel_settings_outlined,
+            onTap: () => _runAction(
+              widget.controller.backend.requestElevatedOrRoot,
+              'Root access verified — raw AF_PACKET SNI Spoofing active.',
+              'Device is not rooted — non-root MASQUE + fragmented SNI mode stays active.',
+            ),
+          ),
+        ] else ...[
+          NavRow(
+            title: 'Administrator privileges (WinDivert SNI Spoofing)',
+            value: _status.elevatedOrRoot ? 'Elevated (Admin)' : 'Restart as Admin',
+            icon: Icons.admin_panel_settings_outlined,
+            onTap: _status.elevatedOrRoot
+                ? () => OxToast.show(context, 'OryvexVPN is already running as Administrator.')
+                : () => _runAction(
+                      widget.controller.backend.requestElevatedOrRoot,
+                      'Windows UAC prompt launched — approve to start elevated OryvexVPN.',
+                      'Elevation canceled or unavailable.',
+                    ),
+          ),
+          NavRow(
+            title: 'Native SNI Spoofing core (oryvex-snispoof.exe)',
+            value: _status.sniSpoofNativeReady ? 'Ready' : 'Not found in core/',
+            icon: Icons.security_rounded,
+            onTap: _refresh,
+          ),
+        ],
+        NavRow(
+          title: 'Refresh permission status',
+          value: _busy ? 'Checking...' : 'Check now',
+          icon: Icons.refresh_rounded,
+          onTap: _refresh,
+        ),
+      ],
     );
   }
 }

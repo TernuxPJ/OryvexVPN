@@ -12,6 +12,8 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.net.VpnService
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import java.io.File
 import io.flutter.embedding.android.FlutterActivity
 import androidx.browser.customtabs.CustomTabsIntent
@@ -34,6 +36,8 @@ class MainActivity : FlutterActivity() {
 
     private var pending: Pending? = null
     private var pendingFilePick: MethodChannel.Result? = null
+    private var pendingVpnOnly: MethodChannel.Result? = null
+    @Volatile private var rootVerified: Boolean = false
     private var sink: EventChannel.EventSink? = null
     private val foxExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "oryvex-fox-bridge").apply { isDaemon = true }
@@ -179,6 +183,92 @@ class MainActivity : FlutterActivity() {
                             "sdk" to Build.VERSION.SDK_INT,
                         )
                     )
+                    "checkPermissions" -> {
+                        val vpnGranted = try { VpnService.prepare(this) == null } catch (_: Throwable) { false }
+                        val notifGranted = if (Build.VERSION.SDK_INT >= 33) {
+                            checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED
+                        } else {
+                            try {
+                                val nm = getSystemService(NotificationManager::class.java)
+                                nm?.areNotificationsEnabled() ?: true
+                            } catch (_: Throwable) { true }
+                        }
+                        val batteryOk = try {
+                            val pm = getSystemService(PowerManager::class.java)
+                            pm?.isIgnoringBatteryOptimizations(packageName) ?: false
+                        } catch (_: Throwable) { false }
+                        val sniReady = File(applicationInfo.nativeLibraryDir, "liboryvex_snispoof.so").exists()
+                        result.success(
+                            mapOf(
+                                "platform" to "android",
+                                "vpnGranted" to vpnGranted,
+                                "notificationsGranted" to notifGranted,
+                                "batteryUnrestricted" to batteryOk,
+                                "elevatedOrRoot" to rootVerified,
+                                "sniSpoofNativeReady" to sniReady,
+                                "detail" to if (rootVerified) "Root granted (raw AF_PACKET ready)" else "Standard non-root mode (MASQUE + fragmented SNI)",
+                            )
+                        )
+                    }
+                    "requestVpnPermission" -> {
+                        val consent = try { VpnService.prepare(this) } catch (_: Throwable) { null }
+                        if (consent == null) {
+                            result.success(true)
+                        } else {
+                            pendingVpnOnly?.success(false)
+                            pendingVpnOnly = result
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(consent, REQUEST_VPN_ONLY)
+                        }
+                    }
+                    "requestNotificationPermission" -> {
+                        if (Build.VERSION.SDK_INT >= 33 &&
+                            checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), REQUEST_NOTIFICATIONS)
+                            result.success(true)
+                        } else {
+                            try {
+                                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                                }
+                                startActivity(intent)
+                                result.success(true)
+                            } catch (_: Throwable) {
+                                result.success(false)
+                            }
+                        }
+                    }
+                    "openBatteryOptimizationSettings" -> {
+                        // Uses standard system settings screen (requires ZERO restricted manifest permissions).
+                        try {
+                            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                            result.success(true)
+                        } catch (_: Throwable) {
+                            try {
+                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = android.net.Uri.parse("package:$packageName")
+                                }
+                                startActivity(intent)
+                                result.success(true)
+                            } catch (_: Throwable) {
+                                result.success(false)
+                            }
+                        }
+                    }
+                    "requestElevatedOrRoot" -> {
+                        foxExecutor.execute {
+                            val ok = try {
+                                val p = ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start()
+                                val out = p.inputStream.bufferedReader().readText()
+                                p.waitFor() == 0 && out.contains("uid=0")
+                            } catch (_: Throwable) {
+                                false
+                            }
+                            rootVerified = ok
+                            runOnUiThread { result.success(ok) }
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             } catch (e: Throwable) {
@@ -320,6 +410,12 @@ class MainActivity : FlutterActivity() {
             }
             return
         }
+        if (requestCode == REQUEST_VPN_ONLY) {
+            val r = pendingVpnOnly
+            pendingVpnOnly = null
+            r?.success(resultCode == Activity.RESULT_OK)
+            return
+        }
         if (requestCode != REQUEST_VPN) return
         val p = pending ?: return
         pending = null
@@ -349,5 +445,6 @@ class MainActivity : FlutterActivity() {
         private const val REQUEST_VPN = 0x0571
         private const val REQUEST_NOTIFICATIONS = 0x0572
         private const val REQUEST_PICK_FILE = 0x0573
+        private const val REQUEST_VPN_ONLY = 0x0574
     }
 }

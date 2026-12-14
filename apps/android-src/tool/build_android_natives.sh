@@ -118,6 +118,23 @@ build_lyrebird() {
 }
 
 
+
+build_snispoof() {
+  local abi="$1" triple bin
+  triple="$(triple_of "$abi")"
+  echo "== snispoof core for $abi ($triple, API $API)"
+  (
+    cd "$ROOT/snispoof/core"
+    export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-z,max-page-size=16384"
+    cargo ndk -t "$abi" --platform "$API" build --release --bin oryvex-snispoof
+  )
+  bin="$ROOT/snispoof/core/target/$triple/release/oryvex-snispoof"
+  mkdir -p "$JNI/$abi"
+  cp "$bin" "$JNI/$abi/liboryvex_snispoof.so"
+  chmod 755 "$JNI/$abi/liboryvex_snispoof.so"
+  echo "   -> $JNI/$abi/liboryvex_snispoof.so ($(du -h "$JNI/$abi/liboryvex_snispoof.so" | cut -f1))"
+}
+
 build_tun() {
   local abis=("$@")
   [ ${#abis[@]} -eq 0 ] && abis=("${ALL_ABIS[@]}")
@@ -177,11 +194,15 @@ shift || true
 case "$cmd" in
   core)
     [ $# -eq 0 ] && set -- "${ALL_ABIS[@]}"
-    for abi in "$@"; do build_core "$abi"; build_bypass "$abi"; build_lyrebird "$abi"; done
+    for abi in "$@"; do build_core "$abi"; build_bypass "$abi"; build_lyrebird "$abi"; build_snispoof "$abi"; done
+    ;;
+  snispoof)
+    [ $# -eq 0 ] && set -- "${ALL_ABIS[@]}"
+    for abi in "$@"; do build_snispoof "$abi"; done
     ;;
   tun) build_tun "$@" ;;
   all)
-    for abi in "${ALL_ABIS[@]}"; do build_core "$abi"; build_bypass "$abi"; build_lyrebird "$abi"; done
+    for abi in "${ALL_ABIS[@]}"; do build_core "$abi"; build_bypass "$abi"; build_lyrebird "$abi"; build_snispoof "$abi"; done
     build_tun "${ALL_ABIS[@]}"
     ;;
   *) echo "usage: $0 core|tun|all [abi...]" >&2; exit 2 ;;

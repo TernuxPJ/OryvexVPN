@@ -376,6 +376,7 @@ jobs:
             test -f "android/app/src/main/jniLibs/$abi/liblyrebird.so" || { echo "missing Towix Core PT (liblyrebird.so) for $abi"; exit 1; }
             test -f "android/app/src/main/jniLibs/$abi/libxray.so" || { echo "missing Xray core (libxray.so) for $abi"; exit 1; }
             test -f "android/app/src/main/jniLibs/$abi/liboryvex_astral.so" || { echo "missing Astral Core (liboryvex_astral.so) for $abi"; exit 1; }
+            test -f "android/app/src/main/jniLibs/$abi/liboryvex_snispoof.so" || { echo "missing SNI Spoofing Core (liboryvex_snispoof.so) for $abi"; exit 1; }
           done
           test -f android/app/src/main/java/hev/htproxy/TProxyService.java || { echo "missing hev-socks5-tunnel binding"; exit 1; }
           ls -l android/app/src/main/java/hev/htproxy/TProxyService.java
@@ -541,7 +542,7 @@ jobs:
 
           for abi in arm64-v8a armeabi-v7a; do
             "$bt/aapt" dump badging "$universal" | grep '^native-code:' | grep -q "$abi" || { echo "universal APK has no $abi"; exit 1; }
-            for lib in libflutter.so libapp.so liboryvexcore_cli.so liboryvex_bypass.so libhev-socks5-tunnel.so liblyrebird.so libxray.so liboryvex_astral.so; do
+            for lib in libflutter.so libapp.so liboryvexcore_cli.so liboryvex_bypass.so libhev-socks5-tunnel.so liblyrebird.so libxray.so liboryvex_astral.so liboryvex_snispoof.so; do
               unzip -l "$universal" "lib/$abi/$lib" | grep -q "lib/$abi/$lib" || { echo "universal APK is missing $abi/$lib"; exit 1; }
             done
           done
@@ -567,7 +568,7 @@ jobs:
           if command -v readelf >/dev/null 2>&1; then
             tmp_elf=$(mktemp -d)
             unzip -q -o "$arm64" "lib/arm64-v8a/*.so" -d "$tmp_elf"
-            for so in liboryvexcore_cli.so liboryvex_bypass.so libhev-socks5-tunnel.so liboryvex_astral.so liblyrebird.so; do
+            for so in liboryvexcore_cli.so liboryvex_bypass.so libhev-socks5-tunnel.so liboryvex_astral.so liblyrebird.so liboryvex_snispoof.so; do
               so_path="$tmp_elf/lib/arm64-v8a/$so"
               if [ -f "$so_path" ]; then
                 align_hex=$(readelf -l "$so_path" | awk '/LOAD/ {print $NF}' | head -n 1)

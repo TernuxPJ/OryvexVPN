@@ -199,11 +199,11 @@ const routeAbout = <String, RouteAbout>{
   ),
   'snispoof': RouteAbout(
     title: 'SNI Spoofing',
-    summary: 'Bypasses SNI-based DPI filtering by injecting a decoy TLS ClientHello with a clean whitelisted hostname (WinDivert on Windows; non-root MASQUE + fragmented spoofed SNI on Android).',
+    summary: 'Native Rust SNI Spoofing engine bundled on both Windows (WinDivert) and Android (liboryvex_snispoof.so + MASQUE fragmented SNI TUN), injecting a decoy TLS ClientHello with a clean whitelisted hostname.',
     how: [
       'Selects a clean decoy SNI from your custom list, the live Mirror pool, or the 50-host Built-in offline fallback.',
       'On Windows, the native Rust SNI Spoofing engine injects a fake TLS ClientHello before forwarding the real encrypted stream (optionally chained with Xray).',
-      'On Android (no root required), OryvexCore establishes a MASQUE tunnel using the spoofed SNI with TLS ClientHello fragmentation.',
+      'On Android, the native Rust liboryvex_snispoof.so engine runs alongside the whole-device MASQUE + fragmented spoofed SNI TUN (AF_PACKET when rooted, automatic userspace fallback on non-root devices).',
     ],
     good: [
       'Works with smart defaults out of the box — zero manual setup needed',

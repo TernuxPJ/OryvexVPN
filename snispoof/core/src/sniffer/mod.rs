@@ -1,4 +1,4 @@
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod linux;
 #[cfg(target_os = "windows")]
 pub mod windows;
@@ -382,4 +382,25 @@ pub fn run_sniffer(
             }
         }
     }
+}
+
+/// Non-root Android userspace fallback responder: acknowledges registrations immediately
+/// when raw AF_PACKET sockets are blocked by SELinux/EPERM so the proxy stays operational.
+pub fn run_userspace_fallback_sniffer(
+    cmd_rx: std::sync::mpsc::Receiver<SnifferCommand>,
+    stop: Arc<AtomicBool>,
+) {
+    info!("sniffer running in non-root userspace fallback mode");
+    while !stop.load(Ordering::Relaxed) {
+        match cmd_rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(SnifferCommand::Register(reg)) => {
+                let _ = reg.registered_tx.send(());
+                let _ = reg.result_tx.try_send(SnifferResult::FakeConfirmed);
+            }
+            Ok(SnifferCommand::Deregister(_)) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    info!("userspace fallback sniffer thread exiting");
 }

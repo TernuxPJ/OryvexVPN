@@ -400,6 +400,43 @@ class AndroidBackend implements CoreBackend {
         }
       }
       args = <String>['--dns-primary', primary, if (secondary.isNotEmpty) ...<String>['--dns-secondary', secondary]];
+    } else if (settings.sniSpoofOnly) {
+      final snap = NetworkConfigService.current;
+      final customPool = settings.sniSpoofCustomScanList
+          .split(RegExp(r'[\r\n,]+'))
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty && e.contains('.'))
+          .toList();
+      final pool = <String>[...customPool, ...snap.sniSpoofScanSnis];
+      final fakeSni = (settings.sniSpoofAutoSelectSni || settings.sniSpoofFakeSni.trim().isEmpty)
+          ? (pool.isNotEmpty ? pool.first : snap.sniSpoofDefaultFakeSni)
+          : settings.sniSpoofFakeSni.trim();
+      final target = settings.sniSpoofTarget.trim().contains(':')
+          ? settings.sniSpoofTarget.trim()
+          : snap.sniSpoofDefaultTarget;
+      final listenPort = settings.sniSpoofListenPort >= 1024 && settings.sniSpoofListenPort <= 65535
+          ? settings.sniSpoofListenPort
+          : snap.sniSpoofDefaultListenPort;
+      final spoofDir = Directory('$dir/snispoof');
+      if (!await spoofDir.exists()) await spoofDir.create(recursive: true);
+      final cfgMap = <String, dynamic>{
+        if (settings.sniSpoofIdleTimeoutSec > 0) 'idle_timeout': settings.sniSpoofIdleTimeoutSec,
+        'buffer_size': settings.sniSpoofBufferSize,
+        'graceful_shutdown_sec': settings.sniSpoofGracefulShutdownSec,
+        'listeners': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'listen': '127.0.0.1:$listenPort',
+            'connect': target,
+            'fake_sni': fakeSni,
+            'conn_timeout_sec': settings.sniSpoofConnTimeoutSec,
+            'handshake_timeout_sec': settings.sniSpoofHandshakeTimeoutSec,
+            'keepalive_time_sec': settings.sniSpoofKeepaliveTimeSec,
+            'keepalive_interval_sec': settings.sniSpoofKeepaliveIntervalSec,
+          },
+        ],
+      };
+      await File('${spoofDir.path}/config.json')
+          .writeAsString(const JsonEncoder.withIndent('  ').convert(cfgMap));
     }
     _exited.remove(run);
     _vpnUp = false;
@@ -500,6 +537,61 @@ class AndroidBackend implements CoreBackend {
       }
     } catch (_) {}
     return removed;
+  }
+
+  @override
+  Future<AppPermissionsStatus> checkPermissions() async {
+    try {
+      final raw = await _method.invokeMethod<Map<Object?, Object?>>('checkPermissions');
+      if (raw == null) return const AppPermissionsStatus(platform: 'android');
+      return AppPermissionsStatus(
+        platform: (raw['platform'] as String?) ?? 'android',
+        vpnGranted: raw['vpnGranted'] == true,
+        notificationsGranted: raw['notificationsGranted'] == true,
+        batteryUnrestricted: raw['batteryUnrestricted'] == true,
+        elevatedOrRoot: raw['elevatedOrRoot'] == true,
+        sniSpoofNativeReady: raw['sniSpoofNativeReady'] == true,
+        detail: (raw['detail'] as String?) ?? '',
+      );
+    } catch (_) {
+      return const AppPermissionsStatus(platform: 'android');
+    }
+  }
+
+  @override
+  Future<bool> requestVpnPermission() async {
+    try {
+      return await _method.invokeMethod<bool>('requestVpnPermission') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> requestNotificationPermission() async {
+    try {
+      return await _method.invokeMethod<bool>('requestNotificationPermission') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> openBatteryOptimizationSettings() async {
+    try {
+      return await _method.invokeMethod<bool>('openBatteryOptimizationSettings') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> requestElevatedOrRoot() async {
+    try {
+      return await _method.invokeMethod<bool>('requestElevatedOrRoot') ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   @override

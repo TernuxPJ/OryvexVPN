@@ -82,14 +82,6 @@ pub fn start_proxy(cfg: Config) -> Result<RunningProxy, ProxyError> {
     let upstream_sockaddrs: Vec<std::net::SocketAddr> =
         cfg.listeners.iter().map(|lc| lc.connect).collect();
 
-    #[cfg(target_os = "linux")]
-    let backend =
-        sniffer::linux::AfPacketBackend::open(&upstream_sockaddrs).map_err(ProxyError::Sniffer)?;
-
-    #[cfg(target_os = "windows")]
-    let backend = sniffer::windows::WinDivertBackend::open(&upstream_sockaddrs)
-        .map_err(ProxyError::Sniffer)?;
-
     let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<proto::SnifferCommand>();
     let stop = Arc::new(AtomicBool::new(false));
     let token = CancellationToken::new();
@@ -97,18 +89,69 @@ pub fn start_proxy(cfg: Config) -> Result<RunningProxy, ProxyError> {
     let sniffer_stop = stop.clone();
     let sniffer_local_ips = local_ips.clone();
     let sniffer_upstreams = upstream_addrs.clone();
-    let sniffer_thread = std::thread::Builder::new()
-        .name("sniffer".into())
-        .spawn(move || {
-            sniffer::run_sniffer(
-                backend,
-                cmd_rx,
-                sniffer_local_ips,
-                sniffer_upstreams,
-                sniffer_stop,
-            );
-        })
-        .map_err(ProxyError::ThreadSpawn)?;
+
+    #[cfg(target_os = "linux")]
+    let sniffer_thread = {
+        let backend = sniffer::linux::AfPacketBackend::open(&upstream_sockaddrs)
+            .map_err(ProxyError::Sniffer)?;
+        std::thread::Builder::new()
+            .name("sniffer".into())
+            .spawn(move || {
+                sniffer::run_sniffer(
+                    backend,
+                    cmd_rx,
+                    sniffer_local_ips,
+                    sniffer_upstreams,
+                    sniffer_stop,
+                );
+            })
+            .map_err(ProxyError::ThreadSpawn)?
+    };
+
+    #[cfg(target_os = "android")]
+    let sniffer_thread = {
+        match sniffer::linux::AfPacketBackend::open(&upstream_sockaddrs) {
+            Ok(backend) => std::thread::Builder::new()
+                .name("sniffer".into())
+                .spawn(move || {
+                    sniffer::run_sniffer(
+                        backend,
+                        cmd_rx,
+                        sniffer_local_ips,
+                        sniffer_upstreams,
+                        sniffer_stop,
+                    );
+                })
+                .map_err(ProxyError::ThreadSpawn)?,
+            Err(e) => {
+                warn!("AF_PACKET unavailable on non-root Android ({}); using userspace fallback", e);
+                std::thread::Builder::new()
+                    .name("sniffer-userspace".into())
+                    .spawn(move || {
+                        sniffer::run_userspace_fallback_sniffer(cmd_rx, sniffer_stop);
+                    })
+                    .map_err(ProxyError::ThreadSpawn)?
+            }
+        }
+    };
+
+    #[cfg(target_os = "windows")]
+    let sniffer_thread = {
+        let backend = sniffer::windows::WinDivertBackend::open(&upstream_sockaddrs)
+            .map_err(ProxyError::Sniffer)?;
+        std::thread::Builder::new()
+            .name("sniffer".into())
+            .spawn(move || {
+                sniffer::run_sniffer(
+                    backend,
+                    cmd_rx,
+                    sniffer_local_ips,
+                    sniffer_upstreams,
+                    sniffer_stop,
+                );
+            })
+            .map_err(ProxyError::ThreadSpawn)?
+    };
 
     let rt = tokio::runtime::Runtime::new().map_err(ProxyError::Runtime)?;
     let runtime_token = token.clone();
@@ -208,7 +251,11 @@ pub fn platform_privilege_hint() -> &'static str {
     {
         "Run as Administrator with WinDivert next to the executable."
     }
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(target_os = "android")]
+    {
+        "Uses AF_PACKET when rooted, or automatic userspace SNI Spoofing fallback on non-root Android."
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
     {
         "This platform does not have a packet injection backend."
     }

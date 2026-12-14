@@ -45,6 +45,28 @@ class BackendStatus {
   final bool vpnUp;
 }
 
+
+/// Cross-platform snapshot of runtime permissions and privileges (Play-Protect & Anti-AV safe).
+class AppPermissionsStatus {
+  const AppPermissionsStatus({
+    this.platform = 'unknown',
+    this.vpnGranted = false,
+    this.notificationsGranted = false,
+    this.batteryUnrestricted = false,
+    this.elevatedOrRoot = false,
+    this.sniSpoofNativeReady = false,
+    this.detail = '',
+  });
+
+  final String platform;
+  final bool vpnGranted;
+  final bool notificationsGranted;
+  final bool batteryUnrestricted;
+  final bool elevatedOrRoot;
+  final bool sniSpoofNativeReady;
+  final String detail;
+}
+
 class BackendException implements Exception {
   BackendException(this.message);
   final String message;
@@ -81,6 +103,21 @@ abstract class CoreBackend {
   /// Clears cached WARP / MASQUE / Gool identity files so a fresh WARP key
   /// is automatically provisioned on the next connection.
   Future<int> resetWarpIdentity() async => 0;
+
+  /// Returns live OS permission & elevation status without triggering risky manifest flags.
+  Future<AppPermissionsStatus> checkPermissions() async => const AppPermissionsStatus();
+
+  /// Requests OS VPN permission (Android VpnService consent dialog; always true on desktop).
+  Future<bool> requestVpnPermission() async => false;
+
+  /// Requests OS notification permission (Android 13+ POST_NOTIFICATIONS or system settings).
+  Future<bool> requestNotificationPermission() async => false;
+
+  /// Opens OS battery optimization settings (zero restricted manifest permission required).
+  Future<bool> openBatteryOptimizationSettings() async => false;
+
+  /// Requests elevation on Windows (UAC) or optional root check on Android (only on explicit tap).
+  Future<bool> requestElevatedOrRoot() async => false;
 
   /// Called when the app is closing; must leave nothing running behind on desktop.
   Future<void> shutdown();

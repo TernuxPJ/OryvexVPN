@@ -516,6 +516,63 @@ class DesktopBackend implements CoreBackend {
   }
 
   @override
+  Future<AppPermissionsStatus> checkPermissions() async {
+    var elevated = false;
+    if (Platform.isWindows) {
+      try {
+        final r = await Process.run('net', const <String>['session']);
+        elevated = r.exitCode == 0;
+      } catch (_) {
+        elevated = false;
+      }
+    } else {
+      try {
+        final r = await Process.run('id', const <String>['-u']);
+        elevated = r.stdout.toString().trim() == '0';
+      } catch (_) {
+        elevated = false;
+      }
+    }
+    final exeName = Platform.isWindows ? 'oryvex-snispoof.exe' : 'oryvex-snispoof';
+    final sniReady = File('$coreDir$_sep$exeName').existsSync();
+    return AppPermissionsStatus(
+      platform: Platform.isWindows ? 'windows' : 'desktop',
+      vpnGranted: true,
+      notificationsGranted: true,
+      batteryUnrestricted: true,
+      elevatedOrRoot: elevated,
+      sniSpoofNativeReady: sniReady,
+      detail: elevated
+          ? 'Administrator active — WinDivert SNI Spoofing ready'
+          : 'Standard user — click Restart as Administrator for WinDivert SNI Spoofing',
+    );
+  }
+
+  @override
+  Future<bool> requestVpnPermission() async => true;
+
+  @override
+  Future<bool> requestNotificationPermission() async => true;
+
+  @override
+  Future<bool> openBatteryOptimizationSettings() async => false;
+
+  @override
+  Future<bool> requestElevatedOrRoot() async {
+    if (!Platform.isWindows) return false;
+    try {
+      final exe = Platform.resolvedExecutable.replaceAll("'", "''");
+      final r = await Process.run(
+        'powershell',
+        <String>['-NoProfile', '-Command', "Start-Process -FilePath '$exe' -Verb RunAs"],
+      );
+      return r.exitCode == 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
   Future<void> shutdown() async {
     await stop();
     await _stopFoxDaemon();

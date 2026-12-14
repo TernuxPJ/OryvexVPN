@@ -206,5 +206,20 @@ class _FoxBackend implements CoreBackend {
   Future<int> resetWarpIdentity() async => 0;
 
   @override
+  Future<AppPermissionsStatus> checkPermissions() async => const AppPermissionsStatus(platform: 'test', vpnGranted: true, notificationsGranted: true);
+
+  @override
+  Future<bool> requestVpnPermission() async => true;
+
+  @override
+  Future<bool> requestNotificationPermission() async => true;
+
+  @override
+  Future<bool> openBatteryOptimizationSettings() async => true;
+
+  @override
+  Future<bool> requestElevatedOrRoot() async => false;
+
+  @override
   Future<void> shutdown() async {}
 }

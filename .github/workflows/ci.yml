@@ -272,7 +272,7 @@ jobs:
 
           errors = []
           manifest = Path("apps/android-src/android/app/src/main/AndroidManifest.xml").read_text("utf-8")
-          for banned in ("REQUEST_INSTALL_PACKAGES", "RECEIVE_BOOT_COMPLETED", "OryvexBootReceiver"):
+          for banned in ("REQUEST_INSTALL_PACKAGES", "RECEIVE_BOOT_COMPLETED", "OryvexBootReceiver", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "QUERY_ALL_PACKAGES", "SYSTEM_ALERT_WINDOW", "WRITE_SETTINGS"):
               if banned in manifest:
                   errors.append(f"AndroidManifest.xml must not contain {banned}")
 
@@ -539,6 +539,52 @@ jobs:
           assert len(snis) >= 40, f"Expected >= 40 scan SNIs, got {len(snis)}"
           print(f"[OK] snispoof/core tests, binary check, config.json & {len(snis)} scan-snis verified!")
           PY
+
+  snispoof-android-ci-test:
+    name: SNI Spoofing Core Android NDK Build & ELF Check (arm64-v8a & armeabi-v7a)
+    needs: [changes]
+    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.apps == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: snispoof/core -> target
+          key: ci-snispoof-android
+
+      - name: Install Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1
+        with:
+          ndk-version: r28c
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: Cross-compile liboryvex_snispoof.so for Android (arm64-v8a & armeabi-v7a)
+        env:
+          ANDROID_API: "24"
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          set -euo pipefail
+          bash apps/android-src/tool/build_android_natives.sh snispoof arm64-v8a armeabi-v7a
+          for abi in arm64-v8a armeabi-v7a; do
+            so="apps/android-src/android/app/src/main/jniLibs/$abi/liboryvex_snispoof.so"
+            test -s "$so" || { echo "::error::Missing or empty $so"; exit 1; }
+            file "$so"
+          done
+          align_hex=$(readelf -l apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_snispoof.so | awk '/LOAD/ {print $NF}' | head -n 1)
+          echo "arm64-v8a liboryvex_snispoof.so LOAD align -> $align_hex"
+          test "$align_hex" = "0x4000" -o "$align_hex" = "0x10000" || { echo "::error::arm64-v8a liboryvex_snispoof.so failed 16 KB alignment ($align_hex)"; exit 1; }
+          echo "[OK] Android liboryvex_snispoof.so (arm64-v8a & armeabi-v7a) compiled & verified!"
 
   go-fox-and-lite-tests:
     name: Go Fox Core
@@ -849,6 +895,9 @@ jobs:
           args_dart = Path("apps/shared/lib/src/core/args.dart").read_text(encoding="utf-8")
           sni_block = args_dart.split("if (s.sniSpoofOnly)", 1)[1].split("final host =", 1)[0]
           assert "'--config'" in sni_block and "configPath" in sni_block, "Android snispoof args.dart must pass --config configPath"
+          assert "liboryvex_snispoof.so" in Path("apps/android-src/tool/build_android_natives.sh").read_text(encoding="utf-8")
+          assert "liboryvex_snispoof.so" in Path("apps/android-src/android/app/src/main/kotlin/com/oryvex/oryvexcore/OryvexVpnService.kt").read_text(encoding="utf-8")
+          assert "liboryvex_snispoof.so" in Path(".github/workflows/apps.yml").read_text(encoding="utf-8")
           print("[OK] All 12 protocol icons, SNI Spoofing core/mirror/built-in & Rust --route-direct verified!")
           PY
       - name: Verify site/gh-pages-src static site build
@@ -868,6 +917,7 @@ jobs:
       - repo-and-worker-checks
       - rust-and-bypass-tests
       - snispoof-core-tests
+      - snispoof-android-ci-test
       - go-fox-and-lite-tests
       - flutter-shared-and-android
       - windows-installer-check
