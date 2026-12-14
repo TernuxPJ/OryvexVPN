@@ -1,4 +1,4 @@
-// Zero-dependency Cloudflare Workers deployer for OryvexVPN 6-hour Cron Worker (shceoler).
+// Zero-dependency Cloudflare Workers deployer for OryvexVPN 6-hour Cron Worker (oryvex-scheduler).
 // Reads CLOUDFLARE_API_TOKEN, optional CLOUDFLARE_ACCOUNT_ID, GITHUB_TOKEN, and CRON_SECRET from env.
 
 import fs from "node:fs";
@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CF_TOKEN = (process.env.CLOUDFLARE_API_TOKEN || "").trim();
-const SCRIPT_NAME = (process.env.WORKER_NAME || "oryvex-shceoler").trim();
+const SCRIPT_NAME = (process.env.WORKER_NAME || "oryvex-scheduler").trim();
 const GH_TOKEN = (process.env.GITHUB_TOKEN || "").trim();
 const CRON_SECRET = (process.env.CRON_SECRET || "").trim();
 const CRON_EXPR = (process.env.CRON_EXPR || "0 */6 * * *").trim();
@@ -43,7 +43,7 @@ async function resolveAccountId() {
 
 async function main() {
   const accountId = await resolveAccountId();
-  console.log(`[shceoler] Using Cloudflare account: ${accountId}`);
+  console.log(`[scheduler] Using Cloudflare account: ${accountId}`);
 
   // 1. Upload ES Module Worker script + vars
   const workerSource = fs.readFileSync(path.join(__dirname, "worker.js"), "utf-8");
@@ -65,7 +65,7 @@ async function main() {
     method: "PUT",
     body: form,
   });
-  console.log(`[shceoler] Uploaded worker script '${SCRIPT_NAME}'.`);
+  console.log(`[scheduler] Uploaded worker script '${SCRIPT_NAME}'.`);
 
   // 2. Attach 6-hour Cron Trigger
   await cf(`/accounts/${accountId}/workers/scripts/${SCRIPT_NAME}/schedules`, {
@@ -73,7 +73,7 @@ async function main() {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify([{ cron: CRON_EXPR }]),
   });
-  console.log(`[shceoler] Cron trigger active: ${CRON_EXPR}`);
+  console.log(`[scheduler] Cron trigger active: ${CRON_EXPR}`);
 
   // 3. Store Worker Secrets (GITHUB_TOKEN & optional CRON_SECRET)
   if (GH_TOKEN) {
@@ -82,7 +82,7 @@ async function main() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: "GITHUB_TOKEN", text: GH_TOKEN, type: "secret_text" }),
     });
-    console.log("[shceoler] Updated Worker secret: GITHUB_TOKEN");
+    console.log("[scheduler] Updated Worker secret: GITHUB_TOKEN");
   }
   if (CRON_SECRET) {
     await cf(`/accounts/${accountId}/workers/scripts/${SCRIPT_NAME}/secrets`, {
@@ -90,7 +90,7 @@ async function main() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: "CRON_SECRET", text: CRON_SECRET, type: "secret_text" }),
     });
-    console.log("[shceoler] Updated Worker secret: CRON_SECRET");
+    console.log("[scheduler] Updated Worker secret: CRON_SECRET");
   }
 
   // 4. Enable workers.dev subdomain
@@ -102,10 +102,10 @@ async function main() {
     });
     const sub = await cf(`/accounts/${accountId}/workers/subdomain`);
     if (sub && sub.subdomain) {
-      console.log(`[shceoler] Live URL: https://${SCRIPT_NAME}.${sub.subdomain}.workers.dev/health`);
+      console.log(`[scheduler] Live URL: https://${SCRIPT_NAME}.${sub.subdomain}.workers.dev/health`);
     }
   } catch (e) {
-    console.log(`[shceoler] Subdomain step note: ${e.message}`);
+    console.log(`[scheduler] Subdomain step note: ${e.message}`);
   }
 }
 

@@ -1,4 +1,4 @@
-// OryvexVPN 6-Hour Cloudflare Cron Scheduler Worker (shceoler)
+// OryvexVPN 6-Hour Cloudflare Cron Scheduler Worker (oryvex-scheduler)
 // Dispatches all OryvexVPN auto-update workflows every 6 hours (0 */6 * * *)
 // and exposes an authenticated HTTP endpoint for manual runs & status checks.
 
@@ -33,7 +33,7 @@ async function dispatchAll(env, triggerSource) {
         headers: {
           "Accept": "application/vnd.github+json",
           "Authorization": `Bearer ${token}`,
-          "User-Agent": "OryvexVPN-Shceoler-Worker/1.0",
+          "User-Agent": "OryvexVPN-Scheduler-Worker/1.0",
           "X-GitHub-Api-Version": "2022-11-28",
           "Content-Type": "application/json",
         },
@@ -79,7 +79,7 @@ export default {
     if (url.pathname === "/" || url.pathname === "/health") {
       return new Response(
         JSON.stringify({
-          service: "oryvex-shceoler",
+          service: "oryvex-scheduler",
           schedule: "0 */6 * * * (every 6 hours)",
           workflows: WORKFLOWS,
           configured: Boolean((env.GITHUB_TOKEN || "").trim()),

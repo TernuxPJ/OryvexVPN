@@ -229,7 +229,7 @@ jobs:
           set -euo pipefail
           node --check site/gh-pages-src/site-src/js/site.js
           node --check site/gh-pages-src/site-src/js/myip-page.js
-          node --check fox-relay/worker.js && node --check towix-relay/worker.js && node --check shceoler/worker.js && node --check shceoler/deploy.mjs
+          node --check fox-relay/worker.js && node --check towix-relay/worker.js && node --check scheduler/worker.js && node --check scheduler/deploy.mjs
           python3 - <<'PY'
           import json, pathlib, re
 
