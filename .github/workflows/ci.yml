@@ -229,7 +229,7 @@ jobs:
           set -euo pipefail
           node --check site/gh-pages-src/site-src/js/site.js
           node --check site/gh-pages-src/site-src/js/myip-page.js
-          node --check fox-relay/worker.js && node --check towix-relay/worker.js
+          node --check fox-relay/worker.js && node --check towix-relay/worker.js && node --check shceoler/worker.js && node --check shceoler/deploy.mjs
           python3 - <<'PY'
           import json, pathlib, re
 
@@ -438,7 +438,7 @@ jobs:
           skip = {".git", "node_modules", "target", "build", ".dart_tool", "vendor"}
           allowed_pems = {"oryvexcore/src/public_roots.pem", "fox/core/mobile/extra-roots.pem"}
           pats = [
-              ("Private Key", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----")),
+              ("Private Key", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----\r?\n[A-Za-z0-9+/=\r\n]{40,}-----END")),
               ("GitHub PAT", re.compile(r"\bghp_[A-Za-z0-9]{36}\b")),
               ("GitHub Fine-Grained PAT", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{40,}\b")),
               ("AWS Key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),

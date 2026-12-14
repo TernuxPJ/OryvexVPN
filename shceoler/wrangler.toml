@@ -1,0 +1,11 @@
+name = "oryvex-shceoler"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[triggers]
+crons = ["0 */6 * * *"]
+
+[vars]
+GITHUB_OWNER = "TernuxPJ"
+GITHUB_REPO = "OryvexVPN"
+GITHUB_BRANCH = "main"

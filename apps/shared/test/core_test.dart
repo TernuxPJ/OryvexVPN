@@ -584,65 +584,6 @@ void main() {
     expect(rel.assets.single.url, mirrorUrl);
   });
 
-}
-
-class _StreamTestBackend extends _TestBackend {
-  _StreamTestBackend({this.initialStatus = const BackendStatus(running: false)});
-
-  final BackendStatus initialStatus;
-  final _controller = StreamController<BackendEvent>.broadcast();
-
-  @override
-  Stream<BackendEvent> get events => _controller.stream;
-
-  @override
-  Future<BackendStatus> status() async => initialStatus;
-
-  void emit(BackendEvent e) => _controller.add(e);
-
-  Future<void> close() => _controller.close();
-}
-
-
-class _TestBackend implements CoreBackend {
-  @override
-  Future<List<Map<Object?, Object?>>> listInstalledApps() async => const <Map<Object?, Object?>>[];
-
-  @override
-  Future<void> showNotification({required int id, required String title, required String body, String? url}) async {}
-
-  @override
-  Stream<BackendEvent> get events => const Stream<BackendEvent>.empty();
-
-  @override
-  bool get isAndroid => false;
-
-  @override
-  bool get supportsSystemProxy => false;
-
-  @override
-  bool get supportsVpn => false;
-
-  @override
-  String get platformLabel => 'test';
-
-  @override
-  Future<BackendStatus> status() async => const BackendStatus(running: false);
-
-  @override
-  Future<void> start(CoreSettings settings, int run) async {}
-
-  @override
-  Future<void> stop() async {}
-
-  @override
-  Future<Map<String, dynamic>> foxRequest(String method, String path, [Map<String, dynamic>? body]) async => <String, dynamic>{};
-
-  @override
-  Future<int> resetWarpIdentity() async => 0;
-
-  @override
-  Future<void> shutdown() async {}
 
   test('Aether / OryvexCore full tuning settings have smart defaults, serialize, and emit CLI flags', () {
     final def = CoreSettings()..protocol = 'masque';
@@ -748,5 +689,65 @@ class _TestBackend implements CoreBackend {
     expect(roundTrip.dataCheck, isTrue);
     expect(roundTrip.perfProfile, 'auto');
   });
+
+}
+
+class _StreamTestBackend extends _TestBackend {
+  _StreamTestBackend({this.initialStatus = const BackendStatus(running: false)});
+
+  final BackendStatus initialStatus;
+  final _controller = StreamController<BackendEvent>.broadcast();
+
+  @override
+  Stream<BackendEvent> get events => _controller.stream;
+
+  @override
+  Future<BackendStatus> status() async => initialStatus;
+
+  void emit(BackendEvent e) => _controller.add(e);
+
+  Future<void> close() => _controller.close();
+}
+
+
+class _TestBackend implements CoreBackend {
+  @override
+  Future<List<Map<Object?, Object?>>> listInstalledApps() async => const <Map<Object?, Object?>>[];
+
+  @override
+  Future<void> showNotification({required int id, required String title, required String body, String? url}) async {}
+
+  @override
+  Stream<BackendEvent> get events => const Stream<BackendEvent>.empty();
+
+  @override
+  bool get isAndroid => false;
+
+  @override
+  bool get supportsSystemProxy => false;
+
+  @override
+  bool get supportsVpn => false;
+
+  @override
+  String get platformLabel => 'test';
+
+  @override
+  Future<BackendStatus> status() async => const BackendStatus(running: false);
+
+  @override
+  Future<void> start(CoreSettings settings, int run) async {}
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  Future<Map<String, dynamic>> foxRequest(String method, String path, [Map<String, dynamic>? body]) async => <String, dynamic>{};
+
+  @override
+  Future<int> resetWarpIdentity() async => 0;
+
+  @override
+  Future<void> shutdown() async {}
 
 }

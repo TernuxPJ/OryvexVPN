@@ -59,7 +59,7 @@ class DesktopBackend implements CoreBackend {
   @override
   Future<void> showNotification({required int id, required String title, required String body, String? url}) async {
     // In-app banners display update & notice alerts directly without spawning hidden
-    // PowerShell processes (-ExecutionPolicy Bypass), preventing AV false positives.
+    // hidden shell helper processes, preventing antivirus false positives.
   }
 
   /// Cleans up legacy VBS/PS1 background watcher files from older versions without creating

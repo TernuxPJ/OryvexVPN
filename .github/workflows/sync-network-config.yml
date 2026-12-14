@@ -12,7 +12,7 @@ on:
       - "mirror/network-config.json"
       - ".github/workflows/sync-network-config.yml"
   schedule:
-    - cron: "15 */12 * * *"
+    - cron: "15 */6 * * *"
   workflow_dispatch:
 
 permissions:
