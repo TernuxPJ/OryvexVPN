@@ -137,10 +137,116 @@ List<String> buildCoreArgs(
     }
     if (usesMasqueCarrier(protocol)) {
       args.add(s.transport == 'h2' ? '--h2' : '--h3');
+      if (s.masqueOpener != 'auto' && Choices.openers.containsKey(s.masqueOpener)) {
+        args.addAll(['--opener', s.masqueOpener]);
+      }
+      final sni = s.masqueSni.trim();
+      if (sni.isNotEmpty && sni.toLowerCase() != 'auto') {
+        args.addAll(['--masque-sni', sni]);
+      }
+      final h2Peer = s.h2Peer.trim();
+      if (h2Peer.isNotEmpty) args.addAll(['--h2-peer', h2Peer]);
     }
-    if (s.fragment) args.add('--fragment');
+    if (s.fragment) {
+      args.add('--fragment');
+      final fSize = s.fragmentSize.trim();
+      if (fSize.isNotEmpty && fSize != '8-16') {
+        args.addAll(['--fragment-size', fSize]);
+      }
+      final fDelay = s.fragmentDelay.trim();
+      if (fDelay.isNotEmpty && fDelay != '2-10') {
+        args.addAll(['--fragment-delay', fDelay]);
+      }
+    }
     if (s.noize != 'auto') args.addAll(['--noize', s.noize]);
     args.add(s.quickReconnect ? '--quick-reconnect' : '--no-quick-reconnect');
+
+    // TLS Fingerprint & ECH
+    if (s.echMode == 'auto') {
+      args.addAll(['--ech', 'auto']);
+    } else if (s.echMode == 'custom' && s.echConfigBase64.trim().isNotEmpty) {
+      args.addAll(['--ech', s.echConfigBase64.trim()]);
+    }
+    if (s.echDomain.trim().isNotEmpty) {
+      args.addAll(['--ech-domain', s.echDomain.trim()]);
+    }
+    if (s.echDns.trim().isNotEmpty) {
+      args.addAll(['--ech-dns', s.echDns.trim()]);
+    }
+    if (s.echGrease) args.add('--enable-ech-grease');
+    if (s.tlsCertCompression.trim().isNotEmpty) {
+      args.addAll(['--tls-cert-compression', s.tlsCertCompression.trim()]);
+    }
+    if (s.tlsAlps.trim().isNotEmpty) {
+      args.addAll(['--tls-alps', s.tlsAlps.trim()]);
+    }
+    if (!s.tlsGrease) args.add('--disable-grease');
+    if (s.tlsGreaseSigalgs) args.add('--enable-grease-sigalgs');
+    if (!s.tlsExtPermutation) args.add('--disable-extension-permutation');
+    if (!s.tlsOcspStapling) args.add('--disable-ocsp-stapling');
+    if (!s.tlsSct) args.add('--disable-sct');
+    if (!s.tlsSessionTicket) args.add('--disable-session-ticket');
+    if (s.tlsGroups.trim().isNotEmpty) {
+      args.addAll(['--tls-groups', s.tlsGroups.trim()]);
+    }
+    if (s.tlsCiphers.trim().isNotEmpty) {
+      args.addAll(['--tls-ciphers', s.tlsCiphers.trim()]);
+    }
+    if (s.tls13Ciphers.trim().isNotEmpty) {
+      args.addAll(['--tls13-ciphers', s.tls13Ciphers.trim()]);
+    }
+    if (s.tlsServerPadding > 0) {
+      args.addAll(['--tls-server-padding', '${s.tlsServerPadding}']);
+    }
+
+    // WireGuard, Data-Plane Validation & Timeouts
+    if (s.wgKeepalive != 5) {
+      args.addAll(['--keepalive', '${s.wgKeepalive}']);
+    }
+    if (!s.wgProfileRetry) args.add('--no-profile-retry');
+    if (!s.dataCheck) args.add('--no-data-check');
+    if (s.validateSecs != 10) {
+      args.addAll(['--validate-secs', '${s.validateSecs}']);
+    }
+    if (s.startupSecs != 30) {
+      args.addAll(['--startup-secs', '${s.startupSecs}']);
+    }
+    if (s.reconnectSecs != 2) {
+      args.addAll(['--reconnect-secs', '${s.reconnectSecs}']);
+    }
+
+    // Multi-Hop overrides (Gool / Classic WIW / MIM)
+    if (protocol == 'gool') {
+      if (s.goolClassic) args.add('--gool-classic');
+      if (s.goolPeer.trim().isNotEmpty) {
+        args.addAll(['--gool-peer', s.goolPeer.trim()]);
+      }
+      if (s.wiwOuter.trim().isNotEmpty) {
+        args.addAll(['--wiw-outer', s.wiwOuter.trim()]);
+      }
+      if (s.wiwInner.trim().isNotEmpty) {
+        args.addAll(['--wiw-inner', s.wiwInner.trim()]);
+      }
+    }
+    if (protocol == 'mim') {
+      if (s.mimOuter.trim().isNotEmpty) {
+        args.addAll(['--mim-outer', s.mimOuter.trim()]);
+      }
+      if (s.mimInner.trim().isNotEmpty) {
+        args.addAll(['--mim-inner', s.mimInner.trim()]);
+      }
+    }
+
+    // WARP API overrides
+    if (s.apiHost.trim().isNotEmpty) {
+      args.addAll(['--api-host', s.apiHost.trim()]);
+    }
+    if (s.apiSni.trim().isNotEmpty) {
+      args.addAll(['--api-sni', s.apiSni.trim()]);
+    }
+    if (s.apiAddress.trim().isNotEmpty) {
+      args.addAll(['--api-address', s.apiAddress.trim()]);
+    }
 
     if (s.chain == 'tor') {
       args.addAll(['--tor', '--tor-bind', '$host:${s.torPort}']);
@@ -187,9 +293,21 @@ List<String> buildCoreArgs(
     args.addAll(['--http-proxy', '$host:${s.httpPort}']);
   }
 
+  // Upstream proxy, resource profile & log verbosity.
+  if (s.upstreamProxy.trim().isNotEmpty) {
+    args.addAll(['--upstream', s.upstreamProxy.trim()]);
+  }
+  if (s.perfProfile != 'auto' && Choices.perfProfiles.containsKey(s.perfProfile)) {
+    args.addAll(['--perf', s.perfProfile]);
+  }
+
   // Live traffic counters for the dashboard.
   args.addAll(['--stats', '--stats-secs', '2']);
-  if (s.verbose) args.add('--verbose');
+  if (s.verbose) {
+    args.add('--verbose');
+  } else if (s.logLevel != 'info' && Choices.logLevels.containsKey(s.logLevel)) {
+    args.addAll(['--log-level', s.logLevel]);
+  }
 
   args.addAll(splitArgs(s.extraArgs));
   return args;

@@ -313,6 +313,175 @@ class CoreSettings {
   String dns = '';
   String peer = '';
 
+  // --- Aether / OryvexCore full tuning (with smart defaults for filtered networks) ----------
+
+  /// UDP opener ahead of HTTP/3 handshakes: auto (STUN + QUIC v2, default) | stun | quic-v2 | off.
+  String masqueOpener = 'auto';
+
+  /// MASQUE TLS ClientHello SNI: 'auto' uses the dynamic Mirror SNI pool with smart rotation,
+  /// or specify a custom hostname / comma-separated list.
+  String masqueSni = 'auto';
+
+  /// TLS ClientHello fragment chunk size in bytes (default '8-16').
+  String fragmentSize = '8-16';
+
+  /// Delay between TLS ClientHello fragments in ms (default '2-10').
+  String fragmentDelay = '2-10';
+
+  /// Encrypted Client Hello mode: off (default) | auto | custom.
+  String echMode = 'off';
+
+  /// Base64 ECH config list when echMode == 'custom'.
+  String echConfigBase64 = '';
+
+  /// Domain whose ECH key `--ech auto` resolves (empty = cloudflare-ech.com).
+  String echDomain = '';
+
+  /// Resolver URL for `--ech auto` (empty = udp://1.1.1.1; supports https:// DoH + @address/@sni).
+  String echDns = '';
+
+  /// Send a GREASE ECH extension when no ECH key is offered (Chrome/Firefox behavior).
+  bool echGrease = false;
+
+  /// TLS certificate compression offered: '' (default) | brotli | zlib | zstd | brotli:zlib.
+  String tlsCertCompression = '';
+
+  /// Offer ALPS for h2/h3: '' (default) | new (Chrome current 0x44cd) | old (Chrome 120 0x4469).
+  String tlsAlps = '';
+
+  /// Include RFC 8701 GREASE values in TLS handshakes (default true, Chrome behavior).
+  bool tlsGrease = true;
+
+  /// Put a GREASE value first among signature algorithms (default false).
+  bool tlsGreaseSigalgs = false;
+
+  /// Permute TLS extensions on each handshake like Chrome (default true).
+  bool tlsExtPermutation = true;
+
+  /// Send status_request (OCSP stapling) extension like Chrome (default true).
+  bool tlsOcspStapling = true;
+
+  /// Send signed_certificate_timestamp (SCT) extension like Chrome (default true).
+  bool tlsSct = true;
+
+  /// Send session_ticket extension like Chrome (default true).
+  bool tlsSessionTicket = true;
+
+  /// Custom TLS groups in order (empty = core default P-256:X25519:P-384).
+  String tlsGroups = '';
+
+  /// Custom TLS 1.2 cipher suites separated by ':' (empty = Chrome default).
+  String tlsCiphers = '';
+
+  /// Custom TLS 1.3 cipher suites separated by ':' (empty = Chrome default).
+  String tls13Ciphers = '';
+
+  /// Bytes of server padding requested (0 = none; 1-65535, e.g. 6000 for Chrome).
+  int tlsServerPadding = 0;
+
+  /// WireGuard persistent keepalive interval in seconds (default 5).
+  int wgKeepalive = 5;
+
+  /// Retry other obfuscation profiles automatically during scan (default true).
+  bool wgProfileRetry = true;
+
+  /// End-to-end data-plane validation before declaring tunnel ready (default true).
+  bool dataCheck = true;
+
+  /// Seconds to wait for data-plane validation (default 10).
+  int validateSecs = 10;
+
+  /// Total MASQUE startup deadline in seconds (default 30).
+  int startupSecs = 30;
+
+  /// Delay before reconnecting after a tunnel drop in seconds (default 2).
+  int reconnectSecs = 2;
+
+  /// Optional upstream proxy URL (e.g. socks5://127.0.0.1:1080 or http://user:pass@host:8080).
+  String upstreamProxy = '';
+
+  /// Optional forced peer (ip:port) for HTTP/2 MASQUE transport.
+  String h2Peer = '';
+
+  /// Classic Gool mode: WireGuard-in-WireGuard instead of WireGuard-in-MASQUE (default false).
+  bool goolClassic = false;
+
+  /// Optional inner WireGuard endpoint (ip:port) for Gool.
+  String goolPeer = '';
+
+  /// Optional outer/inner hop overrides (ip:port) for classic WARP-in-WARP.
+  String wiwOuter = '';
+  String wiwInner = '';
+
+  /// Optional outer/inner hop overrides (ip:port) for MASQUE-in-MASQUE.
+  String mimOuter = '';
+  String mimInner = '';
+
+  /// Optional WARP API host, SNI, and connect address overrides.
+  String apiHost = '';
+  String apiSni = '';
+  String apiAddress = '';
+
+  /// Core resource profile: auto (default) | low | medium | high.
+  String perfProfile = 'auto';
+
+  /// Core log verbosity level: error | warn | info (default) | debug | trace.
+  String logLevel = 'info';
+
+  /// Resets all Aether / OryvexCore tunnel, MASQUE, TLS/ECH, Multi-Hop, API & performance
+  /// settings back to their recommended defaults.
+  void resetCoreTuningDefaults() {
+    transport = 'h2';
+    scan = 'balanced';
+    noize = 'auto';
+    ip = 'v4';
+    fragment = false;
+    quickReconnect = true;
+    masqueOpener = 'auto';
+    masqueSni = 'auto';
+    fragmentSize = '8-16';
+    fragmentDelay = '2-10';
+    echMode = 'off';
+    echConfigBase64 = '';
+    echDomain = '';
+    echDns = '';
+    echGrease = false;
+    tlsCertCompression = '';
+    tlsAlps = '';
+    tlsGrease = true;
+    tlsGreaseSigalgs = false;
+    tlsExtPermutation = true;
+    tlsOcspStapling = true;
+    tlsSct = true;
+    tlsSessionTicket = true;
+    tlsGroups = '';
+    tlsCiphers = '';
+    tls13Ciphers = '';
+    tlsServerPadding = 0;
+    wgKeepalive = 5;
+    wgProfileRetry = true;
+    dataCheck = true;
+    validateSecs = 10;
+    startupSecs = 30;
+    reconnectSecs = 2;
+    upstreamProxy = '';
+    h2Peer = '';
+    goolClassic = false;
+    goolPeer = '';
+    wiwOuter = '';
+    wiwInner = '';
+    mimOuter = '';
+    mimInner = '';
+    apiHost = '';
+    apiSni = '';
+    apiAddress = '';
+    perfProfile = 'auto';
+    logLevel = 'info';
+    peer = '';
+    dns = '';
+    extraArgs = '';
+  }
+
   /// Dark appearance is the first-launch default.
   bool darkTheme = true;
   String accentTheme = 'royal_blue';
@@ -624,6 +793,46 @@ class CoreSettings {
         'astralCdnSets': astralCdnSets,
         'dns': dns,
         'peer': peer,
+        'masqueOpener': masqueOpener,
+        'masqueSni': masqueSni,
+        'fragmentSize': fragmentSize,
+        'fragmentDelay': fragmentDelay,
+        'echMode': echMode,
+        'echConfigBase64': echConfigBase64,
+        'echDomain': echDomain,
+        'echDns': echDns,
+        'echGrease': echGrease,
+        'tlsCertCompression': tlsCertCompression,
+        'tlsAlps': tlsAlps,
+        'tlsGrease': tlsGrease,
+        'tlsGreaseSigalgs': tlsGreaseSigalgs,
+        'tlsExtPermutation': tlsExtPermutation,
+        'tlsOcspStapling': tlsOcspStapling,
+        'tlsSct': tlsSct,
+        'tlsSessionTicket': tlsSessionTicket,
+        'tlsGroups': tlsGroups,
+        'tlsCiphers': tlsCiphers,
+        'tls13Ciphers': tls13Ciphers,
+        'tlsServerPadding': tlsServerPadding,
+        'wgKeepalive': wgKeepalive,
+        'wgProfileRetry': wgProfileRetry,
+        'dataCheck': dataCheck,
+        'validateSecs': validateSecs,
+        'startupSecs': startupSecs,
+        'reconnectSecs': reconnectSecs,
+        'upstreamProxy': upstreamProxy,
+        'h2Peer': h2Peer,
+        'goolClassic': goolClassic,
+        'goolPeer': goolPeer,
+        'wiwOuter': wiwOuter,
+        'wiwInner': wiwInner,
+        'mimOuter': mimOuter,
+        'mimInner': mimInner,
+        'apiHost': apiHost,
+        'apiSni': apiSni,
+        'apiAddress': apiAddress,
+        'perfProfile': perfProfile,
+        'logLevel': logLevel,
         'darkTheme': darkTheme,
         'accentTheme': accentTheme,
         'onboardingDone': onboardingDone,
@@ -847,6 +1056,49 @@ class CoreSettings {
     s.dns = str('dns', s.dns);
     // 'exitLoc' (the exit-country check) is gone with the IP / country lookup: ignored if saved.
     s.peer = str('peer', s.peer);
+    s.masqueOpener = str('masqueOpener', s.masqueOpener, Choices.openers);
+    s.masqueSni = str('masqueSni', s.masqueSni).trim();
+    if (s.masqueSni.isEmpty) s.masqueSni = 'auto';
+    s.fragmentSize = str('fragmentSize', s.fragmentSize).trim();
+    if (s.fragmentSize.isEmpty) s.fragmentSize = '8-16';
+    s.fragmentDelay = str('fragmentDelay', s.fragmentDelay).trim();
+    if (s.fragmentDelay.isEmpty) s.fragmentDelay = '2-10';
+    s.echMode = str('echMode', s.echMode, Choices.echModes);
+    s.echConfigBase64 = str('echConfigBase64', s.echConfigBase64).trim();
+    s.echDomain = str('echDomain', s.echDomain).trim();
+    s.echDns = str('echDns', s.echDns).trim();
+    s.echGrease = flag('echGrease', s.echGrease);
+    s.tlsCertCompression = str('tlsCertCompression', s.tlsCertCompression, Choices.tlsCertCompressions);
+    s.tlsAlps = str('tlsAlps', s.tlsAlps, Choices.tlsAlpsModes);
+    s.tlsGrease = flag('tlsGrease', s.tlsGrease);
+    s.tlsGreaseSigalgs = flag('tlsGreaseSigalgs', s.tlsGreaseSigalgs);
+    s.tlsExtPermutation = flag('tlsExtPermutation', s.tlsExtPermutation);
+    s.tlsOcspStapling = flag('tlsOcspStapling', s.tlsOcspStapling);
+    s.tlsSct = flag('tlsSct', s.tlsSct);
+    s.tlsSessionTicket = flag('tlsSessionTicket', s.tlsSessionTicket);
+    s.tlsGroups = str('tlsGroups', s.tlsGroups).trim();
+    s.tlsCiphers = str('tlsCiphers', s.tlsCiphers).trim();
+    s.tls13Ciphers = str('tls13Ciphers', s.tls13Ciphers).trim();
+    s.tlsServerPadding = boundedInt('tlsServerPadding', s.tlsServerPadding, 0, 65535);
+    s.wgKeepalive = boundedInt('wgKeepalive', s.wgKeepalive, 1, 120);
+    s.wgProfileRetry = flag('wgProfileRetry', s.wgProfileRetry);
+    s.dataCheck = flag('dataCheck', s.dataCheck);
+    s.validateSecs = boundedInt('validateSecs', s.validateSecs, 3, 60);
+    s.startupSecs = boundedInt('startupSecs', s.startupSecs, 10, 180);
+    s.reconnectSecs = boundedInt('reconnectSecs', s.reconnectSecs, 1, 30);
+    s.upstreamProxy = str('upstreamProxy', s.upstreamProxy).trim();
+    s.h2Peer = str('h2Peer', s.h2Peer).trim();
+    s.goolClassic = flag('goolClassic', s.goolClassic);
+    s.goolPeer = str('goolPeer', s.goolPeer).trim();
+    s.wiwOuter = str('wiwOuter', s.wiwOuter).trim();
+    s.wiwInner = str('wiwInner', s.wiwInner).trim();
+    s.mimOuter = str('mimOuter', s.mimOuter).trim();
+    s.mimInner = str('mimInner', s.mimInner).trim();
+    s.apiHost = str('apiHost', s.apiHost).trim();
+    s.apiSni = str('apiSni', s.apiSni).trim();
+    s.apiAddress = str('apiAddress', s.apiAddress).trim();
+    s.perfProfile = str('perfProfile', s.perfProfile, Choices.perfProfiles);
+    s.logLevel = str('logLevel', s.logLevel, Choices.logLevels);
     s.darkTheme = flag('darkTheme', s.darkTheme);
     s.accentTheme = str('accentTheme', s.accentTheme);
     s.onboardingDone = flag('onboardingDone', s.onboardingDone);
@@ -1164,6 +1416,68 @@ class Choices {
   };
 
   static const ips = <String, String>{'v4': 'IPv4', 'v6': 'IPv6', 'both': 'Both'};
+
+  static const openers = <String, String>{
+    'auto': 'Auto',
+    'stun': 'STUN',
+    'quic-v2': 'QUIC v2',
+    'off': 'Off',
+  };
+
+  static const openerHints = <String, String>{
+    'auto': 'Recommended: sends STUN + QUIC v2 version-negotiation probes to punch through UDP/QUIC filters.',
+    'stun': 'Uses a classic STUN Binding connectivity check before HTTP/3 handshakes.',
+    'quic-v2': 'Sends a QUIC v2 version-negotiation opener only (bypasses QUIC v1-only blocks).',
+    'off': 'Disables UDP openers and dials HTTP/3 directly.',
+  };
+
+  static const echModes = <String, String>{
+    'off': 'Off',
+    'auto': 'Auto',
+    'custom': 'Custom',
+  };
+
+  static const echModeHints = <String, String>{
+    'off': 'Recommended default: uses Chrome TLS fingerprint + SNI rotation without external ECH DNS lookup.',
+    'auto': 'Encrypts the ClientHello SNI by looking up the ECH key automatically via DNS/DoH.',
+    'custom': 'Uses a manually supplied Base64 ECHConfigList.',
+  };
+
+  static const tlsCertCompressions = <String, String>{
+    '': 'None',
+    'brotli': 'Brotli (Chrome)',
+    'zlib': 'Zlib',
+    'zstd': 'Zstd',
+    'brotli:zlib': 'Brotli + Zlib',
+  };
+
+  static const tlsAlpsModes = <String, String>{
+    '': 'Off',
+    'new': 'New (Chrome)',
+    'old': 'Old (Chrome 120)',
+  };
+
+  static const perfProfiles = <String, String>{
+    'auto': 'Auto',
+    'low': 'Low',
+    'medium': 'Medium',
+    'high': 'High',
+  };
+
+  static const perfProfileHints = <String, String>{
+    'auto': 'Recommended: automatically tunes worker pools and buffers from your device CPU and RAM.',
+    'low': 'Minimal memory footprint for low-RAM devices or background battery savings.',
+    'medium': 'Balanced concurrency and buffers for everyday desktop and mobile use.',
+    'high': 'Maximum throughput and parallel scan concurrency for fast connections.',
+  };
+
+  static const logLevels = <String, String>{
+    'error': 'Error',
+    'warn': 'Warn',
+    'info': 'Info',
+    'debug': 'Debug',
+    'trace': 'Trace',
+  };
 
   static const chains = <String, String>{
     'off': 'Off',

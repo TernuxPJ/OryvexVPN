@@ -267,7 +267,7 @@ class _SettingsPageState extends State<SettingsPage> {
         final tunnelEnginesSection = OxSection(
           title: 'Tunnel engines (WG · MASQUE · Gool)',
           icon: Icons.tune_rounded,
-          footer: 'Applies to Auto, WireGuard, MASQUE, MASQUE², and Gool connections.',
+          footer: 'Applies to Auto, WireGuard, MASQUE, MASQUE², and Gool connections (Nearest Cloudflare Anycast).',
           children: [
             ChoiceRow(
               label: 'MASQUE carrier',
@@ -276,6 +276,30 @@ class _SettingsPageState extends State<SettingsPage> {
               value: s.transport,
               hint: Choices.transportHints[s.transport],
               onChanged: (v) => set((x) => x.transport = v),
+            ),
+            ChoiceRow(
+              label: 'UDP opener (HTTP/3)',
+              segmented: true,
+              options: Choices.openers,
+              value: s.masqueOpener,
+              hint: Choices.openerHints[s.masqueOpener],
+              onChanged: (v) => set((x) => x.masqueOpener = v),
+            ),
+            FieldRow(
+              label: 'MASQUE SNI (auto = Mirror pool)',
+              hint: 'auto (or comma-separated list e.g. www.cloudflare.com)',
+              value: s.masqueSni,
+              mono: true,
+              onChanged: (v) => set((x) => x.masqueSni = v.trim().isEmpty ? 'auto' : v.trim()),
+            ),
+            _MasqueSniPresetRow(
+              selected: s.masqueSni.trim().toLowerCase(),
+              controller: c,
+              includeAuto: true,
+              onSelected: (host) {
+                FocusScope.of(context).unfocus();
+                set((x) => x.masqueSni = host);
+              },
             ),
             ChoiceRow(
               label: 'Endpoint scan',
@@ -288,7 +312,7 @@ class _SettingsPageState extends State<SettingsPage> {
               label: 'Obfuscation',
               options: Choices.noizes,
               value: s.noize,
-              hint: 'Try this when the default route is blocked or unreliable.',
+              hint: 'Try GFW or Aggressive when the default route is blocked or unreliable.',
               onChanged: (v) => set((x) => x.noize = v),
             ),
             ChoiceRow(
@@ -300,15 +324,44 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             SwitchRow(
               title: 'Fragment the TLS ClientHello',
-              subtitle: 'Can help when a firewall resets the TLS handshake.',
+              subtitle: 'Splits initial ClientHello bytes on HTTP/2 and WARP API calls to defeat SNI resets.',
               value: s.fragment,
               onChanged: (v) => set((x) => x.fragment = v),
             ),
+            if (s.fragment) ...[
+              FieldRow(
+                label: 'TLS fragment chunk size (bytes)',
+                hint: '8-16 (default)',
+                value: s.fragmentSize,
+                mono: true,
+                onChanged: (v) => set((x) => x.fragmentSize = v.trim().isEmpty ? '8-16' : v.trim()),
+              ),
+              FieldRow(
+                label: 'TLS fragment delay (ms)',
+                hint: '2-10 (default)',
+                value: s.fragmentDelay,
+                mono: true,
+                onChanged: (v) => set((x) => x.fragmentDelay = v.trim().isEmpty ? '2-10' : v.trim()),
+              ),
+            ],
             SwitchRow(
               title: 'Prefer the last working gateway',
-              subtitle: 'Try the most recently successful gateway first.',
+              subtitle: 'Try the most recently successful gateway, SNI, and opener first.',
               value: s.quickReconnect,
               onChanged: (v) => set((x) => x.quickReconnect = v),
+            ),
+            FieldRow(
+              label: 'WireGuard keepalive (seconds)',
+              hint: '5 (default, 1–120)',
+              value: '${s.wgKeepalive}',
+              number: true,
+              onChanged: (v) => set((x) => x.wgKeepalive = boundedInt(v, 5, 1, 120)),
+            ),
+            SwitchRow(
+              title: 'Auto-retry obfuscation profiles',
+              subtitle: 'Automatically try alternative noise profiles during WireGuard/Gool endpoint scans.',
+              value: s.wgProfileRetry,
+              onChanged: (v) => set((x) => x.wgProfileRetry = v),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -340,6 +393,219 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ],
               ),
+            ),
+          ],
+        );
+
+        final tlsEchSection = OxSection(
+          title: 'TLS Fingerprint & ECH (Chrome Emulation)',
+          icon: Icons.enhanced_encryption_outlined,
+          footer: 'BoringSSL Chrome TLS fingerprint tuning for MASQUE handshakes and WARP API calls. Defaults match modern Chrome.',
+          children: [
+            ChoiceRow(
+              label: 'Encrypted Client Hello (ECH)',
+              segmented: true,
+              options: Choices.echModes,
+              value: s.echMode,
+              hint: Choices.echModeHints[s.echMode],
+              onChanged: (v) => set((x) => x.echMode = v),
+            ),
+            if (s.echMode == 'custom')
+              FieldRow(
+                label: 'Custom ECH Config (Base64)',
+                hint: 'Base64-encoded ECHConfigList',
+                value: s.echConfigBase64,
+                mono: true,
+                onChanged: (v) => set((x) => x.echConfigBase64 = v.trim()),
+              ),
+            if (s.echMode == 'auto') ...[
+              FieldRow(
+                label: 'ECH domain (optional)',
+                hint: 'cloudflare-ech.com (default)',
+                value: s.echDomain,
+                mono: true,
+                onChanged: (v) => set((x) => x.echDomain = v.trim()),
+              ),
+              FieldRow(
+                label: 'ECH resolver / DoH URL (optional)',
+                hint: 'udp://1.1.1.1 or https://dns.google/dns-query',
+                value: s.echDns,
+                mono: true,
+                onChanged: (v) => set((x) => x.echDns = v.trim()),
+              ),
+            ],
+            SwitchRow(
+              title: 'Send GREASE ECH extension',
+              subtitle: 'Offer a GREASE ECH extension when no ECH key is active (Chrome/Firefox style).',
+              value: s.echGrease,
+              onChanged: (v) => set((x) => x.echGrease = v),
+            ),
+            ChoiceRow(
+              label: 'Certificate compression',
+              options: Choices.tlsCertCompressions,
+              value: s.tlsCertCompression,
+              onChanged: (v) => set((x) => x.tlsCertCompression = v),
+            ),
+            ChoiceRow(
+              label: 'ALPS extension (h2 / h3)',
+              segmented: true,
+              options: Choices.tlsAlpsModes,
+              value: s.tlsAlps,
+              onChanged: (v) => set((x) => x.tlsAlps = v),
+            ),
+            SwitchRow(
+              title: 'TLS GREASE values (RFC 8701)',
+              subtitle: 'Recommended ON: mimics Chrome GREASE in ciphers, extensions, and key shares.',
+              value: s.tlsGrease,
+              onChanged: (v) => set((x) => x.tlsGrease = v),
+            ),
+            SwitchRow(
+              title: 'GREASE signature algorithms',
+              subtitle: 'Place a GREASE entry first among signature algorithms.',
+              value: s.tlsGreaseSigalgs,
+              onChanged: (v) => set((x) => x.tlsGreaseSigalgs = v),
+            ),
+            SwitchRow(
+              title: 'TLS extension permutation',
+              subtitle: 'Recommended ON: randomize TLS extension order per handshake like Chrome.',
+              value: s.tlsExtPermutation,
+              onChanged: (v) => set((x) => x.tlsExtPermutation = v),
+            ),
+            SwitchRow(
+              title: 'OCSP stapling (status_request)',
+              subtitle: 'Recommended ON: matches Chrome ClientHello extensions.',
+              value: s.tlsOcspStapling,
+              onChanged: (v) => set((x) => x.tlsOcspStapling = v),
+            ),
+            SwitchRow(
+              title: 'Signed Certificate Timestamp (SCT)',
+              subtitle: 'Recommended ON: matches Chrome ClientHello extensions.',
+              value: s.tlsSct,
+              onChanged: (v) => set((x) => x.tlsSct = v),
+            ),
+            SwitchRow(
+              title: 'TLS session ticket',
+              subtitle: 'Recommended ON: enables session resumption like Chrome.',
+              value: s.tlsSessionTicket,
+              onChanged: (v) => set((x) => x.tlsSessionTicket = v),
+            ),
+            FieldRow(
+              label: 'TLS groups override (optional)',
+              hint: 'P-256:X25519:P-384 (default)',
+              value: s.tlsGroups,
+              mono: true,
+              onChanged: (v) => set((x) => x.tlsGroups = v.trim()),
+            ),
+            FieldRow(
+              label: 'TLS 1.3 ciphers override (optional)',
+              hint: 'TLS_AES_128_GCM_SHA256:TLS_CHACHA20_POLY1305_SHA256',
+              value: s.tls13Ciphers,
+              mono: true,
+              onChanged: (v) => set((x) => x.tls13Ciphers = v.trim()),
+            ),
+            FieldRow(
+              label: 'TLS 1.2 ciphers override (optional)',
+              hint: 'Chrome default when empty',
+              value: s.tlsCiphers,
+              mono: true,
+              onChanged: (v) => set((x) => x.tlsCiphers = v.trim()),
+            ),
+            FieldRow(
+              label: 'TLS server padding bytes (0 = off)',
+              hint: '0 (default; Chrome uses 6000)',
+              value: '${s.tlsServerPadding}',
+              number: true,
+              onChanged: (v) => set((x) => x.tlsServerPadding = boundedInt(v, 0, 0, 65535)),
+            ),
+          ],
+        );
+
+        final tunnelRoutingSection = OxSection(
+          title: 'Validation, Multi-Hop & Upstream',
+          icon: Icons.hub_outlined,
+          footer: 'Fine-tune tunnel health verification, timeouts, upstream proxy chaining, and custom Gool/MASQUE² hop endpoints.',
+          children: [
+            SwitchRow(
+              title: 'End-to-end data-plane validation',
+              subtitle: 'Recommended ON: verifies real traffic flows through the tunnel before marking Ready.',
+              value: s.dataCheck,
+              onChanged: (v) => set((x) => x.dataCheck = v),
+            ),
+            FieldRow(
+              label: 'Validation timeout (seconds)',
+              hint: '10 (default, 3–60)',
+              value: '${s.validateSecs}',
+              number: true,
+              onChanged: (v) => set((x) => x.validateSecs = boundedInt(v, 10, 3, 60)),
+            ),
+            FieldRow(
+              label: 'Startup deadline (seconds)',
+              hint: '30 (default, 10–180)',
+              value: '${s.startupSecs}',
+              number: true,
+              onChanged: (v) => set((x) => x.startupSecs = boundedInt(v, 30, 10, 180)),
+            ),
+            FieldRow(
+              label: 'Reconnect delay (seconds)',
+              hint: '2 (default, 1–30)',
+              value: '${s.reconnectSecs}',
+              number: true,
+              onChanged: (v) => set((x) => x.reconnectSecs = boundedInt(v, 2, 1, 30)),
+            ),
+            FieldRow(
+              label: 'Upstream proxy URL (optional)',
+              hint: 'socks5://127.0.0.1:1080 or http://user:pass@host:8080',
+              value: s.upstreamProxy,
+              mono: true,
+              onChanged: (v) => set((x) => x.upstreamProxy = v.trim()),
+            ),
+            FieldRow(
+              label: 'HTTP/2 peer override (ip:port)',
+              hint: 'Optional forced peer for HTTP/2 MASQUE',
+              value: s.h2Peer,
+              mono: true,
+              onChanged: (v) => set((x) => x.h2Peer = v.trim()),
+            ),
+            SwitchRow(
+              title: 'Classic Gool (WireGuard-in-WireGuard)',
+              subtitle: 'Off by default (uses WireGuard-in-MASQUE). Turn on for legacy nested WireGuard.',
+              value: s.goolClassic,
+              onChanged: (v) => set((x) => x.goolClassic = v),
+            ),
+            FieldRow(
+              label: 'Gool inner peer (ip:port)',
+              hint: 'Optional inner WireGuard endpoint',
+              value: s.goolPeer,
+              mono: true,
+              onChanged: (v) => set((x) => x.goolPeer = v.trim()),
+            ),
+            FieldRow(
+              label: 'Classic Gool outer hop (ip:port)',
+              hint: 'Optional --wiw-outer endpoint',
+              value: s.wiwOuter,
+              mono: true,
+              onChanged: (v) => set((x) => x.wiwOuter = v.trim()),
+            ),
+            FieldRow(
+              label: 'Classic Gool inner hop (ip:port)',
+              hint: 'Optional --wiw-inner endpoint',
+              value: s.wiwInner,
+              mono: true,
+              onChanged: (v) => set((x) => x.wiwInner = v.trim()),
+            ),
+            FieldRow(
+              label: 'MASQUE² outer hop (ip:port)',
+              hint: 'Optional --mim-outer endpoint',
+              value: s.mimOuter,
+              mono: true,
+              onChanged: (v) => set((x) => x.mimOuter = v.trim()),
+            ),
+            FieldRow(
+              label: 'MASQUE² inner hop (ip:port)',
+              hint: 'Optional --mim-inner endpoint',
+              value: s.mimInner,
+              mono: true,
+              onChanged: (v) => set((x) => x.mimInner = v.trim()),
             ),
           ],
         );
@@ -986,6 +1252,21 @@ class _SettingsPageState extends State<SettingsPage> {
           title: 'Core overrides & diagnostics',
           icon: Icons.code_rounded,
           children: [
+            ChoiceRow(
+              label: 'Performance profile',
+              segmented: true,
+              options: Choices.perfProfiles,
+              value: s.perfProfile,
+              hint: Choices.perfProfileHints[s.perfProfile],
+              onChanged: (v) => set((x) => x.perfProfile = v),
+            ),
+            ChoiceRow(
+              label: 'Log level',
+              segmented: true,
+              options: Choices.logLevels,
+              value: s.logLevel,
+              onChanged: (v) => set((x) => x.logLevel = v),
+            ),
             FieldRow(
               label: 'Force peer (IP:port)',
               hint: 'Skip the scan, e.g. 162.159.198.1:443',
@@ -1009,9 +1290,47 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             SwitchRow(
               title: 'Verbose logs',
-              subtitle: 'Show more detail in Activity to help troubleshoot connection issues.',
+              subtitle: 'Shortcut for debug log level in Activity to troubleshoot connections.',
               value: s.verbose,
               onChanged: (v) => set((x) => x.verbose = v),
+            ),
+            NavRow(
+              title: 'Reset all OryvexCore tuning defaults',
+              value: 'Recommended defaults',
+              icon: Icons.restart_alt_rounded,
+              onTap: () {
+                set((x) => x.resetCoreTuningDefaults());
+                OxToast.show(context, 'OryvexCore tunnel, TLS/ECH & API settings reset to defaults.');
+              },
+            ),
+          ],
+        );
+
+        final warpApiSection = OxSection(
+          title: 'WARP API Overrides',
+          icon: Icons.cloud_outlined,
+          footer: 'Leave empty for standard automatic WARP registration and fallback.',
+          children: [
+            FieldRow(
+              label: 'WARP API host override (optional)',
+              hint: 'api.devices.cloudflare.com (auto)',
+              value: s.apiHost,
+              mono: true,
+              onChanged: (v) => set((x) => x.apiHost = v.trim()),
+            ),
+            FieldRow(
+              label: 'WARP API SNI override (optional)',
+              hint: 'Matches API host by default',
+              value: s.apiSni,
+              mono: true,
+              onChanged: (v) => set((x) => x.apiSni = v.trim()),
+            ),
+            FieldRow(
+              label: 'WARP API address (ip[:port])',
+              hint: 'e.g. 162.159.137.105:443',
+              value: s.apiAddress,
+              mono: true,
+              onChanged: (v) => set((x) => x.apiAddress = v.trim()),
             ),
           ],
         );
@@ -1135,6 +1454,8 @@ class _SettingsPageState extends State<SettingsPage> {
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.tunnel),
             connectionSection,
             tunnelEnginesSection,
+            tlsEchSection,
+            tunnelRoutingSection,
           ],
           if (show(_SettingsCategory.bypass)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.bypass),
@@ -1165,6 +1486,7 @@ class _SettingsPageState extends State<SettingsPage> {
           if (show(_SettingsCategory.advanced)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.advanced),
             advancedSection,
+            warpApiSection,
           ],
           if (show(_SettingsCategory.system)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.system),
@@ -1894,11 +2216,13 @@ class _MasqueSniPresetRow extends StatefulWidget {
     required this.selected,
     required this.controller,
     required this.onSelected,
+    this.includeAuto = false,
   });
 
   final String selected;
   final CoreController controller;
   final ValueChanged<String> onSelected;
+  final bool includeAuto;
 
   @override
   State<_MasqueSniPresetRow> createState() => _MasqueSniPresetRowState();
@@ -2002,7 +2326,10 @@ class _MasqueSniPresetRowState extends State<_MasqueSniPresetRow> {
           ),
           const SizedBox(height: 8),
           ChoicePills(
-            options: <String, String>{for (final h in snis) h: h},
+            options: <String, String>{
+              if (widget.includeAuto) 'auto': 'Auto (Mirror Pool)',
+              for (final h in snis) h: h,
+            },
             value: widget.selected,
             onChanged: widget.onSelected,
           ),

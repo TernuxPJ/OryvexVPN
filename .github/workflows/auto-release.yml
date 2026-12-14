@@ -17,6 +17,7 @@ on:
       - "apps/**"
       - "oryvexcore/**"
       - "fox/**"
+      - "installer/**"
   workflow_dispatch:
     inputs:
       prerelease:
@@ -132,3 +133,10 @@ jobs:
             --repo "${{ github.repository }}" \
             --ref "v${{ steps.ver.outputs.version }}" \
             -f prerelease="${IS_PRERELEASE}"
+          {
+            echo "## Auto-Release Dispatched"
+            echo ""
+            echo "- **Tag:** \`v${{ steps.ver.outputs.version }}\`"
+            echo "- **Build Code:** \`${{ steps.ver.outputs.build }}\`"
+            echo "- **Pre-release:** \`${IS_PRERELEASE}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

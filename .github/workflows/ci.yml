@@ -12,7 +12,6 @@ on:
     branches: [main, master]
     paths-ignore:
       - "site/**"
-      - "mirror/**"
       - "notice/**"
       - "maintenance/**"
       - "changelogs/**"
@@ -77,7 +76,7 @@ jobs:
           has '^oryvexcore/' && echo "rust=true" >> "$GITHUB_OUTPUT" || echo "rust=false" >> "$GITHUB_OUTPUT"
           has '^fox/' && echo "go=true" >> "$GITHUB_OUTPUT" || echo "go=false" >> "$GITHUB_OUTPUT"
           has '^site/' && echo "site=true" >> "$GITHUB_OUTPUT" || echo "site=false" >> "$GITHUB_OUTPUT"
-          has '^(apps|oryvexcore|fox|site|tools|\.github)/' && echo "repo=true" >> "$GITHUB_OUTPUT" || echo "repo=false" >> "$GITHUB_OUTPUT"
+          has '^(apps|oryvexcore|fox|site|tools|mirror|installer|\.github)/' && echo "repo=true" >> "$GITHUB_OUTPUT" || echo "repo=false" >> "$GITHUB_OUTPUT"
 
   repo-and-worker-checks:
     name: Repo, Icons, Detection, Worker & D1 Audit
@@ -323,6 +322,145 @@ jobs:
               for port in sec.get("ports", []):
                   assert isinstance(port, int) and 1 <= port <= 65535
           print(f"mirror/network-config.json schema OK ({len(snis)} SNIs, opener={masque.get('opener', 'auto')})")
+          PY
+
+      - name: Aether CLI/UI Parity, Zero-Trust Removal & Site Open-Source Cleanup Gate
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys
+
+          errors = []
+          # 1. Verify Zero Trust stays completely removed from app UI & settings
+          for p in pathlib.Path("apps/shared/lib").rglob("*.dart"):
+              body = p.read_text("utf-8")
+              for banned in ("zeroTrustTeam", "zeroTrustToken", "zeroTrustGateway", "Zero Trust"):
+                  if banned in body:
+                      errors.append(f"{p} must not contain removed Zero Trust symbol '{banned}'")
+
+          # 2. Verify Open-Source Repositories list stays removed from site
+          for sp in (
+              pathlib.Path("site/gh-pages-src/scripts/build-site.mjs"),
+              pathlib.Path("site/gh-pages-src/public/downloads/index.html"),
+          ):
+              if sp.is_file() and "All Oryvex Open-Source Repositories" in sp.read_text("utf-8"):
+                  errors.append(f"{sp} must not contain removed Open-Source Repositories section")
+
+          # 3. Verify full Aether/OryvexCore CLI <-> GUI flag parity
+          cli_rs = pathlib.Path("oryvexcore/src/cli.rs").read_text("utf-8")
+          args_dart = pathlib.Path("apps/shared/lib/src/core/args.dart").read_text("utf-8")
+          for flag in (
+              "--opener",
+              "--masque-sni",
+              "--fragment-size",
+              "--fragment-delay",
+              "--ech",
+              "--ech-domain",
+              "--ech-dns",
+              "--enable-ech-grease",
+              "--tls-cert-compression",
+              "--tls-alps",
+              "--disable-grease",
+              "--disable-extension-permutation",
+              "--no-data-check",
+              "--validate-secs",
+              "--startup-secs",
+              "--reconnect-secs",
+              "--keepalive",
+              "--upstream",
+              "--h2-peer",
+              "--gool-classic",
+              "--api-host",
+              "--perf",
+              "--log-level",
+          ):
+              if flag not in cli_rs:
+                  errors.append(f"Missing CLI flag {flag} in oryvexcore/src/cli.rs")
+              if flag not in args_dart:
+                  errors.append(f"Missing GUI flag mapping {flag} in apps/shared/lib/src/core/args.dart")
+
+          if errors:
+              for e in errors:
+                  print(f"::error::{e}")
+              sys.exit(1)
+          print("[OK] Aether CLI/UI parity, Zero-Trust removal, and site cleanup gates PASSED!")
+          PY
+
+      - name: Live TLS 443 Smoke Check on Mirror MASQUE SNI Pool
+        run: |
+          python3 - <<'PY'
+          import json, os, socket, ssl, sys, time
+          from pathlib import Path
+
+          cfg = json.loads(Path("mirror/network-config.json").read_text("utf-8"))
+          snis = cfg["masque"]["sni_list"]
+          ctx = ssl.create_default_context()
+          ok = 0
+          rows = []
+          for host in snis:
+              t0 = time.monotonic()
+              try:
+                  with socket.create_connection((host, 443), timeout=5) as sock:
+                      with ctx.wrap_socket(sock, server_hostname=host):
+                          ms = int((time.monotonic() - t0) * 1000)
+                          ok += 1
+                          rows.append((host, f"PASS ({ms} ms)"))
+              except Exception as ex:
+                  rows.append((host, f"FAIL ({type(ex).__name__})"))
+
+          ratio = ok / max(1, len(snis))
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as sf:
+                  sf.write(f"### Mirror MASQUE SNI TLS 443 Health ({ok}/{len(snis)} reachable)\n\n")
+                  sf.write("| SNI Host | TLS 443 Status |\n| --- | --- |\n")
+                  for h, st in rows:
+                      sf.write(f"| `{h}` | {st} |\n")
+                  sf.write("\n")
+          print(f"SNI TLS 443 reachability: {ok}/{len(snis)} ({ratio*100:.0f}%)")
+          if ratio < 0.70:
+              print("::error::Less than 70% of mirror MASQUE SNIs passed TLS 443 handshake!")
+              sys.exit(1)
+          PY
+
+  secret-hygiene-gate:
+    name: Secret & Credential Leak Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Scan repository for leaked tokens or private keys
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          skip = {".git", "node_modules", "target", "build", ".dart_tool", "vendor"}
+          allowed_pems = {"oryvexcore/src/public_roots.pem", "fox/core/mobile/extra-roots.pem"}
+          pats = [
+              ("Private Key", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----")),
+              ("GitHub PAT", re.compile(r"\bghp_[A-Za-z0-9]{36}\b")),
+              ("GitHub Fine-Grained PAT", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{40,}\b")),
+              ("AWS Key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+          ]
+          bad = []
+          for p in pathlib.Path(".").rglob("*"):
+              if any(x in skip for x in p.parts) or not p.is_file():
+                  continue
+              rel = p.as_posix()
+              if p.suffix.lower() in {".pem", ".pfx", ".p12", ".key"} and "test" not in rel.lower() and rel not in allowed_pems:
+                  bad.append(f"Forbidden key file: {rel}")
+              if p.stat().st_size > 2_000_000:
+                  continue
+              txt = p.read_text("utf-8", errors="ignore")
+              for label, pat in pats:
+                  if pat.search(txt):
+                      bad.append(f"{label} in {rel}")
+          if bad:
+              for b in bad:
+                  print(f"::error::{b}")
+              sys.exit(1)
+          print("[OK] Zero leaked secrets or private keys found.")
           PY
 
   rust-and-bypass-tests:
@@ -662,6 +800,7 @@ jobs:
     name: CI Summary (Required Check)
     if: always()
     needs:
+      - secret-hygiene-gate
       - repo-and-worker-checks
       - rust-and-bypass-tests
       - go-fox-and-lite-tests

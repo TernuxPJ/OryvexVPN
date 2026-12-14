@@ -643,4 +643,110 @@ class _TestBackend implements CoreBackend {
 
   @override
   Future<void> shutdown() async {}
+
+  test('Aether / OryvexCore full tuning settings have smart defaults, serialize, and emit CLI flags', () {
+    final def = CoreSettings()..protocol = 'masque';
+    expect(def.masqueOpener, 'auto');
+    expect(def.masqueSni, 'auto');
+    expect(def.fragmentSize, '8-16');
+    expect(def.fragmentDelay, '2-10');
+    expect(def.echMode, 'off');
+    expect(def.dataCheck, isTrue);
+    expect(def.tlsGrease, isTrue);
+    expect(def.tlsExtPermutation, isTrue);
+    expect(def.wgKeepalive, 5);
+    expect(def.perfProfile, 'auto');
+    expect(def.logLevel, 'info');
+
+    // Default values stay clean and do not emit redundant flags.
+    final defArgs = buildCoreArgs(def, configPath: '/tmp/o.toml', android: true);
+    expect(defArgs, isNot(contains('--opener')));
+    expect(defArgs, isNot(contains('--masque-sni')));
+    expect(defArgs, isNot(contains('--no-data-check')));
+    expect(defArgs, isNot(contains('--ech')));
+    expect(defArgs, isNot(contains('--perf')));
+
+    // Customized Aether settings round-trip through JSON and emit exact CLI flags.
+    final custom = CoreSettings()
+      ..protocol = 'masque'
+      ..masqueOpener = 'quic-v2'
+      ..masqueSni = 'www.cloudflare.com,cdnjs.cloudflare.com'
+      ..fragment = true
+      ..fragmentSize = '10-20'
+      ..fragmentDelay = '5-15'
+      ..echMode = 'auto'
+      ..echDomain = 'cloudflare-ech.com'
+      ..echDns = 'https://dns.google/dns-query'
+      ..echGrease = true
+      ..tlsCertCompression = 'brotli'
+      ..tlsAlps = 'new'
+      ..tlsGrease = false
+      ..tlsGreaseSigalgs = true
+      ..tlsExtPermutation = false
+      ..tlsOcspStapling = false
+      ..tlsSct = false
+      ..tlsSessionTicket = false
+      ..tlsGroups = 'X25519:P-256'
+      ..tlsServerPadding = 6000
+      ..wgKeepalive = 15
+      ..wgProfileRetry = false
+      ..dataCheck = false
+      ..validateSecs = 15
+      ..startupSecs = 45
+      ..reconnectSecs = 5
+      ..upstreamProxy = 'socks5://127.0.0.1:1080'
+      ..h2Peer = '162.159.198.1:443'
+      ..apiHost = 'api.cloudflareclient.com'
+      ..perfProfile = 'high'
+      ..logLevel = 'debug';
+
+    final roundTrip = CoreSettings.fromJson(custom.toJson());
+    expect(roundTrip.masqueOpener, 'quic-v2');
+    expect(roundTrip.masqueSni, 'www.cloudflare.com,cdnjs.cloudflare.com');
+    expect(roundTrip.echMode, 'auto');
+    expect(roundTrip.tlsCertCompression, 'brotli');
+    expect(roundTrip.tlsAlps, 'new');
+    expect(roundTrip.tlsServerPadding, 6000);
+    expect(roundTrip.dataCheck, isFalse);
+    expect(roundTrip.perfProfile, 'high');
+
+    final args = buildCoreArgs(roundTrip, configPath: '/tmp/o.toml', android: true);
+    expect(args, containsAllInOrder(['--opener', 'quic-v2']));
+    expect(args, containsAllInOrder(['--masque-sni', 'www.cloudflare.com,cdnjs.cloudflare.com']));
+    expect(args, containsAllInOrder(['--fragment-size', '10-20']));
+    expect(args, containsAllInOrder(['--fragment-delay', '5-15']));
+    expect(args, containsAllInOrder(['--ech', 'auto']));
+    expect(args, containsAllInOrder(['--ech-domain', 'cloudflare-ech.com']));
+    expect(args, containsAllInOrder(['--ech-dns', 'https://dns.google/dns-query']));
+    expect(args, contains('--enable-ech-grease'));
+    expect(args, containsAllInOrder(['--tls-cert-compression', 'brotli']));
+    expect(args, containsAllInOrder(['--tls-alps', 'new']));
+    expect(args, contains('--disable-grease'));
+    expect(args, contains('--enable-grease-sigalgs'));
+    expect(args, contains('--disable-extension-permutation'));
+    expect(args, contains('--disable-ocsp-stapling'));
+    expect(args, contains('--disable-sct'));
+    expect(args, contains('--disable-session-ticket'));
+    expect(args, containsAllInOrder(['--tls-groups', 'X25519:P-256']));
+    expect(args, containsAllInOrder(['--tls-server-padding', '6000']));
+    expect(args, containsAllInOrder(['--keepalive', '15']));
+    expect(args, contains('--no-profile-retry'));
+    expect(args, contains('--no-data-check'));
+    expect(args, containsAllInOrder(['--validate-secs', '15']));
+    expect(args, containsAllInOrder(['--startup-secs', '45']));
+    expect(args, containsAllInOrder(['--reconnect-secs', '5']));
+    expect(args, containsAllInOrder(['--upstream', 'socks5://127.0.0.1:1080']));
+    expect(args, containsAllInOrder(['--h2-peer', '162.159.198.1:443']));
+    expect(args, containsAllInOrder(['--api-host', 'api.cloudflareclient.com']));
+    expect(args, containsAllInOrder(['--perf', 'high']));
+    expect(args, containsAllInOrder(['--log-level', 'debug']));
+
+    roundTrip.resetCoreTuningDefaults();
+    expect(roundTrip.masqueOpener, 'auto');
+    expect(roundTrip.masqueSni, 'auto');
+    expect(roundTrip.echMode, 'off');
+    expect(roundTrip.dataCheck, isTrue);
+    expect(roundTrip.perfProfile, 'auto');
+  });
+
 }

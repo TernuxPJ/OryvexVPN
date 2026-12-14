@@ -1055,6 +1055,16 @@ class _RouteAndMode extends StatelessWidget {
               value: s.transport,
               onChanged: (v) => c.updateSettings((x) => x.transport = v),
             ),
+            const SizedBox(height: 16),
+            Text('UDP Opener (HTTP/3)', style: Ox.body(15, weight: FontWeight.w500)),
+            const SizedBox(height: 10),
+            Segmented(
+              options: Choices.openers,
+              value: s.masqueOpener,
+              onChanged: (v) => c.updateSettings((x) => x.masqueOpener = v),
+            ),
+            const SizedBox(height: 8),
+            _Hint(Choices.openerHints[s.masqueOpener] ?? ''),
           ],
           if (!s.noTunnel) ...[
             const SizedBox(height: 18),
@@ -1067,6 +1077,75 @@ class _RouteAndMode extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             _Hint(Choices.scanHints[s.scan] ?? ''),
+            const SizedBox(height: 16),
+            Text('Obfuscation', style: Ox.body(15, weight: FontWeight.w500)),
+            const SizedBox(height: 10),
+            ChoicePills(
+              options: Choices.noizes,
+              value: s.noize,
+              onChanged: (v) => c.updateSettings((x) => x.noize = v),
+            ),
+            const SizedBox(height: 16),
+            Text('Quick Core Tuning', style: Ox.body(15, weight: FontWeight.w500)),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _QuickTogglePill(
+                  icon: Icons.cut_rounded,
+                  label: s.fragment ? 'TLS Fragment: ON (${s.fragmentSize})' : 'TLS Fragment: OFF',
+                  active: s.fragment,
+                  onTap: () => c.updateSettings((x) => x.fragment = !x.fragment),
+                ),
+                _QuickTogglePill(
+                  icon: Icons.enhanced_encryption_outlined,
+                  label: s.echMode == 'off' ? 'ECH: OFF' : 'ECH: ${Choices.echModes[s.echMode] ?? s.echMode}',
+                  active: s.echMode != 'off',
+                  onTap: () => c.updateSettings((x) => x.echMode = x.echMode == 'off' ? 'auto' : 'off'),
+                ),
+                _QuickTogglePill(
+                  icon: Icons.verified_outlined,
+                  label: s.dataCheck ? 'Data Check: ON' : 'Data Check: OFF',
+                  active: s.dataCheck,
+                  onTap: () => c.updateSettings((x) => x.dataCheck = !x.dataCheck),
+                ),
+                _QuickTogglePill(
+                  icon: Icons.flash_on_rounded,
+                  label: s.quickReconnect ? 'Quick Reconnect: ON' : 'Quick Reconnect: OFF',
+                  active: s.quickReconnect,
+                  onTap: () => c.updateSettings((x) => x.quickReconnect = !x.quickReconnect),
+                ),
+                _QuickTogglePill(
+                  icon: Icons.public_rounded,
+                  label: 'IP: ${Choices.ips[s.ip] ?? 'IPv4'}',
+                  active: s.ip != 'v4',
+                  onTap: () => c.updateSettings((x) {
+                    x.ip = switch (x.ip) {
+                      'v4' => 'v6',
+                      'v6' => 'both',
+                      _ => 'v4',
+                    };
+                  }),
+                ),
+                if (usesMasqueCarrier(s.protocol) || s.protocol == 'auto')
+                  _QuickTogglePill(
+                    icon: Icons.dns_outlined,
+                    label: s.masqueSni.trim().toLowerCase() == 'auto'
+                        ? 'SNI: Auto (Mirror)'
+                        : 'SNI: ${s.masqueSni.trim()}',
+                    active: s.masqueSni.trim().toLowerCase() != 'auto',
+                    onTap: () {
+                      if (s.masqueSni.trim().toLowerCase() != 'auto') {
+                        c.updateSettings((x) => x.masqueSni = 'auto');
+                        OxToast.show(context, 'MASQUE SNI set to Auto (Mirror Pool).');
+                      } else {
+                        OxToast.show(context, 'Using dynamic Mirror SNI pool. Customize in Settings → Tunnel.');
+                      }
+                    },
+                  ),
+              ],
+            ),
           ],
         ],
       ),
@@ -1469,6 +1548,56 @@ class _MiniInfoChip extends StatelessWidget {
           Text('$label: ', style: Ox.body(11, color: Ox.tertiary, weight: FontWeight.w600)),
           Text(value, style: Ox.code(11, color: Ox.text)),
         ],
+      ),
+    );
+  }
+}
+
+class _QuickTogglePill extends StatelessWidget {
+  const _QuickTogglePill({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      onTap: onTap,
+      semanticLabel: label,
+      borderRadius: BorderRadius.circular(10),
+      child: AnimatedContainer(
+        duration: context.reduceMotion ? Duration.zero : Ox.fast,
+        curve: Ox.easeOut,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: active ? Ox.blueWash : Ox.field,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: active ? Ox.blue.withValues(alpha: 0.45) : Ox.hairlineSoft,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: active ? Ox.link : Ox.secondary),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: Ox.body(
+                12,
+                weight: FontWeight.w600,
+                color: active ? Ox.text : Ox.secondary,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
