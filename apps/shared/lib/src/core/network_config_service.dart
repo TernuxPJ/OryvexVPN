@@ -52,7 +52,13 @@ class NetworkConfigSnapshot {
     required this.veyloBlocklistUrls,
     required this.autoOrder,
     required this.astralCarrierOrder,
+    required this.masqueDefaultSni,
+    required this.masqueOpener,
     required this.masqueSniList,
+    required this.sniSpoofDefaultFakeSni,
+    required this.sniSpoofDefaultTarget,
+    required this.sniSpoofDefaultListenPort,
+    required this.sniSpoofScanSnis,
     required this.ttlHours,
     this.cachedFilePath,
   });
@@ -72,7 +78,13 @@ class NetworkConfigSnapshot {
   final Map<String, String> veyloBlocklistUrls;
   final List<String> autoOrder;
   final List<String> astralCarrierOrder;
+  final String masqueDefaultSni;
+  final String masqueOpener;
   final List<String> masqueSniList;
+  final String sniSpoofDefaultFakeSni;
+  final String sniSpoofDefaultTarget;
+  final int sniSpoofDefaultListenPort;
+  final List<String> sniSpoofScanSnis;
   final int ttlHours;
   final String? cachedFilePath;
 
@@ -82,7 +94,7 @@ class NetworkConfigSnapshot {
   /// Complete compiled-in built-in configuration used when mirror & cache are
   /// unavailable, and as per-field fallback when mirror JSON omits a section.
   static final NetworkConfigSnapshot defaults = NetworkConfigSnapshot(
-    schemaVersion: 2,
+    schemaVersion: 3,
     probeUrls: <Uri>[
       Uri.https('cp.cloudflare.com', '/generate_204'),
       Uri.https('connectivitycheck.gstatic.com', '/generate_204'),
@@ -109,9 +121,10 @@ class NetworkConfigSnapshot {
       ('www.gstatic.com', '/generate_204'),
     ],
     ipLookupUrls: const <String>[
-      'https://api.seeip.org/geoip',
-      'https://api.ipquery.io/?format=json',
       'https://ipwho.is/',
+      'https://ipinfo.io/json',
+      'https://api.ipquery.io/?format=json',
+      'https://api.seeip.org/geoip',
       'https://freeipapi.com/api/json',
       'https://get.geojs.io/v1/ip/geo.json',
       'https://api.ip.sb/geoip',
@@ -166,6 +179,8 @@ class NetworkConfigSnapshot {
     },
     autoOrder: const <String>['wg', 'masque', 'mim', 'gool'],
     astralCarrierOrder: const <String>['masque', 'wg', 'gool', 'mim'],
+    masqueDefaultSni: 'www.cloudflare.com',
+    masqueOpener: 'auto',
     masqueSniList: const <String>[
       'www.cloudflare.com',
       'cdnjs.cloudflare.com',
@@ -185,6 +200,61 @@ class NetworkConfigSnapshot {
       'www.npmjs.com',
       'www.gitlab.com',
     ],
+    sniSpoofDefaultFakeSni: 'security.vercel.com',
+    sniSpoofDefaultTarget: '172.67.139.236:443',
+    sniSpoofDefaultListenPort: 40443,
+    sniSpoofScanSnis: const <String>[
+      'security.vercel.com',
+      'www.cloudflare.com',
+      'cdnjs.cloudflare.com',
+      'dash.cloudflare.com',
+      'developers.cloudflare.com',
+      'speed.cloudflare.com',
+      'blog.cloudflare.com',
+      'radar.cloudflare.com',
+      'community.cloudflare.com',
+      'support.cloudflare.com',
+      'learn.cloudflare.com',
+      'workers.cloudflare.com',
+      'workers.dev',
+      'pages.dev',
+      'r2.cloudflarestorage.com',
+      'imagedelivery.net',
+      'static.cloudflareinsights.com',
+      'cloudflareaccess.com',
+      'cloudflare-dns.com',
+      'one.one.one.one',
+      'warp.cloudflare.com',
+      'd1.cloudflare.com',
+      'chatgpt.com',
+      'discord.com',
+      'vercel.com',
+      'nextjs.org',
+      'supabase.com',
+      'linear.app',
+      'notion.so',
+      'www.canva.com',
+      'www.shopify.com',
+      'www.udemy.com',
+      'www.coursera.org',
+      'www.npmjs.com',
+      'www.gitlab.com',
+      'medium.com',
+      'substack.com',
+      'replit.com',
+      'render.com',
+      'railway.app',
+      'fly.io',
+      'netlify.com',
+      'digitalocean.com',
+      'hetzner.com',
+      'linode.com',
+      'vultr.com',
+      'sentry.io',
+      'datadoghq.com',
+      'postman.com',
+      'figma.com',
+    ],
     ttlHours: 6,
   );
 
@@ -201,6 +271,7 @@ class NetworkConfigSnapshot {
       final tests = decoded['connectivity_tests'];
       final dns = decoded['dns'];
       final routing = decoded['routing'];
+      final sniSpoof = decoded['sni_spoof'];
 
       List<Uri> probeUrls = defaults.probeUrls;
       List<(String, int)> tcpProbes = defaults.tcpProbes;
@@ -216,11 +287,42 @@ class NetworkConfigSnapshot {
       Map<String, String> veyloBlocklistUrls = defaults.veyloBlocklistUrls;
       List<String> autoOrder = defaults.autoOrder;
       List<String> astralCarrierOrder = defaults.astralCarrierOrder;
+      String masqueDefaultSni = defaults.masqueDefaultSni;
+      String masqueOpener = defaults.masqueOpener;
       List<String> masqueSniList = defaults.masqueSniList;
+      String sniSpoofDefaultFakeSni = defaults.sniSpoofDefaultFakeSni;
+      String sniSpoofDefaultTarget = defaults.sniSpoofDefaultTarget;
+      int sniSpoofDefaultListenPort = defaults.sniSpoofDefaultListenPort;
+      List<String> sniSpoofScanSnis = defaults.sniSpoofScanSnis;
 
       if (masque is Map<String, dynamic>) {
+        final rawDefSni = masque['default_sni'];
+        if (rawDefSni is String && _hostnameRe.hasMatch(rawDefSni.trim().toLowerCase())) {
+          masqueDefaultSni = rawDefSni.trim().toLowerCase();
+        }
+        final rawOpener = masque['opener'];
+        if (rawOpener is String && const <String>{'auto', 'stun', 'quic-v2', 'off'}.contains(rawOpener.trim().toLowerCase())) {
+          masqueOpener = rawOpener.trim().toLowerCase();
+        }
         final parsedSnis = _parseHostnames(masque['sni_list']);
         if (parsedSnis.isNotEmpty) masqueSniList = parsedSnis;
+      }
+
+      if (sniSpoof is Map<String, dynamic>) {
+        final rawFake = sniSpoof['default_fake_sni'];
+        if (rawFake is String && _hostnameRe.hasMatch(rawFake.trim().toLowerCase())) {
+          sniSpoofDefaultFakeSni = rawFake.trim().toLowerCase();
+        }
+        final rawTarget = sniSpoof['default_target'];
+        if (rawTarget is String && rawTarget.trim().contains(':')) {
+          sniSpoofDefaultTarget = rawTarget.trim();
+        }
+        final rawPort = sniSpoof['default_listen_port'];
+        if (rawPort is int && rawPort >= 1024 && rawPort <= 65535) {
+          sniSpoofDefaultListenPort = rawPort;
+        }
+        final parsedSpoofSnis = _parseHostnames(sniSpoof['scan_snis']);
+        if (parsedSpoofSnis.isNotEmpty) sniSpoofScanSnis = parsedSpoofSnis;
       }
 
       if (tests is Map<String, dynamic>) {
@@ -295,7 +397,13 @@ class NetworkConfigSnapshot {
         veyloBlocklistUrls: veyloBlocklistUrls,
         autoOrder: autoOrder,
         astralCarrierOrder: astralCarrierOrder,
+        masqueDefaultSni: masqueDefaultSni,
+        masqueOpener: masqueOpener,
         masqueSniList: masqueSniList,
+        sniSpoofDefaultFakeSni: sniSpoofDefaultFakeSni,
+        sniSpoofDefaultTarget: sniSpoofDefaultTarget,
+        sniSpoofDefaultListenPort: sniSpoofDefaultListenPort,
+        sniSpoofScanSnis: sniSpoofScanSnis,
         ttlHours: ttlHours,
         cachedFilePath: cachedFilePath,
       );

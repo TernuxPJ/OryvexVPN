@@ -244,6 +244,15 @@ class DesktopBackend implements CoreBackend {
       await _startXraySession(settings, run, targetRun);
       return;
     }
+    if (settings.sniSpoofOnly) {
+      final old = _current;
+      if (old != null && old.alive) await _stopSession(old);
+      if (_foxRun != 0) await _stopFoxConnection();
+      if (_dnsRun != 0) await _stopDnsSession(emitExit: false);
+      if (targetRun != _latestRun) return;
+      await _startSniSpoofSession(settings, run, targetRun);
+      return;
+    }
     if (settings.astralOnly) {
       final old = _current;
       if (old != null && old.alive) await _stopSession(old);
@@ -686,7 +695,7 @@ class DesktopBackend implements CoreBackend {
     if (entriesPath != null) {
       args.addAll(['--psiphon-server-entries', entriesPath]);
     }
-    args.addAll(['--log-level', 'info']);
+    args.addAll(['--stats', '--stats-secs', '2', '--log-level', 'info']);
 
     final env = <String, String>{
       'AETHER_PSIPHON_BIN': psiphonBin,
@@ -826,6 +835,113 @@ class DesktopBackend implements CoreBackend {
     }
   }
 
+  Future<void> _startSniSpoofSession(CoreSettings settings, int run, int targetRun) async {
+    final cDir = coreDir();
+    final exeName = Platform.isWindows ? 'oryvex-snispoof.exe' : 'oryvex-snispoof';
+    final binPath = '$cDir$_sep$exeName';
+    if (!File(binPath).existsSync()) {
+      throw BackendException('SNI Spoofing engine ($exeName) is missing from $cDir. Reinstall or update OryvexVPN.');
+    }
+
+    final dir = await ensureDataDir();
+    final spoofDir = Directory('${dir.path}${_sep}snispoof');
+    if (!await spoofDir.exists()) await spoofDir.create(recursive: true);
+
+    final snap = NetworkConfigService.instance.snapshot;
+    final pool = <String>[
+      ...settings.sniSpoofCustomScanList
+          .split(RegExp(r'[\r\n,]+'))
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty && e.contains('.')),
+      ...snap.sniSpoofScanSnis,
+    ];
+    final fakeSni = (settings.sniSpoofAutoSelectSni || settings.sniSpoofFakeSni.trim().isEmpty)
+        ? (pool.isNotEmpty ? pool.first : snap.sniSpoofDefaultFakeSni)
+        : settings.sniSpoofFakeSni.trim();
+    final target = settings.sniSpoofTarget.trim().contains(':')
+        ? settings.sniSpoofTarget.trim()
+        : snap.sniSpoofDefaultTarget;
+    final listenPort = settings.sniSpoofListenPort >= 1024 && settings.sniSpoofListenPort <= 65535
+        ? settings.sniSpoofListenPort
+        : snap.sniSpoofDefaultListenPort;
+
+    final cfgMap = <String, dynamic>{
+      if (settings.sniSpoofIdleTimeoutSec > 0) 'idle_timeout': settings.sniSpoofIdleTimeoutSec,
+      'buffer_size': settings.sniSpoofBufferSize,
+      'graceful_shutdown_sec': settings.sniSpoofGracefulShutdownSec,
+      'listeners': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'listen': '127.0.0.1:$listenPort',
+          'connect': target,
+          'fake_sni': fakeSni,
+          'conn_timeout_sec': settings.sniSpoofConnTimeoutSec,
+          'handshake_timeout_sec': settings.sniSpoofHandshakeTimeoutSec,
+          'keepalive_time_sec': settings.sniSpoofKeepaliveTimeSec,
+          'keepalive_interval_sec': settings.sniSpoofKeepaliveIntervalSec,
+        },
+      ],
+    };
+    final cfgFile = File('${spoofDir.path}${_sep}config.json');
+    await cfgFile.writeAsString(const JsonEncoder.withIndent('  ').convert(cfgMap));
+
+    final Process proc;
+    try {
+      proc = await Process.start(
+        binPath,
+        <String>[cfgFile.path],
+        workingDirectory: cDir,
+        environment: <String, String>{'RUST_LOG': 'info', 'NO_COLOR': '1'},
+        mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
+      );
+    } on ProcessException catch (e) {
+      throw BackendException('Could not start SNI Spoofing engine: ${e.message}');
+    }
+
+    final s = _Session(run, proc);
+    _current = s;
+    _recent.clear();
+    unawaited(proc.stdin.close().catchError((_) {}));
+    _emit(s, '[*] snispoof: starting SNI Spoofing ($fakeSni -> $target on 127.0.0.1:$listenPort)');
+
+    for (final stream in [proc.stdout, proc.stderr]) {
+      s.subs.add(stream
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .transform(const LineSplitter())
+          .listen(
+            (line) => _emit(s, '[snispoof] $line'),
+            onDone: () => _streamDone(s),
+            onError: (_) {},
+            cancelOnError: false,
+          ));
+    }
+
+    if (!Platform.isWindows) {
+      unawaited(proc.exitCode.then((code) => _finish(s, code), onError: (_) => _finish(s, null)));
+    }
+
+    final deadline = DateTime.now().add(const Duration(seconds: 12));
+    var ready = false;
+    while (identical(_current, s) && s.alive && DateTime.now().isBefore(deadline)) {
+      try {
+        final sock = await Socket.connect('127.0.0.1', listenPort, timeout: const Duration(milliseconds: 500));
+        sock.destroy();
+        ready = true;
+        break;
+      } catch (_) {
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+      }
+    }
+    if (!identical(_current, s) || !s.alive) return;
+    if (!ready) {
+      await _stopSession(s);
+      throw BackendException(
+        'SNI Spoofing listener did not open on 127.0.0.1:$listenPort. On Windows/Linux, run as Administrator/root for packet-level SNI injection.',
+      );
+    }
+    _emit(s, '[+] socks5 server listening on 127.0.0.1:$listenPort');
+    _emit(s, '[+] snispoof ready · $fakeSni -> $target');
+  }
+
   Future<void> _startAstralSession(CoreSettings settings, int run, int targetRun) async {
     final dir = Directory(dataDir);
     if (!await dir.exists()) await dir.create(recursive: true);
@@ -911,7 +1027,10 @@ class DesktopBackend implements CoreBackend {
               if (line.contains('listening on 127.0.0.1:$pickedPort')) {
                 carrierSignaled = true;
               }
-              if (targetRun == _latestRun) _events.add(LineEvent(run, '[carrier] $line'));
+              if (targetRun == _latestRun) {
+                final out = line.trimLeft().startsWith('[=] up ') ? line.trimLeft() : '[carrier] $line';
+                _events.add(LineEvent(run, out));
+              }
             },
             onDone: () {
               carrierStreamsDone++;
@@ -1775,8 +1894,22 @@ class DesktopBackend implements CoreBackend {
           _emitFox(run, '[+] using fox gateway $gw');
         }
 
-        final cc = ((exit['country_code'] ?? proxy['country_code'] ?? status['selection']) as String?)?.trim().toLowerCase() ?? '';
-        final cName = ((exit['country'] ?? proxy['country']) as String?)?.trim() ?? '';
+        final foxCandidates = <Object?>[
+          proxy['country_code'],
+          status['selection'],
+          exit['country_code'],
+        ];
+        var cc = '';
+        for (final raw in foxCandidates) {
+          final v = (raw is String ? raw : '').trim().toLowerCase();
+          if (isCountryCode(v) && v != 'xx' && v != 't1') {
+            cc = v;
+            break;
+          }
+        }
+        final proxyCountryName = (proxy['country'] as String?)?.trim() ?? '';
+        final exitCountryName = (exit['country'] as String?)?.trim() ?? '';
+        final cName = proxyCountryName.isNotEmpty ? proxyCountryName : exitCountryName;
         if (isCountryCode(cc) && cc != _foxLastCountry) {
           _foxLastCountry = cc;
           _emitFox(run, '[+] connected country ${cc.toUpperCase()}${cName.isNotEmpty ? ' ($cName)' : ''}');

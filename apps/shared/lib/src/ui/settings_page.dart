@@ -1267,6 +1267,159 @@ class _SettingsPageState extends State<SettingsPage> {
               value: s.logLevel,
               onChanged: (v) => set((x) => x.logLevel = v),
             ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        SectionCard(
+          title: 'SNI Spoofing',
+          subtitle: 'Packet-level fake TLS ClientHello injection with Mirror + Built-in SNI pool and Xray chaining (smart defaults included).',
+          children: [
+            ChoiceRow(
+              label: 'SNI Spoofing mode',
+              segmented: true,
+              options: Choices.sniSpoofModes,
+              value: s.sniSpoofMode,
+              hint: s.sniSpoofMode == 'xray'
+                  ? 'Chains Xray (VLESS/VMess/Trojan) through the local SNI Spoofing listener.'
+                  : 'Runs the local TCP SNI Spoofing proxy directly to your upstream target.',
+              onChanged: (v) => set((x) => x.sniSpoofMode = v),
+            ),
+            SwitchRow(
+              title: 'Auto-pick clean SNI (Mirror + Built-in)',
+              subtitle: 'Automatically selects a verified clean SNI from Mirror (or Built-in offline list when Mirror is unreachable).',
+              value: s.sniSpoofAutoSelectSni,
+              onChanged: (v) => set((x) => x.sniSpoofAutoSelectSni = v),
+            ),
+            FieldRow(
+              label: 'Fake SNI hostname',
+              hint: 'security.vercel.com (default)',
+              value: s.sniSpoofFakeSni,
+              mono: true,
+              onChanged: (v) => set((x) => x.sniSpoofFakeSni = v.trim().isEmpty ? 'security.vercel.com' : v.trim()),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final host in NetworkConfigService.instance.snapshot.sniSpoofScanSnis.take(12))
+                    ChoiceChip(
+                      label: Text(host, style: Ox.mono(11)),
+                      selected: s.sniSpoofFakeSni.trim().toLowerCase() == host,
+                      onSelected: (_) {
+                        FocusScope.of(context).unfocus();
+                        set((x) {
+                          x.sniSpoofAutoSelectSni = false;
+                          x.sniSpoofFakeSni = host;
+                        });
+                      },
+                    ),
+                ],
+              ),
+            ),
+            FieldRow(
+              label: 'Upstream target (IP:Port)',
+              hint: '172.67.139.236:443 (default)',
+              value: s.sniSpoofTarget,
+              mono: true,
+              onChanged: (v) => set((x) => x.sniSpoofTarget = v.trim().isEmpty ? '172.67.139.236:443' : v.trim()),
+            ),
+            FieldRow(
+              label: 'Local listen port',
+              hint: '40443 (default, 1024–65535)',
+              value: s.sniSpoofListenPort.toString(),
+              mono: true,
+              onChanged: (v) {
+                final n = int.tryParse(v.trim());
+                if (n != null && n >= 1024 && n <= 65535) set((x) => x.sniSpoofListenPort = n);
+              },
+            ),
+            if (s.sniSpoofMode == 'xray')
+              FieldRow(
+                label: 'Xray chain URI (VLESS / VMess / Trojan)',
+                hint: 'Optional — leave empty to use active Xray profile',
+                value: s.sniSpoofXrayUri,
+                mono: true,
+                onChanged: (v) => set((x) => x.sniSpoofXrayUri = v.trim()),
+              ),
+            FieldRow(
+              label: 'Relay buffer size (KB)',
+              hint: '8 (default, 1–256)',
+              value: s.sniSpoofBufferSize.toString(),
+              mono: true,
+              onChanged: (v) {
+                final n = int.tryParse(v.trim());
+                if (n != null && n >= 1 && n <= 256) set((x) => x.sniSpoofBufferSize = n);
+              },
+            ),
+            FieldRow(
+              label: 'Connect timeout (seconds)',
+              hint: '5 (default, 1–60)',
+              value: s.sniSpoofConnTimeoutSec.toString(),
+              mono: true,
+              onChanged: (v) {
+                final n = int.tryParse(v.trim());
+                if (n != null && n >= 1 && n <= 60) set((x) => x.sniSpoofConnTimeoutSec = n);
+              },
+            ),
+            FieldRow(
+              label: 'Fake ACK handshake timeout (seconds)',
+              hint: '2 (default, 1–30)',
+              value: s.sniSpoofHandshakeTimeoutSec.toString(),
+              mono: true,
+              onChanged: (v) {
+                final n = int.tryParse(v.trim());
+                if (n != null && n >= 1 && n <= 30) set((x) => x.sniSpoofHandshakeTimeoutSec = n);
+              },
+            ),
+            FieldRow(
+              label: 'TCP keepalive idle (seconds)',
+              hint: '11 (default, 1–120)',
+              value: s.sniSpoofKeepaliveTimeSec.toString(),
+              mono: true,
+              onChanged: (v) {
+                final n = int.tryParse(v.trim());
+                if (n != null && n >= 1 && n <= 120) set((x) => x.sniSpoofKeepaliveTimeSec = n);
+              },
+            ),
+            FieldRow(
+              label: 'TCP keepalive interval (seconds)',
+              hint: '2 (default, 1–60)',
+              value: s.sniSpoofKeepaliveIntervalSec.toString(),
+              mono: true,
+              onChanged: (v) {
+                final n = int.tryParse(v.trim());
+                if (n != null && n >= 1 && n <= 60) set((x) => x.sniSpoofKeepaliveIntervalSec = n);
+              },
+            ),
+            FieldRow(
+              label: 'Idle timeout (seconds, 0 = off)',
+              hint: '0 (default, 0–3600)',
+              value: s.sniSpoofIdleTimeoutSec.toString(),
+              mono: true,
+              onChanged: (v) {
+                final n = int.tryParse(v.trim());
+                if (n != null && n >= 0 && n <= 3600) set((x) => x.sniSpoofIdleTimeoutSec = n);
+              },
+            ),
+            FieldRow(
+              label: 'Graceful shutdown (seconds, 0 = immediate)',
+              hint: '0 (default, 0–60)',
+              value: s.sniSpoofGracefulShutdownSec.toString(),
+              mono: true,
+              onChanged: (v) {
+                final n = int.tryParse(v.trim());
+                if (n != null && n >= 0 && n <= 60) set((x) => x.sniSpoofGracefulShutdownSec = n);
+              },
+            ),
+            FieldRow(
+              label: 'Custom SNI scan candidates (comma/newline)',
+              hint: 'Leave empty to use Mirror + 50 Built-in clean SNIs',
+              value: s.sniSpoofCustomScanList,
+              mono: true,
+              onChanged: (v) => set((x) => x.sniSpoofCustomScanList = v),
+            ),
             FieldRow(
               label: 'Force peer (IP:port)',
               hint: 'Skip the scan, e.g. 162.159.198.1:443',

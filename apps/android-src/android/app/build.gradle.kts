@@ -87,6 +87,8 @@ android {
     buildTypes {
         release {
             isDebuggable = false
+            isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = when {
                 keystorePropertiesFile.exists() -> signingConfigs.getByName("release")
                 file("oryvex-default.jks").exists() -> signingConfigs.getByName("consistent")

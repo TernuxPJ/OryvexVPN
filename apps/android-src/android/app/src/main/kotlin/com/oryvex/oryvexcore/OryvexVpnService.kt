@@ -381,15 +381,22 @@ class OryvexVpnService : VpnService() {
                                     CoreBus.line(req.runId, "[+] using fox gateway $gw")
                                 }
 
+                                val isIso2: (String) -> Boolean = { s ->
+                                    s.length == 2 && s.all(Char::isLetter) &&
+                                        !s.equals("xx", true) && !s.equals("t1", true)
+                                }
+                                // Prefer the active Fox server's own country (proxy.country_code / selection)
+                                // over exit.country_code, because external exit probes often misclassify
+                                // European/German Cloudflare/Mozilla proxy IPs as US.
                                 val cc = listOf(
-                                    exit?.optString("country_code", "")?.trim().orEmpty(),
                                     proxy.optString("country_code", "").trim(),
-                                    try { mobile.Mobile.exitCountry().trim() } catch (_: Throwable) { "" },
                                     status.optString("selection", "").trim(),
-                                ).firstOrNull { it.length == 2 && it.all(Char::isLetter) }?.lowercase(Locale.US).orEmpty()
+                                    exit?.optString("country_code", "")?.trim().orEmpty(),
+                                    try { mobile.Mobile.exitCountry().trim() } catch (_: Throwable) { "" },
+                                ).firstOrNull(isIso2)?.lowercase(Locale.US).orEmpty()
 
-                                val cName = exit?.optString("country", "")?.trim()?.takeIf { it.isNotEmpty() }
-                                    ?: proxy.optString("country", "").trim()
+                                val cName = proxy.optString("country", "").trim().takeIf { it.isNotEmpty() }
+                                    ?: exit?.optString("country", "")?.trim().orEmpty()
 
                                 if (cc.length == 2 && cc != foxLastCountry) {
                                     foxLastCountry = cc
@@ -815,7 +822,7 @@ class OryvexVpnService : VpnService() {
                     if (entriesFile.exists() && entriesFile.length() > 1000L) {
                         cmd.addAll(listOf("--psiphon-server-entries", entriesFile.absolutePath))
                     }
-                    cmd.addAll(listOf("--log-level", "info"))
+                    cmd.addAll(listOf("--stats", "--stats-secs", "2", "--log-level", "info"))
 
                     CoreBus.line(run, "[*] astral: starting Astral Engine (${if (mode == "only") "Direct" else aCarrier.uppercase()} · ${country.ifEmpty { "Auto" }})")
                     if (aRelay.isNotEmpty()) CoreBus.line(run, "[*] astral: optional Cloudflare Relay active")
@@ -843,6 +850,7 @@ class OryvexVpnService : VpnService() {
                     }
                     val tunSignaled = java.util.concurrent.atomic.AtomicBoolean(false)
                     val astralReportedReady = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val astralLastCoreStatsMs = java.util.concurrent.atomic.AtomicLong(0L)
                     val targetPortRe = Regex(":${req.socksPort}(?:\\D|$)")
                     fun probePortOpen(port: Int): Boolean = runCatching {
                         java.net.Socket().use { s -> s.connect(java.net.InetSocketAddress("127.0.0.1", port), 350) }
@@ -899,6 +907,7 @@ class OryvexVpnService : VpnService() {
                                         if (tunSignaled.compareAndSet(false, true)) {
                                             CoreBus.line(run, "[+] astral traffic verified ($rttMs ms)")
                                             CoreBus.line(run, "[+] socks5 server listening on 127.0.0.1:${req.socksPort}")
+                                            startAstralUidStatsThread(run, proc, astralLastCoreStatsMs)
                                             main.post {
                                                 if (process === proc && !stopping) onTunnelUp(proc)
                                             }
@@ -931,6 +940,9 @@ class OryvexVpnService : VpnService() {
                             .replace(" aether]", " astral]")
                             .replace("Psiphon", "Astral")
                             .replace("psiphon", "astral")
+                        if (clean.trimStart().startsWith("[=] up ")) {
+                            astralLastCoreStatsMs.set(System.currentTimeMillis())
+                        }
                         CoreBus.line(run, clean)
                         val low = line.lowercase()
                         val matchesTargetPort = !low.contains("http proxy") && targetPortRe.containsMatchIn(low)
@@ -945,6 +957,7 @@ class OryvexVpnService : VpnService() {
                         if (!tunSignaled.get() && isExitVerified) {
                             if (tunSignaled.compareAndSet(false, true)) {
                                 CoreBus.line(run, "[+] socks5 server listening on 127.0.0.1:${req.socksPort}")
+                                startAstralUidStatsThread(run, proc, astralLastCoreStatsMs)
                                 main.post {
                                     if (process === proc && !stopping) onTunnelUp(proc)
                                 }
@@ -1041,7 +1054,8 @@ class OryvexVpnService : VpnService() {
                             if (line.contains("listening on 127.0.0.1:$carrierPort")) {
                                 carrierSignaled.set(true)
                             }
-                            CoreBus.line(run, "[carrier] $line")
+                            val trimmed = line.trimStart()
+                            CoreBus.line(run, if (trimmed.startsWith("[=] up ")) trimmed else "[carrier] $line")
                         }
                     } catch (_: Throwable) {}
                     carrierExited.set(true)
@@ -1138,6 +1152,7 @@ class OryvexVpnService : VpnService() {
                     CoreBus.line(run, line)
                     if (!tunSignaled && line.contains("astral core tunnel ready")) {
                         tunSignaled = true
+                        startAstralUidStatsThread(run, proc, java.util.concurrent.atomic.AtomicLong(0L))
                         main.post {
                             if (process === proc && !stopping) {
                                 onTunnelUp(proc)
@@ -1692,6 +1707,52 @@ class OryvexVpnService : VpnService() {
                     val s = (secTotal % 60L).toString().padStart(2, '0')
                     CoreBus.line(run, "[=] up ${formatBytesKt(up)} down ${formatBytesKt(down)} uptime $h:$m:$s bytes $up $down rate $upRate $downRate")
                 } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    private fun startAstralUidStatsThread(
+        run: Long,
+        proc: Process,
+        lastCoreStatsMs: java.util.concurrent.atomic.AtomicLong,
+    ) {
+        thread(name = "oryvex-astral-stats-$run", isDaemon = true) {
+            val uid = android.os.Process.myUid()
+            val baseRx = android.net.TrafficStats.getUidRxBytes(uid).coerceAtLeast(0L)
+            val baseTx = android.net.TrafficStats.getUidTxBytes(uid).coerceAtLeast(0L)
+            val startedMs = System.currentTimeMillis()
+            var lastUp = 0L
+            var lastDown = 0L
+            var lastTick = startedMs
+            while (process === proc && !stopping && proc.isAlive) {
+                try {
+                    Thread.sleep(2000L)
+                } catch (_: InterruptedException) {
+                    break
+                }
+                if (process !== proc || stopping || !proc.isAlive) break
+                val now = System.currentTimeMillis()
+                // Yield to core-native [=] stats whenever the core is already reporting them.
+                if (now - lastCoreStatsMs.get() < 4500L) continue
+                val rawRx = android.net.TrafficStats.getUidRxBytes(uid)
+                val rawTx = android.net.TrafficStats.getUidTxBytes(uid)
+                if (rawRx < 0L || rawTx < 0L) continue
+                val down = (rawRx - baseRx).coerceAtLeast(0L)
+                val up = (rawTx - baseTx).coerceAtLeast(0L)
+                val dtMs = (now - lastTick).coerceAtLeast(1L)
+                val upRate = if (up >= lastUp) ((up - lastUp) * 1000L / dtMs) else 0L
+                val downRate = if (down >= lastDown) ((down - lastDown) * 1000L / dtMs) else 0L
+                lastUp = up
+                lastDown = down
+                lastTick = now
+                val secTotal = ((now - startedMs) / 1000L).coerceAtLeast(0L)
+                val h = (secTotal / 3600L).toString().padStart(2, '0')
+                val m = ((secTotal % 3600L) / 60L).toString().padStart(2, '0')
+                val s = (secTotal % 60L).toString().padStart(2, '0')
+                CoreBus.line(
+                    run,
+                    "[=] up ${formatBytesKt(up)} down ${formatBytesKt(down)} uptime $h:$m:$s bytes $up $down rate $upRate $downRate",
+                )
             }
         }
     }

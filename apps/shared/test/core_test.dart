@@ -690,6 +690,36 @@ void main() {
     expect(roundTrip.perfProfile, 'auto');
   });
 
+  test('SNI Spoofing settings defaults, round-trip, and built-in offline SNI pool', () {
+    expect(Choices.protocols.containsKey('snispoof'), isTrue);
+    final s = CoreSettings()
+      ..protocol = 'snispoof'
+      ..sniSpoofMode = 'xray'
+      ..sniSpoofFakeSni = 'www.cloudflare.com'
+      ..sniSpoofTarget = '172.67.139.236:443'
+      ..sniSpoofListenPort = 41443
+      ..sniSpoofAutoSelectSni = true
+      ..sniSpoofBufferSize = 16
+      ..sniSpoofConnTimeoutSec = 8
+      ..sniSpoofHandshakeTimeoutSec = 3
+      ..sniSpoofKeepaliveTimeSec = 15
+      ..sniSpoofKeepaliveIntervalSec = 4
+      ..sniSpoofIdleTimeoutSec = 120
+      ..sniSpoofGracefulShutdownSec = 5;
+    final restored = CoreSettings.fromJson(s.toJson());
+    expect(restored.sniSpoofOnly, isTrue);
+    expect(restored.noTunnel, isTrue);
+    expect(restored.sniSpoofMode, 'xray');
+    expect(restored.sniSpoofFakeSni, 'www.cloudflare.com');
+    expect(restored.sniSpoofListenPort, 41443);
+    expect(restored.sniSpoofAutoSelectSni, isTrue);
+    expect(restored.sniSpoofBufferSize, 16);
+    expect(restored.sniSpoofIdleTimeoutSec, 120);
+    expect(NetworkConfigSnapshot.defaults.sniSpoofScanSnis.length, greaterThanOrEqualTo(40));
+    expect(NetworkConfigSnapshot.defaults.masqueSniList.length, greaterThanOrEqualTo(15));
+    expect(NetworkConfigSnapshot.defaults.masqueOpener, 'auto');
+  });
+
 }
 
 class _StreamTestBackend extends _TestBackend {

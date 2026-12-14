@@ -2583,11 +2583,27 @@ class CoreController extends ChangeNotifier {
           } else if (upstream != null && upstream.isNotEmpty) {
             edge ??= upstream;
           }
-          final cc = ((exit['country_code'] ?? proxy['country_code'] ?? status['selection']) as String?)?.trim().toLowerCase() ?? '';
-          final name = ((exit['country'] ?? proxy['country']) as String?)?.trim() ?? '';
-          if (isCountryCode(cc) && cc != 'xx' && cc != 't1') {
+          final foxCandidates = <Object?>[
+            proxy['country_code'],
+            status['selection'],
+            exit['country_code'],
+          ];
+          var cc = '';
+          for (final raw in foxCandidates) {
+            final v = (raw is String ? raw : '').trim().toLowerCase();
+            if (isCountryCode(v) && v != 'xx' && v != 't1') {
+              cc = v;
+              break;
+            }
+          }
+          final proxyName = (proxy['country'] as String?)?.trim() ?? '';
+          final exitName = (exit['country'] as String?)?.trim() ?? '';
+          final name = proxyName.isNotEmpty ? proxyName : exitName;
+          final proxyCity = ((proxy['city'] ?? proxy['city_name']) as String?)?.trim() ?? '';
+          if (isCountryCode(cc)) {
             connectedCountryCode = cc;
             connectedCountryLabel = name.isNotEmpty ? name : countryName(cc);
+            if (proxyCity.isNotEmpty) connectedCity = proxyCity;
             _notify();
           }
         } catch (_) {}
@@ -2662,9 +2678,10 @@ class CoreController extends ChangeNotifier {
       locationUnavailable = false;
       final geoEndpoints = <(String, String)>[
         // Synced with GitHub Pages WhatIsMyIPAddress catalog (oryvex.top/myip/api/providers.json)
-        ('api.seeip.org', '/geoip'),
-        ('api.ipquery.io', '/?format=json'),
         ('ipwho.is', '/'),
+        ('ipinfo.io', '/json'),
+        ('api.ipquery.io', '/?format=json'),
+        ('api.seeip.org', '/geoip'),
         ('freeipapi.com', '/api/json'),
         ('get.geojs.io', '/v1/ip/geo.json'),
         ('api.ip.sb', '/geoip'),
@@ -2781,19 +2798,29 @@ class CoreController extends ChangeNotifier {
 
           if (isCountryCode(resolvedCc) && resolvedCc != 'xx' && resolvedCc != 't1') {
             locationUnavailable = false;
-            connectedCountryCode = resolvedCc;
-            connectedCountryLabel = resolvedName.isNotEmpty ? resolvedName : countryName(resolvedCc);
-            if (resolvedCity.isNotEmpty) connectedCity = resolvedCity;
+            final foxLockedCc = (settings.foxOnly &&
+                    connectedCountryCode != null &&
+                    isCountryCode(connectedCountryCode!) &&
+                    connectedCountryCode != resolvedCc)
+                ? connectedCountryCode!
+                : null;
+            if (foxLockedCc == null) {
+              connectedCountryCode = resolvedCc;
+              connectedCountryLabel = resolvedName.isNotEmpty ? resolvedName : countryName(resolvedCc);
+              if (resolvedCity.isNotEmpty) connectedCity = resolvedCity;
+              if (lat != null && lon != null) {
+                connectedLat = lat;
+                connectedLon = lon;
+              }
+            }
             if (ip.isNotEmpty) {
               connectedIp = ip;
               edge = ip;
               _session?.gateway = ip;
             }
-            if (lat != null && lon != null) {
-              connectedLat = lat;
-              connectedLon = lon;
-            }
-            _gui('[+] connected location ${resolvedCity.isNotEmpty ? "$resolvedCity, " : ""}${connectedCountryLabel!} (${resolvedCc.toUpperCase()})${ip.isNotEmpty ? " · $ip" : ""}');
+            final shownCc = (connectedCountryCode ?? resolvedCc).toUpperCase();
+            final shownCity = (foxLockedCc != null ? (connectedCity ?? '') : resolvedCity);
+            _gui('[+] connected location ${shownCity.isNotEmpty ? "$shownCity, " : ""}${connectedCountryLabel!} ($shownCc)${ip.isNotEmpty ? " · $ip" : ""}');
             final wantedAstral = settings.astralRegion.trim().toLowerCase();
             if (settings.astralOnly && wantedAstral.length == 2 && resolvedCc != wantedAstral) {
               _gui('[!] astral: requested ${wantedAstral.toUpperCase()} was unavailable at handshake; exited via ${resolvedCc.toUpperCase()}');

@@ -73,10 +73,10 @@ jobs:
           fi
           has '^apps/' && echo "apps=true" >> "$GITHUB_OUTPUT" || echo "apps=false" >> "$GITHUB_OUTPUT"
           has '^apps/(desktop-src|shared)/' && echo "desktop=true" >> "$GITHUB_OUTPUT" || echo "desktop=false" >> "$GITHUB_OUTPUT"
-          has '^oryvexcore/' && echo "rust=true" >> "$GITHUB_OUTPUT" || echo "rust=false" >> "$GITHUB_OUTPUT"
+          has '^(oryvexcore|snispoof)/' && echo "rust=true" >> "$GITHUB_OUTPUT" || echo "rust=false" >> "$GITHUB_OUTPUT"
           has '^fox/' && echo "go=true" >> "$GITHUB_OUTPUT" || echo "go=false" >> "$GITHUB_OUTPUT"
           has '^site/' && echo "site=true" >> "$GITHUB_OUTPUT" || echo "site=false" >> "$GITHUB_OUTPUT"
-          has '^(apps|oryvexcore|fox|site|tools|mirror|installer|\.github)/' && echo "repo=true" >> "$GITHUB_OUTPUT" || echo "repo=false" >> "$GITHUB_OUTPUT"
+          has '^(apps|oryvexcore|snispoof|fox|site|tools|mirror|installer|\.github)/' && echo "repo=true" >> "$GITHUB_OUTPUT" || echo "repo=false" >> "$GITHUB_OUTPUT"
 
   repo-and-worker-checks:
     name: Repo, Icons, Detection, Worker & D1 Audit
@@ -488,6 +488,7 @@ jobs:
         run: |
           cargo test --lib
           cargo check --bins
+          (cd ../snispoof/core && cargo check --bins)
 
       - name: Build C bypass engine (Linux native)
         run: bash oryvexcore/bypass/build.sh native /tmp/bypass-linux

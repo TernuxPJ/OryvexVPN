@@ -719,6 +719,57 @@ jobs:
   # Fox is a separate Go service. Keep it beside the Oryvex core, with
   # its original GPL notices, under the non-upstream executable name.
   # ------------------------------------------------------------------
+  # ------------------------------------------------------------------
+  # SNI Spoofing engine (Rust WinDivert packet-level TLS ClientHello spoofer).
+  # ------------------------------------------------------------------
+  snispoof-windows-core:
+    name: SNI Spoofing core (Windows x64)
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+
+      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-gnu
+
+      - name: Install MinGW toolchain
+        id: msys2
+        uses: msys2/setup-msys2@cc11e9188b693c2b100158c3322424c4cc1dadea # v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc
+
+      - name: Configure GNU linker & build oryvex-snispoof.exe
+        shell: pwsh
+        run: |
+          $mingwBin = "${{ steps.msys2.outputs.msys2-location }}\mingw64\bin"
+          Add-Content -Path $env:GITHUB_PATH -Value $mingwBin
+          $gcc = "$mingwBin\gcc.exe" -replace '\\','/'
+          New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.cargo" | Out-Null
+          Add-Content -Path "$env:USERPROFILE\.cargo\config.toml" -Value '[target.x86_64-pc-windows-gnu]'
+          Add-Content -Path "$env:USERPROFILE\.cargo\config.toml" -Value "linker = '$gcc'"
+          Push-Location snispoof/core
+          try {
+            cargo build --release --target x86_64-pc-windows-gnu --bin oryvex-snispoof
+            if ($LASTEXITCODE -ne 0) { throw "snispoof build failed" }
+          } finally {
+            Pop-Location
+          }
+          New-Item -ItemType Directory -Force -Path stage/snispoof | Out-Null
+          Copy-Item snispoof/core/target/x86_64-pc-windows-gnu/release/oryvex-snispoof.exe stage/snispoof/oryvex-snispoof.exe
+          Get-ChildItem -Path snispoof/core/target/x86_64-pc-windows-gnu/release -Recurse -Include "WinDivert*.dll","WinDivert*.sys" -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item $_.FullName -Destination "stage/snispoof/$($_.Name)" -Force
+          }
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-windows-snispoof-x64
+          path: stage/snispoof
+          if-no-files-found: error
+
   fox-windows-core:
     name: Fox core (Windows x64)
     runs-on: windows-2022
@@ -758,7 +809,7 @@ jobs:
   # ------------------------------------------------------------------
   windows-app:
     name: Windows app (x64)
-    needs: [windows-core, fox-windows-core, towix-seed]
+    needs: [windows-core, fox-windows-core, snispoof-windows-core, towix-seed]
     # windows-latest now ships only Visual Studio 2026, which Flutter older than 3.38.2 cannot
     # drive (CMake falls back to "Visual Studio 16 2019" and finds nothing). windows-2022 has
     # VS 2022. If GitHub retires that image, bump FLUTTER_VERSION to 3.38.2+ and use windows-latest.
@@ -810,6 +861,12 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: native-windows-fox-core
+          path: apps/desktop-src/core-bundle
+
+      - name: Fetch SNI Spoofing core
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: native-windows-snispoof-x64
           path: apps/desktop-src/core-bundle
 
       - name: Fetch Towix pre-bootstrap cache

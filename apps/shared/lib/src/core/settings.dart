@@ -309,6 +309,49 @@ class CoreSettings {
   /// Selected CDN fronting sets for Astral Core
   List<String> astralCdnSets = <String>['cloudflare', 'fastly', 'cloudfront'];
 
+  // --- SNI Spoofing (packet-level fake TLS ClientHello injection & Xray chaining) ----------
+  /// Operation mode: 'proxy' (SNI Spoof Proxy) | 'xray' (All-in-One SNI + Xray chaining).
+  String sniSpoofMode = 'proxy';
+
+  /// Spoofed TLS ClientHello SNI hostname (e.g. 'security.vercel.com').
+  String sniSpoofFakeSni = 'security.vercel.com';
+
+  /// Upstream target IP:port for the SNI Spoofing proxy listener.
+  String sniSpoofTarget = '172.67.139.236:443';
+
+  /// Local TCP listen port for the SNI Spoofing engine.
+  int sniSpoofListenPort = 40443;
+
+  /// Optional VLESS/VMess/Trojan URI chained through the local SNI Spoofing listener.
+  String sniSpoofXrayUri = '';
+
+  /// Auto-pick a clean fake SNI from Mirror / Built-in SNI pool on connect.
+  bool sniSpoofAutoSelectSni = false;
+
+  /// Upstream TCP connect timeout in seconds (default 5).
+  int sniSpoofConnTimeoutSec = 5;
+
+  /// Fake ClientHello ACK handshake timeout in seconds (default 2).
+  int sniSpoofHandshakeTimeoutSec = 2;
+
+  /// TCP keepalive idle time in seconds (default 11).
+  int sniSpoofKeepaliveTimeSec = 11;
+
+  /// TCP keepalive probe interval in seconds (default 2).
+  int sniSpoofKeepaliveIntervalSec = 2;
+
+  /// Relay buffer size in KB (default 8).
+  int sniSpoofBufferSize = 8;
+
+  /// Per-connection idle timeout in seconds (0 = disabled).
+  int sniSpoofIdleTimeoutSec = 0;
+
+  /// Graceful shutdown drain timeout in seconds (0 = immediate).
+  int sniSpoofGracefulShutdownSec = 0;
+
+  /// Optional custom newline-separated SNI scan candidates (empty = Mirror + Built-in pool).
+  String sniSpoofCustomScanList = '';
+
 
   String dns = '';
   String peer = '';
@@ -564,12 +607,13 @@ class CoreSettings {
 
   bool get xrayOnly => protocol == 'xray';
   bool get astralOnly => protocol == 'astral';
+  bool get sniSpoofOnly => protocol == 'snispoof';
 
   /// Goes out directly, with an engine of its own on the SOCKS5 port (Bypass / Veylo).
   bool get directOnly => bypassOnly || veyloOnly;
 
   /// Routes that manage their own dedicated engine rather than the standard direct edge tunnel.
-  bool get noTunnel => torOnly || towixOnly || bypassOnly || veyloOnly || foxOnly || dnsOnly || xrayOnly;
+  bool get noTunnel => torOnly || towixOnly || bypassOnly || veyloOnly || foxOnly || dnsOnly || xrayOnly || sniSpoofOnly;
 
   /// Tor's exit choice is in play for this configuration.
   bool get usesTorExit => torOnly || towixOnly || chain == 'tor';
@@ -788,6 +832,20 @@ class CoreSettings {
         'astralNoize': astralNoize,
         'astralIp': astralIp,
         'astralCoreMode': astralCoreMode,
+        'sniSpoofMode': sniSpoofMode,
+        'sniSpoofFakeSni': sniSpoofFakeSni,
+        'sniSpoofTarget': sniSpoofTarget,
+        'sniSpoofListenPort': sniSpoofListenPort,
+        'sniSpoofXrayUri': sniSpoofXrayUri,
+        'sniSpoofAutoSelectSni': sniSpoofAutoSelectSni,
+        'sniSpoofConnTimeoutSec': sniSpoofConnTimeoutSec,
+        'sniSpoofHandshakeTimeoutSec': sniSpoofHandshakeTimeoutSec,
+        'sniSpoofKeepaliveTimeSec': sniSpoofKeepaliveTimeSec,
+        'sniSpoofKeepaliveIntervalSec': sniSpoofKeepaliveIntervalSec,
+        'sniSpoofBufferSize': sniSpoofBufferSize,
+        'sniSpoofIdleTimeoutSec': sniSpoofIdleTimeoutSec,
+        'sniSpoofGracefulShutdownSec': sniSpoofGracefulShutdownSec,
+        'sniSpoofCustomScanList': sniSpoofCustomScanList,
         'astralRegion': astralRegion,
         'astralCoreTransport': astralCoreTransport,
         'astralCdnSets': astralCdnSets,
@@ -1027,6 +1085,28 @@ class CoreSettings {
     s.astralScan = str('astralScan', s.astralScan, Choices.scans);
     s.astralNoize = str('astralNoize', s.astralNoize, Choices.noizes);
     s.astralIp = str('astralIp', s.astralIp, Choices.ips);
+    s.sniSpoofMode = str('sniSpoofMode', s.sniSpoofMode, Choices.sniSpoofModes);
+    final rawSpoofSni = j['sniSpoofFakeSni'];
+    if (rawSpoofSni is String && rawSpoofSni.trim().isNotEmpty) {
+      s.sniSpoofFakeSni = rawSpoofSni.trim();
+    }
+    final rawSpoofTarget = j['sniSpoofTarget'];
+    if (rawSpoofTarget is String && rawSpoofTarget.trim().isNotEmpty) {
+      s.sniSpoofTarget = rawSpoofTarget.trim();
+    }
+    s.sniSpoofListenPort = port('sniSpoofListenPort', s.sniSpoofListenPort);
+    final rawSpoofXray = j['sniSpoofXrayUri'];
+    if (rawSpoofXray is String) s.sniSpoofXrayUri = rawSpoofXray.trim();
+    s.sniSpoofAutoSelectSni = flag('sniSpoofAutoSelectSni', s.sniSpoofAutoSelectSni);
+    s.sniSpoofConnTimeoutSec = bound('sniSpoofConnTimeoutSec', s.sniSpoofConnTimeoutSec, 1, 60);
+    s.sniSpoofHandshakeTimeoutSec = bound('sniSpoofHandshakeTimeoutSec', s.sniSpoofHandshakeTimeoutSec, 1, 30);
+    s.sniSpoofKeepaliveTimeSec = bound('sniSpoofKeepaliveTimeSec', s.sniSpoofKeepaliveTimeSec, 1, 120);
+    s.sniSpoofKeepaliveIntervalSec = bound('sniSpoofKeepaliveIntervalSec', s.sniSpoofKeepaliveIntervalSec, 1, 60);
+    s.sniSpoofBufferSize = bound('sniSpoofBufferSize', s.sniSpoofBufferSize, 1, 256);
+    s.sniSpoofIdleTimeoutSec = bound('sniSpoofIdleTimeoutSec', s.sniSpoofIdleTimeoutSec, 0, 3600);
+    s.sniSpoofGracefulShutdownSec = bound('sniSpoofGracefulShutdownSec', s.sniSpoofGracefulShutdownSec, 0, 60);
+    final rawSpoofScan = j['sniSpoofCustomScanList'];
+    if (rawSpoofScan is String) s.sniSpoofCustomScanList = rawSpoofScan;
     s.astralCoreMode = str('astralCoreMode', s.astralCoreMode);
     if (s.astralCoreMode == 'off' || s.astralCoreMode.isEmpty) s.astralCoreMode = 'chain';
     if (!const <String>{'chain', 'reverse', 'only', 'off'}.contains(s.astralCoreMode)) s.astralCoreMode = 'chain';
@@ -1314,6 +1394,12 @@ class Choices {
     'towix': 'Towix',
     'xray': 'Xray',
     'astral': 'Astral',
+    'snispoof': 'SNI Spoofing',
+  };
+
+  static const sniSpoofModes = <String, String>{
+    'proxy': 'SNI Proxy',
+    'xray': 'SNI + Xray',
   };
 
   /// `auto`, `fastest` or a lowercase two-letter country code.
@@ -1364,6 +1450,7 @@ class Choices {
     'towix': 'Towix Core full-auto route: disguises traffic as standard HTTPS with warm-cache fast resume, TLS-verified nodes, and 30 top exit countries with exit-node ping testing.',
     'xray': 'Connect with VLESS, VMess, Trojan, Shadowsocks, custom JSON, or subscription links imported via Clipboard, QR Code, File, or URL.',
     'astral': 'Astral Core multi-carrier engine: pair Gool, MIM, WireGuard, or MASQUE with 25+ Astral Core exit countries, TLS fragmentation, and CDN fronting.',
+    'snispoof': 'Packet-level TLS ClientHello SNI spoofing engine with Mirror/Built-in clean SNI pool and optional Xray (VLESS/VMess/Trojan) chaining.',
   };
 
   /// One-line taglines for the route cards on the Connect page.
@@ -1379,6 +1466,7 @@ class Choices {
     'towix': 'Towix Core · warm-cache fast resume + 30 top countries',
     'xray': 'VLESS / VMess / Trojan / SS · Clipboard, QR & Subscriptions',
     'astral': 'Gool · MIM · WireGuard · MASQUE + Astral Core 25+ countries',
+    'snispoof': 'Fake TLS ClientHello SNI injection · Mirror/Built-in SNI pool + Xray chain',
   };
 
   /// HTTP/2 first: it is the default carrier.
@@ -1499,6 +1587,7 @@ class Choices {
         'towix' => 'Towix Core',
         'xray' => 'Xray',
         'astral' => 'Astral Core',
+        'snispoof' => 'SNI Spoofing',
         _ => p,
       };
 }

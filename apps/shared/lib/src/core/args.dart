@@ -1,3 +1,4 @@
+import 'network_config_service.dart';
 import 'settings.dart';
 import 'veylo_engine.dart';
 
@@ -14,6 +15,32 @@ List<String> buildCoreArgs(
   // Fox is a separate Mozilla VPN service with its own account store and API.
   // Its platform backend starts that service; it is not an OryvexCore protocol.
   if (s.foxOnly || s.dnsOnly || s.xrayOnly) return const <String>[];
+  if (s.sniSpoofOnly) {
+    final snap = NetworkConfigService.instance.snapshot;
+    final fakeSni = (s.sniSpoofAutoSelectSni || s.sniSpoofFakeSni.trim().isEmpty)
+        ? (snap.sniSpoofScanSnis.isNotEmpty ? snap.sniSpoofScanSnis.first : snap.sniSpoofDefaultFakeSni)
+        : s.sniSpoofFakeSni.trim();
+    return <String>[
+      '--bind',
+      '127.0.0.1:${s.socksPort}',
+      '--protocol',
+      'masque',
+      '--masque-sni',
+      fakeSni,
+      '--opener',
+      'auto',
+      '--fragment',
+      '--fragment-size',
+      s.fragmentSize.trim().isEmpty ? '8-16' : s.fragmentSize.trim(),
+      '--fragment-delay',
+      s.fragmentDelay.trim().isEmpty ? '2-10' : s.fragmentDelay.trim(),
+      '--stats',
+      '--stats-secs',
+      '2',
+      '--log-level',
+      s.logLevel,
+    ];
+  }
   final host = s.shareLan ? '0.0.0.0' : '127.0.0.1';
   final args = <String>[
     '--config', configPath,

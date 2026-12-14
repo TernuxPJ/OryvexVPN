@@ -7,6 +7,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../core/args.dart';
 import '../core/controller.dart';
+import '../core/network_config_service.dart';
 import '../core/settings.dart';
 import 'theme.dart';
 import 'widgets/brand.dart';
@@ -1041,6 +1042,43 @@ class _RouteAndMode extends StatelessWidget {
           if (s.towixOnly || s.torOnly) ...[
             const SizedBox(height: 18),
             TorExitPicker(controller: c),
+          ],
+          if (s.sniSpoofOnly) ...[
+            const SizedBox(height: 16),
+            Text('SNI Spoofing Mode', style: Ox.body(15, weight: FontWeight.w500)),
+            const SizedBox(height: 10),
+            Segmented(
+              options: Choices.sniSpoofModes,
+              value: s.sniSpoofMode,
+              onChanged: (v) => c.updateSettings((x) => x.sniSpoofMode = v),
+            ),
+            const SizedBox(height: 14),
+            Text('Fake SNI (Mirror + Built-in Pool)', style: Ox.body(15, weight: FontWeight.w500)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _QuickTogglePill(
+                  label: 'Auto SNI',
+                  active: s.sniSpoofAutoSelectSni,
+                  onTap: () => c.updateSettings((x) => x.sniSpoofAutoSelectSni = !x.sniSpoofAutoSelectSni),
+                ),
+                for (final host in NetworkConfigService.instance.snapshot.sniSpoofScanSnis.take(8))
+                  _QuickTogglePill(
+                    label: host,
+                    active: !s.sniSpoofAutoSelectSni && s.sniSpoofFakeSni.trim().toLowerCase() == host,
+                    onTap: () => c.updateSettings((x) {
+                      x.sniSpoofAutoSelectSni = false;
+                      x.sniSpoofFakeSni = host;
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            _Hint(
+              'Target ${s.sniSpoofTarget} · Local 127.0.0.1:${s.sniSpoofListenPort} · Full timing, buffer, target & Xray chain controls in Settings.',
+            ),
           ],
           if (s.towixOnly) ...[
             const SizedBox(height: 14),

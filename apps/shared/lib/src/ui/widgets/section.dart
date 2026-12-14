@@ -316,6 +316,7 @@ const protocolIcons = <String, String>{
   'dns': 'assets/protocols/dns.svg',
   'xray': 'assets/protocols/xray.svg',
   'astral': 'assets/protocols/astral.svg',
+  'snispoof': 'assets/protocols/snispoof.svg',
 };
 
 /// A wrap of single-choice pills bound to a string value, each with an optional icon.
