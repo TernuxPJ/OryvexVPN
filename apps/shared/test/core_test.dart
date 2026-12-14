@@ -719,6 +719,29 @@ void main() {
     expect(NetworkConfigSnapshot.defaults.sniSpoofScanSnis.length, greaterThanOrEqualTo(40));
     expect(NetworkConfigSnapshot.defaults.masqueSniList.length, greaterThanOrEqualTo(15));
     expect(NetworkConfigSnapshot.defaults.masqueOpener, 'auto');
+    expect(routeAbout.containsKey('snispoof'), isTrue);
+    expect(routeAbout['snispoof']!.title, 'SNI Spoofing');
+  });
+
+  test('Android SNI Spoofing buildCoreArgs includes --config, spoofed SNI, fragmentation and stats', () {
+    final s = CoreSettings()
+      ..protocol = 'snispoof'
+      ..sniSpoofAutoSelectSni = false
+      ..sniSpoofFakeSni = 'www.cloudflare.com'
+      ..socksPort = 1808;
+    final args = buildCoreArgs(s, configPath: '/data/oryvexcore.toml', android: true);
+    expect(args, containsAllInOrder(<String>['--config', '/data/oryvexcore.toml']));
+    expect(args, containsAllInOrder(<String>['--bind', '127.0.0.1:1808']));
+    expect(args, containsAllInOrder(<String>['--protocol', 'masque']));
+    expect(args, containsAllInOrder(<String>['--masque-sni', 'www.cloudflare.com']));
+    expect(args, contains('--fragment'));
+    expect(args, containsAllInOrder(<String>['--stats', '--stats-secs', '2']));
+
+    // Auto-select picks from custom list first, then Mirror/Built-in pool
+    s.sniSpoofAutoSelectSni = true;
+    s.sniSpoofCustomScanList = 'cdn.custom.example\nother.example';
+    final autoArgs = buildCoreArgs(s, configPath: '/data/oryvexcore.toml', android: true);
+    expect(autoArgs, containsAllInOrder(<String>['--masque-sni', 'cdn.custom.example']));
   });
 
 }

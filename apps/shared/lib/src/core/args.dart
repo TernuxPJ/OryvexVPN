@@ -17,12 +17,21 @@ List<String> buildCoreArgs(
   if (s.foxOnly || s.dnsOnly || s.xrayOnly) return const <String>[];
   if (s.sniSpoofOnly) {
     final snap = NetworkConfigService.current;
+    final customPool = s.sniSpoofCustomScanList
+        .split(RegExp(r'[\r\n,]+'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty && e.contains('.'))
+        .toList();
+    final pool = <String>[...customPool, ...snap.sniSpoofScanSnis];
     final fakeSni = (s.sniSpoofAutoSelectSni || s.sniSpoofFakeSni.trim().isEmpty)
-        ? (snap.sniSpoofScanSnis.isNotEmpty ? snap.sniSpoofScanSnis.first : snap.sniSpoofDefaultFakeSni)
+        ? (pool.isNotEmpty ? pool.first : snap.sniSpoofDefaultFakeSni)
         : s.sniSpoofFakeSni.trim();
+    final bindHost = s.shareLan ? '0.0.0.0' : '127.0.0.1';
     return <String>[
+      '--config',
+      configPath,
       '--bind',
-      '127.0.0.1:${s.socksPort}',
+      '$bindHost:${s.socksPort}',
       '--protocol',
       'masque',
       '--masque-sni',

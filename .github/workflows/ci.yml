@@ -844,6 +844,11 @@ jobs:
           assert len(net_cfg.get("sni_spoof", {}).get("scan_snis", [])) >= 40, "mirror/network-config.json missing sni_spoof.scan_snis"
           net_dart = Path("apps/shared/lib/src/core/network_config_service.dart").read_text(encoding="utf-8")
           assert "sniSpoofScanSnis" in net_dart and "security.vercel.com" in net_dart, "Missing built-in SNI Spoofing fallback"
+          route_about = Path("apps/shared/lib/src/core/route_about.dart").read_text(encoding="utf-8")
+          assert "'snispoof':" in route_about, "Missing 'snispoof' About entry in route_about.dart"
+          args_dart = Path("apps/shared/lib/src/core/args.dart").read_text(encoding="utf-8")
+          sni_block = args_dart.split("if (s.sniSpoofOnly)", 1)[1].split("final host =", 1)[0]
+          assert "'--config'" in sni_block and "configPath" in sni_block, "Android snispoof args.dart must pass --config configPath"
           print("[OK] All 12 protocol icons, SNI Spoofing core/mirror/built-in & Rust --route-direct verified!")
           PY
       - name: Verify site/gh-pages-src static site build
