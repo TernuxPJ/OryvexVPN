@@ -869,10 +869,21 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         );
 
+        const wildcardPresets = <String>[
+          '*.ir',
+          '*.shaparak.ir',
+          '*.gov.ir',
+          '*.bank*',
+          '*.digikala.com',
+          '*.snapp.ir',
+          '*.local',
+        ];
+        final currentDirectLower = s.parsedRouteDirectEntries.map((e) => e.toLowerCase()).toSet();
+
         final whitelistSection = OxSection(
           title: 'Global Whitelist & Direct Routing (All Connections)',
           icon: Icons.alt_route_rounded,
-          footer: 'Applies across every connection mode (Towix, WG, MASQUE, Gool, Bypass, Fox & Xray). Reconnect to apply changes.',
+          footer: 'Applies across every mode (Towix, WG, MASQUE, Gool, Bypass, Fox, SHARD & Xray). Supports *.domain.com (all subdomains), *keyword*, full:exact.com, pasted URLs & IP/CIDR. Reconnect to apply.',
           children: [
             SwitchRow(
               title: 'Keep Iran domestic traffic direct (.ir & LAN)',
@@ -884,15 +895,52 @@ class _SettingsPageState extends State<SettingsPage> {
               }),
             ),
             FieldRow(
-              label: 'Whitelisted domains & IPs (direct)',
-              hint: 'digikala.com, snapp.ir, 192.168.0.0/16',
+              label: 'Whitelisted domains, wildcards (*.) & IPs (direct)',
+              hint: '*.digikala.com, *.ir, api.*.bank.ir, 192.168.0.0/16',
               value: s.routeDirectList,
               mono: true,
               onChanged: (v) => set((x) => x.routeDirectList = v.trim()),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Quick wildcard presets (tap to toggle — *. matches root & all subdomains):',
+                    style: Ox.body(11.5, color: Ox.secondary),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final preset in wildcardPresets)
+                        ChoiceChip(
+                          label: Text(preset, style: Ox.code(11)),
+                          selected: currentDirectLower.contains(preset.toLowerCase()),
+                          onSelected: (_) {
+                            FocusScope.of(context).unfocus();
+                            set((x) {
+                              final items = List<String>.from(x.parsedRouteDirectEntries);
+                              final idx = items.indexWhere((e) => e.toLowerCase() == preset.toLowerCase());
+                              if (idx >= 0) {
+                                items.removeAt(idx);
+                              } else {
+                                items.add(preset);
+                              }
+                              x.routeDirectList = items.join(', ');
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
             FieldRow(
-              label: 'Blocked domains & IPs (optional)',
-              hint: 'ads.example.com, tracker.example.org',
+              label: 'Blocked domains, wildcards (*.) & IPs (optional)',
+              hint: '*.ads.example.com, *tracker*, 10.10.34.0/24',
               value: s.routeBlockList,
               mono: true,
               onChanged: (v) => set((x) => x.routeBlockList = v.trim()),

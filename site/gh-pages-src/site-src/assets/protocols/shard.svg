@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="ox-shard-bg" x1="4" y1="2" x2="44" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#38BDF8"/>
+      <stop offset="0.52" stop-color="#0284C7"/>
+      <stop offset="1" stop-color="#0C4A6E"/>
+    </linearGradient>
+    <linearGradient id="ox-shard-sheen" x1="24" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="14" fill="url(#ox-shard-bg)"/>
+  <rect width="48" height="48" rx="14" fill="url(#ox-shard-sheen)"/>
+  <rect x="0.75" y="0.75" width="46.5" height="46.5" rx="13.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="1.5"/>
+  <path d="M24 9 L36 22 L24 39 L12 22 Z" fill="#FFFFFF" fill-opacity="0.95"/>
+  <path d="M24 9 L36 22 L24 24 Z" fill="#E0F2FE"/>
+  <path d="M24 24 L36 22 L24 39 Z" fill="#BAE6FD"/>
+</svg>

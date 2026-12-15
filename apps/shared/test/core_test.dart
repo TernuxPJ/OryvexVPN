@@ -151,6 +151,27 @@ void main() {
     expect(args, containsAllInOrder(['--route-block', 'ads.example.com']));
   });
 
+  test('whitelist supports *. subdomain wildcards, mid-wildcards, and pasted URLs across Xray and Windows', () {
+    final s = CoreSettings()
+      ..routeIranDirect = true
+      ..routeDirectList = '*.digikala.com, *.google.*, api-*.bank.ir, https://sub.snapp.ir/ride, 10.20.0.0/16';
+    expect(
+      s.parsedRouteDirectEntries,
+      equals(<String>['*.digikala.com', '*.google.*', 'api-*.bank.ir', 'sub.snapp.ir', '10.20.0.0/16']),
+    );
+    expect(s.windowsProxyOverrides, containsAll(<String>['*.ir', '*.digikala.com', 'digikala.com', '*.google.*', 'api-*.bank.ir', '*.sub.snapp.ir']));
+
+    final rules = XrayEngine.buildCustomXrayRules(s.parsedRouteDirectEntries, 'direct', android: false);
+    final domainRule = rules.firstWhere((r) => r.containsKey('domain'));
+    final ipRule = rules.firstWhere((r) => r.containsKey('ip'));
+    final domains = (domainRule['domain'] as List).cast<String>();
+    expect(domains, contains('domain:digikala.com'));
+    expect(domains, contains('domain:sub.snapp.ir'));
+    expect(domains.any((d) => d.startsWith('regexp:') && d.contains('google')), isTrue);
+    expect(domains.any((d) => d.startsWith('regexp:') && d.contains('bank')), isTrue);
+    expect((ipRule['ip'] as List).cast<String>(), contains('10.20.0.0/16'));
+  });
+
   test('Bypass asks for no tunnel, no scan and no WARP identity', () {
     final s = CoreSettings()..protocol = 'bypass';
     expect(s.bypassOnly, isTrue);

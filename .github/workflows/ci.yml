@@ -926,24 +926,52 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
-      - name: Verify all 12 protocol icons, SNI Spoofing core/mirror/builtin, Zero-Dallas Towix & Rust --route-direct
+      - name: Verify all 13 protocol icons, SHARD engine/mirror/builtin, wildcard whitelist, SNI Spoofing & Rust --route-direct
         run: |
+          node --check scheduler/worker.js
           python3 - <<'PY'
           import json
           from pathlib import Path
-          protos = ["auto", "wg", "masque", "mim", "gool", "bypass", "veylo", "fox", "towix", "xray", "astral", "snispoof"]
-          assert len(protos) == 12
+          protos = ["auto", "wg", "masque", "mim", "gool", "bypass", "veylo", "fox", "towix", "xray", "shard", "astral", "snispoof"]
+          assert len(protos) == 13
+          route_about = Path("apps/shared/lib/src/core/route_about.dart").read_text(encoding="utf-8")
+          settings_dart = Path("apps/shared/lib/src/core/settings.dart").read_text(encoding="utf-8")
           for p in protos:
               app_ic = Path(f"apps/shared/assets/protocols/{p}.svg")
               site_ic = Path(f"site/gh-pages-src/public/assets/protocols/{p}.svg")
               assert app_ic.is_file(), f"Missing app icon {p}.svg"
               assert site_ic.is_file(), f"Missing site icon {p}.svg"
               assert app_ic.read_bytes() == site_ic.read_bytes(), f"Icon byte mismatch for {p}.svg"
+              assert f"'{p}':" in route_about, f"Missing '{p}' About entry in route_about.dart"
+              assert f"'{p}':" in settings_dart, f"Missing '{p}' entry in settings.dart"
           for removed in ("cbypass", "vpngate"):
               assert not Path(f"apps/shared/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in app"
               assert not Path(f"site/gh-pages-src/public/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in site"
+          # Rust --route-direct & wildcard *. glob matcher
           cli_rs = Path("oryvexcore/src/cli.rs").read_text(encoding="utf-8")
           assert "--route-direct" in cli_rs, "Missing --route-direct in cli.rs"
+          routing_rs = Path("oryvexcore/src/routing.rs").read_text(encoding="utf-8")
+          assert "parse_domain_or_glob" in routing_rs and "strip_url_scheme_and_path" in routing_rs, "Missing wildcard/URL matcher in routing.rs"
+          # Xray & SHARD wildcard whitelist + real-test failover + offline builtin assets
+          xray_dart = Path("apps/shared/lib/src/core/xray_engine.dart").read_text(encoding="utf-8")
+          assert "buildCustomXrayRules" in xray_dart and "_globToXrayRegexp" in xray_dart, "Missing wildcard rule compiler in xray_engine.dart"
+          shard_dart = Path("apps/shared/lib/src/core/shard_engine.dart").read_text(encoding="utf-8")
+          for sym in ("buildLiveConfig", "XrayEngine.buildCustomXrayRules", "shardCustomSni", "_recentWinners", "_failedKeys"):
+              assert sym in shard_dart, f"Missing {sym} in shard_engine.dart"
+          for rel in ("mirror/shard-nodes.txt", "mirror/shard-policy.json", "mirror/network-config.json",
+                      "apps/shared/assets/builtin/shard-nodes.txt", "apps/shared/assets/builtin/shard-policy.json",
+                      "apps/shared/assets/builtin/network-config.json"):
+              fp = Path(rel)
+              assert fp.is_file() and fp.stat().st_size > 20, f"Missing or empty {rel}"
+              if rel.endswith(".json"):
+                  json.loads(fp.read_text(encoding="utf-8"))
+          assert "assets/builtin/" in Path("apps/shared/pubspec.yaml").read_text(encoding="utf-8"), "pubspec.yaml missing assets/builtin/"
+          assert Path(".github/workflows/update-shard-pool.yml").is_file(), "Missing update-shard-pool.yml"
+          assert Path("branding/banner.png").is_file(), "Missing branding/banner.png"
+          worker_js = Path("scheduler/worker.js").read_text(encoding="utf-8")
+          for wf in ("update-astral-servers.yml", "update-towix-exits.yml", "sync-network-config.yml", "update-shard-pool.yml", "nightly.yml"):
+              assert wf in worker_js, f"scheduler/worker.js missing {wf}"
+          # SNI Spoofing core/mirror/builtin + Android native
           assert Path("snispoof/core/Cargo.toml").is_file(), "Missing snispoof/core/Cargo.toml"
           assert Path("snispoof/core/config.json").is_file(), "Missing snispoof/core/config.json"
           assert Path("snispoof/core/data/scan-snis.txt").is_file(), "Missing snispoof/core/data/scan-snis.txt"
@@ -951,8 +979,6 @@ jobs:
           assert len(net_cfg.get("sni_spoof", {}).get("scan_snis", [])) >= 40, "mirror/network-config.json missing sni_spoof.scan_snis"
           net_dart = Path("apps/shared/lib/src/core/network_config_service.dart").read_text(encoding="utf-8")
           assert "sniSpoofScanSnis" in net_dart and "security.vercel.com" in net_dart, "Missing built-in SNI Spoofing fallback"
-          route_about = Path("apps/shared/lib/src/core/route_about.dart").read_text(encoding="utf-8")
-          assert "'snispoof':" in route_about, "Missing 'snispoof' About entry in route_about.dart"
           args_dart = Path("apps/shared/lib/src/core/args.dart").read_text(encoding="utf-8")
           assert "'--config'" in args_dart and "configPath" in args_dart, "args.dart must pass --config configPath"
           sni_block = args_dart.split("if (s.sniSpoofOnly)", 1)[1]
@@ -960,7 +986,10 @@ jobs:
           assert "liboryvex_snispoof.so" in Path("apps/android-src/tool/build_android_natives.sh").read_text(encoding="utf-8")
           assert "liboryvex_snispoof.so" in Path("apps/android-src/android/app/src/main/kotlin/com/oryvex/oryvexcore/OryvexVpnService.kt").read_text(encoding="utf-8")
           assert "liboryvex_snispoof.so" in Path(".github/workflows/apps.yml").read_text(encoding="utf-8")
-          print("[OK] All 12 protocol icons, SNI Spoofing core/mirror/built-in & Rust --route-direct verified!")
+          # Zero BoxShadow hygiene across Flutter shared UI
+          for df in Path("apps/shared/lib").rglob("*.dart"):
+              assert "BoxShadow(" not in df.read_text(encoding="utf-8", errors="ignore"), f"BoxShadow found in {df}"
+          print("[OK] All 13 protocol icons, SHARD engine/mirror/builtin, wildcard whitelist, SNI Spoofing & Rust --route-direct verified!")
           PY
       - name: Verify site/gh-pages-src static site build
         working-directory: site/gh-pages-src

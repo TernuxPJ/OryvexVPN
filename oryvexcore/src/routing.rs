@@ -44,6 +44,10 @@ impl Matcher {
             return None;
         }
 
+        // Normalize pasted URLs (http:// or https://) before checking kind:value prefixes.
+        let stripped_url = strip_url_scheme_and_path(entry);
+        let entry = stripped_url.as_deref().unwrap_or(entry);
+
         let (kind, value) = match entry.split_once(':') {
             Some((kind, value)) if !kind.contains('.') && !kind.contains('/') => {
                 (kind.trim().to_lowercase(), value.trim())
@@ -52,7 +56,7 @@ impl Matcher {
         };
 
         match kind.as_str() {
-            "domain" | "suffix" => Some(Matcher::DomainSuffix(normalize_domain(value)?)),
+            "domain" | "suffix" => parse_domain_or_glob(value),
             "full" | "exact" => Some(Matcher::DomainFull(normalize_domain(value)?)),
             "keyword" => {
                 let needle = value.trim().to_lowercase();
@@ -79,7 +83,7 @@ impl Matcher {
                 if let Some(net) = parse_net(value) {
                     return Some(Matcher::Net(net));
                 }
-                normalize_domain(value).map(Matcher::DomainSuffix)
+                parse_domain_or_glob(value)
             }
             _ => None,
         }
@@ -117,6 +121,62 @@ impl Matcher {
             },
         }
     }
+}
+
+fn strip_url_scheme_and_path(entry: &str) -> Option<String> {
+    let lower = entry.to_ascii_lowercase();
+    let rest = if lower.starts_with("https://") {
+        &entry[8..]
+    } else if lower.starts_with("http://") {
+        &entry[7..]
+    } else {
+        return None;
+    };
+    let host_port = rest.split(['/', '?', '#']).next().unwrap_or("").trim();
+    let host = host_port
+        .rsplit_once('@')
+        .map(|(_, h)| h)
+        .unwrap_or(host_port)
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .trim();
+    if host.is_empty() {
+        None
+    } else {
+        Some(host.to_lowercase())
+    }
+}
+
+fn parse_domain_or_glob(value: &str) -> Option<Matcher> {
+    let raw = value.trim().to_lowercase();
+    if raw.is_empty() {
+        return None;
+    }
+    let stripped = raw
+        .trim_start_matches('*')
+        .trim_start_matches('.')
+        .trim_end_matches('.');
+    if stripped.is_empty() {
+        return None;
+    }
+    // Fast path for bare domain or leading *.domain.com / .domain.com
+    if !stripped.contains('*') && !stripped.contains('?') {
+        return Some(Matcher::DomainSuffix(stripped.to_string()));
+    }
+    // Full wildcard glob (e.g. *.google.*, api-*.bank.ir, *shaparak*)
+    let leading_sub = raw.starts_with("*.");
+    let body = if leading_sub { &raw[2..] } else { raw.as_str() };
+    let mut pat = String::from(if leading_sub { r"(?i)(?:^|\.)" } else { "(?i)^" });
+    for ch in body.chars() {
+        match ch {
+            '*' => pat.push_str(".*"),
+            '?' => pat.push('.'),
+            c => pat.push_str(&regex::escape(&c.to_string())),
+        }
+    }
+    pat.push('$');
+    Regex::new(&pat).ok().map(Matcher::DomainRegex)
 }
 
 fn normalize_domain(value: &str) -> Option<String> {
@@ -316,6 +376,23 @@ mod tests {
             set.decide(Host::Ip("1.1.1.1".parse().unwrap()), 443),
             Action::Proxy
         );
+    }
+
+    #[test]
+    fn wildcard_subdomains_globs_and_urls_match_cleanly() {
+        let set = rules(
+            "*.ads.example.com",
+            "*.digikala.com, *.google.*, api-*.bank.ir, https://sub.snapp.ir/ride",
+        );
+        assert_eq!(set.decide(Host::Domain("digikala.com"), 443), Action::Direct);
+        assert_eq!(set.decide(Host::Domain("api.digikala.com"), 443), Action::Direct);
+        assert_eq!(set.decide(Host::Domain("a.b.digikala.com"), 443), Action::Direct);
+        assert_eq!(set.decide(Host::Domain("mail.google.co.uk"), 443), Action::Direct);
+        assert_eq!(set.decide(Host::Domain("google.com"), 443), Action::Direct);
+        assert_eq!(set.decide(Host::Domain("api-v2.bank.ir"), 443), Action::Direct);
+        assert_eq!(set.decide(Host::Domain("sub.snapp.ir"), 443), Action::Direct);
+        assert_eq!(set.decide(Host::Domain("tracker.ads.example.com"), 443), Action::Block);
+        assert_eq!(set.decide(Host::Domain("other.example.org"), 443), Action::Proxy);
     }
 
     #[test]

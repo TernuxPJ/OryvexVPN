@@ -9,6 +9,7 @@ import 'https_client.dart';
 import 'network_config_service.dart';
 import 'repo_fetch.dart';
 import 'settings.dart';
+import 'xray_engine.dart';
 
 /// A parsed SHARD VLESS/Trojan node from the mirrored SHARD pool.
 class ShardNode {
@@ -1183,6 +1184,7 @@ class ShardEngine {
         : node;
     final outbounds = <Map<String, dynamic>>[
       _buildOutbound(effectiveNode, 'proxy', mux: settings.shardMux),
+      <String, dynamic>{'tag': 'direct-plain', 'protocol': 'freedom'},
       <String, dynamic>{'tag': 'blackhole', 'protocol': 'blackhole'},
     ];
 
@@ -1230,7 +1232,6 @@ class ShardEngine {
           },
         },
       });
-      outbounds.add(<String, dynamic>{'tag': 'direct-plain', 'protocol': 'freedom'});
       outbounds.add(<String, dynamic>{
         'tag': 'dns-out',
         'protocol': 'dns',
@@ -1277,6 +1278,25 @@ class ShardEngine {
           'port': '53',
           'outboundTag': 'proxy',
         },
+        if (settings.routeIranDirect) ...<Map<String, dynamic>>[
+          <String, dynamic>{'type': 'field', 'domain': <String>[r'regexp:.*\.ir$'], 'outboundTag': 'direct-plain'},
+          <String, dynamic>{
+            'type': 'field',
+            'ip': <String>[
+              '10.0.0.0/8',
+              '127.0.0.0/8',
+              '169.254.0.0/16',
+              '172.16.0.0/12',
+              '192.168.0.0/16',
+              '::1/128',
+              'fc00::/7',
+              'fe80::/10',
+            ],
+            'outboundTag': 'direct-plain',
+          },
+        ],
+        ...XrayEngine.buildCustomXrayRules(settings.parsedRouteBlockEntries, 'blackhole', android: android),
+        ...XrayEngine.buildCustomXrayRules(settings.parsedRouteDirectEntries, 'direct-plain', android: android),
       ]);
     } else {
       const blockedDomains = <String>[
@@ -1324,11 +1344,14 @@ class ShardEngine {
           'outboundTag': 'proxy',
         },
         <String, dynamic>{'type': 'field', 'port': '53', 'outboundTag': 'dns-out'},
-        <String, dynamic>{
-          'type': 'field',
-          'domain': <String>['domain:ir', 'geosite:category-ir'],
-          'outboundTag': 'direct-plain',
-        },
+        ...XrayEngine.buildCustomXrayRules(settings.parsedRouteBlockEntries, 'blackhole', android: android),
+        ...XrayEngine.buildCustomXrayRules(settings.parsedRouteDirectEntries, 'direct-plain', android: android),
+        if (settings.routeIranDirect)
+          <String, dynamic>{
+            'type': 'field',
+            'domain': <String>['domain:ir', 'geosite:category-ir'],
+            'outboundTag': 'direct-plain',
+          },
         <String, dynamic>{
           'type': 'field',
           'ip': <String>['geoip:ir', 'geoip:private'],

@@ -714,9 +714,17 @@ class CoreSettings {
   static List<String> _splitRouteEntries(String raw) {
     final out = <String>[];
     for (final part in raw.split(RegExp(r'[,;\r\n]+'))) {
-      final cleaned = part.trim();
+      var cleaned = part.trim();
       if (cleaned.isEmpty || cleaned.startsWith('#')) continue;
-      if (!out.contains(cleaned)) out.add(cleaned);
+      // Strip pasted URL schemes/paths (e.g. https://sub.example.com/path -> sub.example.com)
+      final lower = cleaned.toLowerCase();
+      if (lower.startsWith('http://') || lower.startsWith('https://')) {
+        final parsed = Uri.tryParse(cleaned);
+        if (parsed != null && parsed.host.isNotEmpty) {
+          cleaned = parsed.host.toLowerCase();
+        }
+      }
+      if (cleaned.isNotEmpty && !out.contains(cleaned)) out.add(cleaned);
     }
     return out;
   }
@@ -733,20 +741,40 @@ class CoreSettings {
     if (routeIranDirect) out.add('*.ir');
     for (final entry in parsedRouteDirectEntries) {
       var e = entry.trim();
+      var exactOnly = false;
       if (e.contains(':')) {
         final idx = e.indexOf(':');
         final prefix = e.substring(0, idx).toLowerCase();
-        if (prefix == 'domain' || prefix == 'suffix' || prefix == 'full' || prefix == 'exact') {
+        if (prefix == 'domain' || prefix == 'suffix') {
           e = e.substring(idx + 1).trim();
+        } else if (prefix == 'full' || prefix == 'exact') {
+          e = e.substring(idx + 1).trim();
+          exactOnly = true;
+        } else if (prefix == 'keyword') {
+          final kw = e.substring(idx + 1).trim();
+          if (kw.isNotEmpty && !out.contains('*$kw*')) out.add('*$kw*');
+          continue;
         } else {
           continue;
         }
       }
       if (e.isEmpty || e.contains('/')) continue;
-      final clean = e.startsWith('.') ? '*$e' : (e.startsWith('*') ? e : '*.$e');
-      if (!out.contains(clean)) out.add(clean);
-      final bare = e.replaceFirst(RegExp(r'^\*?\.?'), '');
-      if (bare.isNotEmpty && !out.contains(bare)) out.add(bare);
+      if (exactOnly) {
+        final bare = e.replaceFirst(RegExp(r'^\*?\.?'), '');
+        if (bare.isNotEmpty && !out.contains(bare)) out.add(bare);
+        continue;
+      }
+      // Mid/multi-wildcard globs like *.google.* or api-*.example.com are valid in WinINet directly
+      final strippedLeading = e.replaceFirst(RegExp(r'^\*\.?'), '').replaceFirst(RegExp(r'^\.+'), '');
+      if (strippedLeading.contains('*')) {
+        final glob = e.startsWith('.') ? '*$e' : e;
+        if (!out.contains(glob)) out.add(glob);
+        continue;
+      }
+      if (strippedLeading.isEmpty) continue;
+      final wildcard = '*.$strippedLeading';
+      if (!out.contains(wildcard)) out.add(wildcard);
+      if (!out.contains(strippedLeading)) out.add(strippedLeading);
     }
     return out;
   }

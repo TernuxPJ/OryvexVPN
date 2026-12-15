@@ -660,8 +660,44 @@ class XrayEngine {
     }
   }
 
-  /// Generates a complete, valid `xray-core` `config.json` string from [profile] and [settings].
-  static List<Map<String, dynamic>> _buildCustomXrayRules(
+  static const List<String> _privateCidrs = <String>[
+    '10.0.0.0/8',
+    '127.0.0.0/8',
+    '169.254.0.0/16',
+    '172.16.0.0/12',
+    '192.168.0.0/16',
+    '::1/128',
+    'fc00::/7',
+    'fe80::/10',
+  ];
+
+  /// Converts a wildcard domain pattern (e.g. `*.google.*`, `api-*.bank.ir`, `*shaparak*`)
+  /// into an Xray `regexp:` rule. Leading `*.` matches both the root domain and all subdomains.
+  static String _globToXrayRegexp(String glob) {
+    final g = glob.trim().toLowerCase();
+    final startsWithSubdomainWildcard = g.startsWith('*.');
+    final body = startsWithSubdomainWildcard ? g.substring(2) : g;
+    final buf = StringBuffer(startsWithSubdomainWildcard ? r'(?:^|\.)' : '^');
+    for (var i = 0; i < body.length; i++) {
+      final ch = body[i];
+      if (ch == '*') {
+        buf.write('.*');
+      } else if (ch == '?') {
+        buf.write('.');
+      } else if (r'.+^${}()|[]'.contains(ch) || ch == r'\') {
+        buf.write(r'\');
+        buf.write(ch);
+      } else {
+        buf.write(ch);
+      }
+    }
+    buf.write(r'$');
+    return 'regexp:${buf.toString()}';
+  }
+
+  /// Compiles user whitelist/blocklist entries (including `*.domain.com` and `*` globs)
+  /// into Xray routing rule maps for both Xray and SHARD engines.
+  static List<Map<String, dynamic>> buildCustomXrayRules(
     List<String> entries,
     String outboundTag, {
     required bool android,
@@ -670,24 +706,52 @@ class XrayEngine {
     final ips = <String>[];
     final ipLike = RegExp(r'^[0-9a-fA-F:.]+(/[0-9]+)?$');
     for (final raw in entries) {
-      final e = raw.trim();
+      var e = raw.trim();
       if (e.isEmpty) continue;
-      if (android && (e.startsWith('geosite:') || e.startsWith('geoip:'))) continue;
-      if (e.startsWith('ip:') || e.startsWith('cidr:')) {
+      final lower = e.toLowerCase();
+      if (lower == 'private' || lower == 'geoip:private') {
+        for (final cidr in _privateCidrs) {
+          if (!ips.contains(cidr)) ips.add(cidr);
+        }
+        continue;
+      }
+      if (lower == 'ir' || lower == '*.ir' || lower == '.ir') {
+        if (!domains.contains(r'regexp:.*\.ir$')) domains.add(r'regexp:.*\.ir$');
+        continue;
+      }
+      if (android && (lower.startsWith('geosite:') || lower.startsWith('geoip:'))) continue;
+      if (lower.startsWith('ip:') || lower.startsWith('cidr:')) {
         final v = e.substring(e.indexOf(':') + 1).trim();
         if (v.isNotEmpty) ips.add(v);
       } else if (ipLike.hasMatch(e) && (e.contains('.') || e.contains(':'))) {
         ips.add(e);
-      } else if (e.startsWith('domain:') ||
-          e.startsWith('full:') ||
-          e.startsWith('regexp:') ||
-          e.startsWith('geosite:')) {
+      } else if (lower.startsWith('domain:') || lower.startsWith('suffix:')) {
+        final v = e.substring(e.indexOf(':') + 1).trim().replaceFirst(RegExp(r'^\*\.?'), '').replaceFirst(RegExp(r'^\.+'), '');
+        if (v.isNotEmpty) domains.add(v.contains('*') ? _globToXrayRegexp(v) : 'domain:$v');
+      } else if (lower.startsWith('full:') || lower.startsWith('exact:')) {
+        final v = e.substring(e.indexOf(':') + 1).trim().replaceFirst(RegExp(r'^\*\.?'), '').replaceFirst(RegExp(r'^\.+'), '');
+        if (v.isNotEmpty) domains.add('full:$v');
+      } else if (lower.startsWith('regexp:') || lower.startsWith('regex:')) {
+        final v = e.substring(e.indexOf(':') + 1).trim();
+        if (v.isNotEmpty) domains.add('regexp:$v');
+      } else if (lower.startsWith('geosite:')) {
         domains.add(e);
-      } else if (e.startsWith('keyword:')) {
-        domains.add(e.substring('keyword:'.length).trim());
+      } else if (lower.startsWith('geoip:')) {
+        ips.add(e);
+      } else if (lower.startsWith('keyword:')) {
+        final v = e.substring(e.indexOf(':') + 1).trim();
+        if (v.isNotEmpty) domains.add(v);
       } else {
-        final clean = e.replaceFirst(RegExp(r'^\*?\.?'), '');
-        if (clean.isNotEmpty) domains.add('domain:$clean');
+        // Bare domain or wildcard:
+        //   *.example.com / .example.com / example.com -> domain:example.com (root + all subdomains)
+        //   *.google.* / api-*.bank.ir / *shaparak*    -> regexp:...
+        final stripped = e.replaceFirst(RegExp(r'^\*\.?'), '').replaceFirst(RegExp(r'^\.+'), '').replaceFirst(RegExp(r'\.+$'), '');
+        if (stripped.isEmpty) continue;
+        if (stripped.contains('*') || stripped.contains('?')) {
+          domains.add(_globToXrayRegexp(e));
+        } else {
+          domains.add('domain:${stripped.toLowerCase()}');
+        }
       }
     }
     return <Map<String, dynamic>>[
@@ -778,8 +842,8 @@ class XrayEngine {
           'outboundTag': 'direct',
         },
       ],
-      ..._buildCustomXrayRules(settings.parsedRouteDirectEntries, 'direct', android: android),
-      ..._buildCustomXrayRules(settings.parsedRouteBlockEntries, 'block', android: android),
+      ...buildCustomXrayRules(settings.parsedRouteDirectEntries, 'direct', android: android),
+      ...buildCustomXrayRules(settings.parsedRouteBlockEntries, 'block', android: android),
     ];
 
     final config = <String, dynamic>{
