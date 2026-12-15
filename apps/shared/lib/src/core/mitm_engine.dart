@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-import 'https_fetch.dart';
+import 'https_client.dart';
 import 'repo_fetch.dart';
 import 'settings.dart';
 import 'xray_engine.dart';

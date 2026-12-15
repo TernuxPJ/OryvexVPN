@@ -247,8 +247,8 @@ void main() {
       ..mitmDohUrl = 'https://8.8.8.8/dns-query'
       ..mitmGoogleIp = '142.250.180.14'
       ..mitmAdBlock = true
-      ..routeDirectEntries = '*.bankmellat.ir\nhttps://example.ir/login'
-      ..routeBlockEntries = '*.tracker.test';
+      ..routeDirectList = '*.bankmellat.ir\nhttps://example.ir/login'
+      ..routeBlockList = '*.tracker.test';
 
     final raw = MitmEngine.buildLiveConfig(
       s,
