@@ -1,6 +1,11 @@
 // OryvexVPN 6-Hour Cloudflare Cron Scheduler Worker (oryvex-scheduler)
-// Dispatches all OryvexVPN auto-update workflows every 6 hours (0 */6 * * *)
-// and exposes an authenticated HTTP endpoint for manual runs & status checks.
+// Dispatches all OryvexVPN auto-update workflows every 6 hours (0 */6 * * *):
+//   - update-astral-servers.yml
+//   - update-towix-exits.yml
+//   - sync-network-config.yml (mirror + built-in network-config.json)
+//   - update-shard-pool.yml   (22 sources + 50 CF edges + mirror + built-in shard-nodes.txt & shard-policy.json)
+//   - nightly.yml             (live endpoint & mirror health checks)
+// Exposes /health and authenticated /run (or /run?workflow=<name>) endpoints.
 
 const WORKFLOWS = [
   "update-astral-servers.yml",
@@ -10,7 +15,43 @@ const WORKFLOWS = [
   "nightly.yml",
 ];
 
-async function dispatchAll(env, triggerSource) {
+async function dispatchOne(owner, repo, ref, token, wf) {
+  const url = `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${wf}/dispatches`;
+  let lastStatus = 0;
+  let lastError = "";
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Accept": "application/vnd.github+json",
+          "Authorization": `Bearer ${token}`,
+          "User-Agent": "OryvexVPN-Scheduler-Worker/2.0",
+          "X-GitHub-Api-Version": "2022-11-28",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ ref }),
+      });
+      lastStatus = resp.status;
+      if (resp.status === 204 || resp.ok) {
+        return { workflow: wf, ok: true, status: resp.status, attempt };
+      }
+      if (resp.status < 500) {
+        return { workflow: wf, ok: false, status: resp.status, attempt };
+      }
+    } catch (err) {
+      lastError = String(err);
+    }
+  }
+  return {
+    workflow: wf,
+    ok: false,
+    status: lastStatus,
+    ...(lastError ? { error: lastError } : {}),
+  };
+}
+
+async function dispatchAll(env, triggerSource, onlyWorkflow = "") {
   const owner = (env.GITHUB_OWNER || "TernuxPJ").trim();
   const repo = (env.GITHUB_REPO || "OryvexVPN").trim();
   const ref = (env.GITHUB_BRANCH || "main").trim();
@@ -25,34 +66,13 @@ async function dispatchAll(env, triggerSource) {
     };
   }
 
+  const targets = onlyWorkflow && WORKFLOWS.includes(onlyWorkflow)
+    ? [onlyWorkflow]
+    : WORKFLOWS;
+
   const results = [];
-  for (const wf of WORKFLOWS) {
-    const url = `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${wf}/dispatches`;
-    try {
-      const resp = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Accept": "application/vnd.github+json",
-          "Authorization": `Bearer ${token}`,
-          "User-Agent": "OryvexVPN-Scheduler-Worker/1.0",
-          "X-GitHub-Api-Version": "2022-11-28",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ ref }),
-      });
-      results.push({
-        workflow: wf,
-        ok: resp.status === 204 || resp.ok,
-        status: resp.status,
-      });
-    } catch (err) {
-      results.push({
-        workflow: wf,
-        ok: false,
-        status: 0,
-        error: String(err),
-      });
-    }
+  for (const wf of targets) {
+    results.push(await dispatchOne(owner, repo, ref, token, wf));
   }
 
   const allOk = results.every((r) => r.ok);
@@ -81,6 +101,7 @@ export default {
       return new Response(
         JSON.stringify({
           service: "oryvex-scheduler",
+          version: "2.0",
           schedule: "0 */6 * * * (every 6 hours)",
           workflows: WORKFLOWS,
           configured: Boolean((env.GITHUB_TOKEN || "").trim()),
@@ -101,7 +122,8 @@ export default {
           headers: { "Content-Type": "application/json; charset=utf-8" },
         });
       }
-      const report = await dispatchAll(env, `http:${request.method}`);
+      const onlyWf = (url.searchParams.get("workflow") || "").trim();
+      const report = await dispatchAll(env, `http:${request.method}`, onlyWf);
       return new Response(JSON.stringify(report, null, 2), {
         status: report.ok ? 200 : 502,
         headers: { "Content-Type": "application/json; charset=utf-8" },

@@ -8,6 +8,10 @@ name: update-shard-pool
 # and TernuxPJ/OryvexVirtualVP (public mirror).
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/update-shard-pool.yml"
   schedule:
     - cron: "30 */6 * * *"
   workflow_dispatch:
@@ -21,7 +25,7 @@ concurrency:
 
 jobs:
   sync-shard-pool:
-    name: Fetch, Probe & Mirror SHARD Pool + 30 Cloudflare Edges
+    name: Fetch, Probe & Mirror SHARD Pool + 50 Cloudflare Edges
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -66,26 +70,63 @@ jobs:
 
           # Curated multi-subnet Cloudflare Anycast Edge IP pool (12+ distinct CIDRs)
           CURATED_CF_EDGES = [
-              # 104.16.x / 104.17.x / 104.18.x / 104.21.x / 104.24.x / 104.26.x
-              "104.16.132.229", "104.16.133.229", "104.16.51.111", "104.16.53.111",
-              "104.17.147.22",  "104.17.148.22",  "104.18.2.161",  "104.18.3.161",
-              "104.18.32.7",    "104.18.33.7",    "104.21.70.21",  "104.21.33.59",
-              "104.21.16.1",    "104.21.48.1",    "104.24.10.1",   "104.26.10.228",
-              # 172.64.x / 172.67.x
-              "172.64.155.209", "172.64.146.1",   "172.64.150.1",  "172.67.141.182",
-              "172.67.217.240", "172.67.160.1",   "172.67.182.1",  "172.67.200.1",
-              # 188.114.96-99.x (high-reachability European/MENA Cloudflare Anycast)
-              "188.114.96.1",   "188.114.96.3",   "188.114.97.0",  "188.114.97.6",
-              "188.114.98.1",   "188.114.98.7",   "188.114.99.1",  "188.114.99.7",
-              # 162.159.x / 141.101.x / 198.41.x
-              "162.159.192.1",  "162.159.195.1",  "141.101.120.15", "198.41.192.7",
+              "104.16.132.229",
+              "104.16.133.229",
+              "104.16.51.111",
+              "104.16.53.111",
+              "104.17.147.22",
+              "104.17.148.22",
+              "104.17.24.14",
+              "104.17.25.14",
+              "104.18.2.161",
+              "104.18.3.161",
+              "104.18.32.7",
+              "104.18.33.7",
+              "104.19.192.29",
+              "104.19.193.29",
+              "104.20.16.1",
+              "104.20.48.1",
+              "104.21.70.21",
+              "104.21.33.59",
+              "104.21.16.1",
+              "104.21.48.1",
+              "104.22.10.1",
+              "104.24.10.1",
+              "104.25.10.1",
+              "104.26.10.228",
+              "104.26.11.228",
+              "104.27.192.1",
+              "172.64.155.209",
+              "172.64.146.1",
+              "172.64.150.1",
+              "172.64.32.1",
+              "172.65.32.1",
+              "172.66.40.1",
+              "172.67.141.182",
+              "172.67.217.240",
+              "172.67.160.1",
+              "172.67.182.1",
+              "172.67.200.1",
+              "188.114.96.1",
+              "188.114.96.3",
+              "188.114.97.0",
+              "188.114.97.6",
+              "188.114.98.1",
+              "188.114.98.7",
+              "188.114.99.1",
+              "188.114.99.7",
+              "162.159.192.1",
+              "162.159.195.1",
+              "141.101.120.15",
+              "198.41.192.7",
+              "108.162.198.1",
           ]
 
           CDN_PORTS = {80, 8080, 8880, 2052, 2082, 2086, 2095, 443, 2053, 2083, 2087, 2096, 8443}
           VALID_NETWORKS = {"ws", "httpupgrade", "xhttp", "splithttp", "grpc", "h2", "http", "tcp"}
           MAX_NODES = 800
           MIN_HEALTHY_NODES = 200
-          TARGET_EDGES = 30
+          TARGET_EDGES = 50
 
           def fetch_text(url: str, timeout: int = 25) -> str:
               req = urllib.request.Request(url, headers={"User-Agent": "OryvexVPN-Shard-Sync/4.0"})
@@ -333,6 +374,14 @@ jobs:
               "edge_latencies_ms": edge_latencies,
               "sources": sources_used,
               "source_counts": source_counts,
+              "defaults": {
+                  "race_width": 24,
+                  "max_slices": 3,
+                  "probe_timeout_ms": 3000,
+                  "race_budget_ms": 4500,
+                  "tls_fragment": "tlshello",
+                  "mux_xudp": True,
+              },
           }
           policy_path = Path("mirror/shard-policy.json")
           policy_path.write_text(json.dumps(policy_out, indent=2) + "\n", encoding="utf-8")
@@ -369,7 +418,7 @@ jobs:
             apps/shared/assets/builtin/shard-policy.json \
             apps/shared/assets/builtin/network-config.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore(shard): update mirrored SHARD pool, 30 edges & built-in snapshot [skip ci]"
+            git commit -m "chore(shard): update mirrored SHARD pool, 50 edges & built-in snapshot [skip ci]"
             for attempt in 1 2 3 4; do
               if git push origin HEAD:main; then
                 break
@@ -409,7 +458,7 @@ jobs:
             exit 0
           fi
           git add mirror/shard-nodes.txt mirror/shard-policy.json
-          git commit -m "chore(shard): sync SHARD node pool & 30 verified Cloudflare edges"
+          git commit -m "chore(shard): sync SHARD node pool & 50 verified Cloudflare edges"
           for attempt in 1 2 3 4; do
             if git push origin main; then
               break

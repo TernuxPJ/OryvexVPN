@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: sync-network-config
@@ -31,7 +31,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 1
-          persist-credentials: false
 
       - name: Validate mirror/network-config.json schema & live-probe SNI pool
         run: |
@@ -87,6 +86,31 @@ jobs:
           assert ok_count >= 3, f"Too few reachable SNIs ({ok_count}/{len(sni_list)})"
           print(f"Schema OK; {ok_count}/{len(sni_list)} MASQUE SNIs reachable over TLS 443.")
           PY
+
+      - name: Sync built-in apps/shared/assets/builtin/network-config.json
+        run: |
+          set -euo pipefail
+          mkdir -p apps/shared/assets/builtin
+          cp -f mirror/network-config.json apps/shared/assets/builtin/network-config.json
+          git config user.name "oryvexofficial"
+          git config user.email "oryvex_official@proton.me"
+          git add apps/shared/assets/builtin/network-config.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(mirror): sync built-in network-config.json snapshot [skip ci]"
+            for attempt in 1 2 3 4; do
+              if git push origin HEAD:main; then
+                break
+              fi
+              if [ "$attempt" -eq 4 ]; then
+                echo "::error::Failed to push built-in network-config.json after 4 attempts"
+                exit 1
+              fi
+              git fetch origin main --depth=20
+              git rebase -X theirs origin/main
+            done
+          else
+            echo "Built-in network-config.json is already up to date."
+          fi
 
       - name: Mirror network-config.json to TernuxPJ/OryvexVirtualVP
         env:
