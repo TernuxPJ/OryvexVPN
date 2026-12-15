@@ -61,6 +61,51 @@ List<String> buildCoreArgs(
     if (dohUrls.isNotEmpty) {
       args.addAll(['--bypass-doh-urls', dohUrls]);
     }
+    final strat = s.bypassStrategy.trim();
+    if (strat.isNotEmpty) {
+      args.addAll(['--bypass-strategy', strat]);
+    }
+    if (s.bypassDnsStrict) {
+      args.add('--bypass-dns-strict');
+    }
+    final decoys = s.bypassDecoyNames.trim();
+    if (decoys.isNotEmpty) {
+      args.addAll(['--bypass-decoy-names', decoys]);
+    }
+    final blockIps = s.bypassBlockIps.trim();
+    if (blockIps.isNotEmpty) {
+      args.addAll(['--bypass-block-ips', blockIps]);
+    }
+    final fakeNetParts = <String>{
+      if (android) '198.18.0.0/15',
+      ...s.bypassFakeNets.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty),
+    }.toList();
+    if (fakeNetParts.isNotEmpty) {
+      args.addAll(['--bypass-fake-nets', fakeNetParts.join(',')]);
+    }
+    final watchDomains = s.bypassWatchDomains.trim();
+    if (watchDomains.isNotEmpty) {
+      args.addAll(['--bypass-watch', watchDomains]);
+    }
+    if (s.bypassHttpOpen) {
+      args.add('--bypass-http-open');
+    }
+    final upstream = s.bypassUpstreamProxy.trim();
+    if (upstream.isNotEmpty) {
+      args.addAll(['--bypass-upstream', upstream]);
+    }
+    final fallback = s.bypassFallbackProxy.trim();
+    if (fallback.isNotEmpty) {
+      args.addAll(['--bypass-fallback', fallback]);
+    }
+    final allowDomains = s.bypassAllowDomains.trim();
+    if (allowDomains.isNotEmpty) {
+      args.addAll(['--bypass-allow', allowDomains]);
+    }
+    final extraArgs = s.bypassExtraArgs.trim();
+    if (extraArgs.isNotEmpty) {
+      args.addAll(['--bypass-args', extraArgs]);
+    }
   } else if (s.veyloOnly) {
     // Veylo: serverless local shield combining DPI desync, encrypted DNS (DoH/DoT/ODoH/DNSCrypt),
     // curated Pi-hole style blocklists, live monitoring, and per-app firewall rules.
@@ -90,6 +135,9 @@ List<String> buildCoreArgs(
     final veyloDoh = VeyloCatalog.resolveEffectiveDohUrls(s);
     if (veyloDoh.isNotEmpty) {
       args.addAll(['--bypass-doh-urls', veyloDoh]);
+    }
+    if (android) {
+      args.addAll(['--bypass-fake-nets', '198.18.0.0/15']);
     }
   } else if (s.towixOnly) {
     // Towix Core: full-auto obfuscated engine with warm-cache fast resume.

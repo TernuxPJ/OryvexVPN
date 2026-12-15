@@ -377,7 +377,7 @@ mod tests {
         std::fs::write(&path, "this is not = valid toml [[[").expect("write");
 
         let outcome = load(path_str);
-        assert!(outcome.is_err(), "a corrupt config must be an error");
+        assert!(matches!(outcome, Ok(None)), "a corrupt config must be quarantined and return Ok(None) to self-heal");
         assert!(
             !path.exists(),
             "the corrupt file should have been moved aside"
