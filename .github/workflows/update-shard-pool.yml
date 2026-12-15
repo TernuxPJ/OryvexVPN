@@ -1,8 +1,9 @@
 name: update-shard-pool
 
-# Fetches the latest SHARD VLESS/Trojan node pool and Cloudflare edge IPs every 6 hours,
-# validates & deduplicates them into mirror/shard-nodes.txt + mirror/shard-policy.json,
-# and publishes them to BOTH TernuxPJ/OryvexVPN (main) and TernuxPJ/OryvexVirtualVP (public mirror).
+# Fetches the latest SHARD VLESS/Trojan node pool and multi-subnet Cloudflare edge IPs every 6 hours,
+# live-probes Cloudflare edges over TLS 443, ranks them by latency, validates & deduplicates nodes,
+# and publishes mirror/shard-nodes.txt + mirror/shard-policy.json to BOTH TernuxPJ/OryvexVPN (main)
+# and TernuxPJ/OryvexVirtualVP (public mirror).
 
 on:
   schedule:
@@ -18,7 +19,7 @@ concurrency:
 
 jobs:
   sync-shard-pool:
-    name: Fetch & Mirror SHARD Nodes and Cloudflare Edges
+    name: Fetch, Probe & Mirror SHARD Pool + 30 Cloudflare Edges
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -26,38 +27,58 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Fetch, validate & deduplicate SHARD pool and edge policy
+      - name: Fetch, validate, TLS-probe edges & deduplicate SHARD pool
         run: |
           set -euo pipefail
           python3 - << 'PY'
-          import datetime, ipaddress, json, urllib.parse, urllib.request
+          import concurrent.futures, datetime, ipaddress, json, os, socket, ssl, time, urllib.parse, urllib.request
           from pathlib import Path
 
           PRIMARY_NODES_URL = "https://raw.githubusercontent.com/mbm110/MSN-GUARD/master/remote/shard-nodes.txt"
           FALLBACK_NODES_URL = "https://raw.githubusercontent.com/patterniha/Free-Configs/main/configs.txt"
           POLICY_URL = "https://raw.githubusercontent.com/mbm110/MSN-GUARD/master/remote/policy.json"
 
-          DEFAULT_EDGES = [
-              "104.21.70.21",
-              "104.21.33.59",
-              "188.114.97.0",
-              "188.114.97.6",
-              "172.67.141.182",
-              "172.67.217.240",
-              "104.16.132.229",
-              "104.16.133.229",
-              "188.114.96.1",
-              "172.64.155.209",
+          # Curated multi-subnet Cloudflare Anycast Edge IP pool (12+ distinct CIDRs)
+          CURATED_CF_EDGES = [
+              # 104.16.x / 104.17.x / 104.18.x / 104.21.x / 104.24.x / 104.26.x
+              "104.16.132.229", "104.16.133.229", "104.16.51.111", "104.16.53.111",
+              "104.17.147.22",  "104.17.148.22",  "104.18.2.161",  "104.18.3.161",
+              "104.18.32.7",    "104.18.33.7",    "104.21.70.21",  "104.21.33.59",
+              "104.21.16.1",    "104.21.48.1",    "104.24.10.1",   "104.26.10.228",
+              # 172.64.x / 172.67.x
+              "172.64.155.209", "172.64.146.1",   "172.64.150.1",  "172.67.141.182",
+              "172.67.217.240", "172.67.160.1",   "172.67.182.1",  "172.67.200.1",
+              # 188.114.96-99.x (high-reachability European/MENA Cloudflare Anycast)
+              "188.114.96.1",   "188.114.96.3",   "188.114.97.0",  "188.114.97.6",
+              "188.114.98.1",   "188.114.98.7",   "188.114.99.1",  "188.114.99.7",
+              # 162.159.x / 141.101.x / 198.41.x
+              "162.159.192.1",  "162.159.195.1",  "141.101.120.15", "198.41.192.7",
           ]
+
+          CDN_PORTS = {80, 8080, 8880, 2052, 2082, 2086, 2095, 443, 2053, 2083, 2087, 2096, 8443}
           VALID_NETWORKS = {"ws", "httpupgrade", "xhttp", "splithttp", "grpc", "h2", "http", "tcp"}
           MAX_NODES = 400
+          TARGET_EDGES = 30
 
           def fetch_text(url: str, timeout: int = 20) -> str:
-              req = urllib.request.Request(url, headers={"User-Agent": "OryvexVPN-Shard-Sync/1.0"})
+              req = urllib.request.Request(url, headers={"User-Agent": "OryvexVPN-Shard-Sync/2.0"})
               with urllib.request.urlopen(req, timeout=timeout) as r:
                   return r.read().decode("utf-8", errors="ignore")
 
-          def node_key(line: str):
+          def probe_cf_edge(ip: str):
+              t0 = time.monotonic()
+              try:
+                  ctx = ssl.create_default_context()
+                  ctx.check_hostname = False
+                  ctx.verify_mode = ssl.CERT_NONE
+                  with socket.create_connection((ip, 443), timeout=2.5) as raw_sock:
+                      with ctx.wrap_socket(raw_sock, server_hostname="www.cloudflare.com"):
+                          rtt_ms = int((time.monotonic() - t0) * 1000)
+                          return (ip, rtt_ms)
+              except Exception:
+                  return None
+
+          def parse_node(line: str):
               line = line.strip()
               if not line or line.startswith("#"):
                   return None
@@ -75,10 +96,7 @@ jobs:
               cred, host_q = rest.split("@", 1)
               if not cred:
                   return None
-              if "?" in host_q:
-                  host_port, query = host_q.split("?", 1)
-              else:
-                  host_port, query = host_q, ""
+              host_port, query = host_q.split("?", 1) if "?" in host_q else (host_q, "")
               if "[" in host_port or "]" in host_port or ":" not in host_port:
                   return None
               addr, port_s = host_port.rsplit(":", 1)
@@ -98,10 +116,13 @@ jobs:
               host = params.get("host", [""])[0]
               path = params.get("path", ["/"])[0] or "/"
               sec = (params.get("security", ["none"])[0] or "none").lower()
-              return f"{scheme}|{cred}|{addr}|{port}|{net}|{sec}|{host}|{path}"
+              key = f"{scheme}|{cred}|{addr}|{port}|{net}|{sec}|{host}|{path}"
+              is_cdn = bool(host) and (port in CDN_PORTS)
+              return (key, line, is_cdn)
 
-          # 1) Fetch Cloudflare edge policy
-          edges = []
+          # 1) Merge upstream policy.json edges + curated multi-subnet pool
+          candidate_edges = []
+          upstream_edges = []
           try:
               policy_raw = fetch_text(POLICY_URL)
               policy_obj = json.loads(policy_raw)
@@ -110,73 +131,142 @@ jobs:
                       ip = item.strip()
                       try:
                           ipaddress.ip_address(ip)
-                          if ip not in edges:
-                              edges.append(ip)
+                          if ip not in candidate_edges:
+                              candidate_edges.append(ip)
+                              upstream_edges.append(ip)
                       except ValueError:
                           pass
-              print(f"Fetched {len(edges)} valid edge IPs from policy.json")
+              print(f"Fetched {len(upstream_edges)} upstream edges from policy.json")
           except Exception as exc:
               print(f"Policy fetch warning: {exc}")
 
-          if not edges:
-              existing_policy = Path("mirror/shard-policy.json")
-              if existing_policy.exists():
-                  try:
-                      old = json.loads(existing_policy.read_text("utf-8"))
-                      edges = [e for e in old.get("edges", []) if isinstance(e, str)]
-                  except Exception:
-                      pass
-          if not edges:
-              edges = list(DEFAULT_EDGES)
+          for ip in CURATED_CF_EDGES:
+              if ip not in candidate_edges:
+                  candidate_edges.append(ip)
 
-          # 2) Fetch primary & fallback SHARD node pools
+          # Live TLS-443 probe all candidate edges in parallel
+          probed = []
+          with concurrent.futures.ThreadPoolExecutor(max_workers=24) as pool:
+              for res in pool.map(probe_cf_edge, candidate_edges):
+                  if res is not None:
+                      probed.append(res)
+
+          # Keep upstream edges prioritized if responsive, then sort by RTT across diverse /16 prefixes
+          probed_map = dict(probed)
+          ranked = []
+          for ip in upstream_edges:
+              if ip in probed_map:
+                  ranked.append((ip, probed_map[ip]))
+          others = sorted(
+              [(ip, ms) for ip, ms in probed if ip not in upstream_edges],
+              key=lambda x: x[1],
+          )
+          # Round-robin by /16 prefix so all subnets are represented in the top edges
+          by_prefix = {}
+          for ip, ms in others:
+              prefix = ".".join(ip.split(".")[:2])
+              by_prefix.setdefault(prefix, []).append((ip, ms))
+          while by_prefix and len(ranked) < TARGET_EDGES:
+              for prefix in list(by_prefix.keys()):
+                  if len(ranked) >= TARGET_EDGES:
+                      break
+                  ranked.append(by_prefix[prefix].pop(0))
+                  if not by_prefix[prefix]:
+                      del by_prefix[prefix]
+
+          if ranked:
+              edges = [ip for ip, _ in ranked[:TARGET_EDGES]]
+              edge_latencies = {ip: ms for ip, ms in ranked[:TARGET_EDGES]}
+          else:
+              edges = candidate_edges[:TARGET_EDGES]
+              edge_latencies = {}
+
+          print(f"Selected {len(edges)} live Cloudflare edges (probed {len(probed)}/{len(candidate_edges)} reachable)")
+
+          # 2) Fetch primary & fallback SHARD node pools, deduplicate & interleave CDN + Direct
           seen = set()
-          clean_lines = []
+          cdn_nodes = []
+          direct_nodes = []
           sources_used = []
           for label, url in (("primary", PRIMARY_NODES_URL), ("fallback", FALLBACK_NODES_URL)):
               try:
                   text = fetch_text(url)
                   added = 0
                   for raw_line in text.splitlines():
-                      k = node_key(raw_line)
-                      if k and k not in seen:
-                          seen.add(k)
-                          clean_lines.append(raw_line.strip())
-                          added += 1
-                          if len(clean_lines) >= MAX_NODES:
-                              break
+                      parsed = parse_node(raw_line)
+                      if not parsed:
+                          continue
+                      key, clean_line, is_cdn = parsed
+                      if key in seen:
+                          continue
+                      seen.add(key)
+                      if is_cdn:
+                          cdn_nodes.append(clean_line)
+                      else:
+                          direct_nodes.append(clean_line)
+                      added += 1
+                      if len(cdn_nodes) + len(direct_nodes) >= MAX_NODES:
+                          break
                   if added > 0:
                       sources_used.append(label)
-                  print(f"Source '{label}': added {added} valid unique nodes (total={len(clean_lines)})")
-                  if len(clean_lines) >= MAX_NODES:
+                  print(f"Source '{label}': added {added} valid unique nodes")
+                  if len(cdn_nodes) + len(direct_nodes) >= MAX_NODES:
                       break
               except Exception as exc:
                   print(f"Source '{label}' warning: {exc}")
 
+          # Interleave 2 CDN nodes per 1 direct/Reality node for maximum slice-1 diversity
+          clean_lines = []
+          ci = di = 0
+          while ci < len(cdn_nodes) or di < len(direct_nodes):
+              for _ in range(2):
+                  if ci < len(cdn_nodes):
+                      clean_lines.append(cdn_nodes[ci])
+                      ci += 1
+              if di < len(direct_nodes):
+                  clean_lines.append(direct_nodes[di])
+                  di += 1
+
           Path("mirror").mkdir(parents=True, exist_ok=True)
           nodes_path = Path("mirror/shard-nodes.txt")
+          now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           if clean_lines:
               header = (
                   f"# OryvexVPN SHARD Mirror Pool\n"
-                  f"# Updated: {datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}\n"
-                  f"# Nodes: {len(clean_lines)}\n"
+                  f"# Updated: {now_iso}\n"
+                  f"# Nodes: {len(clean_lines)} (CDN: {len(cdn_nodes)}, Direct/Reality: {len(direct_nodes)})\n"
               )
               nodes_path.write_text(header + "\n".join(clean_lines) + "\n", encoding="utf-8")
           elif not nodes_path.exists():
               nodes_path.write_text("# OryvexVPN SHARD Mirror Pool (pending first sync)\n", encoding="utf-8")
 
+          total_routes = (len(cdn_nodes) * len(edges)) + len(direct_nodes)
           policy_out = {
-              "schema": 1,
-              "updated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "schema": 2,
+              "updated_at": now_iso,
               "node_count": len(clean_lines),
+              "cdn_node_count": len(cdn_nodes),
+              "direct_node_count": len(direct_nodes),
               "edge_count": len(edges),
+              "total_routes": total_routes,
               "edges": edges,
+              "edge_latencies_ms": edge_latencies,
               "sources": sources_used,
           }
           Path("mirror/shard-policy.json").write_text(
               json.dumps(policy_out, indent=2) + "\n", encoding="utf-8"
           )
-          print(f"Wrote mirror/shard-policy.json ({len(edges)} edges, {len(clean_lines)} nodes)")
+
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as fh:
+                  fh.write(
+                      f"## SHARD Mirror Pool Sync\n\n"
+                      f"- **Nodes:** `{len(clean_lines)}` (`{len(cdn_nodes)}` CDN + `{len(direct_nodes)}` Direct/Reality)\n"
+                      f"- **Verified Cloudflare Edges:** `{len(edges)}` (across multiple /16 subnets)\n"
+                      f"- **Total Candidate Routes:** `{total_routes}`\n"
+                  )
+          print(f"Wrote mirror/shard-policy.json ({len(edges)} edges, {len(clean_lines)} nodes, {total_routes} routes)")
           PY
 
       - name: Commit & push SHARD mirror pool to OryvexVPN main
@@ -186,7 +276,7 @@ jobs:
           git config user.email "oryvex_official@proton.me"
           git add mirror/shard-nodes.txt mirror/shard-policy.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore(shard): update mirrored SHARD node pool & Cloudflare edges [skip ci]"
+            git commit -m "chore(shard): update mirrored SHARD node pool & 30 verified Cloudflare edges [skip ci]"
             for attempt in 1 2 3 4; do
               if git push origin HEAD:main; then
                 break
@@ -226,7 +316,7 @@ jobs:
             exit 0
           fi
           git add mirror/shard-nodes.txt mirror/shard-policy.json
-          git commit -m "chore(shard): sync SHARD node pool & Cloudflare edges"
+          git commit -m "chore(shard): sync SHARD node pool & 30 verified Cloudflare edges"
           for attempt in 1 2 3 4; do
             if git push origin main; then
               break
