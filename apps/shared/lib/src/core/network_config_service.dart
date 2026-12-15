@@ -516,7 +516,7 @@ class NetworkConfigSnapshot {
         if (parsedNoise.isNotEmpty) astralNoiseLogFilters = parsedNoise;
       }
 
-      final shard = map['shard'];
+      final shard = decoded['shard'];
       if (shard is Map<String, dynamic>) {
         final np = shard['nodes_path'];
         if (np is String && np.trim().isNotEmpty) shardNodesPath = np.trim();

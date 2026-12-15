@@ -189,13 +189,13 @@ class _ShardControlsState extends State<ShardControls> {
               Expanded(
                 child: TextField(
                   controller: _cfIpCtrl,
-                  style: Ox.mono(12.5, color: Ox.ink),
+                  style: Ox.code(12.5, color: Ox.text),
                   decoration: InputDecoration(
                     isDense: true,
                     labelText: 'Custom Cloudflare IP / Host (optional)',
                     labelStyle: Ox.body(11.5, color: Ox.secondary),
                     hintText: 'e.g. 104.21.70.21',
-                    hintStyle: Ox.mono(12, color: Ox.tertiary),
+                    hintStyle: Ox.code(12, color: Ox.tertiary),
                     filled: true,
                     fillColor: Ox.field,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -219,7 +219,7 @@ class _ShardControlsState extends State<ShardControls> {
               OutlinedButton.icon(
                 onPressed: _rotateRoute,
                 icon: Icon(Icons.shuffle_rounded, size: 15, color: Ox.accentHi),
-                label: Text('Rotate', style: Ox.body(12.5, weight: FontWeight.w600, color: Ox.ink)),
+                label: Text('Rotate', style: Ox.body(12.5, weight: FontWeight.w600, color: Ox.text)),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                   side: BorderSide(color: Ox.border),
@@ -273,7 +273,7 @@ class _EdgeChip extends StatelessWidget {
         ),
         child: Text(
           label,
-          style: Ox.mono(11, color: selected ? Ox.onAccent : Ox.secondary),
+          style: Ox.code(11, color: selected ? Ox.onAccent : Ox.secondary),
         ),
       ),
     );

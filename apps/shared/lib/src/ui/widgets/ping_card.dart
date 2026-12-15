@@ -31,7 +31,6 @@ class PingCard extends StatelessWidget {
     final (qLabel, qColor, bars) = _quality(ms, connected);
     final routeName = Choices.protocols[c.activeProtocol ?? c.settings.protocol] ?? 'Auto';
     final samples = c.pingSamples;
-    final dark = Ox.darkMode;
 
     int? minMs;
     int? avgMs;

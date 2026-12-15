@@ -1840,7 +1840,6 @@ class _TopConnectionsBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = controller.settings;
-    final dark = Ox.darkMode;
     final activeName = Choices.protocols[s.protocol] ?? s.protocol;
     final activeSub = _kProtocolSubtitles[s.protocol] ?? 'Active Route';
     return OxTile(

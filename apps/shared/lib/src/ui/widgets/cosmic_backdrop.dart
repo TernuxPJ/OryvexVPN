@@ -266,7 +266,7 @@ class _StaticSpacePainter extends CustomPainter {
             Ox.surfaceBottom,
             Ox.canvas,
           ],
-          stops: <double>[0.0, 0.42, 0.78, 1.0],
+          stops: const <double>[0.0, 0.42, 0.78, 1.0],
         ).createShader(Offset.zero & size),
     );
 

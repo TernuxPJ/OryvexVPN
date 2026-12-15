@@ -1154,13 +1154,13 @@ class CoreSettings {
     s.astralNoize = str('astralNoize', s.astralNoize, Choices.noizes);
     s.astralIp = str('astralIp', s.astralIp, Choices.ips);
     s.sniSpoofMode = str('sniSpoofMode', s.sniSpoofMode, Choices.sniSpoofModes);
-    s.shardSmartSplit = raw['shardSmartSplit'] is bool ? raw['shardSmartSplit'] as bool : s.shardSmartSplit;
-    s.shardRotateIp = raw['shardRotateIp'] is bool ? raw['shardRotateIp'] as bool : s.shardRotateIp;
-    s.shardCustomCfIp = raw['shardCustomCfIp'] is String ? (raw['shardCustomCfIp'] as String).trim() : s.shardCustomCfIp;
-    s.shardCustomSni = raw['shardCustomSni'] is String ? (raw['shardCustomSni'] as String).trim() : s.shardCustomSni;
-    final rw = raw['shardRaceWidth'];
+    s.shardSmartSplit = j['shardSmartSplit'] is bool ? j['shardSmartSplit'] as bool : s.shardSmartSplit;
+    s.shardRotateIp = j['shardRotateIp'] is bool ? j['shardRotateIp'] as bool : s.shardRotateIp;
+    s.shardCustomCfIp = j['shardCustomCfIp'] is String ? (j['shardCustomCfIp'] as String).trim() : s.shardCustomCfIp;
+    s.shardCustomSni = j['shardCustomSni'] is String ? (j['shardCustomSni'] as String).trim() : s.shardCustomSni;
+    final rw = j['shardRaceWidth'];
     if (rw is int && rw >= 8 && rw <= 48) s.shardRaceWidth = rw;
-    s.shardMux = raw['shardMux'] is bool ? raw['shardMux'] as bool : s.shardMux;
+    s.shardMux = j['shardMux'] is bool ? j['shardMux'] as bool : s.shardMux;
     final rawSpoofSni = j['sniSpoofFakeSni'];
     if (rawSpoofSni is String && rawSpoofSni.trim().isNotEmpty) {
       s.sniSpoofFakeSni = rawSpoofSni.trim();

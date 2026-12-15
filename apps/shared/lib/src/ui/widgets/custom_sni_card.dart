@@ -180,7 +180,7 @@ class _CustomSniCardState extends State<CustomSniCard> {
                 ),
                 child: Text(
                   activeText,
-                  style: Ox.mono(11, color: _isAutoMode ? Ox.secondary : Ox.accentHi),
+                  style: Ox.code(11, color: _isAutoMode ? Ox.secondary : Ox.accentHi),
                 ),
               ),
             ],
@@ -191,7 +191,7 @@ class _CustomSniCardState extends State<CustomSniCard> {
               Expanded(
                 child: TextField(
                   controller: _sniCtrl,
-                  style: Ox.mono(12.5, color: Ox.ink),
+                  style: Ox.code(12.5, color: Ox.text),
                   decoration: InputDecoration(
                     isDense: true,
                     hintText: 'Enter custom SNI (e.g. chatgpt.com) or leave blank for Auto',
@@ -242,7 +242,7 @@ class _CustomSniCardState extends State<CustomSniCard> {
                         height: 13,
                         child: CircularProgressIndicator(strokeWidth: 1.8, color: Ox.accentHi),
                       )
-                    : Text('Test', style: Ox.body(12, weight: FontWeight.w600, color: Ox.ink)),
+                    : Text('Test', style: Ox.body(12, weight: FontWeight.w600, color: Ox.text)),
               ),
             ],
           ),
@@ -254,7 +254,7 @@ class _CustomSniCardState extends State<CustomSniCard> {
                 11.5,
                 color: _testOk == true
                     ? Ox.ok
-                    : (_testOk == false ? Ox.bad : Ox.secondary),
+                    : (_testOk == false ? Ox.danger : Ox.secondary),
               ),
             ),
           ],
