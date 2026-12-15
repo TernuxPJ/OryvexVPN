@@ -639,15 +639,6 @@ class _ConnectedCountryBadge extends StatelessWidget {
           color: Ox.darkMode ? Ox.blue.withValues(alpha: 0.42) : Ox.blue.withValues(alpha: 0.32),
           width: 1.1,
         ),
-        boxShadow: Ox.darkMode
-            ? [
-                BoxShadow(
-                  color: Ox.blue.withValues(alpha: 0.12),
-                  blurRadius: 14,
-                  offset: const Offset(0, 4),
-                ),
-              ]
-            : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -749,18 +740,6 @@ class _CtaState extends State<_Cta> {
               color: bg,
               borderRadius: BorderRadius.circular(999),
               border: Border.all(color: borderColor, width: 1.25),
-              boxShadow: [
-                BoxShadow(
-                  color: (stopped
-                          ? Ox.accent
-                          : connected
-                              ? Ox.danger
-                              : Ox.accent)
-                      .withValues(alpha: _hovered ? 0.28 : 0.16),
-                  blurRadius: _hovered ? 20 : 14,
-                  offset: const Offset(0, 5),
-                ),
-              ],
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1849,15 +1828,6 @@ class _ProtocolGlassCard extends StatelessWidget {
                   : null,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: borderColor, width: selected ? 1.35 : 1.0),
-              boxShadow: selected
-                  ? [
-                      BoxShadow(
-                        color: Ox.blue.withValues(alpha: dark ? 0.24 : 0.14),
-                        blurRadius: 14,
-                        offset: const Offset(0, 4),
-                      ),
-                    ]
-                  : null,
             ),
             child: Row(
               children: [
@@ -1908,12 +1878,6 @@ class _ProtocolGlassCard extends StatelessWidget {
                               decoration: BoxDecoration(
                                 color: Ox.blue,
                                 shape: BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Ox.blue.withValues(alpha: 0.75),
-                                    blurRadius: 6,
-                                  ),
-                                ],
                               ),
                             ),
                         ],
@@ -2056,15 +2020,6 @@ class _TopConnectionsBar extends StatelessWidget {
                                 : (dark ? const Color(0xFF243558) : Ox.hairlineSoft),
                             width: s.protocol == entry.key ? 1.2 : 1.0,
                           ),
-                          boxShadow: s.protocol == entry.key
-                              ? [
-                                  BoxShadow(
-                                    color: Ox.blue.withValues(alpha: 0.28),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 3),
-                                  ),
-                                ]
-                              : null,
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,

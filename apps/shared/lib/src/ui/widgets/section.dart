@@ -82,15 +82,7 @@ class _OxTileState extends State<OxTile> {
                 : null,
             borderRadius: BorderRadius.circular(22),
             border: Border.all(color: borderColor, width: 1.1),
-            boxShadow: dark
-                ? [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: _hovered ? 0.34 : 0.24),
-                      blurRadius: _hovered ? 22 : 16,
-                      offset: const Offset(0, 8),
-                    ),
-                  ]
-                : Ox.tileShadow,
+            boxShadow: Ox.tileShadow,
           ),
           child: widget.child,
         ),
@@ -156,15 +148,7 @@ class OxSection extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(22),
                 border: Border.all(color: Ox.darkMode ? const Color(0xFF263657) : Ox.hairline, width: 1.1),
-                boxShadow: Ox.darkMode
-                    ? [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.26),
-                          blurRadius: 18,
-                          offset: const Offset(0, 8),
-                        ),
-                      ]
-                    : Ox.tileShadow,
+                boxShadow: Ox.tileShadow,
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(21),

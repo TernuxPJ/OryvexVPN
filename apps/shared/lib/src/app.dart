@@ -3040,13 +3040,6 @@ class _TabBar extends StatelessWidget {
                     : null,
                 borderRadius: BorderRadius.circular(24),
                 border: Border.all(color: Ox.darkMode ? const Color(0xFF2A3C61) : Ox.hairline, width: 1.15),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: Ox.darkMode ? 0.45 : 0.12),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
               ),
               child: LayoutBuilder(
                 builder: (context, box) {
