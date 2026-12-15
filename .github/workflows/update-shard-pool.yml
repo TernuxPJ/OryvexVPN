@@ -1,7 +1,8 @@
 name: update-shard-pool
 
-# Fetches the latest SHARD VLESS/Trojan node pool and multi-subnet Cloudflare edge IPs every 6 hours,
-# live-probes Cloudflare edges over TLS 443, ranks them by latency, validates & deduplicates nodes,
+# Fetches the latest SHARD VLESS/Trojan node pool from multiple verified & 15m/1h community repos,
+# auto-decodes Base64 subscriptions, applies shrink-protection (merges previous pool if upstream dips),
+# live-probes 36+ multi-subnet Cloudflare edges over TLS 443, ranks top 30 by latency,
 # and publishes mirror/shard-nodes.txt + mirror/shard-policy.json to BOTH TernuxPJ/OryvexVPN (main)
 # and TernuxPJ/OryvexVirtualVP (public mirror).
 
@@ -27,16 +28,30 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Fetch, validate, TLS-probe edges & deduplicate SHARD pool
+      - name: Fetch, decode, validate, TLS-probe edges & deduplicate SHARD pool
         run: |
           set -euo pipefail
           python3 - << 'PY'
-          import concurrent.futures, datetime, ipaddress, json, os, socket, ssl, time, urllib.parse, urllib.request
+          import base64, concurrent.futures, datetime, ipaddress, json, os, socket, ssl, time, urllib.parse, urllib.request
           from pathlib import Path
 
-          PRIMARY_NODES_URL = "https://raw.githubusercontent.com/mbm110/MSN-GUARD/master/remote/shard-nodes.txt"
-          FALLBACK_NODES_URL = "https://raw.githubusercontent.com/patterniha/Free-Configs/main/configs.txt"
           POLICY_URL = "https://raw.githubusercontent.com/mbm110/MSN-GUARD/master/remote/policy.json"
+
+          # Prioritized upstream sources: (label, url, per_source_cap)
+          NODE_SOURCES = [
+              ("msn-guard",           "https://raw.githubusercontent.com/mbm110/MSN-GUARD/master/remote/shard-nodes.txt", 140),
+              ("mehrtat-vless",       "https://raw.githubusercontent.com/mehrtat/vless-collector/main/vless.txt", 100),
+              ("au1rxx-verified",     "https://github.com/Au1rxx/free-vpn-subscriptions/raw/main/output/v2ray-base64.txt", 120),
+              ("alirewa-top",         "https://raw.githubusercontent.com/Alirewa/V2ray-Configs/main/sub1.txt", 100),
+              ("radikal-verified",    "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/verified/configs.txt", 100),
+              ("patterniha",          "https://raw.githubusercontent.com/patterniha/Free-Configs/main/configs.txt", 120),
+              ("matinghanbari-vless", "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/vless.txt", 100),
+              ("matinghanbari-trojan","https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/trojan.txt", 60),
+              ("solispirit",          "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/refs/heads/main/all_configs.txt", 80),
+              ("barry-far",           "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub1.txt", 80),
+              ("psg-mix",             "https://raw.githubusercontent.com/itsyebekhe/PSG/main/subscriptions/xray/mix", 80),
+              ("v2rayroot-vless",     "https://raw.githubusercontent.com/V2RayRoot/V2RayConfig/refs/heads/main/Config/vless.txt", 80),
+          ]
 
           # Curated multi-subnet Cloudflare Anycast Edge IP pool (12+ distinct CIDRs)
           CURATED_CF_EDGES = [
@@ -57,13 +72,32 @@ jobs:
 
           CDN_PORTS = {80, 8080, 8880, 2052, 2082, 2086, 2095, 443, 2053, 2083, 2087, 2096, 8443}
           VALID_NETWORKS = {"ws", "httpupgrade", "xhttp", "splithttp", "grpc", "h2", "http", "tcp"}
-          MAX_NODES = 400
+          MAX_NODES = 600
+          MIN_HEALTHY_NODES = 120
           TARGET_EDGES = 30
 
-          def fetch_text(url: str, timeout: int = 20) -> str:
-              req = urllib.request.Request(url, headers={"User-Agent": "OryvexVPN-Shard-Sync/2.0"})
+          def fetch_text(url: str, timeout: int = 25) -> str:
+              req = urllib.request.Request(url, headers={"User-Agent": "OryvexVPN-Shard-Sync/3.0"})
               with urllib.request.urlopen(req, timeout=timeout) as r:
                   return r.read().decode("utf-8", errors="ignore")
+
+          def decode_subscription_text(raw: str) -> str:
+              if not raw:
+                  return ""
+              if "vless://" in raw or "trojan://" in raw:
+                  return raw
+              compact = "".join(raw.split())
+              if len(compact) < 16:
+                  return raw
+              padded = compact + "=" * (-len(compact) % 4)
+              for decoder in (base64.b64decode, base64.urlsafe_b64decode):
+                  try:
+                      decoded = decoder(padded).decode("utf-8", errors="ignore")
+                      if "://" in decoded:
+                          return decoded
+                  except Exception:
+                      pass
+              return raw
 
           def probe_cf_edge(ip: str):
               t0 = time.monotonic()
@@ -161,7 +195,6 @@ jobs:
               [(ip, ms) for ip, ms in probed if ip not in upstream_edges],
               key=lambda x: x[1],
           )
-          # Round-robin by /16 prefix so all subnets are represented in the top edges
           by_prefix = {}
           for ip, ms in others:
               prefix = ".".join(ip.split(".")[:2])
@@ -183,39 +216,78 @@ jobs:
 
           print(f"Selected {len(edges)} live Cloudflare edges (probed {len(probed)}/{len(candidate_edges)} reachable)")
 
-          # 2) Fetch primary & fallback SHARD node pools, deduplicate & interleave CDN + Direct
+          # 2) Fetch all node sources in parallel, auto-decode Base64, deduplicate with per-source caps
+          def fetch_source(entry):
+              label, url, cap = entry
+              try:
+                  raw = fetch_text(url, timeout=25)
+                  decoded = decode_subscription_text(raw)
+                  return (label, cap, decoded, None)
+              except Exception as exc:
+                  return (label, cap, "", str(exc))
+
+          fetched_results = []
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+              fetched_results = list(pool.map(fetch_source, NODE_SOURCES))
+
           seen = set()
           cdn_nodes = []
           direct_nodes = []
           sources_used = []
-          for label, url in (("primary", PRIMARY_NODES_URL), ("fallback", FALLBACK_NODES_URL)):
-              try:
-                  text = fetch_text(url)
-                  added = 0
-                  for raw_line in text.splitlines():
-                      parsed = parse_node(raw_line)
-                      if not parsed:
-                          continue
-                      key, clean_line, is_cdn = parsed
-                      if key in seen:
-                          continue
-                      seen.add(key)
-                      if is_cdn:
-                          cdn_nodes.append(clean_line)
-                      else:
-                          direct_nodes.append(clean_line)
-                      added += 1
-                      if len(cdn_nodes) + len(direct_nodes) >= MAX_NODES:
-                          break
-                  if added > 0:
-                      sources_used.append(label)
-                  print(f"Source '{label}': added {added} valid unique nodes")
-                  if len(cdn_nodes) + len(direct_nodes) >= MAX_NODES:
-                      break
-              except Exception as exc:
-                  print(f"Source '{label}' warning: {exc}")
+          source_counts = {}
 
-          # Interleave 2 CDN nodes per 1 direct/Reality node for maximum slice-1 diversity
+          for label, cap, text, err in fetched_results:
+              if err:
+                  print(f"Source '{label}' warning: {err}")
+                  continue
+              added = 0
+              for raw_line in text.splitlines():
+                  parsed = parse_node(raw_line)
+                  if not parsed:
+                      continue
+                  key, clean_line, is_cdn = parsed
+                  if key in seen:
+                      continue
+                  seen.add(key)
+                  if is_cdn:
+                      cdn_nodes.append(clean_line)
+                  else:
+                      direct_nodes.append(clean_line)
+                  added += 1
+                  if added >= cap or (len(cdn_nodes) + len(direct_nodes)) >= MAX_NODES:
+                      break
+              if added > 0:
+                  sources_used.append(label)
+                  source_counts[label] = added
+              print(f"Source '{label}': added {added} valid unique nodes")
+              if (len(cdn_nodes) + len(direct_nodes)) >= MAX_NODES:
+                  break
+
+          # 3) Shrink-protection: merge previous mirror/shard-nodes.txt if fresh total is below MIN_HEALTHY_NODES
+          Path("mirror").mkdir(parents=True, exist_ok=True)
+          nodes_path = Path("mirror/shard-nodes.txt")
+          preserved_from_previous = 0
+          if (len(cdn_nodes) + len(direct_nodes)) < MIN_HEALTHY_NODES and nodes_path.exists():
+              prev_text = nodes_path.read_text(encoding="utf-8", errors="ignore")
+              for raw_line in prev_text.splitlines():
+                  parsed = parse_node(raw_line)
+                  if not parsed:
+                      continue
+                  key, clean_line, is_cdn = parsed
+                  if key in seen:
+                      continue
+                  seen.add(key)
+                  if is_cdn:
+                      cdn_nodes.append(clean_line)
+                  else:
+                      direct_nodes.append(clean_line)
+                  preserved_from_previous += 1
+                  if (len(cdn_nodes) + len(direct_nodes)) >= MAX_NODES:
+                      break
+              if preserved_from_previous > 0:
+                  print(f"Shrink-protection: preserved {preserved_from_previous} nodes from previous pool")
+
+          # 4) Interleave 2 CDN nodes per 1 Direct/Reality node for maximum slice-1 diversity
           clean_lines = []
           ci = di = 0
           while ci < len(cdn_nodes) or di < len(direct_nodes):
@@ -227,8 +299,6 @@ jobs:
                   clean_lines.append(direct_nodes[di])
                   di += 1
 
-          Path("mirror").mkdir(parents=True, exist_ok=True)
-          nodes_path = Path("mirror/shard-nodes.txt")
           now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           if clean_lines:
               header = (
@@ -242,16 +312,18 @@ jobs:
 
           total_routes = (len(cdn_nodes) * len(edges)) + len(direct_nodes)
           policy_out = {
-              "schema": 2,
+              "schema": 3,
               "updated_at": now_iso,
               "node_count": len(clean_lines),
               "cdn_node_count": len(cdn_nodes),
               "direct_node_count": len(direct_nodes),
+              "preserved_from_previous": preserved_from_previous,
               "edge_count": len(edges),
               "total_routes": total_routes,
               "edges": edges,
               "edge_latencies_ms": edge_latencies,
               "sources": sources_used,
+              "source_counts": source_counts,
           }
           Path("mirror/shard-policy.json").write_text(
               json.dumps(policy_out, indent=2) + "\n", encoding="utf-8"
@@ -263,6 +335,8 @@ jobs:
                   fh.write(
                       f"## SHARD Mirror Pool Sync\n\n"
                       f"- **Nodes:** `{len(clean_lines)}` (`{len(cdn_nodes)}` CDN + `{len(direct_nodes)}` Direct/Reality)\n"
+                      f"- **Sources Active:** `{len(sources_used)}/{len(NODE_SOURCES)}` (`{', '.join(sources_used)}`)\n"
+                      f"- **Preserved from Previous (Shrink-Protection):** `{preserved_from_previous}`\n"
                       f"- **Verified Cloudflare Edges:** `{len(edges)}` (across multiple /16 subnets)\n"
                       f"- **Total Candidate Routes:** `{total_routes}`\n"
                   )
