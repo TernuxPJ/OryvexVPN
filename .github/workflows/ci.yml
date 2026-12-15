@@ -916,7 +916,7 @@ jobs:
           Write-Host "[OK] Tor/Towix core verified cleanly on Windows!"
 
   verify-all-connections:
-    name: Verify All 12 Connections, SNI Spoofing, Zero-Dallas Towix & Site (E2E)
+    name: Verify All 13 Connections, SHARD, SNI Spoofing, Zero-Dallas Towix & Site (E2E)
     needs: [changes]
     if: ${{ needs.changes.outputs.apps == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.go == 'true' || needs.changes.outputs.site == 'true' }}
     runs-on: ubuntu-latest
