@@ -1720,7 +1720,7 @@ class _QuickCoreTuningCard extends StatelessWidget {
           ? (s.astralFragmentDelay.trim().isEmpty ? '2-10' : s.astralFragmentDelay.trim())
           : (s.fragmentDelay.trim().isEmpty ? '2-10' : s.fragmentDelay.trim()),
     );
-    final ok = await showDialog<bool>(
+    final ok = await showOxDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: Ox.card,
@@ -1776,7 +1776,7 @@ class _QuickCoreTuningCard extends StatelessWidget {
     final s = controller.settings;
     final current = astralMode ? s.astralMasqueSni.trim() : s.masqueSni.trim();
     final ctrl = TextEditingController(text: current.toLowerCase() == 'auto' ? '' : current);
-    final ok = await showDialog<bool>(
+    final ok = await showOxDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: Ox.card,
