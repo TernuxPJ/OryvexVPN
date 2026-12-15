@@ -55,11 +55,30 @@ pub struct TorConfig {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
+pub struct ScanTuningConfig {
+    pub cached_verify_timeout_ms: Option<u64>,
+    pub cached_verify_parallel: Option<bool>,
+    pub concurrency_cap_low: Option<usize>,
+    pub concurrency_cap_medium: Option<usize>,
+    pub turbo_concurrency: Option<usize>,
+    pub turbo_per_probe_ms: Option<u64>,
+    pub turbo_deadline_secs: Option<u64>,
+    pub balanced_concurrency: Option<usize>,
+    pub balanced_per_probe_ms: Option<u64>,
+    pub balanced_deadline_secs: Option<u64>,
+    pub balanced_target_successes: Option<usize>,
+    pub balanced_quiet_after_first_secs: Option<u64>,
+    pub wg_quiet_cap_secs: Option<u64>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
 pub struct RemoteNetworkConfig {
     pub wireguard: WireGuardConfig,
     pub masque: MasqueConfig,
     pub warp_api: WarpApiConfig,
     pub tor: TorConfig,
+    pub scan_tuning: ScanTuningConfig,
 }
 
 static LOADED: OnceLock<Option<RemoteNetworkConfig>> = OnceLock::new();
@@ -220,4 +239,94 @@ pub fn tor_extra_bridges() -> Vec<String> {
             .collect(),
         None => Vec::new(),
     }
+}
+
+pub fn cached_verify_timeout_ms() -> u64 {
+    get()
+        .and_then(|c| c.scan_tuning.cached_verify_timeout_ms)
+        .map(|v| v.clamp(1000, 15_000))
+        .unwrap_or(2500)
+}
+
+pub fn cached_verify_parallel() -> bool {
+    get()
+        .and_then(|c| c.scan_tuning.cached_verify_parallel)
+        .unwrap_or(true)
+}
+
+pub fn concurrency_cap_low() -> usize {
+    get()
+        .and_then(|c| c.scan_tuning.concurrency_cap_low)
+        .map(|v| v.clamp(4, 32))
+        .unwrap_or(12)
+}
+
+pub fn concurrency_cap_medium() -> usize {
+    get()
+        .and_then(|c| c.scan_tuning.concurrency_cap_medium)
+        .map(|v| v.clamp(8, 64))
+        .unwrap_or(28)
+}
+
+pub fn turbo_concurrency() -> usize {
+    get()
+        .and_then(|c| c.scan_tuning.turbo_concurrency)
+        .map(|v| v.clamp(8, 64))
+        .unwrap_or(28)
+}
+
+pub fn turbo_per_probe_ms() -> u64 {
+    get()
+        .and_then(|c| c.scan_tuning.turbo_per_probe_ms)
+        .map(|v| v.clamp(1200, 12_000))
+        .unwrap_or(3200)
+}
+
+pub fn turbo_deadline_secs() -> u64 {
+    get()
+        .and_then(|c| c.scan_tuning.turbo_deadline_secs)
+        .map(|v| v.clamp(10, 120))
+        .unwrap_or(30)
+}
+
+pub fn balanced_concurrency() -> usize {
+    get()
+        .and_then(|c| c.scan_tuning.balanced_concurrency)
+        .map(|v| v.clamp(8, 64))
+        .unwrap_or(28)
+}
+
+pub fn balanced_per_probe_ms() -> u64 {
+    get()
+        .and_then(|c| c.scan_tuning.balanced_per_probe_ms)
+        .map(|v| v.clamp(1200, 12_000))
+        .unwrap_or(3200)
+}
+
+pub fn balanced_deadline_secs() -> u64 {
+    get()
+        .and_then(|c| c.scan_tuning.balanced_deadline_secs)
+        .map(|v| v.clamp(15, 180))
+        .unwrap_or(45)
+}
+
+pub fn balanced_target_successes() -> usize {
+    get()
+        .and_then(|c| c.scan_tuning.balanced_target_successes)
+        .map(|v| v.clamp(1, 10))
+        .unwrap_or(3)
+}
+
+pub fn balanced_quiet_after_first_secs() -> u64 {
+    get()
+        .and_then(|c| c.scan_tuning.balanced_quiet_after_first_secs)
+        .map(|v| v.clamp(0, 10))
+        .unwrap_or(2)
+}
+
+pub fn wg_quiet_cap_secs() -> u64 {
+    get()
+        .and_then(|c| c.scan_tuning.wg_quiet_cap_secs)
+        .map(|v| v.clamp(1, 15))
+        .unwrap_or(3)
 }

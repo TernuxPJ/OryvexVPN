@@ -1895,7 +1895,7 @@ class _CategoryRailState extends State<_CategoryRail> {
       child: Container(
         padding: const EdgeInsets.all(5),
         decoration: BoxDecoration(
-          color: Ox.darkMode ? const Color(0xFF070C16) : Ox.field,
+          color: Ox.field,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: Ox.hairlineSoft),
         ),
@@ -1972,7 +1972,7 @@ class _CategoryBanner extends StatelessWidget {
       margin: const EdgeInsets.only(top: 10, bottom: 2),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: Ox.darkMode ? const Color(0xFF0A1120) : Ox.tile,
+        color: Ox.tile,
         borderRadius: BorderRadius.circular(11),
         border: Border.all(color: Ox.hairlineSoft),
       ),
@@ -2170,7 +2170,7 @@ class _UpdatesState extends State<_Updates> {
                 child: Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: Ox.darkMode ? const Color(0xFF0A1120) : Ox.canvas,
+                    color: Ox.canvas,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: accent.withValues(alpha: 0.42), width: 1.1),
                   ),
@@ -2243,7 +2243,7 @@ class _UpdatesState extends State<_Updates> {
                           constraints: const BoxConstraints(maxHeight: 165),
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: Ox.darkMode ? const Color(0xFF060A13) : Ox.surface,
+                            color: Ox.field,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(color: Ox.hairline),
                           ),
@@ -2287,7 +2287,7 @@ class _UpdatesState extends State<_Updates> {
                           child: LinearProgressIndicator(
                             value: (isDownloaded || isInstalling) ? 1.0 : u.downloadProgress,
                             minHeight: 6,
-                            backgroundColor: Ox.darkMode ? const Color(0xFF172236) : Ox.hairline,
+                            backgroundColor: Ox.border,
                             valueColor: AlwaysStoppedAnimation<Color>(accent),
                           ),
                         ),

@@ -634,14 +634,14 @@ class _CircularGlassBasePainter extends CustomPainter {
       c,
       rTrack,
       Paint()
-        ..color = const Color(0xFF0A1120)
+        ..color = Ox.field
         ..style = PaintingStyle.fill,
     );
     canvas.drawCircle(
       c,
       rTrack,
       Paint()
-        ..color = const Color(0xFF263552)
+        ..color = Ox.border
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.25,
     );
@@ -651,7 +651,7 @@ class _CircularGlassBasePainter extends CustomPainter {
       c,
       rDisc,
       Paint()
-        ..color = const Color(0xFF101829)
+        ..color = Ox.tileHi
         ..style = PaintingStyle.fill,
     );
   }
@@ -690,7 +690,7 @@ class _CircularGlassOverlayPainter extends CustomPainter {
         c,
         rDisc,
         Paint()
-          ..color = const Color(0xFF060B17).withValues(alpha: 0.34 * frame.onT)
+          ..color = Ox.canvas.withValues(alpha: 0.34 * frame.onT)
           ..style = PaintingStyle.fill,
       );
     }
@@ -698,7 +698,7 @@ class _CircularGlassOverlayPainter extends CustomPainter {
 
     // 2) Clean solid inner disc border (no gradient, no glow)
     final Color innerBorderColor = Color.lerp(
-      const Color(0xFF2A3A58),
+      Ox.borderHover,
       Ox.accent.withValues(alpha: 0.55),
       frame.onT,
     )!;

@@ -48,7 +48,7 @@ class HomePage extends StatelessWidget {
   final bool showPingCard;
 
   /// Widest the page content grows; past this it stays centred.
-  static const maxContent = 1380.0;
+  static const maxContent = 1180.0;
 
   @override
   Widget build(BuildContext context) {
@@ -66,11 +66,11 @@ class HomePage extends StatelessWidget {
             final side = box.maxWidth < 400 ? 12.0 : (box.maxWidth < 760 ? 16.0 : 24.0);
             final content = math.max(0.0, math.min(box.maxWidth - side * 2, maxContent));
             final wide = content >= 820;
-            final colGap = content >= 1040 ? 20.0 : 16.0;
+            final colGap = content >= 1040 ? 14.0 : 12.0;
             final panelWidth = wide ? (content - colGap) * 10 / 21 : content;
             final orbSize = wide
-                ? (panelWidth * 0.54).clamp(196.0, 256.0)
-                : (panelWidth * 0.52).clamp(164.0, 224.0);
+                ? (panelWidth * 0.42).clamp(152.0, 188.0)
+                : (panelWidth * 0.44).clamp(142.0, 178.0);
 
             final panel = RepaintBoundary(
               child: _ConnectionPanel(
@@ -101,7 +101,7 @@ class HomePage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       topConnectionsBar,
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 10),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -111,10 +111,10 @@ class HomePage extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 panel,
-                                const SizedBox(height: 14),
+                                const SizedBox(height: 10),
                                 steps,
                                 myLocation,
-                                if (showPingCard) ...[const SizedBox(height: 14), pingCard],
+                                if (showPingCard) ...[const SizedBox(height: 10), pingCard],
                               ],
                             ),
                           ),
@@ -125,9 +125,9 @@ class HomePage extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 route,
-                                const SizedBox(height: 14),
+                                const SizedBox(height: 10),
                                 stats,
-                                const SizedBox(height: 14),
+                                const SizedBox(height: 10),
                                 _DashboardRightExtras(controller: c, onOpenActivity: onOpenActivity),
                               ],
                             ),
@@ -140,20 +140,20 @@ class HomePage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       topConnectionsBar,
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 10),
                       panel,
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 10),
                       steps,
                       route,
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 10),
                       myLocation,
                       if (showPingCard) ...[
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 10),
                         pingCard,
                       ],
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 10),
                       stats,
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 10),
                       _DashboardRightExtras(controller: c, onOpenActivity: onOpenActivity),
                     ],
                   );
@@ -173,7 +173,7 @@ class HomePage extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: Ox.tile,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Ox.darkMode ? const Color(0xFF243558) : Ox.hairline, width: 1.1),
+                            border: Border.all(color: Ox.border, width: 1.0),
                           ),
                           child: Row(
                             children: [
@@ -263,7 +263,7 @@ class _ConnectionPanel extends StatelessWidget {
     return AnimatedContainer(
       duration: context.reduceMotion ? Duration.zero : Ox.medium,
       curve: Ox.easeOut,
-      padding: EdgeInsets.fromLTRB(compact ? 16 : 24, 18, compact ? 16 : 24, 20),
+      padding: EdgeInsets.fromLTRB(compact ? 14 : 18, 14, compact ? 14 : 18, 15),
       decoration: BoxDecoration(
         color: dark ? null : Ox.tile,
         gradient: dark
@@ -271,15 +271,18 @@ class _ConnectionPanel extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: on
-                    ? const [Color(0xFF0E1A33), Color(0xFF090F1D)]
-                    : const [Color(0xFF0D1424), Color(0xFF090E1A)],
+                    ? [
+                        Color.lerp(Ox.surfaceTop, Ox.accent, Ox.activeAccentId == 'steel' ? 0.05 : 0.12) ?? Ox.surfaceTop,
+                        Ox.surfaceBottom,
+                      ]
+                    : [Ox.surfaceTop, Ox.surfaceBottom],
               )
             : null,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: on
-              ? Ox.blueSoft.withValues(alpha: dark ? 0.46 : 0.55)
-              : Ox.hairline,
+              ? Ox.accent.withValues(alpha: dark ? 0.48 : 0.55)
+              : Ox.border,
           width: 1.0,
         ),
       ),
@@ -439,7 +442,7 @@ class _Hero extends StatelessWidget {
               c.state.headline,
               textAlign: TextAlign.center,
               maxLines: 1,
-              style: Ox.headline(compact ? 30 : 38),
+              style: Ox.headline(compact ? 25 : 30),
             ),
           ),
         ),
@@ -454,7 +457,7 @@ class _Hero extends StatelessWidget {
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Ox.body(17, color: Ox.secondary),
+              style: Ox.body(14, color: Ox.secondary),
             ),
           ),
         ),
@@ -470,7 +473,7 @@ class _Hero extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         ConnectOrb(
           state: c.state,
           progress: c.plan.progress,
@@ -479,7 +482,7 @@ class _Hero extends StatelessWidget {
           size: orbSize,
           onTap: c.canToggle ? () => unawaited(handleConnectTap(context, c)) : null,
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         _Cta(
           state: c.state,
           onTap: c.canToggle ? () => unawaited(handleConnectTap(context, c)) : null,
@@ -528,7 +531,7 @@ class _Hero extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         if (onOpenActivity != null) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           OxLink('View Activity', onTap: onOpenActivity),
         ],
       ],
@@ -559,7 +562,7 @@ class _ConnectedCountryBadge extends StatelessWidget {
           ? const EdgeInsets.fromLTRB(7, 4, 8, 4)
           : const EdgeInsets.fromLTRB(10, 6, 12, 6),
       decoration: BoxDecoration(
-        color: Ox.darkMode ? const Color(0xCC111C33) : Ox.blueWash,
+        color: Ox.darkMode ? Ox.surfaceTop.withValues(alpha: 0.85) : Ox.blueWash,
         borderRadius: BorderRadius.circular(99),
         border: Border.all(
           color: Ox.darkMode ? Ox.blue.withValues(alpha: 0.42) : Ox.blue.withValues(alpha: 0.32),
@@ -634,7 +637,7 @@ class _CtaState extends State<_Cta> {
         ? (_hovered ? Ox.accent : Ox.accent)
         : connected
             ? (_hovered ? const Color(0xFF1F1216) : const Color(0xFF140D10))
-            : (_hovered ? const Color(0xFF111827) : const Color(0xFF0A0F1A));
+            : (_hovered ? Ox.tileHi : Ox.field);
 
     final borderColor = stopped
         ? Ox.accent
@@ -1035,7 +1038,7 @@ class _RouteAndMode extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           _ProtocolCardsGrid(
             options: Choices.protocols,
             icons: protocolIcons,
@@ -1072,7 +1075,7 @@ class _RouteAndMode extends StatelessWidget {
           if (s.astralOnly) ...[
             const SizedBox(height: 18),
             AstralControls(controller: c),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             AstralRelayCard(controller: c),
           ],
           if (s.foxOnly) ...[
@@ -1092,7 +1095,7 @@ class _RouteAndMode extends StatelessWidget {
               value: s.sniSpoofMode,
               onChanged: (v) => c.updateSettings((x) => x.sniSpoofMode = v),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             Text('Fake SNI (Mirror + Built-in Pool)', style: Ox.body(15, weight: FontWeight.w500)),
             const SizedBox(height: 8),
             Wrap(
@@ -1129,7 +1132,7 @@ class _RouteAndMode extends StatelessWidget {
             ),
           ],
           if (s.towixOnly) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             TowixRelayCard(controller: c),
           ],
           if (usesMasqueCarrier(s.protocol) || s.protocol == 'auto') ...[
@@ -1175,7 +1178,7 @@ class _RouteAndMode extends StatelessWidget {
             _QuickCoreTuningCard(controller: c),
           ],
           if (s.astralOnly) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             _QuickCoreTuningCard(controller: c, astralMode: true),
           ],
         ],
@@ -1424,7 +1427,7 @@ class _DashboardRightExtras extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         // 1) Quick Dark Theme & Local Endpoints Card
         Container(
           padding: const EdgeInsets.all(16),
@@ -1503,7 +1506,7 @@ class _DashboardRightExtras extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         // 2) Live Connection Activity Feed Card
         Container(
           padding: const EdgeInsets.all(16),
@@ -1717,8 +1720,8 @@ class _ProtocolGlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final borderColor = selected
-        ? Ox.blue.withValues(alpha: 0.92)
-        : (dark ? const Color(0xFF22314F) : Ox.hairlineSoft);
+        ? Ox.accent.withValues(alpha: 0.85)
+        : Ox.border;
 
     return Semantics(
       button: true,
@@ -1730,38 +1733,38 @@ class _ProtocolGlassCard extends StatelessWidget {
           onTap: onTap,
           scale: 0.97,
           semanticLabel: label,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           child: AnimatedContainer(
             duration: context.reduceMotion ? Duration.zero : Ox.fast,
             curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.fromLTRB(10, 10, 11, 10),
+            padding: const EdgeInsets.fromLTRB(9, 7, 10, 7),
             decoration: BoxDecoration(
               color: selected ? Ox.blueWash : Ox.field,
-              borderRadius: BorderRadius.circular(15),
-              border: Border.all(color: borderColor, width: selected ? 1.25 : 1.0),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: borderColor, width: selected ? 1.2 : 1.0),
             ),
             child: Row(
               children: [
                 Container(
-                  width: 34,
-                  height: 34,
-                  padding: const EdgeInsets.all(6),
+                  width: 30,
+                  height: 30,
+                  padding: const EdgeInsets.all(5),
                   decoration: BoxDecoration(
                     color: selected
-                        ? Ox.blue.withValues(alpha: 0.26)
-                        : (dark ? const Color(0xFF1A2742) : Ox.tile),
-                    borderRadius: BorderRadius.circular(10),
+                        ? Ox.accent.withValues(alpha: 0.22)
+                        : Ox.iconWell,
+                    borderRadius: BorderRadius.circular(8),
                     border: Border.all(
                       color: selected
-                          ? Ox.blue.withValues(alpha: 0.65)
-                          : (dark ? const Color(0xFF2C3E63) : Ox.hairlineSoft),
+                          ? Ox.accent.withValues(alpha: 0.55)
+                          : Ox.iconWellBorder,
                     ),
                   ),
                   child: iconAsset != null
-                      ? SvgPicture.asset(iconAsset!, package: 'oryvex_shared', width: 20, height: 20)
-                      : Icon(Icons.shield_rounded, size: 18, color: selected ? Colors.white : Ox.link),
+                      ? SvgPicture.asset(iconAsset!, package: 'oryvex_shared', width: 18, height: 18)
+                      : Icon(Icons.shield_rounded, size: 16, color: selected ? Ox.onAccent : Ox.link),
                 ),
-                const SizedBox(width: 9),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1775,7 +1778,7 @@ class _ProtocolGlassCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: Ox.body(
-                                13.5,
+                                12.5,
                                 weight: selected ? FontWeight.w700 : FontWeight.w600,
                                 color: selected && dark ? Colors.white : Ox.text,
                               ),
@@ -1783,27 +1786,25 @@ class _ProtocolGlassCard extends StatelessWidget {
                           ),
                           if (selected)
                             Container(
-                              width: 7,
-                              height: 7,
+                              width: 6,
+                              height: 6,
                               margin: const EdgeInsets.only(left: 4),
                               decoration: BoxDecoration(
-                                color: Ox.blue,
+                                color: Ox.accentHi,
                                 shape: BoxShape.circle,
                               ),
                             ),
                         ],
                       ),
-                      const SizedBox(height: 1.5),
+                      const SizedBox(height: 1),
                       Text(
                         subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Ox.body(
-                          11,
+                          10.5,
                           weight: FontWeight.w500,
-                          color: selected
-                              ? (dark ? const Color(0xFF93C5FD) : Ox.blue)
-                              : Ox.secondary,
+                          color: selected ? Ox.link : Ox.secondary,
                         ),
                       ),
                     ],
@@ -1830,68 +1831,69 @@ class _TopConnectionsBar extends StatelessWidget {
     final activeName = Choices.protocols[s.protocol] ?? s.protocol;
     final activeSub = _kProtocolSubtitles[s.protocol] ?? 'Active Route';
     return OxTile(
-      padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Container(
-                width: 26,
-                height: 26,
+                width: 24,
+                height: 24,
                 decoration: BoxDecoration(
                   color: Ox.blueWash,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Ox.blue.withValues(alpha: 0.35)),
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(color: Ox.accent.withValues(alpha: 0.35)),
                 ),
-                child: Icon(Icons.hub_rounded, size: 15, color: Ox.link),
+                child: Icon(Icons.hub_rounded, size: 14, color: Ox.link),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+                child: Row(
                   children: [
-                    Text('Quick Connections', style: Ox.body(13.5, weight: FontWeight.w700)),
-                    Text(
-                      activeSub,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Ox.body(11, color: Ox.secondary),
+                    Text('Quick Connections', style: Ox.body(13, weight: FontWeight.w700)),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        activeSub,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Ox.body(11, color: Ox.secondary),
+                      ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: Ox.blueWash,
                   borderRadius: BorderRadius.circular(99),
-                  border: Border.all(color: Ox.blue.withValues(alpha: 0.45)),
+                  border: Border.all(color: Ox.accent.withValues(alpha: 0.42)),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      width: 6,
-                      height: 6,
+                      width: 5.5,
+                      height: 5.5,
                       decoration: BoxDecoration(
-                        color: Ox.blue,
+                        color: Ox.accentHi,
                         shape: BoxShape.circle,
                       ),
                     ),
                     const SizedBox(width: 5),
                     Text(
                       activeName,
-                      style: Ox.body(11.5, weight: FontWeight.w700, color: Ox.link),
+                      style: Ox.body(11, weight: FontWeight.w700, color: Ox.link),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 11),
+          const SizedBox(height: 8),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
@@ -1899,22 +1901,20 @@ class _TopConnectionsBar extends StatelessWidget {
               children: [
                 for (final entry in Choices.protocols.entries) ...[
                   Padding(
-                    padding: const EdgeInsets.only(right: 8),
+                    padding: const EdgeInsets.only(right: 6),
                     child: Pressable(
                       onTap: () => controller.updateSettings((x) => x.protocol = entry.key),
                       semanticLabel: entry.value,
-                      borderRadius: BorderRadius.circular(13),
+                      borderRadius: BorderRadius.circular(10),
                       child: AnimatedContainer(
                         duration: context.reduceMotion ? Duration.zero : Ox.fast,
                         curve: Ox.easeOut,
-                        padding: const EdgeInsets.fromLTRB(8, 7, 12, 7),
+                        padding: const EdgeInsets.fromLTRB(7, 5, 10, 5),
                         decoration: BoxDecoration(
-                          color: s.protocol == entry.key ? Ox.blue : Ox.field,
-                          borderRadius: BorderRadius.circular(12),
+                          color: s.protocol == entry.key ? Ox.accent : Ox.field,
+                          borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: s.protocol == entry.key
-                                ? Ox.blue
-                                : (dark ? const Color(0xFF243558) : Ox.hairlineSoft),
+                            color: s.protocol == entry.key ? Ox.accent : Ox.border,
                             width: 1.0,
                           ),
                         ),
@@ -1923,30 +1923,30 @@ class _TopConnectionsBar extends StatelessWidget {
                           children: [
                             if (protocolIcons[entry.key] != null) ...[
                               Container(
-                                width: 22,
-                                height: 22,
-                                padding: const EdgeInsets.all(3),
+                                width: 20,
+                                height: 20,
+                                padding: const EdgeInsets.all(2.5),
                                 decoration: BoxDecoration(
                                   color: s.protocol == entry.key
-                                      ? Colors.white.withValues(alpha: 0.18)
-                                      : (dark ? const Color(0xFF1A2844) : Ox.tile),
-                                  borderRadius: BorderRadius.circular(7),
+                                      ? Ox.onAccent.withValues(alpha: 0.16)
+                                      : Ox.iconWell,
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: SvgPicture.asset(
                                   protocolIcons[entry.key]!,
                                   package: 'oryvex_shared',
-                                  width: 15,
-                                  height: 15,
+                                  width: 14,
+                                  height: 14,
                                 ),
                               ),
-                              const SizedBox(width: 7),
+                              const SizedBox(width: 6),
                             ],
                             Text(
                               entry.value,
                               style: Ox.body(
-                                12.5,
+                                12,
                                 weight: FontWeight.w600,
-                                color: s.protocol == entry.key ? Colors.white : Ox.text,
+                                color: s.protocol == entry.key ? Ox.onAccent : Ox.text,
                               ),
                             ),
                           ],
@@ -2094,7 +2094,7 @@ class _QuickCoreTuningCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Ox.field,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Ox.darkMode ? const Color(0xFF243558) : Ox.hairlineSoft),
+        border: Border.all(color: Ox.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

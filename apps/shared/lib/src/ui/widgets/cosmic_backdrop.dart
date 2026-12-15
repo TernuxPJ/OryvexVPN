@@ -257,14 +257,14 @@ class _StaticSpacePainter extends CustomPainter {
     canvas.drawRect(
       Offset.zero & size,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: <Color>[
-            Color(0xFF06080D),
-            Color(0xFF0B0B0F),
-            Color(0xFF070B14),
-            Color(0xFF05070B),
+            Ox.canvas,
+            Ox.surfaceTop,
+            Ox.surfaceBottom,
+            Ox.canvas,
           ],
           stops: <double>[0.0, 0.42, 0.78, 1.0],
         ).createShader(Offset.zero & size),
@@ -278,13 +278,13 @@ class _StaticSpacePainter extends CustomPainter {
     canvas.drawOval(
       bandRect,
       Paint()
-        ..shader = const RadialGradient(
+        ..shader = RadialGradient(
           colors: <Color>[
-            Color(0x104B6CB7),
-            Color(0x07263A63),
-            Color(0x00000000),
+            Ox.accent.withValues(alpha: 0.06),
+            Ox.accentDeep.withValues(alpha: 0.03),
+            const Color(0x00000000),
           ],
-          stops: <double>[0.0, 0.52, 1.0],
+          stops: const <double>[0.0, 0.52, 1.0],
         ).createShader(bandRect),
     );
     canvas.restore();
@@ -294,7 +294,7 @@ class _StaticSpacePainter extends CustomPainter {
     final orbitPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.85
-      ..color = const Color(0xFF93C5FD).withValues(alpha: 0.075);
+      ..color = Ox.accentHi.withValues(alpha: Ox.activeAccentId == 'steel' ? 0.04 : 0.065);
 
     canvas.save();
     canvas.translate(sunAnchor.dx, sunAnchor.dy);

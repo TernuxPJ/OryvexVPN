@@ -253,11 +253,11 @@ class _OxToastCardState extends State<_OxToastCard> with TickerProviderStateMixi
     );
 
     final bgColor = dark
-        ? const Color(0xFF0A0E17).withValues(alpha: 0.94)
+        ? Ox.tile.withValues(alpha: 0.96)
         : const Color(0xFFFFFFFF).withValues(alpha: 0.96);
     final borderColor = _hovered
         ? accent.withValues(alpha: 0.52)
-        : (dark ? const Color(0xFF1E2B44) : const Color(0xFFD5DCE8));
+        : Ox.border;
 
     return SizeTransition(
       sizeFactor: sizeAnim,

@@ -134,7 +134,7 @@ class _TowixRelayCardState extends State<TowixRelayCard> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Ox.darkMode ? const Color(0xFF0A1120) : Ox.canvas,
+        color: Ox.field,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: enabled && hasUrl ? Ox.blue.withValues(alpha: 0.55) : Ox.hairlineSoft,

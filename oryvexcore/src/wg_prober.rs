@@ -233,13 +233,12 @@ pub async fn hunt_wg_endpoints(
                         }
 
 
-                        if st.target_successes > 0 && found >= st.target_successes && quiet_until.is_none() {
+                        if quiet_until.is_none() && !st.quiet_after_first.is_zero() {
+                            quiet_until = Some(Instant::now() + st.quiet_after_first.min(Duration::from_secs(crate::network_config::wg_quiet_cap_secs())));
+                        }
+                        if st.target_successes > 0 && found >= st.target_successes {
                             log::info!("[+] reached target of {} endpoints, selecting best", st.target_successes);
-                            if !st.quiet_after_first.is_zero() {
-                                quiet_until = Some(Instant::now() + st.quiet_after_first);
-                            } else {
-                                break;
-                            }
+                            break;
                         }
                     }
                 }

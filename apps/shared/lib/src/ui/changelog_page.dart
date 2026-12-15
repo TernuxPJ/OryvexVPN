@@ -89,7 +89,7 @@ class _ChangelogPageState extends State<ChangelogPage> {
                           decoration: BoxDecoration(
                             color: Ox.card,
                             borderRadius: BorderRadius.circular(22),
-                            border: Border.all(color: Ox.darkMode ? const Color(0xFF233252) : Ox.hairline, width: 1.1),
+                            border: Border.all(color: Ox.border, width: 1.0),
                           ),
                           child: Center(
                             child: Column(
@@ -115,7 +115,7 @@ class _ChangelogPageState extends State<ChangelogPage> {
                           decoration: BoxDecoration(
                             color: Ox.card,
                             borderRadius: BorderRadius.circular(22),
-                            border: Border.all(color: Ox.darkMode ? const Color(0xFF233252) : Ox.hairline, width: 1.1),
+                            border: Border.all(color: Ox.border, width: 1.0),
                           ),
                           child: Center(
                             child: Column(
@@ -146,7 +146,7 @@ class _ChangelogPageState extends State<ChangelogPage> {
                           decoration: BoxDecoration(
                             color: Ox.card,
                             borderRadius: BorderRadius.circular(22),
-                            border: Border.all(color: Ox.darkMode ? const Color(0xFF233252) : Ox.hairline, width: 1.1),
+                            border: Border.all(color: Ox.border, width: 1.0),
                           ),
                           child: Center(
                             child: Text(

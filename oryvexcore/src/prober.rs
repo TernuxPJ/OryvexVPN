@@ -571,9 +571,9 @@ impl ScanMode {
     fn strategy(&self) -> Strategy {
         match self {
             ScanMode::Turbo => Strategy {
-                concurrency: 20,
-                per_probe_timeout: Duration::from_millis(6000),
-                overall_deadline: Duration::from_secs(45),
+                concurrency: crate::network_config::turbo_concurrency(),
+                per_probe_timeout: Duration::from_millis(crate::network_config::turbo_per_probe_ms()),
+                overall_deadline: Duration::from_secs(crate::network_config::turbo_deadline_secs()),
                 quiet_after_first: Duration::from_secs(0),
                 target_successes: 1,
                 early_exit_first: true,
@@ -581,11 +581,11 @@ impl ScanMode {
                 sample_per_cidr: 64,
             },
             ScanMode::Balanced => Strategy {
-                concurrency: 20,
-                per_probe_timeout: Duration::from_millis(5000),
-                overall_deadline: Duration::from_secs(60),
-                quiet_after_first: Duration::from_secs(2),
-                target_successes: 5,
+                concurrency: crate::network_config::balanced_concurrency(),
+                per_probe_timeout: Duration::from_millis(crate::network_config::balanced_per_probe_ms()),
+                overall_deadline: Duration::from_secs(crate::network_config::balanced_deadline_secs()),
+                quiet_after_first: Duration::from_secs(crate::network_config::balanced_quiet_after_first_secs()),
+                target_successes: crate::network_config::balanced_target_successes(),
                 early_exit_first: false,
                 full_subnet: false,
                 sample_per_cidr: 140,
@@ -768,13 +768,12 @@ pub async fn hunt_best_gateway_avoiding(
                         });
                         found += 1;
 
-                        if st.target_successes > 0 && found >= st.target_successes && quiet_until.is_none() {
+                        if quiet_until.is_none() && !st.quiet_after_first.is_zero() {
+                            quiet_until = Some(Instant::now() + st.quiet_after_first);
+                        }
+                        if st.target_successes > 0 && found >= st.target_successes {
                             log::info!("[+] reached target of {} gateways, selecting best", st.target_successes);
-                            if !st.quiet_after_first.is_zero() {
-                                quiet_until = Some(Instant::now() + st.quiet_after_first);
-                            } else {
-                                break;
-                            }
+                            break;
                         }
                     }
                 }

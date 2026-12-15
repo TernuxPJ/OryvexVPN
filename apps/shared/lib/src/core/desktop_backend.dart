@@ -711,7 +711,11 @@ class DesktopBackend implements CoreBackend {
     final entriesPath = _prepareAstralEntries(cDir, astralDir.path);
     final args = <String>['--bind', '$host:$innerBindPort'];
     if (mode != 'only') {
-      args.addAll(['--protocol', carrier, '--scan', settings.astralScan, '--ip', settings.astralIp]);
+      final netSnap = NetworkConfigService.current;
+      final effectiveAstralScan = (settings.astralScan == 'balanced' && netSnap.astralForceTurboWhenBalanced)
+          ? netSnap.astralDefaultScan
+          : settings.astralScan;
+      args.addAll(['--protocol', carrier, '--scan', effectiveAstralScan, '--ip', settings.astralIp]);
       final masqueOverH2 = settings.astralTransport == 'h2' || mode == 'reverse' || settings.astralFragment;
       final aNoize = settings.astralNoize.trim().isEmpty ? 'auto' : settings.astralNoize.trim();
       final fragSize = settings.astralFragmentSize.trim().isEmpty ? '8-16' : settings.astralFragmentSize.trim();
@@ -843,24 +847,31 @@ class DesktopBackend implements CoreBackend {
           .transform(const LineSplitter())
           .listen(
             (line) {
-              final clean = line
-                  .replaceAll('Aether v', 'Astral Engine v')
-                  .replaceAll('aether::', 'astral::')
-                  .replaceAll(' aether]', ' astral]')
-                  .replaceAll('Psiphon', 'Astral')
-                  .replaceAll('psiphon', 'astral');
-              _emit(s, clean);
               final low = line.toLowerCase();
+              final noiseFilters = NetworkConfigService.current.astralNoiseLogFilters;
+              final isBenignAstralNoise = noiseFilters.any((f) => low.contains(f)) ||
+                  (low.contains('relayhttprequest') && low.contains('context canceled'));
+              if (!isBenignAstralNoise) {
+                final clean = line
+                    .replaceAll('Aether v', 'Astral Engine v')
+                    .replaceAll('aether::', 'astral::')
+                    .replaceAll(' aether]', ' astral]')
+                    .replaceAll('Psiphon', 'Astral')
+                    .replaceAll('psiphon', 'astral');
+                _emit(s, clean);
+              }
               final socksPortTag = ':${settings.socksPort}';
               final isAstralReady = low.contains('psiphon is ready') ||
                   low.contains('astral is ready') ||
                   low.contains('psiphon http proxy on') ||
                   low.contains('astral http proxy on') ||
+                  low.contains('through the tunnel exit:') ||
                   ((low.contains('psiphon') || low.contains('astral')) &&
                       low.contains('listening on') &&
                       low.contains(socksPortTag)) ||
                   (low.contains('socks5 server listening') && low.contains(socksPortTag));
               if (!readyCompleter.isCompleted && isAstralReady) {
+                _syncAetherCache(storeDir, astralDir);
                 readyCompleter.complete(true);
               }
             },
@@ -894,23 +905,12 @@ class DesktopBackend implements CoreBackend {
       }));
     }
 
-    unawaited(() async {
-      await Future<void>.delayed(const Duration(seconds: 10));
-      final deadline = DateTime.now().add(const Duration(seconds: 105));
-      while (!readyCompleter.isCompleted && s.alive && DateTime.now().isBefore(deadline)) {
-        try {
-          final sock = await Socket.connect('127.0.0.1', settings.socksPort, timeout: const Duration(milliseconds: 600));
-          sock.destroy();
-          if (!readyCompleter.isCompleted) readyCompleter.complete(true);
-          return;
-        } catch (_) {}
-        await Future<void>.delayed(const Duration(seconds: 3));
-      }
-    }());
+    // Wait strictly for Astral Engine's explicit readiness log lines above;
+    // blind TCP probing at 10s can fire before MASQUE/GOOL finishes scanning.
 
     var timedOut = false;
     final tunnelReady = await readyCompleter.future.timeout(
-      const Duration(seconds: 120),
+      Duration(seconds: NetworkConfigService.current.astralReadyTimeoutSec),
       onTimeout: () {
         timedOut = true;
         return false;

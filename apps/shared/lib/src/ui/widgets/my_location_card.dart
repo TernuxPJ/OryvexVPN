@@ -118,7 +118,7 @@ class _MyLocationCardState extends State<MyLocationCard> with SingleTickerProvid
                 decoration: BoxDecoration(
                   color: connected
                       ? Ox.ok.withValues(alpha: 0.14)
-                      : (dark ? const Color(0xFF161D2C) : const Color(0xFFF1F5F9)),
+                      : Ox.iconWell,
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
                     color: connected ? Ox.ok.withValues(alpha: 0.45) : Ox.hairline,
@@ -138,7 +138,7 @@ class _MyLocationCardState extends State<MyLocationCard> with SingleTickerProvid
               height: 216,
               width: double.infinity,
               decoration: BoxDecoration(
-                color: dark ? const Color(0xFF07101E) : const Color(0xFFE7F0FB),
+                color: Ox.field,
                 border: Border.all(color: Ox.hairline),
                 borderRadius: BorderRadius.circular(14),
               ),
@@ -189,7 +189,7 @@ class _MyLocationCardState extends State<MyLocationCard> with SingleTickerProvid
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                         decoration: BoxDecoration(
-                          color: const Color(0xE6050B16),
+                          color: Ox.surfaceBottom.withValues(alpha: 0.92),
                           borderRadius: BorderRadius.circular(999),
                           border: Border.all(color: Ox.ok.withValues(alpha: 0.55)),
                         ),
@@ -221,7 +221,7 @@ class _MyLocationCardState extends State<MyLocationCard> with SingleTickerProvid
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                         decoration: BoxDecoration(
-                          color: dark ? const Color(0xDD060B15) : const Color(0xEEF8FAFC),
+                          color: dark ? Ox.surfaceBottom.withValues(alpha: 0.88) : const Color(0xEEF8FAFC),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: Ox.ok.withValues(alpha: 0.45)),
                         ),
@@ -461,11 +461,11 @@ class _ExactSlippyTileMap extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: const Color(0xCC04070E),
                       borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0xFF1A2D54)),
+                      border: Border.all(color: Ox.border),
                     ),
                     child: Text(
                       'Google Maps',
-                      style: Ox.code(9.5, weight: FontWeight.w600, color: const Color(0xFF93C5FD)),
+                      style: Ox.code(9.5, weight: FontWeight.w600, color: Ox.link),
                     ),
                   ),
                 ),
@@ -608,10 +608,10 @@ class _RealisticWorldMapPainter extends CustomPainter {
     }
 
     final landFill = Paint()
-      ..color = dark ? const Color(0xFF1A2942) : const Color(0xFFBBD0EA)
+      ..color = Ox.border
       ..style = PaintingStyle.fill;
     final landStroke = Paint()
-      ..color = dark ? const Color(0xFF2B4268) : const Color(0xFF93B3DA)
+      ..color = Ox.borderHover
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.9;
 

@@ -232,7 +232,7 @@ class RichMarkdownBlock extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
-            color: Ox.darkMode ? const Color(0xFF070C16) : Ox.surface,
+            color: Ox.field,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: Ox.hairline),
           ),

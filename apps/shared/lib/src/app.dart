@@ -1134,7 +1134,7 @@ class _SideNav extends StatelessWidget {
     return Container(
       width: width,
       decoration: BoxDecoration(
-        color: const Color(0xFF03050A),
+        color: Ox.nav,
         border: Border(right: BorderSide(color: Ox.hairlineSoft, width: 1.0)),
       ),
       child: Column(
@@ -1263,7 +1263,7 @@ class _SideNavItem extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: selected
                         ? Ox.blue.withValues(alpha: 0.16)
-                        : const Color(0xFF0B101B),
+                        : Ox.field,
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
                       color: selected
@@ -1314,7 +1314,7 @@ class _SideStatus extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF060A13),
+        color: Ox.tile,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: connected ? Ox.ok.withValues(alpha: 0.32) : Ox.hairline,
@@ -1497,7 +1497,7 @@ Future<void> _showUpdateDownloadModal(
                   margin: const EdgeInsets.symmetric(horizontal: 20),
                   padding: const EdgeInsets.all(22),
                   decoration: BoxDecoration(
-                    color: Ox.darkMode ? const Color(0xFF070C16) : Ox.surface,
+                    color: Ox.field,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: accentColor.withValues(alpha: 0.58), width: 1.3),
                   ),
@@ -1621,7 +1621,7 @@ Future<void> _showUpdateDownloadModal(
                           width: double.infinity,
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: Ox.darkMode ? const Color(0xFF0C1424) : Ox.canvas,
+                            color: Ox.tile,
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(color: Ox.hairline),
                           ),
@@ -1685,7 +1685,7 @@ Future<void> _showUpdateDownloadModal(
                                     ? LinearProgressIndicator(
                                         minHeight: 8,
                                         backgroundColor: Ox.darkMode
-                                            ? const Color(0xFF172236)
+                                            ? Ox.iconWell
                                             : Ox.hairline,
                                         valueColor: AlwaysStoppedAnimation<Color>(accentColor),
                                       )
@@ -1697,7 +1697,7 @@ Future<void> _showUpdateDownloadModal(
                                           value: val,
                                           minHeight: 8,
                                           backgroundColor: Ox.darkMode
-                                              ? const Color(0xFF172236)
+                                              ? Ox.iconWell
                                               : Ox.hairline,
                                           valueColor: AlwaysStoppedAnimation<Color>(accentColor),
                                         ),
@@ -1712,7 +1712,7 @@ Future<void> _showUpdateDownloadModal(
                             width: double.infinity,
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                             decoration: BoxDecoration(
-                              color: Ox.darkMode ? const Color(0xFF0A1120) : Ox.canvas,
+                              color: Ox.field,
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(color: Ox.hairline),
                             ),
@@ -1747,7 +1747,7 @@ Future<void> _showUpdateDownloadModal(
                                     child: Container(
                                       padding: const EdgeInsets.all(7),
                                       decoration: BoxDecoration(
-                                        color: Ox.darkMode ? const Color(0xFF121C30) : Ox.surface,
+                                        color: Ox.tileHi,
                                         borderRadius: BorderRadius.circular(8),
                                         border: Border.all(color: Ox.hairline),
                                       ),
@@ -1765,7 +1765,7 @@ Future<void> _showUpdateDownloadModal(
                                       child: Container(
                                         padding: const EdgeInsets.all(7),
                                         decoration: BoxDecoration(
-                                          color: Ox.darkMode ? const Color(0xFF121C30) : Ox.surface,
+                                          color: Ox.tileHi,
                                           borderRadius: BorderRadius.circular(8),
                                           border: Border.all(color: Ox.hairline),
                                         ),
@@ -1806,7 +1806,7 @@ Future<void> _showUpdateDownloadModal(
                                         height: 44,
                                         alignment: Alignment.center,
                                         decoration: BoxDecoration(
-                                          color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
+                                          color: Ox.field,
                                           borderRadius: BorderRadius.circular(12),
                                           border: Border.all(color: Ox.hairline, width: 1.1),
                                         ),
@@ -1870,7 +1870,7 @@ Future<void> _showUpdateDownloadModal(
                                             height: 44,
                                             alignment: Alignment.center,
                                             decoration: BoxDecoration(
-                                              color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
+                                              color: Ox.field,
                                               borderRadius: BorderRadius.circular(12),
                                               border: Border.all(color: Ox.hairline, width: 1.1),
                                             ),
@@ -1893,7 +1893,7 @@ Future<void> _showUpdateDownloadModal(
                                               padding: const EdgeInsets.symmetric(horizontal: 12),
                                               alignment: Alignment.center,
                                               decoration: BoxDecoration(
-                                                color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
+                                                color: Ox.field,
                                                 borderRadius: BorderRadius.circular(12),
                                                 border: Border.all(color: Ox.hairline, width: 1.1),
                                               ),
@@ -1951,7 +1951,7 @@ Future<void> _showUpdateDownloadModal(
                                             height: 44,
                                             alignment: Alignment.center,
                                             decoration: BoxDecoration(
-                                              color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
+                                              color: Ox.field,
                                               borderRadius: BorderRadius.circular(12),
                                               border: Border.all(color: Ox.hairline, width: 1.1),
                                             ),
@@ -1974,7 +1974,7 @@ Future<void> _showUpdateDownloadModal(
                                             height: 44,
                                             alignment: Alignment.center,
                                             decoration: BoxDecoration(
-                                              color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
+                                              color: Ox.field,
                                               borderRadius: BorderRadius.circular(12),
                                               border: Border.all(color: Ox.hairline, width: 1.1),
                                             ),
@@ -2053,7 +2053,7 @@ Future<void> _showUpdateAvailableModal(
               margin: const EdgeInsets.symmetric(horizontal: 20),
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
-                color: Ox.darkMode ? const Color(0xFF070C16) : Ox.surface,
+                color: Ox.field,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: Ox.blue.withValues(alpha: 0.55), width: 1.25),
               ),
@@ -2113,7 +2113,7 @@ Future<void> _showUpdateAvailableModal(
                         width: double.infinity,
                         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
                         decoration: BoxDecoration(
-                          color: Ox.darkMode ? const Color(0xFF0A1120) : Ox.canvas,
+                          color: Ox.field,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(color: Ox.hairline),
                         ),
@@ -2149,7 +2149,7 @@ Future<void> _showUpdateAvailableModal(
                       Container(
                         width: double.infinity,
                         decoration: BoxDecoration(
-                          color: Ox.darkMode ? const Color(0xFF0C1424) : Ox.canvas,
+                          color: Ox.tile,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: Ox.hairline),
                         ),
@@ -2206,7 +2206,7 @@ Future<void> _showUpdateAvailableModal(
                               height: 44,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
-                                color: Ox.darkMode ? const Color(0xFF101828) : Ox.canvas,
+                                color: Ox.field,
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(color: Ox.hairline, width: 1.1),
                               ),
@@ -2330,7 +2330,7 @@ Future<void> _showExitNodeFailureModal(BuildContext context, CoreController c) {
                   Container(
                     padding: const EdgeInsets.all(13),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF0B101B),
+                      color: Ox.field,
                       borderRadius: BorderRadius.circular(13),
                       border: Border.all(color: Ox.hairline),
                     ),
@@ -2387,11 +2387,11 @@ Future<void> _showExitNodeFailureModal(BuildContext context, CoreController c) {
                             height: 40,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: const Color(0xFF0A6CFF),
+                              color: Ox.accent,
                               borderRadius: BorderRadius.circular(11),
-                              border: Border.all(color: const Color(0xFF3B82F6)),
+                              border: Border.all(color: Ox.accentHi),
                             ),
-                            child: Text('Change to Auto', style: Ox.body(13.5, weight: FontWeight.w600, color: Colors.white)),
+                            child: Text('Change to Auto', style: Ox.body(13.5, weight: FontWeight.w600, color: Ox.onAccent)),
                           ),
                         ),
                       ),
@@ -2811,7 +2811,7 @@ class _UpdateAvailableBanner extends StatelessWidget {
             LinearProgressIndicator(
               value: updates.downloadProgress,
               minHeight: 3,
-              backgroundColor: Ox.darkMode ? const Color(0xFF172236) : Ox.hairline,
+              backgroundColor: Ox.darkMode ? Ox.iconWell : Ox.hairline,
               valueColor: AlwaysStoppedAnimation<Color>(accent),
             ),
         ],
@@ -3032,14 +3032,14 @@ class _TabBar extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Ox.darkMode ? null : const Color(0xFAFFFFFF),
                 gradient: Ox.darkMode
-                    ? const LinearGradient(
+                    ? LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [Color(0xF5111B30), Color(0xF5090F1D)],
+                        colors: [Ox.surfaceTop.withValues(alpha: 0.96), Ox.surfaceBottom.withValues(alpha: 0.96)],
                       )
                     : null,
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Ox.darkMode ? const Color(0xFF2A3C61) : Ox.hairline, width: 1.15),
+                border: Border.all(color: Ox.darkMode ? Ox.border : Ox.hairline, width: 1.0),
               ),
               child: LayoutBuilder(
                 builder: (context, box) {

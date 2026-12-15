@@ -6,8 +6,17 @@ import '../theme.dart';
 
 export '../../core/version.dart';
 
+/// Pure foreground SVG of the real OryvexVPN open-orbit + dot emblem
+/// (no background rect, so tinting with [Ox.onAccent] preserves the exact mark).
+const String _kOryvexEmblemSvg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">'
+    '<path d="M361.93,263.82 A118,118 0 1,1 248.18,150.07" fill="none" stroke="#FFFFFF" stroke-width="78" stroke-linecap="round"/>'
+    '<circle cx="368.45" cy="143.55" r="46" fill="#FFFFFF"/>'
+    '</svg>';
+
 /// Dynamic theme-aware OryvexVPN emblem: squircle background follows the active
-/// accent theme (Gold, Emerald, Crimson, Cyan, Blue, etc.) with crisp emblem contrast.
+/// accent theme (Titanium, Emerald, Crimson, Gold, Blue, Violet, etc.) with the
+/// real open-orbit + dot app icon in crisp contrast.
 class OxMark extends StatelessWidget {
   const OxMark({super.key, this.size = 32});
 
@@ -26,13 +35,16 @@ class OxMark extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [Ox.accentHi, Ox.accent, Ox.accentDeep],
         ),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: Ox.darkMode ? 0.16 : 0.24),
+          width: 0.75,
+        ),
       ),
       alignment: Alignment.center,
-      child: SvgPicture.asset(
-        'assets/logo-mark.svg',
-        package: 'oryvex_shared',
-        width: size * 0.68,
-        height: size * 0.68,
+      child: SvgPicture.string(
+        _kOryvexEmblemSvg,
+        width: size * 0.86,
+        height: size * 0.86,
         colorFilter: ColorFilter.mode(Ox.onAccent, BlendMode.srcIn),
         semanticsLabel: kAppName,
       ),
@@ -60,7 +72,7 @@ class OxLogoTile extends StatelessWidget {
   Widget build(BuildContext context) => OxMark(size: size);
 }
 
-/// "OryvexVPN" wordmark: suffix tracks the active accent theme (zero hardcoded purple/blue).
+/// "OryvexVPN" wordmark: suffix tracks the active accent theme.
 class OxWordmark extends StatelessWidget {
   const OxWordmark({super.key, this.size = 20});
 
@@ -88,9 +100,9 @@ class OxCredit extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 8),
+      padding: const EdgeInsets.only(top: 8, bottom: 6),
       child: Center(
-        child: Text('Made by $kCreator', style: Ox.body(13, color: Ox.tertiary, weight: FontWeight.w500)),
+        child: Text('Made by $kCreator', style: Ox.body(12.5, color: Ox.tertiary, weight: FontWeight.w500)),
       ),
     );
   }

@@ -317,7 +317,7 @@ class CoreSettings {
   String astralFragmentSize = '10-30';
   String astralFragmentDelay = '10-20';
   /// Scan mode for Astral carrier: turbo | balanced | thorough | verified | ironclad
-  String astralScan = 'balanced';
+  String astralScan = 'turbo';
   /// Obfuscation profile for Astral carrier: auto | off | light | firewall | balanced | gfw | aggressive
   String astralNoize = 'auto';
   /// IP stack for Astral carrier: v4 | v6 | both

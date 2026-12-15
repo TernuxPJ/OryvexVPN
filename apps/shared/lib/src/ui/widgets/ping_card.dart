@@ -54,7 +54,7 @@ class PingCard extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: dark ? const Color(0xFF0B1120) : Ox.tile,
+          color: Ox.tile,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: connected ? qColor.withValues(alpha: 0.26) : Ox.hairline,
@@ -82,7 +82,7 @@ class PingCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: connected
                         ? qColor.withValues(alpha: 0.14)
-                        : (dark ? const Color(0xFF131A29) : const Color(0xFFF1F5F9)),
+                        : Ox.iconWell,
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
                       color: connected ? qColor.withValues(alpha: 0.4) : Ox.hairline,
@@ -107,7 +107,7 @@ class PingCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
-                color: dark ? const Color(0xFF0C1220) : const Color(0xFFF5F7FB),
+                color: Ox.field,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: Ox.hairline),
               ),
@@ -242,7 +242,7 @@ class PingCard extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: connected
                           ? qColor.withValues(alpha: 0.14)
-                          : (dark ? const Color(0xFF161D2C) : const Color(0xFFF1F5F9)),
+                          : Ox.iconWell,
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(
                         color: connected ? qColor.withValues(alpha: 0.42) : Ox.hairline,
@@ -268,7 +268,7 @@ class PingCard extends StatelessWidget {
               Container(
                 padding: EdgeInsets.symmetric(horizontal: narrow ? 12 : 14, vertical: narrow ? 11 : 13),
                 decoration: BoxDecoration(
-                  color: dark ? const Color(0xFF0C101B) : const Color(0xFFF5F7FB),
+                  color: Ox.field,
                   borderRadius: BorderRadius.circular(13),
                   border: Border.all(color: Ox.hairline),
                 ),

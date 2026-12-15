@@ -1,6 +1,6 @@
 {
-  "schema": 3,
-  "updated_at": "2026-12-15T15:50:00Z",
+  "schema": 4,
+  "updated_at": "2026-12-15T17:05:00Z",
   "ttl_hours": 6,
   "wireguard": {
     "cidrs_v4": [
@@ -739,6 +739,33 @@
       "datadoghq.com",
       "postman.com",
       "figma.com"
+    ]
+  },
+  "scan_tuning": {
+    "cached_verify_timeout_ms": 2500,
+    "cached_verify_parallel": true,
+    "concurrency_cap_low": 12,
+    "concurrency_cap_medium": 28,
+    "turbo_concurrency": 28,
+    "turbo_per_probe_ms": 3200,
+    "turbo_deadline_secs": 30,
+    "balanced_concurrency": 28,
+    "balanced_per_probe_ms": 3200,
+    "balanced_deadline_secs": 45,
+    "balanced_target_successes": 3,
+    "balanced_quiet_after_first_secs": 2,
+    "wg_quiet_cap_secs": 3
+  },
+  "astral": {
+    "default_scan": "turbo",
+    "force_turbo_when_balanced": true,
+    "default_masque_sni": "www.cloudflare.com",
+    "ready_timeout_secs": 120,
+    "noise_log_filters": [
+      "old path does not exist",
+      "sockspeekbyte() failed: eof",
+      "ssh: rejected: administratively prohibited",
+      "relayhttprequest#536: context canceled"
     ]
   }
 }

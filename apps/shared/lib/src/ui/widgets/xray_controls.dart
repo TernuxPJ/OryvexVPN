@@ -512,7 +512,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
               final narrow = constraints.maxWidth < 460;
               final titleRow = Row(
                 children: [
-                  const Icon(Icons.hub_rounded, size: 18, color: Color(0xFF38BDF8)),
+                  Icon(Icons.hub_rounded, size: 18, color: Ox.accentHi),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(
@@ -779,7 +779,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                           minHeight: 4,
                           value: (activeSub.usedBytes / activeSub.totalBytes).clamp(0.0, 1.0),
                           backgroundColor: Ox.field,
-                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF38BDF8)),
+                          valueColor: AlwaysStoppedAnimation<Color>(Ox.accentHi),
                         ),
                       ),
                     ],
@@ -1096,7 +1096,7 @@ class _SubGroupPill extends StatelessWidget {
               '$count',
               style: Ox.code(
                 10.5,
-                color: selected ? const Color(0xFF93C5FD) : Ox.muted,
+                color: selected ? Ox.link : Ox.muted,
               ),
             ),
           ],

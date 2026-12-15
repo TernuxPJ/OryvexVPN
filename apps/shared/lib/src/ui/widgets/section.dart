@@ -39,7 +39,7 @@ class PageTitle extends StatelessWidget {
 
 /// A refined obsidian/paper tile with crisp 1px borders and subtle desktop hover elevation.
 class OxTile extends StatefulWidget {
-  const OxTile({super.key, required this.child, this.padding = const EdgeInsets.all(20), this.color});
+  const OxTile({super.key, required this.child, this.padding = const EdgeInsets.all(14), this.color});
 
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -57,9 +57,7 @@ class _OxTileState extends State<OxTile> {
     final tileColor = widget.color ?? Ox.tile;
     final isDefault = tileColor == Ox.tile;
     final dark = Ox.darkMode;
-    final borderColor = dark
-        ? (_hovered ? const Color(0xFF3F5F96) : const Color(0xFF233252))
-        : (_hovered ? const Color(0xFFB0BDD8) : Ox.hairline);
+    final borderColor = _hovered ? Ox.borderHover : Ox.border;
 
     return RepaintBoundary(
       child: MouseRegion(
@@ -76,12 +74,12 @@ class _OxTileState extends State<OxTile> {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: _hovered
-                        ? const [Color(0xFF131F36), Color(0xFF0B1222)]
-                        : const [Color(0xFF10192C), Color(0xFF090E1B)],
+                        ? [Ox.surfaceHoverTop, Ox.surfaceHoverBottom]
+                        : [Ox.surfaceTop, Ox.surfaceBottom],
                   )
                 : null,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: borderColor, width: 1.1),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: borderColor, width: 1.0),
             boxShadow: Ox.tileShadow,
           ),
           child: widget.child,
@@ -117,28 +115,28 @@ class OxSection extends StatelessWidget {
       rows.add(children[i]);
     }
     return Padding(
-      padding: const EdgeInsets.only(bottom: 26),
+      padding: const EdgeInsets.only(bottom: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(icon == null ? 18 : 4, 0, 12, 10),
+            padding: EdgeInsets.fromLTRB(icon == null ? 14 : 4, 0, 10, 8),
             child: Row(
               children: [
                 if (icon != null) ...[
                   Container(
-                    width: 32,
-                    height: 32,
+                    width: 28,
+                    height: 28,
                     decoration: BoxDecoration(
                       color: Ox.blueWash,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Ox.blue.withValues(alpha: 0.32)),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Ox.accent.withValues(alpha: 0.32)),
                     ),
-                    child: Icon(icon, size: 17, color: Ox.link),
+                    child: Icon(icon, size: 15, color: Ox.link),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                 ],
-                Expanded(child: Text(title, style: Ox.headline(19, weight: FontWeight.w600))),
+                Expanded(child: Text(title, style: Ox.headline(17, weight: FontWeight.w600))),
                 if (trailing != null) trailing!,
               ],
             ),
@@ -146,20 +144,20 @@ class OxSection extends StatelessWidget {
           RepaintBoundary(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: Ox.darkMode ? const Color(0xFF263657) : Ox.hairline, width: 1.1),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Ox.border, width: 1.0),
                 boxShadow: Ox.tileShadow,
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(21),
+                borderRadius: BorderRadius.circular(15),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: Ox.darkMode ? null : Ox.tile,
                     gradient: Ox.darkMode
-                        ? const LinearGradient(
+                        ? LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
-                            colors: [Color(0xF5121C31), Color(0xF50B1120)],
+                            colors: [Ox.surfaceTop, Ox.surfaceBottom],
                           )
                         : null,
                   ),
@@ -357,10 +355,10 @@ class ChoicePills extends StatelessWidget {
                   curve: Curves.easeOutCubic,
                   padding: EdgeInsets.fromLTRB(icons?[e.key] != null ? 8 : 15, icons?[e.key] != null ? 7 : 9, 14, icons?[e.key] != null ? 7 : 9),
                   decoration: BoxDecoration(
-                    color: e.key == value ? Ox.blueCta : (Ox.darkMode ? const Color(0xFF121827) : Ox.field),
+                    color: e.key == value ? Ox.accent : Ox.field,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: e.key == value ? Ox.blue : (Ox.darkMode ? const Color(0xFF243558) : Ox.hairline),
+                      color: e.key == value ? Ox.accent : Ox.border,
                       width: 1.1,
                     ),
                   ),

@@ -806,7 +806,8 @@ class OryvexVpnService : VpnService() {
                             mode == "reverse" && aCarrier == "wg" -> "masque"
                             else -> aCarrier
                         }
-                        cmd.addAll(listOf("--protocol", coreProto, "--scan", aScan, "--ip", aIp))
+                        val effectiveAScan = if (aScan == "balanced") "turbo" else aScan
+                        cmd.addAll(listOf("--protocol", coreProto, "--scan", effectiveAScan, "--ip", aIp))
                         val masqueOverH2 = aTransport == "h2" || mode == "reverse" || aFrag
                         if (coreProto == "masque" || coreProto == "gool" || coreProto == "mim") {
                             cmd.addAll(listOf("--masque-sni", aSni))

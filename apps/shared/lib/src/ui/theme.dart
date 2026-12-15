@@ -41,7 +41,7 @@ class Ox {
   // Cosmic Galaxy Surfaces
   static Color get cosmicViolet => accentDeep;
   static Color get auroraCyan => accentHi;
-  static const cosmicRim = Color(0xFF243B6B);
+  static Color get cosmicRim => border;
 
   static Color canvas = const Color(0xFF08080A);
   static Color nav = const Color(0xF505080E);
@@ -51,6 +51,16 @@ class Ox {
   static Color field = const Color(0xFF0B0B0E);
   static Color hairline = const Color(0xFF2A2A30);
   static Color hairlineSoft = const Color(0xFF1C1C21);
+
+  /// Centralized theme-harmonized card/surface/border tokens (updated on every theme switch).
+  static Color surfaceTop = const Color(0xFF121318);
+  static Color surfaceBottom = const Color(0xFF0A0B0E);
+  static Color surfaceHoverTop = const Color(0xFF17181E);
+  static Color surfaceHoverBottom = const Color(0xFF0E0F14);
+  static Color border = const Color(0xFF26272E);
+  static Color borderHover = const Color(0xFF3A3C46);
+  static Color iconWell = const Color(0xFF15161B);
+  static Color iconWellBorder = const Color(0xFF2A2B33);
 
   /// A wash for hover, pressed and "selected" fills that works on any surface.
   static Color overlay = const Color(0x0FFFFFFF);
@@ -87,7 +97,7 @@ class Ox {
     OxAccentPreset(id: 'cobalt', name: 'Cobalt & Black', primary: Color(0xFF3B82F6), hi: Color(0xFF93C5FD), deep: Color(0xFF1E40AF)),
     OxAccentPreset(id: 'gold', name: 'Solar Gold & Black', primary: Color(0xFFEAB308), hi: Color(0xFFFACC15), deep: Color(0xFFA16207)),
     OxAccentPreset(id: 'jade', name: 'Forest Jade & Black', primary: Color(0xFF22C55E), hi: Color(0xFF4ADE80), deep: Color(0xFF15803D)),
-    OxAccentPreset(id: 'steel', name: 'Titanium & Black', primary: Color(0xFF8B8B94), hi: Color(0xFFA1A1AA), deep: Color(0xFF334155)),
+    OxAccentPreset(id: 'steel', name: 'Titanium & Black', primary: Color(0xFF94949E), hi: Color(0xFFD4D4D8), deep: Color(0xFF52525B)),
     OxAccentPreset(id: 'violet', name: 'Violet & Black', primary: Color(0xFF8B5CF6), hi: Color(0xFFA78BFA), deep: Color(0xFF6D28D9)),
     OxAccentPreset(id: 'lava', name: 'Lava & Black', primary: Color(0xFFEA580C), hi: Color(0xFFF97316), deep: Color(0xFF9A3412)),
   ];
@@ -105,6 +115,77 @@ class Ox {
     return accentPresets.first;
   }
 
+  static void _refreshThemeSurfaces() {
+    final dark = darkMode;
+    final isNeutral = activeAccentId == 'steel';
+    final tintAmt = isNeutral ? 0.0 : 1.0;
+    final baseCanvas = dark ? const Color(0xFF08080A) : const Color(0xFFF4F5F8);
+    final baseTile = dark ? const Color(0xFF0E0E11) : const Color(0xFFFFFFFF);
+    final baseTileHi = dark ? const Color(0xFF16161B) : const Color(0xFFECEEF4);
+    final baseField = dark ? const Color(0xFF0A0A0D) : const Color(0xFFF1F3F7);
+    final baseHair = dark ? const Color(0xFF26262C) : const Color(0xFFD5D8E0);
+    final baseHairSoft = dark ? const Color(0xFF1B1B21) : const Color(0xFFE4E6EE);
+
+    canvas = dark
+        ? (Color.lerp(baseCanvas, accentDeep, 0.04 * tintAmt) ?? baseCanvas)
+        : baseCanvas;
+    nav = dark
+        ? (Color.lerp(const Color(0xF509090C), accentDeep, 0.05 * tintAmt) ?? const Color(0xF509090C))
+        : const Color(0xF2FFFFFF);
+    tile = dark
+        ? (Color.lerp(baseTile, accentDeep, 0.05 * tintAmt) ?? baseTile)
+        : baseTile;
+    tileHi = dark
+        ? (Color.lerp(baseTileHi, accent, 0.07 * tintAmt) ?? baseTileHi)
+        : baseTileHi;
+    tileTop = dark
+        ? (Color.lerp(const Color(0xFF1A1A20), accent, 0.08 * tintAmt) ?? const Color(0xFF1A1A20))
+        : const Color(0xFFFFFFFF);
+    field = dark
+        ? (Color.lerp(baseField, accentDeep, 0.04 * tintAmt) ?? baseField)
+        : baseField;
+    hairline = dark
+        ? (Color.lerp(baseHair, accent, 0.10 * tintAmt) ?? baseHair)
+        : baseHair;
+    hairlineSoft = dark
+        ? (Color.lerp(baseHairSoft, accent, 0.07 * tintAmt) ?? baseHairSoft)
+        : baseHairSoft;
+
+    surfaceTop = dark
+        ? (Color.lerp(const Color(0xFF121216), accentDeep, 0.08 * tintAmt) ?? const Color(0xFF121216))
+        : const Color(0xFFFFFFFF);
+    surfaceBottom = dark
+        ? (Color.lerp(const Color(0xFF0A0A0D), accentDeep, 0.04 * tintAmt) ?? const Color(0xFF0A0A0D))
+        : const Color(0xFFF9FAFC);
+    surfaceHoverTop = dark
+        ? (Color.lerp(const Color(0xFF17171C), accent, 0.10 * tintAmt) ?? const Color(0xFF17171C))
+        : const Color(0xFFFFFFFF);
+    surfaceHoverBottom = dark
+        ? (Color.lerp(const Color(0xFF0E0E12), accentDeep, 0.06 * tintAmt) ?? const Color(0xFF0E0E12))
+        : const Color(0xFFF3F5FA);
+    border = dark
+        ? (Color.lerp(const Color(0xFF27272E), accent, 0.16 * tintAmt) ?? const Color(0xFF27272E))
+        : baseHair;
+    borderHover = dark
+        ? (Color.lerp(const Color(0xFF3C3C46), accent, 0.38 * tintAmt) ?? const Color(0xFF3C3C46))
+        : (Color.lerp(baseHair, accent, 0.35) ?? baseHair);
+    iconWell = dark
+        ? (Color.lerp(const Color(0xFF15151A), accent, 0.09 * tintAmt) ?? const Color(0xFF15151A))
+        : baseField;
+    iconWellBorder = dark
+        ? (Color.lerp(const Color(0xFF2A2A32), accent, 0.18 * tintAmt) ?? const Color(0xFF2A2A32))
+        : baseHairSoft;
+
+    overlay = dark ? const Color(0x0FFFFFFF) : const Color(0x0D000000);
+    link = dark ? accentHi : accent;
+    blueWash = accent.withValues(alpha: dark ? 0.16 : 0.12);
+    text = dark ? const Color(0xFFF8FAFC) : const Color(0xFF111318);
+    secondary = dark ? const Color(0xFFA1A1AA) : const Color(0xFF555B69);
+    tertiary = dark ? const Color(0xFF8B8B94) : const Color(0xFF626B7A);
+    warn = dark ? const Color(0xFFF59E0B) : const Color(0xFFB45309);
+    tileShadow = const <BoxShadow>[];
+  }
+
   static void applyAccentTheme(String id) {
     final p = presetById(id);
     final changed = activeAccentId != p.id || accent != p.primary;
@@ -112,8 +193,7 @@ class Ox {
     accent = p.primary;
     accentHi = p.hi;
     accentDeep = p.deep;
-    link = darkMode ? p.hi : p.primary;
-    blueWash = p.primary.withValues(alpha: darkMode ? 0.16 : 0.12);
+    _refreshThemeSurfaces();
     if (changed) palette++;
   }
 
@@ -150,29 +230,14 @@ class Ox {
   static void setDarkMode(bool dark) {
     if (dark != darkMode) palette++;
     darkMode = dark;
-    canvas = dark ? const Color(0xFF08080A) : const Color(0xFFF4F5F9);
-    nav = dark ? const Color(0xF505080E) : const Color(0xEEFFFFFF);
-    tile = dark ? const Color(0xFF0D0D10) : const Color(0xFFFFFFFF);
-    tileHi = dark ? const Color(0xFF141418) : const Color(0xFFE9ECF5);
-    tileTop = dark ? const Color(0xFF1A1A1F) : const Color(0xFFFFFFFF);
-    field = dark ? const Color(0xFF0B0B0E) : const Color(0xFFF0F2F8);
-    hairline = dark ? const Color(0xFF2A2A30) : const Color(0xFFD5D9E4);
-    hairlineSoft = dark ? const Color(0xFF1C1C21) : const Color(0xFFE5E8F0);
-    overlay = dark ? const Color(0x0FFFFFFF) : const Color(0x0D000000);
-    link = dark ? accentHi : accent;
-    blueWash = accent.withValues(alpha: dark ? 0.16 : 0.12);
-    text = dark ? const Color(0xFFF8FAFC) : const Color(0xFF111318);
-    secondary = dark ? const Color(0xFFA1A1AA) : const Color(0xFF555B69);
-    tertiary = dark ? const Color(0xFF8B8B94) : const Color(0xFF626B7A);
-    warn = dark ? const Color(0xFFF59E0B) : const Color(0xFFB45309);
-    tileShadow = const <BoxShadow>[];
+    _refreshThemeSurfaces();
   }
 
   // Geometry
-  static const radiusTile = 28.0; // apple.com tiles
-  static const radiusGroup = 18.0;
-  static const radiusField = 12.0;
-  static const contentMax = 1360.0; // apple.com's content width
+  static const radiusTile = 18.0; // apple.com tiles
+  static const radiusGroup = 14.0;
+  static const radiusField = 10.0;
+  static const contentMax = 1180.0; // apple.com's content width
   static const navHeight = 52.0;
   static const tabBarHeight = 64.0;
 
@@ -452,7 +517,7 @@ ThemeData buildOxTheme({required bool dark}) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: Ox.blueCta,
-        foregroundColor: Colors.white,
+        foregroundColor: Ox.onAccent,
         textStyle: Ox.body(15, weight: FontWeight.w600),
         shape: StadiumBorder(),
       ),

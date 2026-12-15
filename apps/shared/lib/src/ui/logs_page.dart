@@ -266,7 +266,7 @@ class _LogsPageState extends State<LogsPage> {
                     child: RepaintBoundary(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: Ox.darkMode ? const Color(0xF00E1220) : Ox.tile,
+                          color: Ox.darkMode ? Ox.surfaceBottom.withValues(alpha: 0.94) : Ox.tile,
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
                             color: Ox.darkMode ? Ox.hairline : Ox.hairline,
@@ -628,7 +628,7 @@ class _TelemetryKpiCard extends StatelessWidget {
     final card = Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: active ? color.withValues(alpha: 0.08) : const Color(0xFF060A13),
+        color: active ? color.withValues(alpha: 0.08) : Ox.field,
         borderRadius: BorderRadius.circular(13),
         border: Border.all(
           color: active ? color.withValues(alpha: 0.34) : Ox.hairline,

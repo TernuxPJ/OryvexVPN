@@ -53,7 +53,7 @@ class _DnsControlsState extends State<DnsControls> {
                     margin: EdgeInsets.symmetric(horizontal: 18, vertical: 24),
                     padding: EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: Color(0xFF06090F),
+                      color: Ox.field,
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(color: Ox.accent.withValues(alpha: 0.45)),
                     ),
@@ -457,7 +457,7 @@ class _FilterChip extends StatelessWidget {
           style: Ox.body(
             12,
             weight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: selected ? const Color(0xFFE0ECFF) : Ox.secondary,
+            color: selected ? Ox.accentHi : Ox.secondary,
           ),
         ),
       ),

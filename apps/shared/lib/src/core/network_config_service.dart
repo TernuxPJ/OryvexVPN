@@ -67,6 +67,10 @@ class NetworkConfigSnapshot {
     required this.sniSpoofDefaultIdleTimeoutSec,
     required this.sniSpoofDefaultGracefulShutdownSec,
     required this.sniSpoofScanSnis,
+    required this.astralDefaultScan,
+    required this.astralForceTurboWhenBalanced,
+    required this.astralReadyTimeoutSec,
+    required this.astralNoiseLogFilters,
     required this.ttlHours,
     this.cachedFilePath,
   });
@@ -101,6 +105,10 @@ class NetworkConfigSnapshot {
   final int sniSpoofDefaultIdleTimeoutSec;
   final int sniSpoofDefaultGracefulShutdownSec;
   final List<String> sniSpoofScanSnis;
+  final String astralDefaultScan;
+  final bool astralForceTurboWhenBalanced;
+  final int astralReadyTimeoutSec;
+  final List<String> astralNoiseLogFilters;
   final int ttlHours;
   final String? cachedFilePath;
 
@@ -281,6 +289,15 @@ class NetworkConfigSnapshot {
       'postman.com',
       'figma.com',
     ],
+    astralDefaultScan: 'turbo',
+    astralForceTurboWhenBalanced: true,
+    astralReadyTimeoutSec: 120,
+    astralNoiseLogFilters: const <String>[
+      'old path does not exist',
+      'sockspeekbyte() failed: eof',
+      'ssh: rejected: administratively prohibited',
+      'relayhttprequest#536: context canceled',
+    ],
     ttlHours: 6,
   );
 
@@ -327,6 +344,10 @@ class NetworkConfigSnapshot {
       int sniSpoofDefaultIdleTimeoutSec = defaults.sniSpoofDefaultIdleTimeoutSec;
       int sniSpoofDefaultGracefulShutdownSec = defaults.sniSpoofDefaultGracefulShutdownSec;
       List<String> sniSpoofScanSnis = defaults.sniSpoofScanSnis;
+      String astralDefaultScan = defaults.astralDefaultScan;
+      bool astralForceTurboWhenBalanced = defaults.astralForceTurboWhenBalanced;
+      int astralReadyTimeoutSec = defaults.astralReadyTimeoutSec;
+      List<String> astralNoiseLogFilters = defaults.astralNoiseLogFilters;
       List<String> traceUrls = defaults.traceUrls;
 
       if (masque is Map<String, dynamic>) {
@@ -438,6 +459,24 @@ class NetworkConfigSnapshot {
         }
       }
 
+      final astralCfg = decoded['astral'];
+      if (astralCfg is Map<String, dynamic>) {
+        final rawAScan = astralCfg['default_scan'];
+        if (rawAScan is String && const <String>{'turbo', 'balanced', 'thorough', 'verified', 'ironclad'}.contains(rawAScan.trim())) {
+          astralDefaultScan = rawAScan.trim();
+        }
+        final rawForceTurbo = astralCfg['force_turbo_when_balanced'];
+        if (rawForceTurbo is bool) {
+          astralForceTurboWhenBalanced = rawForceTurbo;
+        }
+        final rawReadySec = astralCfg['ready_timeout_secs'];
+        if (rawReadySec is int && rawReadySec >= 30 && rawReadySec <= 300) {
+          astralReadyTimeoutSec = rawReadySec;
+        }
+        final parsedNoise = _parseStrings(astralCfg['noise_log_filters']).map((e) => e.toLowerCase()).toList();
+        if (parsedNoise.isNotEmpty) astralNoiseLogFilters = parsedNoise;
+      }
+
       if (routing is Map<String, dynamic>) {
         final parsedAuto = _parseFilteredStrings(routing['auto_order'], _validAutoProtocols);
         if (parsedAuto.isNotEmpty) autoOrder = parsedAuto;
@@ -477,6 +516,10 @@ class NetworkConfigSnapshot {
         sniSpoofDefaultIdleTimeoutSec: sniSpoofDefaultIdleTimeoutSec,
         sniSpoofDefaultGracefulShutdownSec: sniSpoofDefaultGracefulShutdownSec,
         sniSpoofScanSnis: sniSpoofScanSnis,
+        astralDefaultScan: astralDefaultScan,
+        astralForceTurboWhenBalanced: astralForceTurboWhenBalanced,
+        astralReadyTimeoutSec: astralReadyTimeoutSec,
+        astralNoiseLogFilters: astralNoiseLogFilters,
         ttlHours: ttlHours,
         cachedFilePath: cachedFilePath,
       );

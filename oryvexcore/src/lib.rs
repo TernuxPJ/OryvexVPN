@@ -1455,7 +1455,7 @@ async fn quick_verify_masque_peer(
         expected_pins: expected_pins.clone(),
         ech_config_list: ech.clone(),
         noize: noize_config(),
-        timeout: std::time::Duration::from_secs(5),
+        timeout: std::time::Duration::from_millis(network_config::cached_verify_timeout_ms()),
         local_ipv4: parse_local_v4(&identity.ipv4),
         opener: opener::current().unwrap_or(opener::Opener::NONE),
     };
@@ -1542,21 +1542,40 @@ async fn run_masque(
             }
             let ring = lastconn::usable_peers(&cached, masque_carrier());
             if !ring.is_empty() && want_quick_reconnect(&cached).await {
-                for peer in ring {
-                    log::info!("[*] verifying cached gateway {peer} before reuse");
-                    if quick_verify_masque_peer(
-                        &identity,
-                        peer,
-                        tls::session_ech(),
-                        masque_pins(),
-                    )
-                    .await
-                    {
-                        log::info!("[+] cached gateway {peer} still works; skipping scan");
-                        quick_peer = Some(peer);
-                        break;
+                if network_config::cached_verify_parallel() {
+                    log::info!(
+                        "[*] verifying {} cached gateway(s) in parallel before reuse",
+                        ring.len()
+                    );
+                    let mut race = tokio::task::JoinSet::new();
+                    let ech = tls::session_ech();
+                    let pins = masque_pins();
+                    for peer in ring {
+                        let id = identity.clone();
+                        let ech_c = ech.clone();
+                        let pins_c = pins.clone();
+                        race.spawn(async move {
+                            let ok = quick_verify_masque_peer(&id, peer, ech_c, pins_c).await;
+                            (peer, ok)
+                        });
                     }
-                    log::warn!("[-] cached gateway {peer} no longer answers; trying the next one");
+                    while let Some(res) = race.join_next().await {
+                        if let Ok((peer, true)) = res {
+                            log::info!("[+] cached gateway {peer} still works; skipping scan");
+                            quick_peer = Some(peer);
+                            race.abort_all();
+                            break;
+                        }
+                    }
+                } else {
+                    for peer in ring {
+                        log::info!("[*] verifying cached gateway {peer} before reuse");
+                        if quick_verify_masque_peer(&identity, peer, tls::session_ech(), masque_pins()).await {
+                            log::info!("[+] cached gateway {peer} still works; skipping scan");
+                            quick_peer = Some(peer);
+                            break;
+                        }
+                    }
                 }
                 if quick_peer.is_none() {
                     log::warn!("[-] no remembered gateway answers; scanning fresh");
