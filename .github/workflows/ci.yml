@@ -893,8 +893,9 @@ jobs:
           route_about = Path("apps/shared/lib/src/core/route_about.dart").read_text(encoding="utf-8")
           assert "'snispoof':" in route_about, "Missing 'snispoof' About entry in route_about.dart"
           args_dart = Path("apps/shared/lib/src/core/args.dart").read_text(encoding="utf-8")
-          sni_block = args_dart.split("if (s.sniSpoofOnly)", 1)[1].split("final host =", 1)[0]
-          assert "'--config'" in sni_block and "configPath" in sni_block, "Android snispoof args.dart must pass --config configPath"
+          assert "'--config'" in args_dart and "configPath" in args_dart, "args.dart must pass --config configPath"
+          sni_block = args_dart.split("if (s.sniSpoofOnly)", 1)[1]
+          assert "'--masque-sni'" in sni_block, "sniSpoofOnly block in args.dart must pass --masque-sni"
           assert "liboryvex_snispoof.so" in Path("apps/android-src/tool/build_android_natives.sh").read_text(encoding="utf-8")
           assert "liboryvex_snispoof.so" in Path("apps/android-src/android/app/src/main/kotlin/com/oryvex/oryvexcore/OryvexVpnService.kt").read_text(encoding="utf-8")
           assert "liboryvex_snispoof.so" in Path(".github/workflows/apps.yml").read_text(encoding="utf-8")

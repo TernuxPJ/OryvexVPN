@@ -1011,8 +1011,9 @@ pub async fn verify_masque(p: &VerifyParams) -> Result<Duration> {
                                     }
                                     connect_ip_ok = true;
                                     if let Some(sid) = req_stream {
+                                        let probe = masque::build_dns_probe_packet(p.local_ipv4);
                                         if let Ok(framed) =
-                                            masque::encode_ip_datagram(sid, &probe_packet)
+                                            masque::encode_ip_datagram(sid, &probe)
                                         {
                                             let _ = conn.dgram_send(&framed);
                                         }
