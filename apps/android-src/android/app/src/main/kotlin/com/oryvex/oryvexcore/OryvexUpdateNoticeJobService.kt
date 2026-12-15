@@ -129,6 +129,7 @@ class OryvexUpdateNoticeJobService : JobService() {
 
     private fun checkForUpdatesMirror() {
         val mirrorEndpoints = listOf(
+            "https://oryvex.top/mirror/latest-release.json",
             "https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/latest-release.json",
             "https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror/latest-release.json",
             "https://api.github.com/repos/TernuxPJ/OryvexVirtualVP/releases/latest",
@@ -148,6 +149,7 @@ class OryvexUpdateNoticeJobService : JobService() {
 
         for (type in types) {
             val urls = listOf(
+                "https://oryvex.top/notice/$type.txt",
                 "https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/notice/$type.txt",
                 "https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/notice/$type.txt",
             )

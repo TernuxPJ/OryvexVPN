@@ -485,122 +485,48 @@ class _Hero extends StatelessWidget {
           onTap: c.canToggle ? () => unawaited(handleConnectTap(context, c)) : null,
         ),
         const SizedBox(height: 10),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            InkWell(
+        InkWell(
+          borderRadius: BorderRadius.circular(99),
+          onTap: () => unawaited(
+            c.updateSettings((x) => x.verifyRealConnection = !x.verifyRealConnection),
+          ),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: s.verifyRealConnection ? Ox.blueWash : Ox.field,
               borderRadius: BorderRadius.circular(99),
-              onTap: () => unawaited(
-                c.updateSettings((x) => x.verifyRealConnection = !x.verifyRealConnection),
-              ),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                decoration: BoxDecoration(
-                  color: s.verifyRealConnection ? Ox.blueWash : Ox.field,
-                  borderRadius: BorderRadius.circular(99),
-                  border: Border.all(
-                    color: s.verifyRealConnection
-                        ? Ox.blue.withValues(alpha: 0.45)
-                        : Ox.hairlineSoft,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      s.verifyRealConnection
-                          ? Icons.verified_user_rounded
-                          : Icons.bolt_rounded,
-                      size: 15,
-                      color: s.verifyRealConnection ? Ox.blue : Ox.secondary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      s.verifyRealConnection
-                          ? 'Real Check: ON'
-                          : 'Real Check: OFF',
-                      style: Ox.body(
-                        12.5,
-                        weight: FontWeight.w600,
-                        color: s.verifyRealConnection ? Ox.blue : Ox.secondary,
-                      ),
-                    ),
-                  ],
-                ),
+              border: Border.all(
+                color: s.verifyRealConnection
+                    ? Ox.blue.withValues(alpha: 0.45)
+                    : Ox.hairlineSoft,
               ),
             ),
-            if (c.state == CoreState.connected)
-              InkWell(
-                borderRadius: BorderRadius.circular(99),
-                onTap: c.testingRealConnection
-                    ? null
-                    : () => unawaited(c.runManualRealConnectionTest()),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: c.lastRealTestPassed == false
-                        ? Ox.danger.withValues(alpha: 0.14)
-                        : (c.lastRealTestPassed == true
-                            ? Ox.ok.withValues(alpha: 0.14)
-                            : Ox.field),
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(
-                      color: c.lastRealTestPassed == false
-                          ? Ox.danger.withValues(alpha: 0.45)
-                          : (c.lastRealTestPassed == true
-                              ? Ox.ok.withValues(alpha: 0.45)
-                              : Ox.hairlineSoft),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (c.testingRealConnection)
-                        SizedBox(
-                          width: 13,
-                          height: 13,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 1.8,
-                            color: Ox.blue,
-                          ),
-                        )
-                      else
-                        Icon(
-                          c.lastRealTestPassed == false
-                              ? Icons.warning_amber_rounded
-                              : (c.lastRealTestPassed == true
-                                  ? Icons.check_circle_rounded
-                                  : Icons.speed_rounded),
-                          size: 15,
-                          color: c.lastRealTestPassed == false
-                              ? Ox.danger
-                              : (c.lastRealTestPassed == true ? Ox.ok : Ox.secondary),
-                        ),
-                      const SizedBox(width: 6),
-                      Text(
-                        c.testingRealConnection
-                            ? 'Testing…'
-                            : (c.lastRealTestPassed == false
-                                ? 'Failed · Retry'
-                                : (c.lastRealTestMs != null
-                                    ? 'Verified · ${c.lastRealTestMs} ms'
-                                    : 'Test Now')),
-                        style: Ox.body(
-                          12.5,
-                          weight: FontWeight.w600,
-                          color: c.lastRealTestPassed == false
-                              ? Ox.danger
-                              : (c.lastRealTestPassed == true ? Ox.ok : Ox.secondary),
-                        ),
-                      ),
-                    ],
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  s.verifyRealConnection
+                      ? Icons.verified_user_rounded
+                      : Icons.verified_user_outlined,
+                  size: 15,
+                  color: s.verifyRealConnection ? Ox.blue : Ox.secondary,
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  s.verifyRealConnection
+                      ? 'Test Real Connection: ON'
+                      : 'Test Real Connection: OFF',
+                  style: Ox.body(
+                    12.5,
+                    weight: FontWeight.w600,
+                    color: s.verifyRealConnection ? Ox.link : Ox.secondary,
                   ),
                 ),
-              ),
-          ],
+              ],
+            ),
+          ),
         ),
+        const SizedBox(height: 8),
         if (onOpenActivity != null) ...[
           const SizedBox(height: 14),
           OxLink('View Activity', onTap: onOpenActivity),
@@ -1810,24 +1736,9 @@ class _ProtocolGlassCard extends StatelessWidget {
             curve: Curves.easeOutCubic,
             padding: const EdgeInsets.fromLTRB(10, 10, 11, 10),
             decoration: BoxDecoration(
-              color: dark ? null : (selected ? Ox.blueWash : Ox.field),
-              gradient: dark
-                  ? LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: selected
-                          ? [
-                              Ox.blue.withValues(alpha: 0.24),
-                              const Color(0xFF0E1B36),
-                            ]
-                          : const [
-                              Color(0xFF131D32),
-                              Color(0xFF0D1424),
-                            ],
-                    )
-                  : null,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: borderColor, width: selected ? 1.35 : 1.0),
+              color: selected ? Ox.blueWash : Ox.field,
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: borderColor, width: selected ? 1.25 : 1.0),
             ),
             child: Row(
               children: [
@@ -1966,9 +1877,7 @@ class _TopConnectionsBar extends StatelessWidget {
                       width: 6,
                       height: 6,
                       decoration: BoxDecoration(
-                        color: controller.state == CoreState.connected
-                            ? const Color(0xFF10E89E)
-                            : Ox.blue,
+                        color: Ox.blue,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -2000,25 +1909,13 @@ class _TopConnectionsBar extends StatelessWidget {
                         curve: Ox.easeOut,
                         padding: const EdgeInsets.fromLTRB(8, 7, 12, 7),
                         decoration: BoxDecoration(
-                          color: s.protocol == entry.key
-                              ? (dark ? null : Ox.blue)
-                              : (dark ? const Color(0xFF121C30) : Ox.field),
-                          gradient: s.protocol == entry.key && dark
-                              ? LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    Ox.blue,
-                                    Ox.accentDeep,
-                                  ],
-                                )
-                              : null,
-                          borderRadius: BorderRadius.circular(13),
+                          color: s.protocol == entry.key ? Ox.blue : Ox.field,
+                          borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: s.protocol == entry.key
-                                ? Ox.accentHi.withValues(alpha: 0.75)
+                                ? Ox.blue
                                 : (dark ? const Color(0xFF243558) : Ox.hairlineSoft),
-                            width: s.protocol == entry.key ? 1.2 : 1.0,
+                            width: 1.0,
                           ),
                         ),
                         child: Row(

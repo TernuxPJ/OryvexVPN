@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "updated_at": "2026-12-14T14:00:00Z",
+  "updated_at": "2026-12-15T15:50:00Z",
   "ttl_hours": 6,
   "wireguard": {
     "cidrs_v4": [

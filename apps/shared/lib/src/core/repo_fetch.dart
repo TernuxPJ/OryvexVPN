@@ -89,12 +89,13 @@ class RepoFetch {
     final rawSuffix = bust > 0 ? '?_t=$bust' : '';
     final sources = <(String, String)>[
       if (isLiveControlFile) ...[
-        // Live notice & maintenance files: check GitHub Raw directly first so edits in
-        // TernuxPJ/OryvexVirtualVP appear immediately without stale static/CDN cache.
-        ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/$clean$rawSuffix'),
+        // Live notice & maintenance files: prefer primary oryvex.top and jsDelivr mirror
+        // before raw.githubusercontent.com (which is often throttled or blocked).
         if (forcePrimary || !PrimarySiteHealth.isDegraded) (_siteHost, primaryPath),
-        ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/mirror/$clean$rawSuffix'),
         ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/$clean'),
+        ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/mirror/$clean'),
+        ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/$clean$rawSuffix'),
+        ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/mirror/$clean$rawSuffix'),
       ] else ...[
         // 1. Official primary API ALWAYS first
         if (forcePrimary || !PrimarySiteHealth.isDegraded) (_siteHost, primaryPath),

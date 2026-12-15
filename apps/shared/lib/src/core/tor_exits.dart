@@ -332,6 +332,7 @@ class TorExitDirectory {
   // OryvexVirtualVP public mirror
   // Served directly from free jsDelivr CDN / GitHub Raw (zero Cloudflare Worker requests).
   static const List<String> _remoteEndpoints = <String>[
+    'https://oryvex.top/mirror/tor-exits-cities.json',
     'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/tor-exits-cities.json',
     'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror/tor-exits-cities.json',
   ];

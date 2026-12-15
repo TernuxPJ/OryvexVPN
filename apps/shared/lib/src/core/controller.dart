@@ -1998,11 +1998,16 @@ class CoreController extends ChangeNotifier {
           final httpProxyPort = backend.platformLabel == 'android'
               ? (settings.socksPort + 1)
               : settings.httpPort;
-          const httpProbeUrls = <String>[
-            'http://cp.cloudflare.com/generate_204',
-            'http://connectivitycheck.gstatic.com/generate_204',
-            'http://1.1.1.1/cdn-cgi/trace',
-          ];
+          final mirrorProbes = NetworkConfigService.current.probeUrls
+              .map((u) => 'http://${u.host}${u.path.isEmpty ? '/' : u.path}')
+              .toList(growable: false);
+          final httpProbeUrls = mirrorProbes.isNotEmpty
+              ? mirrorProbes
+              : const <String>[
+                  'http://cp.cloudflare.com/generate_204',
+                  'http://connectivitycheck.gstatic.com/generate_204',
+                  'http://1.1.1.1/cdn-cgi/trace',
+                ];
           for (final u in httpProbeUrls) {
             if (_run != run || state == CoreState.stopped || state == CoreState.stopping) {
               return false;
@@ -2595,12 +2600,15 @@ class CoreController extends ChangeNotifier {
     _notify();
     try {
       final int? port = (settings.bypassOnly || settings.veyloOnly || settings.dnsOnly) ? null : settings.socksPort;
-      const probes = <(String, String)>[
-        ('www.gstatic.com', '/generate_204'),
-        ('cp.cloudflare.com', '/generate_204'),
-        ('connectivitycheck.gstatic.com', '/generate_204'),
-        ('www.google.com', '/generate_204'),
-      ];
+      final mirrorPingProbes = NetworkConfigService.current.tunnelProbes;
+      final probes = mirrorPingProbes.isNotEmpty
+          ? mirrorPingProbes
+          : const <(String, String)>[
+              ('www.gstatic.com', '/generate_204'),
+              ('cp.cloudflare.com', '/generate_204'),
+              ('connectivitycheck.gstatic.com', '/generate_204'),
+              ('www.google.com', '/generate_204'),
+            ];
 
       int? measured;
       (String, String)? winningProbe;

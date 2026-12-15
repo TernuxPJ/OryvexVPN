@@ -412,7 +412,7 @@ class _ConnectOrbState extends State<ConnectOrb>
                                 child: Opacity(
                                   opacity: (_frame.onT * 0.86).clamp(0.0, 0.86),
                                   child: ImageFiltered(
-                                    imageFilter: ui.ImageFilter.blur(sigmaX: 2.8, sigmaY: 2.8),
+                                    imageFilter: ui.ImageFilter.blur(sigmaX: 1.6, sigmaY: 1.6),
                                     child: Image.asset(
                                       flagAsset(cc),
                                       package: 'oryvex_shared',
@@ -497,7 +497,7 @@ class _ConnectOrbState extends State<ConnectOrb>
     }
 
     final (String label, Color color) = switch (widget.state) {
-      CoreState.connected => ('Connected', const Color(0xFF10E89E)),
+      CoreState.connected => ('Connected', _kOnBlue),
       CoreState.stopping => ('Disconnecting…', Ox.secondary),
       _ => ('Disconnected', const Color(0xFFA1A1AA)),
     };
@@ -599,9 +599,6 @@ class _RollingDigit extends StatelessWidget {
   }
 }
 
-const Color _kEmeraldGlow = Color(0xFF10E89E);
-const Color _kCyanGlow = Color(0xFF00D4FF);
-
 class _CircularGlassBasePainter extends CustomPainter {
   const _CircularGlassBasePainter({
     required this.btnSize,
@@ -616,77 +613,45 @@ class _CircularGlassBasePainter extends CustomPainter {
     final Offset c = Offset(size.width / 2.0, size.height / 2.0);
     final double s = btnSize * frame.scale;
     final double rTrack = s * 0.50;
-    final double rDisc = s * 0.41;
-    final Rect discRect = Rect.fromCircle(center: c, radius: rDisc);
+    final double rDisc = s * 0.415;
 
-    // 1) Soft breathing ambient aura behind the circular orb
-    if (frame.glow > 0.01) {
-      final Color auraColor = Color.lerp(Ox.accent, _kEmeraldGlow, frame.onT * 0.65)!;
-      final double auraAlpha = (frame.glow * 0.24).clamp(0.0, 0.30);
-      canvas.drawCircle(
-        c,
-        rTrack * 1.04,
-        Paint()
-          ..color = auraColor.withValues(alpha: auraAlpha)
-          ..style = PaintingStyle.fill
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * 0.16),
-      );
-    }
-
-    // 2) Crisp one-shot expanding circular ripple on connect lock-in
+    // 1) Clean subtle one-shot ripple on connect lock-in (no blur/neon)
     if (frame.ripple < 1.0) {
       final double t = _easeOutQuad4(frame.ripple);
-      final double expand = s * 0.24 * t;
+      final double expand = s * 0.18 * t;
       canvas.drawCircle(
         c,
         rTrack + expand,
         Paint()
-          ..color = _kEmeraldGlow.withValues(alpha: (0.65 * (1.0 - t)).clamp(0.0, 1.0))
+          ..color = Ox.accent.withValues(alpha: (0.42 * (1.0 - t)).clamp(0.0, 1.0))
           ..style = PaintingStyle.stroke
-          ..strokeWidth = s * 0.02 * (1.0 - t) + 0.9,
+          ..strokeWidth = 1.4,
       );
     }
 
-    // 3) Outer orbital glass bezel ring (subtle dark ring track + crisp outer hairline border)
+    // 2) Clean solid outer track ring (no gradient, no glow)
     canvas.drawCircle(
       c,
       rTrack,
       Paint()
-        ..color = const Color(0xFF0A1120).withValues(alpha: 0.72)
+        ..color = const Color(0xFF0A1120)
         ..style = PaintingStyle.fill,
     );
     canvas.drawCircle(
       c,
       rTrack,
       Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[
-            const Color(0xFF475569).withValues(alpha: 0.65),
-            const Color(0xFF1E293B).withValues(alpha: 0.52),
-            const Color(0xFF334155).withValues(alpha: 0.60),
-          ],
-        ).createShader(Rect.fromCircle(center: c, radius: rTrack))
+        ..color = const Color(0xFF263552)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4,
+        ..strokeWidth = 1.25,
     );
 
-    // 4) Recessed circular obsidian liquid-glass inner disc base
+    // 3) Clean solid inner dark disc base
     canvas.drawCircle(
       c,
       rDisc,
       Paint()
-        ..shader = const RadialGradient(
-          center: Alignment(-0.25, -0.30),
-          radius: 1.05,
-          colors: <Color>[
-            Color(0xFF1C263B),
-            Color(0xFF101726),
-            Color(0xFF0A0F1A),
-          ],
-          stops: <double>[0.0, 0.58, 1.0],
-        ).createShader(discRect)
+        ..color = const Color(0xFF101829)
         ..style = PaintingStyle.fill,
     );
   }
@@ -712,11 +677,11 @@ class _CircularGlassOverlayPainter extends CustomPainter {
     final Offset c = Offset(size.width / 2.0, size.height / 2.0);
     final double s = btnSize * frame.scale;
     final double rTrack = s * 0.50;
-    final double rDisc = s * 0.41;
+    final double rDisc = s * 0.415;
     final Rect trackRect = Rect.fromCircle(center: c, radius: rTrack);
     final Rect discRect = Rect.fromCircle(center: c, radius: rDisc);
 
-    // 1) Inside the circular glass disc: vignette, glow tint, and diagonal liquid-glass sheen
+    // 1) Inside the circular disc: subtle uniform dark scrim over flag for emblem readability
     canvas.save();
     canvas.clipPath(Path()..addOval(discRect));
 
@@ -725,80 +690,28 @@ class _CircularGlassOverlayPainter extends CustomPainter {
         c,
         rDisc,
         Paint()
-          ..shader = RadialGradient(
-            colors: <Color>[
-              const Color(0xFF060B17).withValues(alpha: 0.28 * frame.onT),
-              const Color(0xFF060B17).withValues(alpha: 0.14 * frame.onT),
-              const Color(0xFF040812).withValues(alpha: 0.58 * frame.onT),
-            ],
-            stops: const <double>[0.0, 0.52, 1.0],
-          ).createShader(discRect),
-      );
-    } else if (frame.connectingT > 0.01 || frame.onT > 0.01) {
-      final double activeT = math.max(frame.connectingT * 0.85, frame.onT);
-      final Color coreColor = Color.lerp(Ox.accent, _kEmeraldGlow, frame.onT * 0.5)!;
-      canvas.drawCircle(
-        c,
-        rDisc * 0.95,
-        Paint()
-          ..shader = RadialGradient(
-            colors: <Color>[
-              coreColor.withValues(alpha: 0.26 * activeT),
-              Ox.accentDeep.withValues(alpha: 0.10 * activeT),
-              Colors.transparent,
-            ],
-            stops: const <double>[0.0, 0.55, 1.0],
-          ).createShader(discRect),
+          ..color = const Color(0xFF060B17).withValues(alpha: 0.34 * frame.onT)
+          ..style = PaintingStyle.fill,
       );
     }
-
-    // Crisp Apple-style diagonal glass reflection across top-left half
-    final Path sheenPath = Path()
-      ..moveTo(discRect.left, discRect.top)
-      ..lineTo(discRect.left + discRect.width * 0.68, discRect.top)
-      ..lineTo(discRect.left + discRect.width * 0.22, discRect.bottom)
-      ..lineTo(discRect.left, discRect.bottom)
-      ..close();
-    canvas.drawPath(
-      sheenPath,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[
-            Colors.white.withValues(alpha: hasFlag ? 0.16 : 0.11),
-            Colors.white.withValues(alpha: hasFlag ? 0.05 : 0.03),
-            Colors.transparent,
-          ],
-          stops: const <double>[0.0, 0.52, 1.0],
-        ).createShader(discRect),
-    );
     canvas.restore();
 
-    // 2) Refined inner liquid-glass disc border
+    // 2) Clean solid inner disc border (no gradient, no glow)
+    final Color innerBorderColor = Color.lerp(
+      const Color(0xFF2A3A58),
+      Ox.accent.withValues(alpha: 0.55),
+      frame.onT,
+    )!;
     canvas.drawCircle(
       c,
       rDisc,
       Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[
-            Colors.white.withValues(alpha: 0.30 + 0.14 * frame.onT),
-            Color.lerp(
-              const Color(0xFF475569).withValues(alpha: 0.38),
-              _kCyanGlow.withValues(alpha: 0.34),
-              math.max(frame.onT, frame.connectingT),
-            )!,
-            Colors.white.withValues(alpha: 0.12 + 0.08 * frame.onT),
-          ],
-          stops: const <double>[0.0, 0.5, 1.0],
-        ).createShader(discRect)
+        ..color = innerBorderColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
+        ..strokeWidth = 1.25,
     );
 
-    // 3a) Connecting: smooth glowing cyan-to-electric-blue sweeping orbital arc
+    // 3a) Connecting: clean solid-color sweeping progress arc (no blur/neon)
     if (frame.connectingT > 0.01) {
       final double a = frame.connectingT;
       final Shader sweepShader = SweepGradient(
@@ -808,13 +721,11 @@ class _CircularGlassOverlayPainter extends CustomPainter {
         colors: <Color>[
           Colors.transparent,
           Colors.transparent,
-          Ox.accentDeep.withValues(alpha: 0.40 * a),
-          Ox.accent.withValues(alpha: 0.92 * a),
-          _kCyanGlow.withValues(alpha: 1.0 * a),
-          Colors.white.withValues(alpha: 0.95 * a),
+          Ox.accent.withValues(alpha: 0.35 * a),
+          Ox.accent.withValues(alpha: 0.95 * a),
           Colors.transparent,
         ],
-        stops: const <double>[0.0, 0.26, 0.46, 0.70, 0.88, 0.96, 1.0],
+        stops: const <double>[0.0, 0.35, 0.60, 0.95, 1.0],
         transform: GradientRotation(frame.sweepRot),
       ).createShader(trackRect);
 
@@ -824,62 +735,23 @@ class _CircularGlassOverlayPainter extends CustomPainter {
         Paint()
           ..shader = sweepShader
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 7.0
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6.0),
-      );
-      canvas.drawCircle(
-        c,
-        rTrack,
-        Paint()
-          ..shader = sweepShader
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.8,
+          ..strokeWidth = 2.4,
       );
     }
 
-    // 3b) Connected: continuous luminous emerald-to-electric-blue glowing border ring
+    // 3b) Connected: clean solid single-color border ring (no gradient, no glow/neon)
     if (frame.onT > 0.01) {
-      final double a = frame.onT;
-      final double pulse = 0.86 + 0.14 * frame.glow;
-      final Shader connectedRingShader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: <Color>[
-          _kEmeraldGlow.withValues(alpha: 0.98 * a),
-          _kCyanGlow.withValues(alpha: 0.96 * a),
-          Ox.accent.withValues(alpha: 0.98 * a),
-        ],
-        stops: const <double>[0.0, 0.5, 1.0],
-      ).createShader(trackRect);
-
       canvas.drawCircle(
         c,
         rTrack,
         Paint()
-          ..shader = connectedRingShader
+          ..color = Ox.accent.withValues(alpha: 0.95 * frame.onT)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 7.2
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6.5),
-      );
-      canvas.drawCircle(
-        c,
-        rTrack,
-        Paint()
-          ..shader = connectedRingShader
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.6,
-      );
-      canvas.drawCircle(
-        c,
-        rTrack,
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.36 * a * pulse)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.85,
+          ..strokeWidth = 2.2,
       );
     }
 
-    // 4) Centered Oryvex Emblem (open ring + floating dot -> sealed ring + locked center dot)
+    // 4) Centered Oryvex Emblem (crisp solid white ring + dot, zero neon)
     Offset polar(double ang, double dist) =>
         c + Offset(math.cos(ang) * dist, math.sin(ang) * dist);
 
@@ -888,41 +760,6 @@ class _CircularGlassOverlayPainter extends CustomPainter {
     final double sw = s * 0.052;
     const double gapCenter = -math.pi / 4.0;
     final double half = frame.gap * (38.0 * math.pi / 180.0);
-
-    final Paint shadowPaint = Paint()
-      ..color = Colors.black.withValues(alpha: hasFlag ? 0.52 : 0.32)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = sw * 1.15
-      ..strokeCap = StrokeCap.round
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.5);
-
-    if (frame.gap < 0.01) {
-      canvas.drawCircle(c + const Offset(0, 1.5), r, shadowPaint);
-    } else {
-      final double startAngle = gapCenter + half + frame.rot;
-      final double sweepAngle = (math.pi * 2.0) - (2.0 * half);
-      canvas.drawArc(
-        Rect.fromCircle(center: c + const Offset(0, 1.5), radius: r),
-        startAngle,
-        sweepAngle,
-        false,
-        shadowPaint,
-      );
-    }
-
-    final double emblemGlow = math.max(frame.connectingT * 0.7, frame.onT * 0.55);
-    if (emblemGlow > 0.05) {
-      canvas.drawCircle(
-        c,
-        r,
-        Paint()
-          ..color = Color.lerp(_kCyanGlow, Colors.white, frame.onT * 0.5)!
-              .withValues(alpha: 0.30 * emblemGlow)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = sw * 1.75
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.5),
-      );
-    }
 
     final Paint ringPaint = Paint()
       ..color = ink
@@ -947,13 +784,6 @@ class _CircularGlassOverlayPainter extends CustomPainter {
     final double dotR = s * (0.040 + 0.010 * (1.0 - frame.dotDist));
     final double dotOffset = frame.dotDist * r * 1.32 / frame.ringScale;
     final Offset dotPos = polar(gapCenter + frame.rot, dotOffset);
-    canvas.drawCircle(
-      dotPos + const Offset(0, 1.5),
-      dotR * 1.12,
-      Paint()
-        ..color = Colors.black.withValues(alpha: hasFlag ? 0.52 : 0.28)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5),
-    );
     canvas.drawCircle(
       dotPos,
       dotR,
