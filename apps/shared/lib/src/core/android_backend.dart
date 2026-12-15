@@ -340,9 +340,30 @@ class AndroidBackend implements CoreBackend {
       if (candidates.isEmpty) {
         throw BackendException('SHARD mirror pool is empty right now. Tap Sync Pool and try again.');
       }
-      final raced = await ShardEngine.raceCandidatesTcp(candidates);
-      final chosen = raced?.node ?? candidates.first;
-      ShardEngine.markConnectedIp(chosen.address);
+      var raced = await ShardEngine.raceCandidatesTcp(
+        candidates,
+        customSni: settings.shardCustomSni,
+      );
+      if (raced == null) {
+        ShardEngine.advanceRotation(4);
+        final freshCandidates = ShardEngine.buildCandidateQueue(settings: settings);
+        if (freshCandidates.isNotEmpty) {
+          raced = await ShardEngine.raceCandidatesTcp(
+            freshCandidates,
+            customSni: settings.shardCustomSni,
+          );
+        }
+      }
+      if (raced == null) {
+        throw BackendException(
+          'No live SHARD route passed TLS/TCP verification. Try another Cloudflare IP, Custom SNI, or tap Connect again.',
+        );
+      }
+      final chosen = raced.node;
+      ShardEngine.markConnectedIp(
+        chosen.address,
+        summary: '${chosen.address}:${chosen.port} · ${raced.rttMs}ms',
+      );
       int apiPort = 18290;
       try {
         final probeSock = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);

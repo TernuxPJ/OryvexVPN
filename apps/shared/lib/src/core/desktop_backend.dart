@@ -1494,7 +1494,7 @@ class DesktopBackend implements CoreBackend {
       '[*] shard: loaded ${info.nodeCount} nodes (${candidates.length} routes); racing fastest edge...',
     ));
 
-    final winnerRace = await ShardEngine.raceCandidatesDesktop(
+    var winnerRace = await ShardEngine.raceCandidatesDesktop(
       candidates: candidates,
       xrayBin: xrayBin ?? exeName,
       workDir: dir.path,
@@ -1502,22 +1502,47 @@ class DesktopBackend implements CoreBackend {
       onLog: (line) => _events.add(LineEvent(run, line)),
       isCancelled: () => targetRun != _latestRun,
       customRaceWidth: settings.shardRaceWidth,
+      customSni: settings.shardCustomSni,
     );
     if (targetRun != _latestRun) return;
 
-    final chosen = winnerRace?.node ?? candidates.first;
-    ShardEngine.markConnectedIp(chosen.address, summary: '${chosen.address}:${chosen.port}${winnerRace != null ? ' · ${winnerRace.rttMs}ms' : ''}');
-    if (winnerRace != null) {
+    if (winnerRace == null) {
       _events.add(LineEvent(
         run,
-        '[+] shard: selected ${chosen.address}:${chosen.port} (${chosen.protocol.toUpperCase()}) in ${winnerRace.rttMs}ms',
+        '[*] shard: first batch had no live HTTP 204 route; rotating to fresh candidates...',
       ));
-    } else {
-      _events.add(LineEvent(
-        run,
-        '[*] shard: probe race timed out; connecting via ${chosen.address}:${chosen.port}',
-      ));
+      ShardEngine.advanceRotation(4);
+      final freshCandidates = ShardEngine.buildCandidateQueue(settings: settings);
+      if (freshCandidates.isNotEmpty) {
+        winnerRace = await ShardEngine.raceCandidatesDesktop(
+          candidates: freshCandidates,
+          xrayBin: xrayBin ?? exeName,
+          workDir: dir.path,
+          assetDir: coreDir,
+          onLog: (line) => _events.add(LineEvent(run, line)),
+          isCancelled: () => targetRun != _latestRun,
+          customRaceWidth: settings.shardRaceWidth,
+          customSni: settings.shardCustomSni,
+        );
+      }
+      if (targetRun != _latestRun) return;
     }
+
+    if (winnerRace == null) {
+      throw BackendException(
+        'No live SHARD route passed the real HTTP 204 connection test. Try another Cloudflare IP, Custom SNI, or tap Connect again.',
+      );
+    }
+
+    final chosen = winnerRace.node;
+    ShardEngine.markConnectedIp(
+      chosen.address,
+      summary: '${chosen.address}:${chosen.port} · ${winnerRace.rttMs}ms',
+    );
+    _events.add(LineEvent(
+      run,
+      '[+] shard: verified real HTTP 204 on ${chosen.address}:${chosen.port} (${chosen.protocol.toUpperCase()}) in ${winnerRace.rttMs}ms',
+    ));
 
     final apiPort = await _pickRandomFreePort(
       avoid: <int>{settings.socksPort, settings.httpPort, settings.torPort},
