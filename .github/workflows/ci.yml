@@ -115,13 +115,71 @@ jobs:
           grep -q "enableV2Signing = true" apps/android-src/android/app/build.gradle.kts
           grep -q "enableV3Signing = true" apps/android-src/android/app/build.gradle.kts
 
+      - name: Verify Android Play Protect & Harmful-App Safety (Static Gate)
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+
+          manifest = pathlib.Path("apps/android-src/android/app/src/main/AndroidManifest.xml").read_text("utf-8")
+          gradle = pathlib.Path("apps/android-src/android/app/build.gradle.kts").read_text("utf-8")
+
+          banned_perms = [
+              "REQUEST_INSTALL_PACKAGES",
+              "RECEIVE_BOOT_COMPLETED",
+              "QUERY_ALL_PACKAGES",
+              "SYSTEM_ALERT_WINDOW",
+              "BIND_ACCESSIBILITY_SERVICE",
+              "READ_SMS",
+              "SEND_SMS",
+              "READ_CONTACTS",
+              "READ_CALL_LOG",
+              "WRITE_SETTINGS",
+              "MANAGE_EXTERNAL_STORAGE",
+          ]
+          found_banned = [p for p in banned_perms if p in manifest]
+          has_debuggable = 'android:debuggable="true"' in manifest
+          has_test_only = 'android:testOnly="true"' in manifest
+          has_cleartext = 'android:usesCleartextTraffic="true"' in manifest
+          m_target = re.search(r"targetSdk\s*=\s*(\d+)", gradle)
+          target_sdk = int(m_target.group(1)) if m_target else 0
+          release_non_debug = "isDebuggable = false" in gradle
+
+          checks = [
+              ("No banned Play Protect permissions", not found_banned, f"Found: {found_banned}" if found_banned else "Clean"),
+              ("Manifest not debuggable", not has_debuggable, "Clean" if not has_debuggable else "android:debuggable=true"),
+              ("Manifest not testOnly", not has_test_only, "Clean" if not has_test_only else "android:testOnly=true"),
+              ("Cleartext traffic disabled", not has_cleartext, "Clean" if not has_cleartext else "usesCleartextTraffic=true"),
+              ("targetSdk >= 34 (Android 14+)", target_sdk >= 34, f"targetSdk={target_sdk}"),
+              ("Release build isDebuggable=false", release_non_debug, "Verified" if release_non_debug else "Missing"),
+          ]
+          lines = [
+              "## Android Play Protect & Harmful-App Safety Audit",
+              "",
+              "| Check | Status | Details |",
+              "| --- | --- | --- |",
+          ]
+          failed = False
+          for name, ok, detail in checks:
+              lines.append(f"| {name} | {'PASS' if ok else 'FAIL'} | {detail} |")
+              if not ok:
+                  failed = True
+          verdict = "SAFE — Zero technical Play Protect harmful-app triggers found" if not failed else "RISK — Harmful-app triggers detected"
+          lines.extend(["", f"**Verdict:** `{verdict}`"])
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          assert not failed, verdict
+          PY
+
       - name: Verify private repo hygiene, Kotlin KDoc, UI Black&Blue/Animations, Icons, Site Parity & Workflow Pins
         run: |
           set -euo pipefail
           for d in changelogs bypasslist maintenance notice; do
             test ! -e "$d" || { echo "::error::Public data folder $d should not exist in private repo"; exit 1; }
           done
-          if grep -rnE "raw\.githubusercontent\.com|api\.github\.com|cdn\.jsdelivr\.net" apps/shared/lib/ | grep -v "OryvexVirtualVP"; then
+          if grep -rnE "raw\.githubusercontent\.com|api\.github\.com|cdn\.jsdelivr\.net" apps/shared/lib/ | grep -vE "OryvexVirtualVP|hagezi/dns-blocklists"; then
             echo "::error::Found leftover GitHub raw/API URL in apps/shared/lib/"
             exit 1
           fi

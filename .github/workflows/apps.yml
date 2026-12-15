@@ -602,12 +602,26 @@ jobs:
           "$bt/aapt" dump badging "$universal" | grep "^sdkVersion:'24'" || { echo "minSdk is not 24"; exit 1; }
           "$bt/aapt" dump badging "$universal" | grep "^targetSdkVersion:'35'" || { echo "targetSdk is not 35"; exit 1; }
 
-          # Play Protect Hygiene Gate on compiled APKs
+          # Comprehensive Play Protect / "Harmful App" Safety Gate on compiled APKs
           for f in ../../dist/*.apk; do
             perms=$("$bt/aapt" dump permissions "$f")
-            if echo "$perms" | grep -qE "REQUEST_INSTALL_PACKAGES|RECEIVE_BOOT_COMPLETED"; then
+            badging=$("$bt/aapt" dump badging "$f")
+            certs=$("$bt/apksigner" verify --print-certs "$f")
+            if echo "$perms" | grep -qE "REQUEST_INSTALL_PACKAGES|RECEIVE_BOOT_COMPLETED|QUERY_ALL_PACKAGES|SYSTEM_ALERT_WINDOW|BIND_ACCESSIBILITY_SERVICE|READ_SMS|SEND_SMS|READ_CONTACTS|READ_CALL_LOG|WRITE_SETTINGS|MANAGE_EXTERNAL_STORAGE"; then
               echo "::error::$f contains banned Play Protect trigger permission!"
               echo "$perms"
+              exit 1
+            fi
+            if echo "$badging" | grep -q "application-debuggable"; then
+              echo "::error::$f is marked application-debuggable (triggers Play Protect warning)!"
+              exit 1
+            fi
+            if echo "$certs" | grep -qi "CN=Android Debug"; then
+              echo "::error::$f is signed with Android Debug certificate (triggers Play Protect harmful-app block)!"
+              exit 1
+            fi
+            if "$bt/aapt" dump xmltree "$f" AndroidManifest.xml | grep -qE "testOnly.*0xffffffff|usesCleartextTraffic.*0xffffffff"; then
+              echo "::error::$f enables testOnly or usesCleartextTraffic (triggers Play Protect warning)!"
               exit 1
             fi
           done
