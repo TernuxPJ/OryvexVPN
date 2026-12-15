@@ -20,7 +20,7 @@ static host_row g_h[CONNS_HOSTS];
 static struct { int used; int h; sock_t a, b; } g_act[CONNS_ACTIVE];
 static char g_block[CONNS_BLOCK][256];
 static int g_nblock;
-/* Names the user sends through Tor (TOR), and the only names Oryvex
+/* Names the user sends through Tor (TOR), and the only names Shroudly
  * works on when that is chosen (ONLY, with ONLY-MODE 1). */
 static char g_tor[CONNS_BLOCK][256];
 static int g_ntor;

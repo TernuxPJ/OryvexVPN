@@ -1,5 +1,5 @@
-#ifndef ORYVEX_PROBE_H
-#define ORYVEX_PROBE_H
+#ifndef SHROUDLY_PROBE_H
+#define SHROUDLY_PROBE_H
 
 #include "engine.h"
 

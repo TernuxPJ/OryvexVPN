@@ -1,5 +1,5 @@
-#ifndef ORYVEX_TCPDPI_H
-#define ORYVEX_TCPDPI_H
+#ifndef SHROUDLY_TCPDPI_H
+#define SHROUDLY_TCPDPI_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -180,6 +180,13 @@ int tcpdpi_build_multisplit4(tcpdpi_seg segs[3], int *nsegs,
  * connection sit five behind what the server now expects: the caller shifts
  * them with the sequence-translation table below. Returns the segment length,
  * or 0 on any error (the caller then sends `real` unchanged). */
+/* 1 when the payload starts with a ClientHello whose first TLS record holds
+ * the whole handshake message, as a TLS library sends it; 0 for anything
+ * else, and for a ClientHello already split into several records (the
+ * engine's own tlsrec techniques: splitting it again at the packet layer is
+ * left alone). */
+int tcpdpi_hello_one_record(const uint8_t *p, int len);
+
 int tcpdpi_build_tlsrec4(uint8_t *dst, size_t dstcap,
                          const uint8_t *ip_tmpl, int ihl,
                          const uint8_t *tcp_tmpl, int tcphl,
@@ -218,8 +225,9 @@ void tcpdpi_refresh_csum4(uint8_t *pkt, int len, int ihl);
  * four-tuple, addresses and ports in network byte order), the growth and the
  * sequence at which it began.
  *
- * It is written and read only from the backend's single packet-loop thread, so
- * no locking. Entries live until the connection's FIN or RST is seen (the
+ * It is not locked: Linux reads and writes it from its single packet-loop
+ * thread; Windows, which reads grown connections' packets on a second thread
+ * too, holds its own lock around every call. Entries live until the connection's FIN or RST is seen (the
  * backend calls _end then) or, as a backstop for a connection whose close is
  * never seen, until TCPDPI_XLATE_TTL_MS of silence. The table is sized for many
  * concurrent long-lived connections (a Discord gateway socket lasts hours);
@@ -250,11 +258,21 @@ int  tcpdpi_xlate_out(uint32_t saddr, uint32_t daddr, uint16_t sport, uint16_t d
 int  tcpdpi_xlate_in(uint32_t saddr, uint32_t daddr, uint16_t sport, uint16_t dport,
                      uint32_t *ack, uint64_t now_ms);
 
+/* 1 when the connection (its outbound four-tuple) grew and is remembered. */
+int  tcpdpi_xlate_has(uint32_t saddr, uint32_t daddr, uint16_t sport, uint16_t dport);
+
 /* Forget a connection (its FIN or RST was seen), by its outbound four-tuple. */
 void tcpdpi_xlate_end(uint32_t saddr, uint32_t daddr, uint16_t sport, uint16_t dport);
 
 /* How many connections are currently remembered (for the raw_stats line). */
 int  tcpdpi_xlate_live(uint64_t now_ms);
+
+/* The source ports of the remembered connections (as stored), each once, in
+ * ascending order: up to `cap` of them written to `out`. Returns how many
+ * distinct ports there are, which may be more than `cap` (the caller then
+ * cannot name them all). Windows takes only these connections' packets
+ * (raw_windows.c, "grown flows"). */
+int  tcpdpi_xlate_sports(uint16_t *out, int cap, uint64_t now_ms);
 
 /* ───────── the stronger first segment (zapret fake,multisplit, fooling=ts, seqovl with a ClientHello) ─────────
  * Only for a server the usual way did not open: its first data segment went

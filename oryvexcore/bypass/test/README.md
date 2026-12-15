@@ -1,4 +1,4 @@
-# oryvex-bypass tests
+# shroudly-core tests
 
 - `test_proto.c`   — TLS ClientHello / HTTP parsing (unit)
 - `test_desync.c`  — desync byte-integrity + segmentation over a loopback socket
@@ -25,7 +25,7 @@
   destinations, refusing fragments and malformed headers, building reply headers, plus a
   random / mutation pass run under ASan by `make test-asan`
 - `test_embedded.c` — the engine run inside another program's process, as the Android
-  app runs it (`engine_main` with `embedded`, main.c built with `ORYVEX_NO_MAIN`):
+  app runs it (`engine_main` with `embedded`, main.c built with `SHROUDLY_NO_MAIN`):
   commands and JSON lines over pipes, no signal handlers, the run returns on STOP or
   at the end of its commands and frees its port, a second run in the same process on
   the same port with none of the first one's options left, refused options

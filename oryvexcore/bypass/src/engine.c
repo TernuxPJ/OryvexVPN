@@ -4,13 +4,13 @@
 #include "strategy.h"
 #include "desync.h"
 #include "doh.h"
+int quic_is_initial(const uint8_t *p, int len);
+int quic_build_decoy_initial(const uint8_t *p, int len, uint8_t *out, int cap);
+#include "cache.h"
 #include "fake.h"
 #include "socksudp.h"
 #include "adblock.h"
 #include "conns.h"
-#include "cache.h"
-int quic_is_initial(const uint8_t *p, int len);
-int quic_build_decoy_initial(const uint8_t *p, int len, uint8_t *out, int cap);
 #include <ctype.h>
 #include <string.h>
 #include <stdlib.h>
@@ -80,7 +80,7 @@ int quic_build_decoy_initial(const uint8_t *p, int len, uint8_t *out, int cap);
 #define LEG_OPEN 6
 /* The whole list and the untouched request: 24 techniques since 2.6.83 (a
  * plain HTTP name walks them all, the HTTP-only one too), and room for two. */
-#define LEG_MAX  34
+#define LEG_MAX  26
 /* On a network that drops without a word every attempt costs its whole wait,
  * so a ladder that took them one by one got through the untouched request
  * and four techniques in its 15 seconds, and no further. Once two attempts
@@ -387,7 +387,7 @@ static uint64_t age_ms(uint64_t now, uint64_t t);
 
 /* ── sites seen working ─────────────────────────────────────────────────
  * A connection to some name of a site that answered a request and was never
- * cut shows the site works through Oryvex. A ladder that gives up on
+ * cut shows the site works through Shroudly. A ladder that gives up on
  * another of its names soon after is about that name alone (an API, a
  * tracker or a WebSocket that turns this client away): not the network
  * blocking the site, and the report says so, so the app does not raise an
@@ -405,6 +405,8 @@ static mutex_t g_ok_mx;
 static void ok_key(const char *h, char *out, size_t cap) {
   if (!site_reg(h, out, cap)) { strncpy(out, h, cap - 1); out[cap - 1] = 0; }
 }
+
+static void front_put(const char *host, const uint8_t a[4]);   /* see "Google's front ends" */
 
 static void ok_put(const char *h) {
   char k[256];
@@ -876,10 +878,7 @@ static void hs_put_ex(const char *h, int preset, int persist_cache) {
       g_rs[i].used = 0;
   mutex_unlock(&g_hs_mx);
 }
-
-static void hs_put(const char *h, int preset) {
-  hs_put_ex(h, preset, 1);
-}
+static void hs_put(const char *h, int preset) { hs_put_ex(h, preset, 1); }
 
 /* The technique a ladder started with failed, and the untouched request then
  * got through: forget it where it came from — the host's own entry, or the
@@ -937,7 +936,7 @@ static void tell_kept(const char *host, int preset) {
  * blocked name, every time. ByeByeDPI, which applies one fixed method to
  * everything from the first packet, opened the same sites visibly sooner on
  * the same line (a report from Türk Telekom), with the line itself just as
- * fast through Oryvex as without it.
+ * fast through Shroudly as without it.
  *
  * So the engine keeps, for this run, which TLS technique opened which
  * sites, from proof alone: a ladder that learned it the way ladder_won
@@ -1230,7 +1229,6 @@ static int preset_fits(int i, unsigned avoid) {
  * untouched like any name with nothing known (a server that is not blocked,
  * DDoS-Guard's #68, then simply opens as it did before). */
 static int hs_on_refused(const char *h, int cand, int presumed) {
-  if (h && h[0] && cand >= 0) cache_record_fail(h);
   int np = strategy_preset_count();
   if (np <= 0 || cand < 0 || cand >= np || !g_cfg.auto_probe) return -1;
   unsigned mask = preset_traits(strategy_preset(cand));
@@ -1254,8 +1252,7 @@ void engine_emit_stats(void) {
   engine_printf("{\"type\":\"stats\",\"conns_total\":%llu,\"conns_active\":%llu,"
          "\"bytes_up\":%llu,\"bytes_down\":%llu,\"desync\":%llu,"
          "\"tls\":%llu,\"http\":%llu,\"probe_ok\":%llu,\"probe_fail\":%llu,\"blocked\":%llu,\"fallback\":%llu,"
-         "\"udp_in\":%llu,\"poisoned_blocked\":%llu,\"cache_hits\":%llu,"
-         "\"cached_strategies\":%d,\"active_profile\":\"%s\",\"doh_ms\":%llu}\n",
+         "\"udp_in\":%llu,\"poisoned_blocked\":%llu,\"cache_hits\":%llu,\"cached_strategies\":%d,\"active_profile\":\"%s\",\"doh_ms\":%llu}\n",
          (unsigned long long)atomic_load(&g_stats.conns_total),
          (unsigned long long)atomic_load(&g_stats.conns_active),
          (unsigned long long)atomic_load(&g_stats.bytes_up),
@@ -1313,6 +1310,12 @@ typedef struct {
   /* The client has been told yes already (standin_name): nothing more is
    * said to it in its protocol, whatever comes of the connection. */
   int      answered;
+  /* ver 2: the request can share its server connection with the client's
+   * next ones (http_keepalive): HTTP/1.1, no body, nothing that changes the
+   * connection (Expect, Upgrade, a client's own "close"). */
+  int      ka;
+  /* Advanced mode's UDP gate (socks_accept, --gate-auth-file). */
+  int      gate;
 } socks_req;
 
 static int recv_exact(sock_t c, uint8_t *b, int n) {
@@ -1397,7 +1400,7 @@ static int socks4_accept(sock_t c, int cmd, socks_req *rq) {
  * SOCKS5 client must offer username/password (method 0x02, RFC 1929) and
  * give the ones in the file; SOCKS4, which has no password, is refused.
  * Without it nothing changes. */
-int engine_load_auth(engine_config *cfg, const char *path) {
+static int load_user_pass(const char *path, char *user, char *pass) {
   FILE *f = fopen_utf8(path, "rb");
   if (!f) return -1;
   char line[600];
@@ -1411,11 +1414,14 @@ int engine_load_auth(engine_config *cfg, const char *path) {
   if (!colon) return -1;
   size_t ul = (size_t)(colon - line), pl = n - ul - 1;
   if (ul < 1 || ul > 255 || pl < 1 || pl > 255) return -1;
-  memcpy(cfg->auth_user, line, ul); cfg->auth_user[ul] = 0;
-  memcpy(cfg->auth_pass, colon + 1, pl); cfg->auth_pass[pl] = 0;
+  memcpy(user, line, ul); user[ul] = 0;
+  memcpy(pass, colon + 1, pl); pass[pl] = 0;
   memset(line, 0, sizeof(line));
   return 0;
 }
+
+int engine_load_auth(engine_config *cfg, const char *path) { return load_user_pass(path, cfg->auth_user, cfg->auth_pass); }
+int engine_load_gate_auth(engine_config *cfg, const char *path) { return load_user_pass(path, cfg->gate_user, cfg->gate_pass); }
 
 /* --upstream-file: "socks5://[user:pass@]host:port" or "http://..." on one
  * line. The user name and password may hold any character but "@" and a
@@ -1651,23 +1657,24 @@ static int same_secret(const uint8_t *a, size_t al, const char *b) {
 }
 
 /* RFC 1929: VER(1) ULEN(1) UNAME PLEN(1) PASSWD, answered 01 00 or 01 01. */
-static int socks5_auth(sock_t c) {
+static int socks5_auth_as(sock_t c, const char *user, const char *pass) {
   uint8_t h[2], u[255], p[255], pl;
   if (recv_exact(c, h, 2) != 0 || h[0] != 0x01 || h[1] == 0) return -1;
   if (recv_exact(c, u, h[1]) != 0) return -1;
   if (recv_exact(c, &pl, 1) != 0 || pl == 0) return -1;
   if (recv_exact(c, p, pl) != 0) return -1;
   /* Both are checked whatever the first gives. */
-  int ok = same_secret(u, h[1], g_cfg.auth_user) & same_secret(p, pl, g_cfg.auth_pass);
+  int ok = same_secret(u, h[1], user) & same_secret(p, pl, pass);
   uint8_t rep[2] = { 0x01, ok ? 0x00 : 0x01 };
   sock_send_all(c, rep, 2, 0);
   return ok ? 0 : -1;
 }
+static int socks5_auth(sock_t c) { return socks5_auth_as(c, g_cfg.auth_user, g_cfg.auth_pass); }
 
 /* HTTP CONNECT, for the programs that can be given only an HTTP proxy.
  * Windows' WinHTTP drops a PAC's SOCKS entries (it answers "no proxy"), so a
  * program that asks it for the system proxy (Qt programs such as Telegram
- * Desktop, .NET) would otherwise go around Oryvex; the PAC offers it this
+ * Desktop, .NET) would otherwise go around Shroudly; the PAC offers it this
  * port as a "PROXY" for https:// as well (system-proxy.js). Only a tunnel:
  * "CONNECT host:port HTTP/1.x", headers to the blank line (read to the byte,
  * so nothing of the tunnel is taken with them), then the same connection as
@@ -1729,9 +1736,12 @@ static int http_connect_accept(sock_t c, socks_req *rq) {
  * answer: http-only sites, a captive portal's page, apps' plain-HTTP APIs.
  * Taken here: dialled at the URL's host and port like a CONNECT, the server
  * given the request as a browser sends it straight ("GET /page", the Host
- * from the URL), techniques and all. With "Connection: close", so that the
- * next request on the client's connection, which may be for another site,
- * comes on a new one. Only an absolute http:// URL is served: a web page
+ * from the URL), techniques and all. The head says "Connection: close", so
+ * that the next request on the client's connection, which may be for another
+ * site, comes on a new one; a request without a body is then kept open after
+ * all where the engine reads the answers itself (http_keepalive: the next
+ * request for the same site goes on the same server connection, one for
+ * another site through a new one). Only an absolute http:// URL is served: a web page
  * fetching this port itself sends "GET /page" and is refused, as it cannot
  * send a CONNECT either. Never with --auth-file. */
 #define HTTP_HEAD_MAX 16384
@@ -1752,7 +1762,26 @@ static int is_hop_header(const char *name, size_t n) {
  * is to get to out (at most cap bytes) and the URL's host and port. Returns
  * its length, or -1 for anything but "METHOD http://host[:port][/...]
  * HTTP/1.x". */
-static int http_forward_head(const char *in, int n, char *out, int cap, char *host, size_t hostcap, uint16_t *port) {
+/* A header's value, from just after its colon to the end of its line, holds
+ * word (any case)? */
+static int hdr_has(const char *v, const char *ve, const char *word) {
+  size_t wl = strlen(word);
+  for (const char *q = v; q + wl <= ve; q++) {
+    size_t k = 0;
+    while (k < wl && tolower((unsigned char)q[k]) == word[k]) k++;
+    if (k == wl) return 1;
+  }
+  return 0;
+}
+
+static int hdr_is(const char *name, size_t n, const char *want) {
+  size_t l = strlen(want);
+  if (n != l) return 0;
+  for (size_t k = 0; k < l; k++) if (tolower((unsigned char)name[k]) != want[k]) return 0;
+  return 1;
+}
+
+static int http_forward_head(const char *in, int n, char *out, int cap, char *host, size_t hostcap, uint16_t *port, int *ka) {
   const char *end = in + n;
   const char *eol = NULL;
   for (const char *q = in; q + 1 < end; q++) if (q[0] == '\r' && q[1] == '\n') { eol = q; break; }
@@ -1805,16 +1834,29 @@ static int http_forward_head(const char *in, int n, char *out, int cap, char *ho
   /* The headers, but those that were for the proxy or this one hop. */
   const char *line = eol + 2;
   int skipping = 0;
+  /* Kept open (http_keepalive) only for HTTP/1.1 with nothing that makes
+   * the connection's next bytes anything but the next request. */
+  int keep = sp2[8] == '1';
   while (line + 1 < end && !(line[0] == '\r' && line[1] == '\n')) {
     const char *le = line;
     while (le + 1 < end && !(le[0] == '\r' && le[1] == '\n')) le++;
     if (le + 1 >= end) return -1;
     if (*line == ' ' || *line == '\t') {
       /* folded onto the line before: goes where that one went */
+      keep = 0;
     } else {
       const char *colon = memchr(line, ':', (size_t)(le - line));
       if (!colon) return -1;
-      skipping = is_hop_header(line, (size_t)(colon - line));
+      size_t nl = (size_t)(colon - line);
+      skipping = is_hop_header(line, nl);
+      if (hdr_is(line, nl, "transfer-encoding") || hdr_is(line, nl, "expect") || hdr_is(line, nl, "upgrade")) keep = 0;
+      else if (hdr_is(line, nl, "content-length")) {
+        const char *v = colon + 1;
+        while (v < le && (*v == ' ' || *v == '\t')) v++;
+        while (v < le && *v == '0') v++;
+        while (v < le && (*v == ' ' || *v == '\t')) v++;
+        if (v != le) keep = 0;   /* a body: the old way */
+      } else if ((hdr_is(line, nl, "connection") || hdr_is(line, nl, "proxy-connection")) && hdr_has(colon + 1, le, "close")) keep = 0;
     }
     if (!skipping) {
       int l = (int)(le - line) + 2;
@@ -1830,6 +1872,7 @@ static int http_forward_head(const char *in, int n, char *out, int cap, char *ho
   w += (int)sizeof(close_) - 1;
   snprintf(host, hostcap, "%s", h);
   *port = (uint16_t)pt;
+  if (ka) *ka = keep;
   return w;
 }
 
@@ -1850,7 +1893,7 @@ static int http_forward_accept(sock_t c, socks_req *rq, const uint8_t *b2) {
   }
   h[n] = 0;
   int len = n >= 4 && memcmp(h + n - 4, "\r\n\r\n", 4) == 0
-    ? http_forward_head(h, n, out, HTTP_HEAD_MAX + 512, rq->host, sizeof(rq->host), &rq->port) : -1;
+    ? http_forward_head(h, n, out, HTTP_HEAD_MAX + 512, rq->host, sizeof(rq->host), &rq->port, &rq->ka) : -1;
   free(h);
   if (len < 0) { free(out); send_str(c, bad); return -1; }
   rq->ver = 2;
@@ -1945,12 +1988,17 @@ static int socks_accept(sock_t c, socks_req *rq) {
   rq->ver = 5;
   int nm = b[1];
   if (nm > 0) { if (recv_exact(c, b, nm) != 0) return -1; }
-  uint8_t want = auth ? 0x02 : 0x00;
+  /* Advanced mode's UDP gate offers username/password alone, and gives its
+   * own (--gate-auth-file): known as the gate from then on. */
+  int gate = !auth && g_cfg.gate_user[0] && nm == 1 && b[0] == 0x02;
+  uint8_t want = auth || gate ? 0x02 : 0x00;
   int offered = !auth;   /* without authentication every client is taken, as always */
   for (int i = 0; i < nm; i++) if (b[i] == want) offered = 1;
   uint8_t rep[2] = { 0x05, offered ? want : 0xFF };
   if (sock_send_all(c, rep, 2, 0) != 0 || !offered) return -1;
   if (auth && socks5_auth(c) != 0) return -1;
+  if (gate && socks5_auth_as(c, g_cfg.gate_user, g_cfg.gate_pass) != 0) return -1;
+  rq->gate = gate;
 
   if (recv_exact(c, b, 4) != 0) return -1;
   if (b[0] != 0x05 || (b[1] != 0x01 && b[1] != 0x03)) {   /* CONNECT, UDP ASSOCIATE */
@@ -2113,6 +2161,65 @@ static void winner_drop(const char *host, const struct sockaddr_storage *sa) {
   mutex_unlock(&g_win_mx);
 }
 
+/* ── a family a name is blocked on ────────────────────────────────────────
+ * A name every technique failed on over one family (IPv4, say) may open over
+ * the other: in Iran pbs.twimg.com and video.twimg.com were blocked on IPv4
+ * after all 24 techniques, and opened over IPv6 in 3 to 13 tries. The address
+ * that connects first stays the IPv4 one (the connect itself works), so every
+ * new connection went through the whole IPv4 ladder again first, and X was
+ * slow or did not load. For FAMBAD_TTL_MS after such a ladder, the name is
+ * dialled on the other family first (dial falls back to the first family by
+ * itself where the other has no address or does not connect); a technique
+ * getting through on the blocked family ends it. */
+#define FAMBAD_SLOTS   64
+#define FAMBAD_TTL_MS  (10 * 60 * 1000)
+static struct { char host[256]; int fam; uint64_t t; int used; } g_fambad[FAMBAD_SLOTS];
+static mutex_t g_fambad_mx;
+
+static int fambad_find(const char *host) {
+  for (int i = 0; i < FAMBAD_SLOTS; i++)
+    if (g_fambad[i].used && !strcasecmp(g_fambad[i].host, host)) return i;
+  return -1;
+}
+
+static void fambad_put(const char *host, int fam) {
+  if (!host || !*host || g_cfg.ipv4_only) return;
+  mutex_lock(&g_fambad_mx);
+  int slot = fambad_find(host);
+  uint64_t old = (uint64_t)-1;
+  for (int i = 0; slot < 0 && i < FAMBAD_SLOTS; i++) {
+    if (!g_fambad[i].used) { slot = i; break; }
+    if (g_fambad[i].t < old) { old = g_fambad[i].t; slot = i; }
+  }
+  if (slot < 0) slot = 0;
+  snprintf(g_fambad[slot].host, sizeof(g_fambad[slot].host), "%s", host);
+  g_fambad[slot].fam = fam; g_fambad[slot].t = now_ms(); g_fambad[slot].used = 1;
+  mutex_unlock(&g_fambad_mx);
+}
+
+/* The family host is blocked on, or 0. */
+static int fambad_get(const char *host) {
+  if (!host || !*host) return 0;
+  int fam = 0;
+  mutex_lock(&g_fambad_mx);
+  int i = fambad_find(host);
+  if (i >= 0) {
+    if (age_ms(now_ms(), g_fambad[i].t) < FAMBAD_TTL_MS) fam = g_fambad[i].fam;
+    else g_fambad[i].used = 0;
+  }
+  mutex_unlock(&g_fambad_mx);
+  return fam;
+}
+
+/* A technique got through on fam: the name is not blocked on it after all. */
+static void fambad_clear(const char *host, int fam) {
+  if (!host || !*host) return;
+  mutex_lock(&g_fambad_mx);
+  int i = fambad_find(host);
+  if (i >= 0 && g_fambad[i].fam == fam) g_fambad[i].used = 0;
+  mutex_unlock(&g_fambad_mx);
+}
+
 /* Move the address equal to hint, if list has it, to the front. */
 static void hint_first(dial_addr *list, int n, const struct sockaddr_storage *hint) {
   for (int i = 1; i < n; i++) {
@@ -2142,7 +2249,12 @@ static sock_t dial(const char *host, uint16_t port, int prefer6, int use_doh,
   struct sockaddr_storage hint;
   int has_hint = winner_get(host, &hint);
   if (has_hint && g_cfg.ipv4_only && hint.ss_family == AF_INET6) has_hint = 0;
+  /* A family every technique failed on for this name lately: the other first,
+   * and the address that connected on it is no hint. */
+  int bad = g_cfg.ipv4_only ? 0 : fambad_get(host);
+  if (bad && has_hint && hint.ss_family == bad) has_hint = 0;
   if (has_hint) prefer6 = hint.ss_family == AF_INET6;   /* the family that worked last */
+  if (bad) prefer6 = bad == AF_INET;
   if (g_cfg.ipv4_only) prefer6 = 0;
   dial_addr ad[2][DOH_MAX_ADDRS];   /* [0] the preferred family, [1] the other */
   int cnt[2] = { 0, 0 }, nxt[2] = { 0, 0 };
@@ -2151,6 +2263,9 @@ static sock_t dial(const char *host, uint16_t port, int prefer6, int use_doh,
 
   if (use_doh) {
     cnt[0] = resolve_family(host, port, prefer6, ad[0]);
+    /* The name has nothing on the other family: going there first only costs
+     * a lookup per connection (an empty answer is not kept), so it ends. */
+    if (bad && cnt[0] == 0) fambad_clear(host, bad);
     /* An address literal is all there is; IPv4 only: no other family. */
     other = ip_literal(host) || g_cfg.ipv4_only ? 2 : 0;
   } else {
@@ -2171,6 +2286,7 @@ static sock_t dial(const char *host, uint16_t port, int prefer6, int use_doh,
       cnt[k]++;
     }
     freeaddrinfo(res);
+    if (bad && cnt[0] == 0) fambad_clear(host, bad);
   }
   di->resolved = cnt[0] + cnt[1];
   if (has_hint) hint_first(ad[0], cnt[0], &hint);
@@ -2491,12 +2607,16 @@ static void relay(sock_t a, sock_t b, cut_watch *cw) {
         /* Past the size a filter freezes a transfer at: this one got through. */
         if (cw->host && cw->answered && !reported && cw->down >= CUT_MAX_BYTES && !cw->site_marked) {
           ok_put(cw->host); cw->site_marked = 1;
+          if (cw->has_peer4) front_put(cw->host, cw->peer4);
         }
       }
     }
   }
   /* A connection that answered a request and was never cut: the site works. */
-  if (cw && cw->host && cw->answered && !reported && !cw->site_marked) ok_put(cw->host);
+  if (cw && cw->host && cw->answered && !reported && !cw->site_marked) {
+    ok_put(cw->host);
+    if (cw->has_peer4) front_put(cw->host, cw->peer4);
+  }
   free(buf);
 }
 
@@ -2995,6 +3115,7 @@ static int race_legs(ladder_st *st, sock_t client, uint8_t *rbuf, int rcap, int 
  * at once, or the untouched request answering, however late. */
 static int ladder_won(ladder_st *st, const leg *w) {
   atomic_fetch_add(&g_stats.probe_success, 1);
+  fambad_clear(st->key, w->fam);
   cool_drop(st->key);   /* it answers: whatever came to nothing before is over */
   if (w->cand == ATT_PLAIN) {
     /* The untouched request got through: whatever technique this ladder had
@@ -3078,13 +3199,14 @@ static int race_head_ms(int rtt_ms) {
  * and is reported as that instead. st->made: the attempts that actually went
  * out. Two things the app needs to judge it come with it:
  *   site_ok — another name of the same site answered requests through
- *             Oryvex in the last OK_RECENT_MS: the site itself is not
+ *             Shroudly in the last OK_RECENT_MS: the site itself is not
  *             blocked, this one name does not answer this client;
  *   alert   — the untouched request was answered with a TLS alert and nothing
  *             was ever reset or closed: the server turned the handshake down
  *             itself (a client it does not accept, a name it does not serve). */
 static void report_gave_up(const ladder_st *st, int local_fails, int fam) {
   if (st->made > 0 && local_fails == st->made) { report("send_failed", st->key, "", st->made, fam, NULL); return; }
+  fambad_put(st->key, fam);
   char h[256];
   json_host(h, sizeof(h), st->key);
   int alert = st->plain_alert && st->hard_refusals == 0;
@@ -3309,6 +3431,13 @@ typedef struct {
   int quic443;
   int quic_init_sent;
   int quic_rx_seen;
+  /* Through the user's own server (udp_up_ready): the association's control
+   * connection there, a socket connected to the relay it named, and when
+   * one was last asked for (0: never). */
+  sock_t up_ctl, up_udp;
+  uint64_t up_t;
+  /* Advanced mode's UDP gate: through the user's own server or dropped. */
+  int gate;
 } udp_assoc;
 
 /* Private and link-local ranges (a LAN's own resolver lives there): IPv4
@@ -3686,6 +3815,74 @@ static int udp_dst_lan(const sudp_dst *d) {
   return d->atyp != 3 && sudp_dst_addr(d, &to, &tl) == 0 && udp_dst_private(&to);
 }
 
+/* Through the user's own server (defined with proxy_open, below). */
+static int udp_up_ready(udp_assoc *u);
+static void udp_up_close(udp_assoc *u);
+static void udp_up_note(int heard);
+static int up_relay_is(const sudp_dst *d);
+
+/* A datagram's destination or source as text (a name as it is). */
+static int sudp_text(const sudp_dst *d, char *out, size_t n) {
+  if (d->atyp == 3) { snprintf(out, n, "%s", d->host); return 1; }
+  return inet_ntop(d->atyp == 4 ? AF_INET6 : AF_INET, d->addr, out, (socklen_t)n) != NULL;
+}
+
+/* A datagram that went through the user's own server: counted under its
+ * destination in the Connections list, as the server's (no address of ours
+ * to match replies by: they are matched by what their header names). */
+static void udp_flow_up(udp_assoc *u, const sudp_dst *d, size_t plen) {
+  char host[256];
+  if (!sudp_text(d, host, sizeof(host))) return;
+  for (int i = 0; i < u->nflow; i++) {
+    if (u->flow[i].port == d->port && strcmp(u->flow[i].host, host) == 0) { conns_bytes(u->flow[i].slot, plen, 0); return; }
+  }
+  if (u->nflow >= UDP_FLOWS) return;
+  int slot = conns_begin(host);
+  if (slot < 0) return;
+  conns_route(slot, CONN_SERVER);
+  conns_bytes(slot, plen, 0);
+  int k = u->nflow++;
+  snprintf(u->flow[k].host, sizeof(u->flow[k].host), "%s", host);
+  u->flow[k].port = d->port;
+  memset(&u->flow[k].sa, 0, sizeof(u->flow[k].sa));   /* never matches a direct reply */
+  u->flow[k].slot = slot;
+}
+
+/* A reply through the server: under the flow its header names, else (the
+ * server answered a name with its address) the one flow to that port. */
+static void udp_flow_up_back(udp_assoc *u, const sudp_dst *src, size_t n) {
+  char host[256];
+  int any = -1, many = 0;
+  if (!sudp_text(src, host, sizeof(host))) return;
+  for (int i = 0; i < u->nflow; i++) {
+    if (u->flow[i].sa.ss_family != 0 || u->flow[i].port != src->port) continue;
+    if (strcmp(u->flow[i].host, host) == 0) { conns_bytes(u->flow[i].slot, 0, n); return; }
+    if (any >= 0) many = 1;
+    any = i;
+  }
+  if (any >= 0 && !many) conns_bytes(u->flow[any].slot, 0, n);
+}
+
+/* Datagrams back from the user's own server's relay, already headed with
+ * where they come from: to the client as they are. */
+static void udp_up_to_client(udp_assoc *u) {
+  for (int i = 0; i < UDP_DRAIN; i++) {
+    int n = (int)recv(u->up_udp, (char *)u->buf, 65536 + SUDP_HDR_MAX, 0);
+    if (n < 0) break;
+    if (!u->have_client) continue;
+    sudp_dst src;
+    if (sudp_parse(u->buf, (size_t)n, &src) != SUDP_OK) continue;
+    size_t plen = (size_t)n - src.hdr_len;
+    if (plen > UDP_MAX_PAYLOAD) continue;
+    u->buf[0] = u->buf[1] = 0;
+    udp_up_note(1);
+    if (sendto(u->relay, (const char *)u->buf, n, 0, (struct sockaddr *)&u->client, sizeof(u->client)) < 0) continue;
+    u->last = now_ms();
+    atomic_fetch_add(&g_stats.bytes_down, (uint64_t)plen);
+    udp_flow_up_back(u, &src, plen);
+  }
+}
+
 /* Datagrams from the client: each one, unwrapped, goes to its destination. */
 static void udp_from_client(udp_assoc *u) {
   for (int i = 0; i < UDP_DRAIN; i++) {
@@ -3733,13 +3930,12 @@ static void udp_from_client(udp_assoc *u) {
      * "connecting"). */
     int qmode = g_cfg.upstream_kind ? 1 : (g_cfg.quic_mode ? g_cfg.quic_mode : (g_cfg.drop_quic ? 1 : 0));
     if (qmode == 1 && d.port == 443) {
-      int long_hdr = quic_is_initial(payload, (int)plen);
+      int long_hdr = plen >= 5 && (payload[0] & 0xc0) == 0xc0 &&
+                     (payload[1] | payload[2] | payload[3] | payload[4]) != 0;
       if (u->quic443 != 2 && long_hdr) { u->quic443 = 1; udp_quic_refused(u, &d, u->buf, payload, plen); continue; }
       if (u->quic443 == 1) continue;
       u->quic443 = 2;
     } else if (qmode == 2 && d.port == 443 && quic_is_initial(payload, (int)plen)) {
-      /* --desync-quic: send a low-TTL decoy QUIC Initial ahead of the real one;
-       * if 3 Initials go unanswered, fall back cleanly to TCP Version Negotiation. */
       if (u->quic_init_sent >= 3 && !u->quic_rx_seen) {
         u->quic443 = 1;
         udp_quic_refused(u, &d, u->buf, payload, plen);
@@ -3761,6 +3957,30 @@ static void udp_from_client(udp_assoc *u) {
       }
       u->quic_init_sent++;
     }
+    /* With the user's own server taking datagrams too (udp_up_ready), every
+     * one but DNS (the encrypted forwarder's) and the local network's goes
+     * through it, as it came, header and all: calls and games leave from
+     * the server, and no STUN answer can tell this device's own address.
+     * One the server's relay cannot take now is dropped, as UDP would. */
+    /* A datagram of the gate's to the server's own relay is this engine's
+     * own, taken on its way out before the app left that address out: never
+     * carried again (it would go round and round). */
+    if (u->gate && up_relay_is(&d)) continue;
+    if (g_cfg.upstream_kind == 1 && d.port != 53 && !udp_dst_lan(&d) && udp_up_ready(u)) {
+      u->other = 1;
+      u->buf[0] = u->buf[1] = 0;
+      if (send(u->up_udp, (const char *)u->buf, n, 0) >= 0) {
+        u->last = now_ms();
+        atomic_fetch_add(&g_stats.bytes_up, (uint64_t)plen);
+        udp_flow_up(u, &d, plen);
+        udp_up_note(0);
+      }
+      continue;
+    }
+    /* The gate's datagrams went past the system proxy to begin with: sent
+     * straight from here they would only be taken by it again. Without the
+     * server they are dropped (the app then stops the gate: upstream_udp). */
+    if (u->gate) continue;
     /* With the user's own server, a STUN binding request to the internet:
      * dropped. Its answer says the address it came from, and a web page
      * reads that through WebRTC: this device's own address, beside the
@@ -3798,7 +4018,6 @@ static void udp_to_client(udp_assoc *u, sock_t s) {
     u->last = now_ms();
     atomic_fetch_add(&g_stats.bytes_down, (uint64_t)n);
     udp_flow_back(u, &from, (size_t)n);
-    u->quic_rx_seen = 1;
   }
 }
 
@@ -3826,7 +4045,8 @@ static int udp_request_endpoint(const socks_req *rq, const struct sockaddr_stora
 static void udp_associate(sock_t client, const socks_req *rq) {
   udp_assoc u;
   memset(&u, 0, sizeof(u));
-  u.relay = u.out4 = u.out6 = u.dns = SOCK_INVALID;
+  u.relay = u.out4 = u.out6 = u.dns = u.up_ctl = u.up_udp = SOCK_INVALID;
+  u.gate = rq->gate;
   socklen_t pl = sizeof(u.peer);
   if (getpeername(client, (struct sockaddr *)&u.peer, &pl) != 0 || !is_loopback4(&u.peer)) {
     socks5_reply(client, 0x02);   /* not allowed: datagrams are for this machine only */
@@ -3860,11 +4080,12 @@ static void udp_associate(sock_t client, const socks_req *rq) {
     /* First: a plaintext fallback it sends may open an outbound socket,
      * which must be in the set waited on below. */
     int wait_ms = udp_dns_tick(&u, 1000);
-    sock_t s[5]; int ready[5], n = 0, i4 = -1, i6 = -1, id = -1;
+    sock_t s[7]; int ready[7], n = 0, i4 = -1, i6 = -1, id = -1, iuc = -1, iuu = -1;
     s[n++] = client; s[n++] = u.relay;
     if (u.out4 != SOCK_INVALID) { i4 = n; s[n++] = u.out4; }
     if (u.out6 != SOCK_INVALID) { i6 = n; s[n++] = u.out6; }
     if (u.dns != SOCK_INVALID) { id = n; s[n++] = u.dns; }
+    if (u.up_ctl != SOCK_INVALID) { iuc = n; s[n++] = u.up_ctl; iuu = n; s[n++] = u.up_udp; }
     int r = sock_wait_any(s, n, wait_ms, ready);
     if (r < 0) break;
     if (r > 0 && ready[0]) {
@@ -3879,12 +4100,21 @@ static void udp_associate(sock_t client, const socks_req *rq) {
     if (r > 0 && i4 >= 0 && ready[i4]) udp_to_client(&u, u.out4);
     if (r > 0 && i6 >= 0 && ready[i6]) udp_to_client(&u, u.out6);
     if (r > 0 && id >= 0 && ready[id]) udp_dns_answers(&u);
+    if (r > 0 && iuu >= 0 && ready[iuu]) udp_up_to_client(&u);
+    if (r > 0 && iuc >= 0 && ready[iuc]) {
+      /* The server's control connection: nothing is expected on it, and its
+       * end is the end of the server's association (asked again, later). */
+      char tmp[256];
+      int k = (int)recv(u.up_ctl, tmp, sizeof(tmp), 0);
+      if (k == 0 || (k < 0 && sock_errno() != SE_INTR && sock_errno() != SE_WOULDBLOCK)) udp_up_close(&u);
+    }
     if (age_ms(now_ms(), u.last) >= (u.other ? UDP_IDLE_MS : UDP_DNS_IDLE_MS)) break;
   }
 
 out:
   for (int i = 0; i < u.nflow; i++) conns_end(u.flow[i].slot);
   sock_close(u.relay); sock_close(u.out4); sock_close(u.out6); sock_close(u.dns);
+  udp_up_close(&u);
   free(u.dq);
   free(u.buf);
   atomic_fetch_sub(&g_udp_assocs, 1);
@@ -4398,6 +4628,99 @@ static int osdns_follow(const char *host) {
   return follow;
 }
 
+/* ── Google's front ends ──────────────────────────────────────────────────
+ * Google serves YouTube's pictures (i.ytimg.com, yt3.ggpht.com), its app's
+ * data (youtubei.googleapis.com), Google's static files and its own pages
+ * from the same front-end servers: any of them answers for any of these
+ * names, by the name in the TLS handshake. A network that blocks some of
+ * Google's addresses (a Russian mobile operator, t2: i.ytimg.com "no answer
+ * after 24 techniques" at 192.178.40.6, its network's DNS giving the same
+ * address, while www.google.com and youtubei.googleapis.com opened) leaves
+ * the others: the address a connection to one of these names last got an
+ * answer at is kept (FRONT_TTL_MS), and a name of theirs whose addresses get
+ * nowhere tries it as the network's DNS's address would be (nd_lookup): the
+ * same states, kept and dropped the same way. YouTube's videos come from
+ * other servers (googlevideo.com), which are not among them. */
+#define FRONT_TTL_MS (10 * 60 * 1000)
+/* Several are kept, the latest first: on t2 one of Google's ranges answers
+ * and another does not, and the one kept was at times the very address a
+ * name had just failed at ("this network's DNS gives the same addresses",
+ * then images shut for half an hour). */
+#define FRONT_KEEP 4
+static const char *const FRONT_SUFFIXES[] = {
+  "google.com", "googleapis.com", "gstatic.com", "ytimg.com", "ggpht.com", "youtube.com",
+  "youtu.be", "youtube-nocookie.com", "googleusercontent.com", NULL
+};
+static struct { uint32_t ip; uint64_t t; } g_front[FRONT_KEEP];
+static mutex_t g_front_mx;
+
+static int front_name(const char *host) {
+  if (!host || !host[0] || ip_literal(host)) return 0;
+  size_t hl = strlen(host);
+  if (hl && host[hl - 1] == '.') hl--;
+  for (int i = 0; FRONT_SUFFIXES[i]; i++) {
+    size_t sl = strlen(FRONT_SUFFIXES[i]);
+    if (hl < sl || (hl > sl && host[hl - sl - 1] != '.')) continue;
+    /* Compared by hand, ASCII case ignored (no strncasecmp on Windows on ARM). */
+    size_t k = 0;
+    while (k < sl && tolower((unsigned char)host[hl - sl + k]) == FRONT_SUFFIXES[i][k]) k++;
+    if (k == sl) return 1;
+  }
+  return 0;
+}
+
+/* An IPv4 address that may be one of Google's front ends: public, and not a
+ * known block page. */
+static int front_ip_ok(uint32_t ip) {
+  uint8_t a0 = (uint8_t)(ip >> 24);
+  return a0 != 0 && a0 != 127 && a0 < 224 && !udp_v4_private(ip) && !doh_ipv4_is_blockpage(ip);
+}
+
+static int front_parse(const char *addr, uint32_t *ip) {
+  struct in_addr in;
+  if (!addr || !addr[0] || inet_pton(AF_INET, addr, &in) != 1) return 0;
+  *ip = ntohl(in.s_addr);
+  return 1;
+}
+
+/* A connection to host got an answer at the IPv4 address a: kept first. */
+static void front_put(const char *host, const uint8_t a[4]) {
+  if (!front_name(host)) return;
+  uint32_t ip = ((uint32_t)a[0] << 24) | ((uint32_t)a[1] << 16) | ((uint32_t)a[2] << 8) | a[3];
+  if (!front_ip_ok(ip)) return;
+  mutex_lock(&g_front_mx);
+  int at = FRONT_KEEP - 1;
+  for (int i = 0; i < FRONT_KEEP; i++) if (g_front[i].ip == ip) { at = i; break; }
+  for (int i = at; i > 0; i--) g_front[i] = g_front[i - 1];
+  g_front[0].ip = ip;
+  g_front[0].t = now_ms();
+  mutex_unlock(&g_front_mx);
+}
+
+/* The kept front ends still fresh, the latest first: how many, in out. */
+static int front_list(uint32_t out[FRONT_KEEP]) {
+  int n = 0;
+  mutex_lock(&g_front_mx);
+  uint64_t t = now_ms();
+  for (int i = 0; i < FRONT_KEEP; i++)
+    if (g_front[i].t && g_front[i].ip && age_ms(t, g_front[i].t) < FRONT_TTL_MS) out[n++] = g_front[i].ip;
+  mutex_unlock(&g_front_mx);
+  return n;
+}
+
+static void front_text(uint32_t ip, char *out, size_t cap) {
+  snprintf(out, cap, "%u.%u.%u.%u", (ip >> 24) & 255, (ip >> 16) & 255, (ip >> 8) & 255, ip & 255);
+}
+
+/* Is addr one of the kept front ends (for what the log says about it)? */
+static int front_is(const char *host, const char *addr) {
+  uint32_t ip, l[FRONT_KEEP];
+  if (!front_name(host) || !front_parse(addr, &ip)) return 0;
+  int n = front_list(l);
+  for (int i = 0; i < n; i++) if (l[i] == ip) return 1;
+  return 0;
+}
+
 /* ── the network's own DNS, for a site encrypted DNS's addresses fail ────
  * In some countries a site's servers get through only at the addresses the
  * network's own DNS gives: a CDN's cache inside the country (Google's caches,
@@ -4422,10 +4745,46 @@ static int osdns_follow(const char *host) {
  * took more than 1.5 s, issue #43, and the site was then given up on). */
 #define NETDNS_FALLBACK_WAIT_MS 5000
 enum { ND_NONE = 0, ND_TRY, ND_GOOD, ND_BAD };
-static struct { char site[256]; int state; uint64_t t; } g_nd[NETDNS_SLOTS];
+/* bad: Google's front ends tried for the site that got nowhere (see "Google's
+ * front ends"), so another is tried instead, never the same one twice. */
+static struct { char site[256]; int state; uint64_t t; uint32_t bad[FRONT_KEEP + 1]; int nbad; } g_nd[NETDNS_SLOTS];
 static mutex_t g_nd_mx;
 
-/* host's state: its site's, or its own where it has none. */
+/* The front ends tried for host's site that got nowhere: how many, in out
+ * (under g_nd_mx). */
+static int nd_bad_of(const char *k, uint32_t out[FRONT_KEEP + 1]) {
+  for (int i = 0; i < NETDNS_SLOTS; i++)
+    if (g_nd[i].site[0] && strcmp(g_nd[i].site, k) == 0) {
+      memcpy(out, g_nd[i].bad, sizeof(g_nd[i].bad));
+      return g_nd[i].nbad;
+    }
+  return 0;
+}
+
+/* A kept front end of Google's not yet tried for host's site and found
+ * wanting, other than skip ("" for none): 1 with it in out. */
+static int front_pick(const char *host, const char *skip, char *out, size_t cap) {
+  if (!front_name(host)) return 0;
+  uint32_t l[FRONT_KEEP], bad[FRONT_KEEP + 1], sk = 0;
+  int n = front_list(l);
+  if (!n) return 0;
+  char k[256];
+  ok_key(host, k, sizeof(k));
+  mutex_lock(&g_nd_mx);
+  int nb = nd_bad_of(k, bad);
+  mutex_unlock(&g_nd_mx);
+  int has_skip = front_parse(skip, &sk);
+  for (int i = 0; i < n; i++) {
+    int no = has_skip && l[i] == sk;
+    for (int b = 0; b < nb && !no; b++) no = bad[b] == l[i];
+    if (!no) { front_text(l[i], out, cap); return 1; }
+  }
+  return 0;
+}
+
+/* host's state: its site's, or its own where it has none. One of Google's
+ * names whose last try got nowhere tries again once a front end it has not
+ * tried answers elsewhere (see "Google's front ends"). */
 static int nd_state(const char *host) {
   char k[256];
   ok_key(host, k, sizeof(k));
@@ -4435,6 +4794,10 @@ static int nd_state(const char *host) {
   for (int i = 0; i < NETDNS_SLOTS; i++)
     if (g_nd[i].site[0] && strcmp(g_nd[i].site, k) == 0) { if (age_ms(t, g_nd[i].t) < NETDNS_TTL_MS) st = g_nd[i].state; break; }
   mutex_unlock(&g_nd_mx);
+  if (st == ND_BAD) {
+    char fa[64];
+    if (front_pick(host, "", fa, sizeof(fa))) st = ND_TRY;
+  }
   return st;
 }
 
@@ -4448,7 +4811,11 @@ static void nd_put(const char *host, int st) {
     if (g_nd[i].site[0] && strcmp(g_nd[i].site, k) == 0) { slot = i; break; }
     if (g_nd[i].t < g_nd[oldest].t) oldest = i;
   }
-  if (slot < 0) { slot = oldest; snprintf(g_nd[slot].site, sizeof(g_nd[slot].site), "%s", k); }
+  if (slot < 0) {
+    slot = oldest;
+    snprintf(g_nd[slot].site, sizeof(g_nd[slot].site), "%s", k);
+    g_nd[slot].nbad = 0;
+  }
   g_nd[slot].state = st;
   g_nd[slot].t = t;
   mutex_unlock(&g_nd_mx);
@@ -4464,12 +4831,38 @@ static int nd_failed(const char *host) {
   return 1;
 }
 
+/* addr, where the network's DNS or a front end of Google's sent host, got
+ * nowhere. Left alone for a while, unless it is one of Google's names with
+ * another front end still to try: that one, next time. */
+static void nd_bad(const char *host, const char *addr) {
+  uint32_t ip;
+  if (front_name(host) && front_parse(addr, &ip)) {
+    char k[256];
+    ok_key(host, k, sizeof(k));
+    mutex_lock(&g_nd_mx);
+    for (int i = 0; i < NETDNS_SLOTS; i++)
+      if (g_nd[i].site[0] && strcmp(g_nd[i].site, k) == 0) {
+        int seen = 0;
+        for (int b = 0; b < g_nd[i].nbad && !seen; b++) seen = g_nd[i].bad[b] == ip;
+        if (!seen) {
+          if (g_nd[i].nbad == FRONT_KEEP + 1) { memmove(g_nd[i].bad, g_nd[i].bad + 1, sizeof(uint32_t) * FRONT_KEEP); g_nd[i].nbad--; }
+          g_nd[i].bad[g_nd[i].nbad++] = ip;
+        }
+        break;
+      }
+    mutex_unlock(&g_nd_mx);
+  }
+  nd_put(host, ND_BAD);
+}
+
 static void nd_tell(const char *host, const char *addr, const char *stage) {
   char h[256], k[256], a[80];
   ok_key(host, k, sizeof(k));
   json_host(h, sizeof(h), k);
   json_host(a, sizeof(a), addr);
-  engine_printf("{\"type\":\"netdns\",\"host\":\"%s\",\"addr\":\"%s\",\"stage\":\"%s\"}\n", h, a, stage);
+  /* At a front end of Google's (see there), not where the network's DNS says. */
+  const char *via = strcmp(stage, "same") != 0 && front_is(host, addr) ? "front" : "netdns";
+  engine_printf("{\"type\":\"netdns\",\"host\":\"%s\",\"addr\":\"%s\",\"stage\":\"%s\",\"via\":\"%s\"}\n", h, a, stage, via);
 }
 
 /* An address the network's DNS may send a connection to: public, and not a
@@ -4561,7 +4954,7 @@ static void *nd_thread(void *p) {
  * own resolver did not give, in out. 0: none (out: the first usable one it
  * gave, the same as ours, or "" when it gave none). -1: no answer in time,
  * which says nothing about the site (a slow resolver, issue #43). */
-static int nd_lookup(const char *host, char *out, size_t cap, int wait_ms) {
+static int nd_sys(const char *host, char *out, size_t cap, int wait_ms) {
   out[0] = 0;
   nd_job *j = (nd_job *)calloc(1, sizeof(*j));
   if (!j) return -1;
@@ -4579,13 +4972,194 @@ static int nd_lookup(const char *host, char *out, size_t cap, int wait_ms) {
   return r;
 }
 
+/* The network's DNS's answer for host, as nd_sys. Nothing else from it: one
+ * of Google's names goes to a front end that answered lately and that it has
+ * not tried yet (see "Google's front ends"); with none kept (Shroudly just
+ * started), to where the network's DNS sends www.google.com, the front end
+ * nearest here, unless the name already failed there. */
+static int nd_lookup(const char *host, char *out, size_t cap, int wait_ms) {
+  int r = nd_sys(host, out, cap, wait_ms);
+  if (r == 1 || !front_name(host)) return r;
+  char fa[64];
+  if (front_pick(host, out, fa, sizeof(fa))) { snprintf(out, cap, "%s", fa); return 1; }
+  uint32_t l[FRONT_KEEP], ip;
+  if (front_list(l) > 0) return r;
+  char g[64];
+  int gr = nd_sys("www.google.com", g, sizeof(g), wait_ms);
+  if (gr < 0 || !front_parse(g, &ip) || !front_ip_ok(ip) || strcmp(g, out) == 0) return r;
+  char k[256];
+  uint32_t bad[FRONT_KEEP + 1];
+  ok_key(host, k, sizeof(k));
+  mutex_lock(&g_nd_mx);
+  int nb = nd_bad_of(k, bad), seen = 0;
+  mutex_unlock(&g_nd_mx);
+  for (int b = 0; b < nb && !seen; b++) seen = bad[b] == ip;
+  if (seen) return r;
+  snprintf(out, cap, "%s", g);
+  return 1;
+}
+
+/* ── plain http:// downloads from a CDN's nearest copy ───────────────────
+ * The big CDNs (Akamai, CloudFront, Fastly, Lumen...) answer a name with
+ * the servers nearest to whoever asks, and many have copies inside the
+ * user's own network that only its DNS gives out: Akamai's servers in a
+ * Vietnamese ISP connected in 15 ms where the ones encrypted DNS gave took
+ * 48; CloudFront 20 ms against 47. Game launchers, updaters and stores
+ * download over plain HTTP from exactly those CDNs (issue #100: Epic Games
+ * downloads crawled through Shroudly), and from farther away, often abroad,
+ * a download is slower and goes over the links a network throttles first.
+ *
+ * So a connection to port 80, whose request names its site in plain text
+ * anyway (the network's DNS learns nothing it would not see), goes where
+ * the network's DNS says when that answer is a CDN's: reached through an
+ * alias (a CNAME) ending in a CDN's own domain, a public address, and no
+ * answer of it a known block page. A censor's forged answer is the name's
+ * own address, not an alias into a CDN. Not with "Only this server"
+ * (doh_strict). If that address does not connect, or every technique fails
+ * on it, encrypted DNS's addresses are used, and for NEAR_TTL_MS after a
+ * failure. The answer is kept for NEAR_TTL_MS. */
+#define NEAR_SLOTS   128
+#define NEAR_TTL_MS  (10 * 60 * 1000)
+#define NEAR_WAIT_MS 400
+enum { NEAR_NONE = 0, NEAR_ASKING, NEAR_ADDR, NEAR_NO, NEAR_BAD };
+static struct { char host[256]; int state; char addr[64]; uint64_t t; } g_near[NEAR_SLOTS];
+static mutex_t g_near_mx;
+
+/* A CDN's own domain, which its aliases end in. */
+static int cdn_domain(const char *name) {
+  static const char *const cdn[] = {
+    "akamai.net", "akamaiedge.net", "akamaized.net", "akamaihd.net", "edgesuite.net", "edgekey.net",
+    "akamaitechnologies.com", "cloudfront.net", "fastly.net", "fastlylb.net", "footprint.net",
+    "llnwd.net", "llnwi.net", "edgecastcdn.net", "systemcdn.net", "cdn77.org", "azureedge.net",
+    "msecnd.net", "cdngc.net", "gcdn.co", "b-cdn.net", "kxcdn.com", "cdnetworks.net", "chinacache.net",
+    NULL };
+  size_t n = strlen(name);
+  while (n > 0 && name[n - 1] == '.') n--;
+  for (int i = 0; cdn[i]; i++) {
+    size_t l = strlen(cdn[i]);
+    if (n < l || (n > l && name[n - l - 1] != '.')) continue;
+    size_t k = 0;
+    while (k < l && tolower((unsigned char)name[n - l + k]) == cdn[i][k]) k++;
+    if (k == l) return 1;
+  }
+  return 0;
+}
+
+/* host's slot (made when make), under g_near_mx; -1 none. */
+static int near_slot(const char *host, int make) {
+  int oldest = 0;
+  for (int i = 0; i < NEAR_SLOTS; i++) {
+    if (g_near[i].host[0] && strcmp(g_near[i].host, host) == 0) return i;
+    if (g_near[i].t < g_near[oldest].t) oldest = i;
+  }
+  if (!make) return -1;
+  memset(&g_near[oldest], 0, sizeof(g_near[oldest]));
+  snprintf(g_near[oldest].host, sizeof(g_near[oldest].host), "%s", host);
+  return oldest;
+}
+
+static void near_set(const char *host, int st, const char *addr) {
+  mutex_lock(&g_near_mx);
+  int i = near_slot(host, 1);
+  g_near[i].state = st;
+  snprintf(g_near[i].addr, sizeof(g_near[i].addr), "%s", addr ? addr : "");
+  g_near[i].t = now_ms();
+  mutex_unlock(&g_near_mx);
+}
+
+/* The network's DNS for one name: its CDN address, or none. */
+static void *near_thread(void *p) {
+  char *host = (char *)p;
+  char addr[64]; addr[0] = 0;
+  struct addrinfo hints, *res = NULL;
+  memset(&hints, 0, sizeof(hints));
+  hints.ai_family = g_cfg.ipv4_only ? AF_INET : AF_UNSPEC; hints.ai_socktype = SOCK_STREAM;
+  hints.ai_flags = AI_ADDRCONFIG | AI_CANONNAME;
+  if (getaddrinfo(host, NULL, &hints, &res) == 0 && res) {
+    const char *canon = res->ai_canonname;
+    int alias = canon && canon[0] && cdn_domain(canon);
+    /* An alias: the name itself is not a CDN's (whose own name is no alias). */
+    if (alias && cdn_domain(host)) {
+      size_t a = strlen(canon), b = strlen(host);
+      while (a > 0 && canon[a - 1] == '.') a--;
+      while (b > 0 && host[b - 1] == '.') b--;
+      if (a == b) { size_t k = 0; while (k < a && tolower((unsigned char)canon[k]) == tolower((unsigned char)host[k])) k++; if (k == a) alias = 0; }
+    }
+    int forged = 0;
+    for (struct addrinfo *ai = res; ai && alias && !forged; ai = ai->ai_next) {
+      if (ai->ai_family == AF_INET && (size_t)ai->ai_addrlen >= sizeof(struct sockaddr_in))
+        forged = doh_ipv4_is_blockpage(ntohl(((const struct sockaddr_in *)ai->ai_addr)->sin_addr.s_addr));
+      else if (ai->ai_family == AF_INET6 && (size_t)ai->ai_addrlen >= sizeof(struct sockaddr_in6))
+        forged = doh_ipv6_is_blockpage((const uint8_t *)&((const struct sockaddr_in6 *)ai->ai_addr)->sin6_addr);
+    }
+    /* IPv4 first: the family nearly every such copy has. */
+    for (int pass = 0; pass < 2 && alias && !forged && !addr[0]; pass++) {
+      for (struct addrinfo *ai = res; ai && !addr[0]; ai = ai->ai_next) {
+        if ((ai->ai_family == AF_INET) != (pass == 0) || (ai->ai_family != AF_INET && ai->ai_family != AF_INET6)) continue;
+        if ((size_t)ai->ai_addrlen > sizeof(struct sockaddr_storage)) continue;
+        struct sockaddr_storage ss; memset(&ss, 0, sizeof(ss));
+        memcpy(&ss, ai->ai_addr, ai->ai_addrlen);
+        if (!nd_usable(&ss)) continue;
+        const void *src = ss.ss_family == AF_INET ? (const void *)&((struct sockaddr_in *)&ss)->sin_addr
+                                                  : (const void *)&((struct sockaddr_in6 *)&ss)->sin6_addr;
+        if (!inet_ntop(ss.ss_family, src, addr, sizeof(addr))) addr[0] = 0;
+        /* A phone tunnel's stand-in address: not a server. */
+        if (addr[0] && host_in_fake_net(addr)) addr[0] = 0;
+      }
+    }
+  }
+  if (res) freeaddrinfo(res);
+  near_set(host, addr[0] ? NEAR_ADDR : NEAR_NO, addr);
+  free(host);
+  return NULL;
+}
+
+/* Where the network's DNS sends a plain http:// connection to host: 1 an
+ * address of a CDN's, in out; 0 none (or not known yet: asked meanwhile,
+ * waited for up to NEAR_WAIT_MS). */
+static int near_lookup(const char *host, char *out, size_t cap) {
+  out[0] = 0;
+  if (!g_cfg.use_doh || doh_strict() || !host[0] || ip_literal(host) || doh_local_name(host)
+      || strlen(host) >= sizeof(g_near[0].host)) return 0;
+  int ask = 0;
+  mutex_lock(&g_near_mx);
+  int i = near_slot(host, 0);
+  if (i < 0 || (g_near[i].state != NEAR_ASKING && age_ms(now_ms(), g_near[i].t) >= NEAR_TTL_MS)) {
+    i = near_slot(host, 1);
+    g_near[i].state = NEAR_ASKING; g_near[i].addr[0] = 0; g_near[i].t = now_ms();
+    ask = 1;
+  } else if (g_near[i].state == NEAR_ASKING && age_ms(now_ms(), g_near[i].t) >= 10000) {
+    g_near[i].t = now_ms();   /* a resolver that never answered: asked again */
+    ask = 1;
+  }
+  mutex_unlock(&g_near_mx);
+  if (ask) {
+    char *h = strdup(host);
+    if (!h || thread_spawn(near_thread, h, 256 * 1024) != 0) { free(h); near_set(host, NEAR_NO, NULL); return 0; }
+  }
+  uint64_t end = now_ms() + NEAR_WAIT_MS;
+  for (;;) {
+    int st = NEAR_NONE;
+    mutex_lock(&g_near_mx);
+    i = near_slot(host, 0);
+    if (i >= 0) { st = g_near[i].state; if (st == NEAR_ADDR) snprintf(out, cap, "%s", g_near[i].addr); }
+    mutex_unlock(&g_near_mx);
+    if (st != NEAR_ASKING) return st == NEAR_ADDR;
+    if (now_ms() >= end) return 0;
+    sleep_ms(5);
+  }
+}
+
+/* That address got nowhere: encrypted DNS's for NEAR_TTL_MS. */
+static void near_failed(const char *host) { near_set(host, NEAR_BAD, NULL); }
+
 /* ── names on the ad and tracker list (adblock.h) ────────────────────────
  * A connection to a listed name is accepted and then ended inside it, never
  * refused at the proxy step. A browser takes a refusal there for a broken
  * proxy: Chromium falls over to the next entry of the PAC (the plain "SOCKS"
  * one, for which it looks names up through the system's DNS) and avoids this
  * one for five minutes, and on a desktop whose PAC ends in DIRECT it goes
- * around Oryvex altogether. So the proxy step succeeds, and then a TLS
+ * around Shroudly altogether. So the proxy step succeeds, and then a TLS
  * client gets a fatal unrecognized_name alert (Chromium shows
  * ERR_SSL_UNRECOGNIZED_NAME_ALERT, not a proxy failure), an HTTP one
  * "403 Forbidden", anything else the end of the connection. Nothing goes to
@@ -4702,6 +5276,29 @@ static void proxy_report(const proxy_ref *x, const char *why, const char *host) 
  * not a server that is not there (via_fallback, fbmiss_note). */
 static _Thread_local int t_proxy_greeted;
 
+/* SOCKS5's greeting on s, and the user name and password when the server
+ * asks for them. 0: it took us. 1: it spoke SOCKS and turned us away (said
+ * through proxy_report). -1: it did not speak SOCKS, or broke off. */
+static int socks5_hello(sock_t s, const proxy_ref *x, const char *host) {
+  uint8_t b[600];
+  int auth = x->user[0] != 0;
+  uint8_t hello[4] = { 5, (uint8_t)(auth ? 2 : 1), 0, 2 };
+  if (sock_send_all(s, hello, auth ? 4 : 3, 0) != 0 || recv_exact(s, b, 2) != 0 || b[0] != 5) return -1;
+  t_proxy_greeted = 1;
+  if (b[1] == 2 && auth) {
+    size_t ul = strlen(x->user), pl = strlen(x->pass), k = 0;
+    b[k++] = 1; b[k++] = (uint8_t)ul; memcpy(b + k, x->user, ul); k += ul;
+    b[k++] = (uint8_t)pl; memcpy(b + k, x->pass, pl); k += pl;
+    int sent = sock_send_all(s, b, k, 0);
+    memset(b, 0, sizeof(b));
+    if (sent != 0 || recv_exact(s, b, 2) != 0 || b[1] != 0) { proxy_report(x, "refused the user name or password", host); return 1; }
+  } else if (b[1] != 0) {
+    proxy_report(x, b[1] == 2 ? "asks for a user name and password" : "refused the connection", host);
+    return 1;
+  }
+  return 0;
+}
+
 /* Connected to host:port through server x, or SOCK_INVALID. */
 static sock_t proxy_open(const proxy_ref *x, const char *host, uint16_t port) {
   int fam = 0;
@@ -4718,21 +5315,10 @@ static sock_t proxy_open(const proxy_ref *x, const char *host, uint16_t port) {
   if (hl == 0 || hl > 255) { sock_close(s); return SOCK_INVALID; }
   uint8_t b[600];
   if (x->kind == 1) {
-    int auth = x->user[0] != 0;
-    uint8_t hello[4] = { 5, (uint8_t)(auth ? 2 : 1), (uint8_t)(auth ? 0 : 0), 2 };
-    if (sock_send_all(s, hello, auth ? 4 : 3, 0) != 0 || recv_exact(s, b, 2) != 0 || b[0] != 5) goto bad;
-    greeted = 1; t_proxy_greeted = 1;
-    if (b[1] == 2 && auth) {
-      size_t ul = strlen(x->user), pl = strlen(x->pass), k = 0;
-      b[k++] = 1; b[k++] = (uint8_t)ul; memcpy(b + k, x->user, ul); k += ul;
-      b[k++] = (uint8_t)pl; memcpy(b + k, x->pass, pl); k += pl;
-      int sent = sock_send_all(s, b, k, 0);
-      memset(b, 0, sizeof(b));
-      if (sent != 0 || recv_exact(s, b, 2) != 0 || b[1] != 0) { proxy_report(x, "refused the user name or password", host); goto quiet; }
-    } else if (b[1] != 0) {
-      proxy_report(x, b[1] == 2 ? "asks for a user name and password" : "refused the connection", host);
-      goto quiet;
-    }
+    int h = socks5_hello(s, x, host);
+    if (h < 0) goto bad;
+    greeted = 1;
+    if (h > 0) goto quiet;
     size_t k = 0;
     b[k++] = 5; b[k++] = 1; b[k++] = 0;
     struct in_addr a4; struct in6_addr a6;
@@ -4785,6 +5371,178 @@ bad:
 quiet:
   sock_close(s);
   return SOCK_INVALID;
+}
+
+/* ── datagrams through the user's own server ──────────────────────────────
+ * With a SOCKS5 server of the user's own (or Shroudly's own Shadowsocks,
+ * VLESS or Trojan client in front of one, which answers the same way), an
+ * association's datagrams go through it too: SOCKS5 UDP ASSOCIATE (RFC 1928
+ * section 7) there, and each datagram, already in its format, sent on to the
+ * relay it names. Calls and games then leave from the server, as every site
+ * does: where a network blocks calls but not messages (WhatsApp in the UAE),
+ * calls work once there is a server abroad. A server that turns the command
+ * down (many SOCKS5 servers take no UDP; an HTTP one cannot) leaves them
+ * going straight, as before, for this run; said once ("upstream_udp"). */
+static atomic_int g_up_udp_no = 0;
+static atomic_int g_up_udp_told = 0;
+#define UP_UDP_RETRY_MS 30000
+
+/* A server that takes the command and then carries nothing (its relay's
+ * port closed by a firewall, a local client in front of a server without
+ * UDP): not one datagram back after UP_UDP_SILENT_N sent over
+ * UP_UDP_SILENT_MS. Datagrams then go as before for this run, said once
+ * ("upstream_udp", "why":"silent"). One answer ever and it is not asked. */
+#define UP_UDP_SILENT_N 20
+#define UP_UDP_SILENT_MS 10000
+static atomic_int g_up_udp_heard = 0;
+static atomic_int g_up_udp_sent = 0;
+static _Atomic uint64_t g_up_udp_first = 0;
+
+static void udp_up_note(int heard) {
+  if (atomic_load(&g_up_udp_heard)) return;
+  if (heard) { atomic_store(&g_up_udp_heard, 1); return; }
+  uint64_t t = now_ms(), zero = 0;
+  atomic_compare_exchange_strong(&g_up_udp_first, &zero, t);
+  if (atomic_fetch_add(&g_up_udp_sent, 1) + 1 < UP_UDP_SILENT_N) return;
+  if (age_ms(t, atomic_load(&g_up_udp_first)) < UP_UDP_SILENT_MS) return;
+  if (atomic_exchange(&g_up_udp_no, 1) == 0)
+    engine_printf("{\"type\":\"upstream_udp\",\"ok\":0,\"why\":\"silent\"}\n");
+}
+
+/* The relays the server named, but for this computer's own (Shroudly's
+ * local client): each said once ("upstream_relay", its address), so Advanced
+ * mode's UDP gate leaves the engine's own datagrams to it alone. */
+#define UP_RELAYS 8
+static struct { int v6; uint8_t a[16]; } g_up_relays[UP_RELAYS];
+static int g_up_nrelays = 0;
+static mutex_t g_up_relay_mx;
+
+static void up_relay_seen(const struct sockaddr_storage *to) {
+  int v6 = to->ss_family == AF_INET6;
+  const uint8_t *a = v6 ? (const uint8_t *)&((const struct sockaddr_in6 *)to)->sin6_addr
+                        : (const uint8_t *)&((const struct sockaddr_in *)to)->sin_addr;
+  if (v6 ? (a[0] == 0 && memcmp(a, "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\1", 16) == 0) : a[0] == 127) return;
+  int fresh = 1;
+  mutex_lock(&g_up_relay_mx);
+  for (int i = 0; i < g_up_nrelays && fresh; i++)
+    if (g_up_relays[i].v6 == v6 && memcmp(g_up_relays[i].a, a, v6 ? 16 : 4) == 0) fresh = 0;
+  if (fresh) {
+    int k = g_up_nrelays < UP_RELAYS ? g_up_nrelays++ : UP_RELAYS - 1;
+    g_up_relays[k].v6 = v6;
+    memset(g_up_relays[k].a, 0, 16);
+    memcpy(g_up_relays[k].a, a, v6 ? 16 : 4);
+  }
+  mutex_unlock(&g_up_relay_mx);
+  if (fresh) {
+    char t[64];
+    if (inet_ntop(v6 ? AF_INET6 : AF_INET, a, t, sizeof t))
+      engine_printf("{\"type\":\"upstream_relay\",\"addr\":\"%s\"}\n", t);
+  }
+}
+
+static int up_relay_is(const sudp_dst *d) {
+  if (d->atyp == 3) return 0;
+  int v6 = d->atyp == 4, hit = 0;
+  mutex_lock(&g_up_relay_mx);
+  for (int i = 0; i < g_up_nrelays && !hit; i++)
+    if (g_up_relays[i].v6 == v6 && memcmp(g_up_relays[i].a, d->addr, v6 ? 16 : 4) == 0) hit = 1;
+  mutex_unlock(&g_up_relay_mx);
+  return hit;
+}
+
+/* An association there: its control connection (it lives as long as that
+ * does), the relay in *to. SOCK_INVALID when none; *refused when the server
+ * answered that it does not take the command. */
+static sock_t upstream_udp_open(struct sockaddr_storage *to, socklen_t *tl, int *refused) {
+  proxy_ref x = upstream_ref();
+  *refused = 0;
+  int fam = 0;
+  dial_info di;
+  sock_t s = dial(x.host, x.port, g_cfg.prefer_ipv6, 0, 0, &fam, &di);
+  if (s == SOCK_INVALID) return SOCK_INVALID;
+  sock_set_timeouts(s, 10000);
+  sock_set_nodelay(s, 1);
+  uint8_t b[300];
+  /* Datagrams will come from a socket not bound yet: 0.0.0.0:0, any. */
+  static const uint8_t rq[10] = { 5, 3, 0, 1, 0, 0, 0, 0, 0, 0 };
+  if (socks5_hello(s, &x, "") != 0) goto bad;
+  if (sock_send_all(s, rq, sizeof(rq), 0) != 0 || recv_exact(s, b, 4) != 0 || b[0] != 5) goto bad;
+  if (b[1] != 0) { *refused = 1; goto bad; }
+  memset(to, 0, sizeof(*to));
+  int unspec = 0;
+  if (b[3] == 1) {
+    if (recv_exact(s, b + 4, 6) != 0) goto bad;
+    struct sockaddr_in *a = (struct sockaddr_in *)to;
+    a->sin_family = AF_INET;
+    memcpy(&a->sin_addr, b + 4, 4);
+    a->sin_port = htons((uint16_t)(b[8] << 8 | b[9]));
+    unspec = a->sin_addr.s_addr == 0;
+    *tl = sizeof(*a);
+  } else if (b[3] == 4) {
+    if (recv_exact(s, b + 4, 18) != 0) goto bad;
+    struct sockaddr_in6 *a = (struct sockaddr_in6 *)to;
+    static const uint8_t zero[16] = { 0 };
+    a->sin6_family = AF_INET6;
+    memcpy(&a->sin6_addr, b + 4, 16);
+    a->sin6_port = htons((uint16_t)(b[20] << 8 | b[21]));
+    unspec = memcmp(b + 4, zero, 16) == 0;
+    *tl = sizeof(*a);
+  } else if (b[3] == 3) {
+    /* A name: the server's own address, as below, with its port. */
+    if (recv_exact(s, b, 1) != 0 || recv_exact(s, b + 1, (size_t)b[0] + 2) != 0) goto bad;
+    uint16_t port = (uint16_t)(b[1 + b[0]] << 8 | b[2 + b[0]]);
+    to->ss_family = AF_INET;
+    ((struct sockaddr_in *)to)->sin_port = htons(port);
+    unspec = 1;
+  } else goto bad;
+  /* No address (most servers say 0.0.0.0): the server's own, as the control
+   * connection reached it. */
+  if (unspec) {
+    struct sockaddr_storage peer; socklen_t pl = sizeof(peer);
+    uint16_t port = to->ss_family == AF_INET6 ? ((struct sockaddr_in6 *)to)->sin6_port : ((struct sockaddr_in *)to)->sin_port;
+    if (getpeername(s, (struct sockaddr *)&peer, &pl) != 0) goto bad;
+    *to = peer; *tl = pl;
+    if (to->ss_family == AF_INET6) ((struct sockaddr_in6 *)to)->sin6_port = port;
+    else ((struct sockaddr_in *)to)->sin_port = port;
+  }
+  if ((to->ss_family == AF_INET6 ? ((struct sockaddr_in6 *)to)->sin6_port : ((struct sockaddr_in *)to)->sin_port) == 0) goto bad;
+  sock_set_timeouts(s, 0);
+  return s;
+bad:
+  sock_close(s);
+  return SOCK_INVALID;
+}
+
+static void udp_up_close(udp_assoc *u) {
+  sock_close(u->up_ctl); sock_close(u->up_udp);
+  u->up_ctl = u->up_udp = SOCK_INVALID;
+}
+
+/* Whether this association's datagrams go through the user's own server: an
+ * association there already, or one had now (at most every UP_UDP_RETRY_MS
+ * after one could not be). */
+static int udp_up_ready(udp_assoc *u) {
+  if (g_cfg.upstream_kind != 1 || atomic_load(&g_up_udp_no)) return 0;
+  if (u->up_udp != SOCK_INVALID) return 1;
+  uint64_t t = now_ms();
+  if (u->up_t && age_ms(t, u->up_t) < UP_UDP_RETRY_MS) return 0;
+  u->up_t = t;
+  struct sockaddr_storage to; socklen_t tl = 0; int refused = 0;
+  sock_t c = upstream_udp_open(&to, &tl, &refused);
+  if (c == SOCK_INVALID) {
+    if (refused && atomic_exchange(&g_up_udp_no, 1) == 0)
+      engine_printf("{\"type\":\"upstream_udp\",\"ok\":0}\n");
+    return 0;
+  }
+  sock_t d = udp_socket(to.ss_family);
+  if (d == SOCK_INVALID || connect(d, (struct sockaddr *)&to, tl) != 0) {
+    sock_close(c); sock_close(d);
+    return 0;
+  }
+  u->up_ctl = c; u->up_udp = d;
+  up_relay_seen(&to);
+  if (atomic_exchange(&g_up_udp_told, 1) == 0) engine_printf("{\"type\":\"upstream_udp\",\"ok\":1}\n");
+  return 1;
 }
 
 static sock_t upstream_open(const char *host, uint16_t port) {
@@ -5040,13 +5798,13 @@ static void bg_search(const char *fbkey, const char *key, const char *dial_host,
  * Only where it may be used: set, the user's own server not (that one
  * carries everything already), and a destination off this computer and its
  * network. */
-/* Public DNS resolvers, by name and by address (the ones Oryvex's own
+/* Public DNS resolvers, by name and by address (the ones Shroudly's own
  * encrypted DNS goes to through the engine, and the well-known ones apps and
  * browsers use). Never the last way out's: a resolver that cannot be reached
  * has others beside it, and lookups through Tor would make every site slow.
  * It was asked for all the same: "Open cloudflare-dns.com through Tor?" on
  * Türk Telekom the moment the phone changed network, and Tor started for
- * 194.242.2.2 in Iran, both of them Oryvex's own lookups. A name matches
+ * 194.242.2.2 in Iran, both of them Shroudly's own lookups. A name matches
  * itself and the names under it. */
 static const char *const DNS_RESOLVERS[] = {
   "cloudflare-dns.com", "one.one.one.one", "dns.google", "dns.quad9.net", "adguard-dns.com", "dns.adguard.com",
@@ -5194,6 +5952,279 @@ static int via_fallback(sock_t client, socks_req *rq, const char *again) {
   return 0;
 }
 
+/* ── plain http:// requests on one server connection ─────────────────────
+ * A plain http:// request used to go out with "Connection: close": the
+ * server ended the connection after every answer, and the next request,
+ * even for the same site, waited for a new one (its DNS answer, TCP
+ * handshake, slow start, and the techniques' first exchange). Programs that
+ * download in many small pieces over plain HTTP spend most of their time
+ * there: a game launcher took ten times as long (issue #100); ten requests
+ * of 1 MB took half as long again as without the engine, with not one
+ * connection reused.
+ *
+ * Now a request without a body keeps its server connection: the engine reads
+ * each answer to its end (Content-Length, chunks, or nothing at all for HEAD,
+ * 204 and 304) and hands the client's next request for the same site to the
+ * same connection, with the technique the first one went out with. Anything
+ * it cannot follow like that (a request with a body, one for another site,
+ * the server closing in between) is handed back to the engine as a new
+ * connection of its own (http_ka_handoff), so nothing changes for it. */
+#define KA_IDLE_MS   120000   /* the client's next request, at most this long */
+#define KA_REPLY_MS  300000   /* a server that says nothing for this long is gone */
+
+/* watch: the other side, which leaving ends the wait (a download the user
+ * cancelled, while the server is still thinking). */
+typedef struct { sock_t s; uint8_t *b; int len, off, cap; sock_t watch; } kbuf;
+
+/* More bytes into k (moved to its start first); 1 got some, 0 the other
+ * side closed, -1 error or nothing in ms. */
+static int kb_fill(kbuf *k, int ms) {
+  if (k->off > 0) {
+    memmove(k->b, k->b + k->off, (size_t)(k->len - k->off));
+    k->len -= k->off; k->off = 0;
+  }
+  if (k->len >= k->cap) return -1;
+  for (;;) {
+    int slice = ms < 1000 ? ms : 1000;
+    int w = sock_wait_readable(k->s, slice);
+    if (w < 0) return -1;
+    if (w == 1) break;
+    ms -= slice;
+    if (ms <= 0) return -1;
+    if (k->watch != SOCK_INVALID && sock_wait_readable(k->watch, 0) == 1) {
+      char c;
+      if (recv(k->watch, &c, 1, MSG_PEEK) <= 0) return -1;
+    }
+  }
+  int n = recv(k->s, (char *)k->b + k->len, k->cap - k->len, 0);
+  if (n < 0) return -1;
+  if (n == 0) return 0;
+  k->len += n;
+  return 1;
+}
+
+/* The head at k's start, to its blank line: its length, or 0 for not yet. */
+static int kb_head_len(const kbuf *k) {
+  const uint8_t *p = k->b + k->off;
+  int n = k->len - k->off;
+  for (int i = 3; i < n; i++)
+    if (p[i] == '\n' && p[i - 1] == '\r' && p[i - 2] == '\n' && p[i - 3] == '\r') return i + 1;
+  return 0;
+}
+
+static int ka_send_down(sock_t client, const uint8_t *b, int n) {
+  if (n <= 0) return 0;
+  if (sock_send_all(client, b, (size_t)n, 0) != 0) return -1;
+  atomic_fetch_add(&g_stats.bytes_down, (uint64_t)n);
+  conns_bytes(t_conn, 0, (uint64_t)n);
+  return 0;
+}
+
+/* n bytes of S on to the client: 0 done, -1 not. */
+static int ka_copy(kbuf *S, sock_t client, uint64_t n) {
+  while (n > 0) {
+    if (S->off == S->len && kb_fill(S, KA_REPLY_MS) != 1) return -1;
+    int have = S->len - S->off;
+    int m = (uint64_t)have < n ? have : (int)n;
+    if (ka_send_down(client, S->b + S->off, m) != 0) return -1;
+    S->off += m; n -= (uint64_t)m;
+  }
+  return 0;
+}
+
+/* One line of S (to its CRLF) on to the client, and into line: 0, or -1. */
+static int ka_line(kbuf *S, sock_t client, char *line, int cap) {
+  for (;;) {
+    const uint8_t *p = S->b + S->off;
+    int n = S->len - S->off;
+    for (int i = 1; i < n; i++) if (p[i] == '\n' && p[i - 1] == '\r') {
+      int l = i + 1 < cap ? i + 1 : cap - 1;
+      memcpy(line, p, (size_t)l); line[l] = 0;
+      if (ka_send_down(client, p, i + 1) != 0) return -1;
+      S->off += i + 1;
+      return 0;
+    }
+    if (n >= 4096 || kb_fill(S, KA_REPLY_MS) != 1) return -1;
+  }
+}
+
+/* A header's value in a head (any case), from after its colon to the end of
+ * its line, or NULL. */
+static const char *ka_header(const char *h, int n, const char *name, const char **ve) {
+  size_t nl = strlen(name);
+  const char *end = h + n;
+  for (const char *line = memchr(h, '\n', (size_t)n); line && line < end; line = memchr(line, '\n', (size_t)(end - line))) {
+    line++;
+    const char *le = line;
+    while (le < end && *le != '\r' && *le != '\n') le++;
+    if ((size_t)(le - line) > nl && line[nl] == ':' && hdr_is(line, nl, name)) {
+      *ve = le;
+      return line + nl + 1;
+    }
+  }
+  return NULL;
+}
+
+/* The server's answer to one request, on to the client: 0 it ended and the
+ * connection goes on, 1 it ended and the connection with it (or ends with the
+ * connection: copied till then), 2 the connection is now something else
+ * (101), -1 broken, -2 the server closed before a byte of it. */
+static int ka_reply(kbuf *S, sock_t client, int head_req) {
+  int first = 1;
+  for (;;) {
+    int hl;
+    while ((hl = kb_head_len(S)) == 0) {
+      int r = kb_fill(S, KA_REPLY_MS);
+      if (r != 1) return (r == 0 && first && S->len == S->off) ? -2 : -1;
+    }
+    first = 0;
+    const char *h = (const char *)S->b + S->off;
+    if (hl < 12 || memcmp(h, "HTTP/1.", 7) != 0) return -1;
+    int code = atoi(h + 9);
+    int keep = h[7] == '1';
+    const char *ve, *v;
+    if ((v = ka_header(h, hl, "connection", &ve))) {
+      if (hdr_has(v, ve, "close")) keep = 0;
+      else if (hdr_has(v, ve, "keep-alive")) keep = 1;
+    }
+    int chunked = 0, has_len = 0, other_te = 0;
+    uint64_t clen = 0;
+    if ((v = ka_header(h, hl, "transfer-encoding", &ve))) {
+      if (hdr_has(v, ve, "chunked")) chunked = 1; else other_te = 1;
+    }
+    if (!chunked && (v = ka_header(h, hl, "content-length", &ve))) {
+      while (v < ve && (*v == ' ' || *v == '\t')) v++;
+      if (v < ve && *v >= '0' && *v <= '9') {
+        has_len = 1;
+        while (v < ve && *v >= '0' && *v <= '9') { clen = clen * 10 + (uint64_t)(*v - '0'); v++; }
+      }
+    }
+    if (ka_send_down(client, S->b + S->off, hl) != 0) return -1;
+    S->off += hl;
+    if (code == 101) return 2;
+    if (code >= 100 && code < 200) continue;   /* 100 Continue, 103: the answer follows */
+    if (head_req || code == 204 || code == 304) return keep ? 0 : 1;
+    if (chunked) {
+      char line[256];
+      for (;;) {
+        if (ka_line(S, client, line, sizeof(line)) != 0) return -1;
+        char *e;
+        unsigned long long sz = strtoull(line, &e, 16);
+        if (e == line) return -1;
+        if (sz == 0) break;
+        if (ka_copy(S, client, (uint64_t)sz + 2) != 0) return -1;
+      }
+      /* Trailers, to the blank line. */
+      for (;;) {
+        if (ka_line(S, client, line, sizeof(line)) != 0) return -1;
+        if (line[0] == '\r') break;
+      }
+      return keep ? 0 : 1;
+    }
+    if (has_len && !other_te) {
+      if (ka_copy(S, client, clen) != 0) return -1;
+      return keep ? 0 : 1;
+    }
+    /* To the end of the connection. */
+    for (;;) {
+      if (S->off < S->len && ka_send_down(client, S->b + S->off, S->len - S->off) != 0) return -1;
+      S->off = S->len = 0;
+      int r = kb_fill(S, KA_REPLY_MS);
+      if (r != 1) return 1;
+    }
+  }
+}
+
+/* A request this connection cannot carry: the engine takes it as a new
+ * connection of its own, through its own port, and this one only passes the
+ * bytes on from here. */
+static void http_ka_handoff(sock_t client, const uint8_t *a, int an, const uint8_t *b, int bn) {
+  struct sockaddr_in sa; socklen_t sl = sizeof(sa);
+  memset(&sa, 0, sizeof(sa));
+  if (g_listener == SOCK_INVALID || getsockname(g_listener, (struct sockaddr *)&sa, &sl) != 0 || sa.sin_family != AF_INET) return;
+  if (sa.sin_addr.s_addr == htonl(INADDR_ANY)) sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  sock_t lb = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  if (lb == SOCK_INVALID) return;
+  if (sock_connect_timeout(lb, (struct sockaddr *)&sa, (int)sizeof(sa), 3000) == 0 &&
+      sock_send_all(lb, a, (size_t)an, 0) == 0 && (bn <= 0 || sock_send_all(lb, b, (size_t)bn, 0) == 0))
+    relay(client, lb, NULL);
+  sock_close(lb);
+}
+
+/* After the first answer (whose start, rlen bytes, is in rbuf): the client's
+ * next requests on the same connection (see "plain http:// requests on one
+ * server connection"). first is the request that went out, for whether it
+ * was a HEAD. */
+static void http_keepalive(sock_t client, sock_t up, int fam, int cand, const uint8_t *first, int flen,
+                           uint8_t *rbuf, int rlen, const char *host, uint16_t port) {
+  kbuf S = { up, (uint8_t *)malloc(RELAY_BUF), 0, 0, RELAY_BUF, client };
+  kbuf C = { client, (uint8_t *)malloc(HTTP_HEAD_MAX + 1), 0, 0, HTTP_HEAD_MAX, SOCK_INVALID };
+  char *out = (char *)malloc(HTTP_HEAD_MAX + 512);
+  if (!S.b || !C.b || !out) goto end;
+  if (rlen > 0) { memcpy(S.b, rbuf, (size_t)rlen); S.len = rlen; }
+  int head_req = flen >= 5 && memcmp(first, "HEAD ", 5) == 0;
+  conns_sockets(t_conn, client, up);
+  for (;;) {
+    int r = ka_reply(&S, client, head_req);
+    if (r == 2) {
+      /* Something else from here on (a WebSocket): both ways as they are. */
+      if (S.off < S.len && ka_send_down(client, S.b + S.off, S.len - S.off) != 0) break;
+      relay(client, up, NULL);
+      break;
+    }
+    if (r != 0) break;
+    /* The client's next request. */
+    int hl;
+    while ((hl = kb_head_len(&C)) == 0) {
+      if (C.len - C.off >= C.cap || kb_fill(&C, KA_IDLE_MS) != 1) goto end;
+    }
+    const char *raw = (const char *)C.b + C.off;
+    char h2[sizeof(((socks_req *)0)->host)];
+    uint16_t p2 = 0;
+    int ka2 = 0;
+    int len = http_forward_head(raw, hl, out, HTTP_HEAD_MAX + 512, h2, sizeof(h2), &p2, &ka2);
+    int same = len > 0 && ka2 && p2 == port && strlen(h2) == strlen(host);
+    for (size_t i = 0; same && host[i]; i++) if (tolower((unsigned char)h2[i]) != tolower((unsigned char)host[i])) same = 0;
+    if (same) {
+      /* "Connection: close" off again: this connection goes on. */
+      static const char cl[] = "Connection: close\r\n\r\n";
+      if (len >= (int)sizeof(cl) - 1 && memcmp(out + len - (sizeof(cl) - 1), cl, sizeof(cl) - 1) == 0) {
+        len -= (int)sizeof(cl) - 1;
+        memcpy(out + len, "\r\n", 2); len += 2;
+      }
+      proto_info pi;
+      proto_inspect((const uint8_t *)out, (size_t)len, &pi);
+      if (attempt_send(up, fam, (uint8_t *)out, HTTP_HEAD_MAX + 512, len, &pi, cand) == 0) {
+        conns_bytes(t_conn, (uint64_t)len, 0);
+        int hr = len >= 5 && memcmp(out, "HEAD ", 5) == 0;
+        /* Kept until the answer starts, for a server that closed meanwhile. */
+        uint8_t *keep = (uint8_t *)malloc((size_t)hl);
+        if (keep) memcpy(keep, raw, (size_t)hl);
+        C.off += hl;
+        int kl = hl;
+        head_req = hr;
+        /* The answer's first bytes, or the server gone: then the request
+         * goes the other way, as nothing of it was answered. */
+        if (S.off == S.len) {
+          int fr = kb_fill(&S, KA_REPLY_MS);
+          if (fr != 1) {
+            if (fr == 0 && keep) http_ka_handoff(client, keep, kl, C.b + C.off, C.len - C.off);
+            free(keep);
+            goto end;
+          }
+        }
+        free(keep);
+        continue;
+      }
+    }
+    /* Another site, a body, or not sent: the engine takes it from here. */
+    http_ka_handoff(client, C.b + C.off, C.len - C.off, NULL, 0);
+    goto end;
+  }
+end:
+  free(S.b); free(C.b); free(out);
+}
+
 static void handle(sock_t client) {
   atomic_fetch_add(&g_stats.conns_total, 1);
   atomic_fetch_add(&g_stats.conns_active, 1);
@@ -5206,6 +6237,7 @@ static void handle(sock_t client) {
   char dial_host[256];
   int dial_doh = g_cfg.use_doh;
   int nd = 0;   /* connected where the network's own DNS says (see netdns) */
+  int cdn_near = 0; /* ... to a CDN's copy it gives (see "a CDN's nearest copy"); not "near": a macro on Windows */
   dial_info di;
   uint64_t waiting = 0;   /* the first payload went out and is still unanswered */
 
@@ -5290,9 +6322,21 @@ static void handle(sock_t client) {
         } else if (r >= 0) {
           /* No other address, or it does not answer either: our own again.
            * (No answer in time: nothing learned, asked again next time.) */
-          nd_put(rq.host, ND_BAD);
+          if (r == 1) nd_bad(rq.host, alt); else nd_put(rq.host, ND_BAD);
           if (st == ND_TRY && alt[0]) nd_tell(rq.host, alt, r == 1 ? "bad" : "same");
         }
+      }
+    }
+    if (!nd && dial_doh && rq.port == 80) {
+      char alt[64];
+      if (near_lookup(rq.host, alt, sizeof(alt))) {
+        dial_info di2;
+        memset(&di2, 0, sizeof(di2));
+        up = dial(alt, rq.port, g_cfg.prefer_ipv6, 0, 0, &fam, &di2);
+        if (up != SOCK_INVALID) {
+          cdn_near = 1; nd = 1; dial_doh = 0; di = di2;
+          snprintf(dial_host, sizeof(dial_host), "%s", alt);
+        } else near_failed(rq.host);
       }
     }
     if (!nd) up = dial(rq.host, rq.port, g_cfg.prefer_ipv6, dial_doh, 0, &fam, &di);
@@ -5319,7 +6363,7 @@ static void handle(sock_t client) {
         snprintf(dial_host, sizeof(dial_host), "%s", alt);
         nd_tell(rq.host, alt, "try");
       } else if (r >= 0) {
-        nd_put(rq.host, ND_BAD);
+        if (r == 1) nd_bad(rq.host, alt); else nd_put(rq.host, ND_BAD);
         if (alt[0]) nd_tell(rq.host, alt, r == 1 ? "bad" : "same");
       }
       /* No answer in time: still ND_TRY, so the next connection asks again. */
@@ -5347,6 +6391,15 @@ static void handle(sock_t client) {
     }
     if (socks_reply(client, &rq, 1) != 0) goto done;
     flen = first_payload(client, up, &rq, first, RELAY_BUF);
+    /* Kept open (see "plain http:// requests on one server connection"):
+     * "Connection: close" off the head again. */
+    if (rq.ver == 2 && rq.ka) {
+      static const char cl[] = "Connection: close\r\n\r\n";
+      if (flen >= (int)sizeof(cl) - 1 && memcmp(first + flen - (sizeof(cl) - 1), cl, sizeof(cl) - 1) == 0) {
+        flen -= (int)sizeof(cl) - 1;
+        memcpy(first + flen, "\r\n", 2); flen += 2;
+      } else rq.ka = 0;
+    }
   }
 
   int watch_tls = 0;
@@ -5781,7 +6834,7 @@ static void handle(sock_t client) {
           /* Found no better: left alone for a while. One that worked before
            * (a node of a CDN gone, say) starts over instead. */
           int was = nd_state(rq.host);
-          nd_put(rq.host, was == ND_GOOD ? ND_NONE : ND_BAD);
+          if (was == ND_GOOD) nd_put(rq.host, ND_NONE); else nd_bad(rq.host, dial_host);
           if (was != ND_GOOD) nd_tell(rq.host, dial_host, "bad");
         }
       } else if (watch_tls && gave_up && win < 0 && dial_doh) {
@@ -5834,9 +6887,15 @@ static void handle(sock_t client) {
     }
   }
 
+  /* The CDN's copy the network's DNS gave got nowhere: not again for a while. */
+  if (cdn_near && (up == SOCK_INVALID || gave_up)) near_failed(rq.host);
   if (up == SOCK_INVALID) goto done;
   /* How it went out, for the Connections list (Tor is said where it is used). */
   if (used_cand != ATT_PLAIN && used_cand >= 0) conns_route(t_conn, CONN_TECHNIQUE);
+  if (rq.ver == 2 && rq.ka && !(watch_tls && cut_key[0]) && raw_done) {
+    http_keepalive(client, up, fam, used_cand, first, flen, rbuf, rlen, rq.host, rq.port);
+    goto done;
+  }
   if (rlen > 0) {
     if (sock_send_all(client, rbuf, (size_t)rlen, 0) != 0) goto done;
     atomic_fetch_add(&g_stats.bytes_down, (uint64_t)rlen);
@@ -5949,6 +7008,8 @@ static void engine_init_once(void) {
   mutex_init(&g_unreach_mx);
   mutex_init(&g_ok_mx);
   mutex_init(&g_win_mx);
+  mutex_init(&g_fambad_mx);
+  mutex_init(&g_up_relay_mx);
   mutex_init(&g_cool_mx);
   mutex_init(&g_fb_mx);
   mutex_init(&g_cuts_mx);
@@ -5959,6 +7020,8 @@ static void engine_init_once(void) {
   mutex_init(&g_raw_mx);
   mutex_init(&g_osdns_mx);
   mutex_init(&g_nd_mx);
+  mutex_init(&g_front_mx);
+  mutex_init(&g_near_mx);
   strategy_raw_count();   /* the raw list built before any thread reads it */
   mutex_init(&g_out_mx);
   g_out_mx_ready = 1;
@@ -5970,7 +7033,7 @@ static void engine_init_once(void) {
  * coming by a real address, carrying a site's name, while none at all come
  * by name, mean something else answers the apps' lookups: a DNS profile
  * (AdGuard, NextDNS, 1.1.1.1, a school's or employer's), or Android's
- * Private DNS. Oryvex still reads the name in each connection, but the
+ * Private DNS. Shroudly still reads the name in each connection, but the
  * apps get that other service's answers, a block page's address among them.
  * Said once a run ({"type":"dns_around"}); the app tells the user where to
  * turn it off. */
@@ -6064,6 +7127,9 @@ static void engine_forget(void) {
   mutex_lock(&g_win_mx);
   memset(g_win, 0, sizeof(g_win));
   mutex_unlock(&g_win_mx);
+  mutex_lock(&g_fambad_mx);
+  memset(g_fambad, 0, sizeof(g_fambad));
+  mutex_unlock(&g_fambad_mx);
   mutex_lock(&g_unreach_mx);
   memset(g_unreach, 0, sizeof(g_unreach));
   mutex_unlock(&g_unreach_mx);
@@ -6083,6 +7149,9 @@ static void engine_forget(void) {
   mutex_lock(&g_nd_mx);
   memset(g_nd, 0, sizeof(g_nd));
   mutex_unlock(&g_nd_mx);
+  mutex_lock(&g_near_mx);
+  memset(g_near, 0, sizeof(g_near));
+  mutex_unlock(&g_near_mx);
   doh_clear_cache();   /* the answers, and which resolvers were found dead */
 }
 
@@ -6097,9 +7166,12 @@ static int restore_cached_entry(const strategy_cache_entry *e, void *ctx) {
 }
 
 int engine_start(const engine_config *cfg) {
-  engine_init_once();
   strategy_set_profile(cfg->profile);
   if (cfg->doh_urls[0]) doh_set_urls(cfg->doh_urls);
+  engine_init_once();
+  cache_init(cfg->strategy_cache_path[0] ? cfg->strategy_cache_path : NULL, NULL);
+  cache_for_each_active(restore_cached_entry, NULL);
+  engine_init_once();
   /* Each copy stays linked from the last (g_cfg_kept), so none is ever
    * unreachable, for a leak checker as much as for the connections. */
   cfg_copy *own = (cfg_copy *)malloc(sizeof(*own));
@@ -6123,8 +7195,6 @@ int engine_start(const engine_config *cfg) {
   atomic_store(&g_stats.udp_in, 0);
   doh_init(cfg->doh_host, cfg->doh_ip);
   engine_forget();
-  cache_init(cfg->strategy_cache_path[0] ? cfg->strategy_cache_path : NULL, NULL);
-  cache_for_each_active(restore_cached_entry, NULL);
 
   struct sockaddr_in addr;
   memset(&addr, 0, sizeof(addr));
@@ -6253,7 +7323,7 @@ int engine_restore(const char *host, const char *technique, uint64_t age) {
   /* Of a kind this name's server cannot take (AVOID, given first): not
    * restored, so its first connection does not meet the same refusal. */
   if (preset_traits(strategy_preset(p)) & av_get(host)) return -1;
-  hs_put_ex(host, p, 0);
+  hs_put(host, p);
   uint64_t now = now_ms(), t = now > age ? now - age : 0;
   char site[256];
   mutex_lock(&g_hs_mx);

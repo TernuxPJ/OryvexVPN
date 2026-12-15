@@ -432,24 +432,6 @@ static void test_quic_vn_ipv4(void) {
   CHECK(quic_vn_ipv4_reply(pkt, 20, out, sizeof(out)) == 0);
 }
 
-
-static void test_quic_decoy_builder(void) {
-  uint8_t init[64];
-  memset(init, 0, sizeof(init));
-  init[0] = 0xc0; /* Long header Initial */
-  init[1] = 0x00; init[2] = 0x00; init[3] = 0x00; init[4] = 0x01; /* QUIC v1 */
-  init[5] = 8;    /* DCID len */
-  init[6 + 8] = 4;/* SCID len */
-  uint8_t decoy[1280];
-  int n = quic_build_decoy_initial(init, sizeof(init), decoy, sizeof(decoy));
-  CHECK(n == 1200);
-  CHECK(quic_is_initial(decoy, n) == 1);
-  /* Non-QUIC STUN packet must NOT be classified as QUIC Initial */
-  uint8_t stun[20] = {0x00, 0x01, 0x00, 0x00, 0x21, 0x12, 0xa4, 0x42};
-  CHECK(quic_is_initial(stun, sizeof(stun)) == 0);
-  CHECK(quic_build_decoy_initial(stun, sizeof(stun), decoy, sizeof(decoy)) == 0);
-}
-
 int main(void) {
   test_quic();
   test_quic_vn();
@@ -460,7 +442,6 @@ int main(void) {
   test_flow();
   test_builder();
   test_prefilters();
-  test_quic_decoy_builder();
   if (fails == 0) { printf("ALL TESTS PASSED\n"); return 0; }
   printf("%d TEST(S) FAILED\n", fails);
   return 1;

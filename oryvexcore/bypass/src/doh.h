@@ -1,5 +1,5 @@
-#ifndef ORYVEX_DOH_H
-#define ORYVEX_DOH_H
+#ifndef SHROUDLY_DOH_H
+#define SHROUDLY_DOH_H
 
 #include "platform.h"
 
@@ -81,11 +81,12 @@ int  doh_reply_usable(const uint8_t *r, int len, uint16_t qtype);
 #define DOH_NOROUTE_OPT 65001
 int  doh_reply_noroute(const uint8_t *r, int len);
 
-/* Telemetry & multi-DoH configuration. */
-uint64_t doh_poisoned_blocked_total(void);
-uint64_t doh_last_ms(void);
-void     doh_set_urls(const char *csv);
-int      doh_url_count(void);
+
+/* Telemetry & multi-DoH URL support (OryvexVPN). */
+uint64_t    doh_poisoned_blocked_total(void);
+uint64_t    doh_last_ms(void);
+void        doh_set_urls(const char *csv);
+int         doh_url_count(void);
 const char *doh_url_get(int idx);
 
 #endif

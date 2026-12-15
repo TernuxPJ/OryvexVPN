@@ -1,6 +1,6 @@
 /* The ad and tracker list (adblock.c): what a list line gives, which entries
  * are skipped, how a name is matched (itself and every name under a listed
- * one), the user's allowed names and Oryvex's own, the blocked DNS answer,
+ * one), the user's allowed names and Shroudly's own, the blocked DNS answer,
  * the check a downloaded list must pass, and a timing and memory measurement
  * on a list the size of the one the app downloads. Ends with a random pass so
  * the parser is shown never to read outside its text (run under ASan by
@@ -105,7 +105,7 @@ static void test_exceptions(void) {
   adb_free(l);
   /* The engine's state follows the list's exceptions. */
   char path[512];
-  snprintf(path, sizeof(path), "/tmp/oryvex_adblock_ex_%ld.txt", (long)getpid());
+  snprintf(path, sizeof(path), "/tmp/shroudly_adblock_ex_%ld.txt", (long)getpid());
   FILE *f = fopen(path, "wb");
   CHECK(f != NULL);
   fputs("doubleclick.net\n@@||allowed.doubleclick.net^\n", f);
@@ -157,10 +157,19 @@ static void test_kept(void) {
   CHECK(adb_kept("metrics.roblox.com"));
   CHECK(adb_kept("api.github.com"));
   CHECK(adb_kept("objects.githubusercontent.com"));
-  CHECK(adb_kept("oryvex.codeshare.me"));
+  CHECK(adb_kept("shroudly.codeshare.me"));
   CHECK(adb_kept("cloudflare-dns.com"));
   CHECK(adb_kept("dns.google"));
   CHECK(!adb_kept("google.com"));
+  /* share links reach their page; the background trackers stay blocked */
+  CHECK(adb_kept("p8zh.adj.st"));
+  CHECK(adb_kept("trendyol.go.link"));
+  CHECK(adb_kept("shop.app.link"));
+  CHECK(adb_kept("x.onelink.me"));
+  CHECK(adb_kept("app.adjust.com"));
+  CHECK(!adb_kept("analytics.adjust.com"));
+  CHECK(!adb_kept("api.branch.io"));
+  CHECK(!adb_kept("adjust.com"));
   CHECK(!adb_kept("doubleclick.net"));
   CHECK(!adb_kept("notdiscord.com"));
 }
@@ -169,7 +178,7 @@ static const char *write_tmp(const char *name, const char *text) {
   static char path[3][512];
   static int k = 0;
   char *p = path[k++ % 3];
-  snprintf(p, 512, "/tmp/oryvex_adblock_%s_%ld.txt", name, (long)getpid());
+  snprintf(p, 512, "/tmp/shroudly_adblock_%s_%ld.txt", name, (long)getpid());
   FILE *f = fopen(p, "wb");
   if (!f) return NULL;
   fwrite(text, 1, strlen(text), f);
@@ -190,7 +199,7 @@ static void test_engine_state(void) {
   CHECK(adblock_blocked("doubleclick.net"));
   CHECK(adblock_blocked("stats.g.doubleclick.net"));
   CHECK(!adblock_blocked("example.org"));
-  CHECK(!adblock_blocked("ads.roblox.com"));        /* Oryvex's own, whatever the list says */
+  CHECK(!adblock_blocked("ads.roblox.com"));        /* Shroudly's own, whatever the list says */
   CHECK(!adblock_blocked("1.2.3.4"));
   CHECK(!adblock_blocked("::1"));
   CHECK(!adblock_blocked(NULL));
@@ -209,7 +218,7 @@ static void test_engine_state(void) {
   CHECK(adblock_allow("a7.example.org") == 0);      /* already there */
   adblock_allow_clear();
   /* A list that cannot be read leaves the one in use. */
-  CHECK(adblock_use("/nonexistent/oryvex/list.txt", NULL, &why) != 0 && why);
+  CHECK(adblock_use("/nonexistent/shroudly/list.txt", NULL, &why) != 0 && why);
   CHECK(adblock_blocked("doubleclick.net"));
   /* Counting. */
   uint64_t before = adblock_total();
@@ -249,7 +258,7 @@ static void test_check(void) {
   size_t len;
   char *t = big_list(20000, &len);
   FILE *f;
-  char path[512]; snprintf(path, sizeof path, "/tmp/oryvex_adblock_big_%ld.txt", (long)getpid());
+  char path[512]; snprintf(path, sizeof path, "/tmp/shroudly_adblock_big_%ld.txt", (long)getpid());
   f = fopen(path, "wb"); fwrite(t, 1, len, f); fclose(f);
   why = NULL;
   CHECK(adblock_check(path, &st, &why) == 0);

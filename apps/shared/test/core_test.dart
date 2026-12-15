@@ -163,7 +163,18 @@ void main() {
       ..protocol = 'bypass'
       ..bypassProfile = 'aggressive'
       ..bypassQuicMode = 'desync'
-      ..bypassDohUrls = 'https://1.1.1.1/dns-query,https://8.8.8.8/dns-query';
+      ..bypassDohUrls = 'https://1.1.1.1/dns-query,https://8.8.8.8/dns-query'
+      ..bypassStrategy = 'tlsrec(sni_mid)'
+      ..bypassDnsStrict = true
+      ..bypassDecoyNames = 'www.google.com,www.cloudflare.com'
+      ..bypassBlockIps = '10.10.34.34'
+      ..bypassFakeNets = '198.18.0.0/15'
+      ..bypassWatchDomains = 'discord.media'
+      ..bypassHttpOpen = true
+      ..bypassUpstreamProxy = 'socks5://127.0.0.1:9050'
+      ..bypassFallbackProxy = 'http://127.0.0.1:8080'
+      ..bypassAllowDomains = 'example.com'
+      ..bypassExtraArgs = '--raw-local';
     final aggArgs = buildCoreArgs(agg, configPath: '/tmp/oryvex/config.json', android: false);
     expect(aggArgs, containsAll([
       '--bypass',

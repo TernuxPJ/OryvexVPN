@@ -96,11 +96,11 @@ int main(void) {
   int port = free_port();
   char ps[16];
   snprintf(ps, sizeof(ps), "%d", port);
-  char auth[] = "/tmp/oryvex_test_embedded_auth";
+  char auth[] = "/tmp/shroudly_test_embedded_auth";
   FILE *af = fopen(auth, "w");
   fputs("user1:pass1\n", af);
   fclose(af);
-  char *argv[] = { "oryvex-bypass", "--listen", "127.0.0.1", "--port", ps, "--auto",
+  char *argv[] = { "shroudly-core", "--listen", "127.0.0.1", "--port", ps, "--auto",
                    "--fake-net", "198.18.0.0/15", "--auth-file", auth, NULL };
   int argc = 10;
   char line[512], want[128];
@@ -173,7 +173,7 @@ int main(void) {
 
   /* 3. A run whose options are refused returns at once with the program's
    * exit code, and says why on its stream. */
-  char *bad[] = { "oryvex-bypass", "--port", ps, "--fake-net", "nonsense", NULL };
+  char *bad[] = { "shroudly-core", "--port", ps, "--fake-net", "nonsense", NULL };
   start_run(&th, &ra, bad, 5, &cmd_w, &ev_r);
   read_line(ev_r, line, sizeof(line));
   CHECK(strcmp(line, "{\"type\":\"error\",\"msg\":\"fake-net unusable\"}") == 0);

@@ -105,6 +105,16 @@ class ConnectionPlan {
           finishes: const ['towix is ready', 'tor is ready'],
           idle: 'Building encrypted Towix Core circuit…'));
       steps.add(_exitStep(s));
+    } else if (s.sniSpoofOnly) {
+      steps.add(ConnStep('start', 'Start SNI Spoofing',
+          finishes: const ['snispoof: starting', 'sni_spoof_rs'],
+          idle: 'Launching packet-level SNI engine…'));
+      steps.add(ConnStep('snispoof', 'Open SNI injector',
+          starts: const ['snispoof: starting', 'opening windivert'],
+          finishes: const ['snispoof ready', 'socks5 server listening', 'listening on'],
+          idle: s.sniSpoofMode == 'xray'
+              ? 'Opening SNI Spoofing + Xray chain…'
+              : 'Injecting clean fake SNI on TLS ClientHello…'));
     } else if (s.torOnly) {
       steps.add(ConnStep('start', 'Start the core', finishes: const ['bootstrapping tor'], idle: 'Launching'));
       steps.add(ConnStep('tor', 'Bootstrap Tor',

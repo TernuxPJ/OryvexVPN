@@ -131,12 +131,12 @@ void doh_set_urls(const char *csv) {
   if (!csv || !csv[0]) return;
   const char *p = csv;
   while (*p && g_custom_url_n < DOH_MAX_CUSTOM_URLS) {
-    while (*p == ' ' || *p == '	' || *p == ',') p++;
+    while (*p == ' ' || *p == '\t' || *p == ',') p++;
     if (!*p) break;
     const char *e = p;
     while (*e && *e != ',') e++;
     size_t n = (size_t)(e - p);
-    while (n > 0 && (p[n - 1] == ' ' || p[n - 1] == '	')) n--;
+    while (n > 0 && (p[n - 1] == ' ' || p[n - 1] == '\t')) n--;
     if (n > 0 && n < sizeof(g_custom_urls[0])) {
       memcpy(g_custom_urls[g_custom_url_n], p, n);
       g_custom_urls[g_custom_url_n][n] = '\0';

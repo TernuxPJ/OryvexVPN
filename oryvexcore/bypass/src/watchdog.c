@@ -1,11 +1,11 @@
 /*
- * watchdog.c — "oryvex-bypass --watchdog": the small process that puts the
- * user's network settings back if Oryvex itself disappears (killed in Task
- * Manager, crashed) while they point at Oryvex. See watchdog.h.
+ * watchdog.c — "shroudly-core --watchdog": the small process that puts the
+ * user's network settings back if Shroudly itself disappears (killed in Task
+ * Manager, crashed) while they point at Shroudly. See watchdog.h.
  *
  * It used to be a script run by a second copy of Electron, about 18 MB that
  * sat idle the whole time protection was on; this is the same job in well
- * under 2 MB. The undoing itself stays in one place, Oryvex's own
+ * under 2 MB. The undoing itself stays in one place, Shroudly's own
  * "--restore-proxy" start, which this only launches: the logic that restores
  * after a power cut is the logic that restores after a kill.
  */
@@ -107,7 +107,7 @@ static void launch_restore(void) {
   memset(&si, 0, sizeof(si));
   si.cb = sizeof(si);
   memset(&pi, 0, sizeof(pi));
-  /* Out of any job Oryvex ran in, where the job allows it: software that
+  /* Out of any job Shroudly ran in, where the job allows it: software that
    * ends a session by closing its job (internet cafe clients do) would end
    * the restore with it. Started inside the job when breaking away is not
    * allowed. */
@@ -135,7 +135,7 @@ static void launch_restore(void) {
 #endif
 }
 
-/* Oryvex is gone. If it left anything applied, have it undone; then exit. */
+/* Shroudly is gone. If it left anything applied, have it undone; then exit. */
 static void finish(void) {
   int expected = 0;
   if (!atomic_compare_exchange_strong(&g_done, &expected, 1)) return;
@@ -154,19 +154,19 @@ static void finish(void) {
 
 #ifdef _WIN32
 /* Windows: a process tree kill (Task Manager's "End process tree", taskkill
- * /T, which cafe reset scripts use) ends every process Oryvex started, and
- * a watchdog among them could put nothing back. So Oryvex names a pipe it
- * serves (ORYVEX_WD_PIPE), the watchdog it starts starts a copy of itself
+ * /T, which cafe reset scripts use) ends every process Shroudly started, and
+ * a watchdog among them could put nothing back. So Shroudly names a pipe it
+ * serves (SHROUDLY_WD_PIPE), the watchdog it starts starts a copy of itself
  * and leaves at once, and the copy, whose parent is gone, is out of reach of
  * any tree kill. The copy reads what to look after from that pipe, and the
- * pipe breaking is the signal that Oryvex has ended, as stdin's closing is
+ * pipe breaking is the signal that Shroudly has ended, as stdin's closing is
  * elsewhere. */
-#define WD_PIPE_ENV L"ORYVEX_WD_PIPE"
-#define WD_COPY_ENV L"ORYVEX_WD_COPY"
+#define WD_PIPE_ENV L"SHROUDLY_WD_PIPE"
+#define WD_COPY_ENV L"SHROUDLY_WD_COPY"
 
 static void watch_line(char *line);
 
-/* The first one: start the copy, outside Oryvex's job where the job
+/* The first one: start the copy, outside Shroudly's job where the job
  * allows it. 1 when the copy was started (this one then leaves). */
 static int start_copy(void) {
   static wchar_t self[32768];
@@ -194,7 +194,7 @@ static int start_copy(void) {
   return 1;
 }
 
-/* The copy: Oryvex's pipe, which it is told its process id on. */
+/* The copy: Shroudly's pipe, which it is told its process id on. */
 static HANDLE open_pipe(const wchar_t *name) {
   for (int i = 0; i < 20; i++) {
     HANDLE h = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
@@ -265,7 +265,7 @@ static void watch_line(char *line) {
 
 int watchdog_main(int argc, char **argv) {
   /* argv: <self> --watchdog <appPid> <restore-exe> [restore-args...] */
-  if (argc < 4) { fprintf(stderr, "usage: oryvex-bypass --watchdog <app-pid> <exe> [args...]\n"); return 2; }
+  if (argc < 4) { fprintf(stderr, "usage: shroudly-core --watchdog <app-pid> <exe> [args...]\n"); return 2; }
   g_app_pid = atol(argv[2]);
   if (g_app_pid <= 0) return 2;
   mutex_init(&g_lock);
@@ -288,14 +288,14 @@ int watchdog_main(int argc, char **argv) {
     wchar_t copy[4];
     if (!GetEnvironmentVariableW(WD_COPY_ENV, copy, 4) && start_copy()) return 0;
     /* Not passed on to the restore. A copy that could not be started:
-     * this one watches, still in Oryvex's tree. */
+     * this one watches, still in Shroudly's tree. */
     SetEnvironmentVariableW(WD_PIPE_ENV, NULL);
     SetEnvironmentVariableW(WD_COPY_ENV, NULL);
   }
 #else
   g_argv = argv + 3;
   signal(SIGPIPE, SIG_IGN);
-  /* Oryvex being stopped normally ends this too (the pipe closes); a
+  /* Shroudly being stopped normally ends this too (the pipe closes); a
    * terminal hang-up must not, the pipe decides. */
   signal(SIGHUP, SIG_IGN);
 #endif
@@ -303,7 +303,7 @@ int watchdog_main(int argc, char **argv) {
   thread_spawn(fallback, NULL, 64 * 1024);
 
   /* "proxy<TAB><file>" / "env<TAB><file>": what to look after. The pipe
-   * closing is the signal that Oryvex is ending, however it ends. */
+   * closing is the signal that Shroudly is ending, however it ends. */
 #ifdef _WIN32
   if (piped) {
     HANDLE h = open_pipe(pipe_name);

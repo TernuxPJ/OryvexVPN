@@ -42,6 +42,8 @@ int main(void) {
   plat_init();
   mutex_init(&g_hs_mx);
   mutex_init(&g_ok_mx);
+  mutex_init(&g_front_mx);
+  mutex_init(&g_nd_mx);
   g_cfg.auto_probe = 1;
 
   /* 1. what a site is */
@@ -109,6 +111,56 @@ int main(void) {
   ok_put("www.youtube.com");
   CHECK(ok_recent("m.youtube.com") && !ok_recent("i.ytimg.com") && !ok_recent("rr1---sn-x.googlevideo.com"));
   printf("  site of a name: OK\n");
+
+  /* Google's front ends: an address one of their names answered at is kept
+   * for the others (a t2 report: i.ytimg.com blocked by address while
+   * www.google.com opened); never googlevideo.com's, never a private one. */
+  CHECK(front_name("i.ytimg.com") && front_name("YT3.GGPHT.COM") && front_name("youtubei.googleapis.com")
+        && front_name("www.google.com") && front_name("youtube.com") && front_name("i.ytimg.com."));
+  CHECK(!front_name("rr3---sn-abc.googlevideo.com") && !front_name("notgoogle.com") && !front_name("google.com.evil.example")
+        && !front_name("142.250.1.1") && !front_name(""));
+  {
+    char fa[64];
+    uint32_t l[FRONT_KEEP];
+    CHECK(front_list(l) == 0 && !front_pick("i.ytimg.com", "", fa, sizeof(fa)));   /* nothing kept yet */
+    const uint8_t lan[4] = { 192, 168, 1, 10 }, gfe[4] = { 142, 250, 74, 36 }, gfe2[4] = { 173, 194, 220, 101 };
+    front_put("www.google.com", lan);                            /* a private address is never kept */
+    front_put("rr1---sn-x.googlevideo.com", gfe);                 /* nor a video server's */
+    CHECK(front_list(l) == 0);
+    front_put("www.google.com", gfe);
+    CHECK(front_pick("i.ytimg.com", "", fa, sizeof(fa)) && strcmp(fa, "142.250.74.36") == 0);
+    CHECK(!front_pick("example.com", "", fa, sizeof(fa)));        /* only for Google's names */
+    CHECK(front_is("yt3.ggpht.com", "142.250.74.36") && !front_is("yt3.ggpht.com", "192.178.40.6"));
+    /* The one a name has just failed at is not handed back to it (t2: "this
+     * network's DNS gives the same addresses", images shut): the next one is. */
+    CHECK(!front_pick("i.ytimg.com", "142.250.74.36", fa, sizeof(fa)));
+    front_put("youtubei.googleapis.com", gfe2);
+    CHECK(front_list(l) == 2 && l[0] == 0xADC2DC65u);              /* the latest first */
+    CHECK(front_pick("i.ytimg.com", "173.194.220.101", fa, sizeof(fa)) && strcmp(fa, "142.250.74.36") == 0);
+    front_put("www.google.com", gfe);                            /* again: first, not twice */
+    CHECK(front_list(l) == 2 && l[0] == 0x8EFA4A24u);
+    /* Tried for a site and got nowhere: never again for that site, another
+     * instead; with none left the site is left alone, until a new one answers. */
+    g_cfg.use_doh = 1;
+    nd_put("i.ytimg.com", ND_TRY);
+    nd_bad("i.ytimg.com", "142.250.74.36");
+    CHECK(nd_state("i.ytimg.com") == ND_TRY);                     /* 173.194.220.101 is left */
+    CHECK(front_pick("i.ytimg.com", "", fa, sizeof(fa)) && strcmp(fa, "173.194.220.101") == 0);
+    CHECK(front_pick("yt3.ggpht.com", "", fa, sizeof(fa)) && strcmp(fa, "142.250.74.36") == 0);   /* another site: its own */
+    nd_bad("i.ytimg.com", "173.194.220.101");
+    CHECK(nd_state("i.ytimg.com") == ND_BAD && !front_pick("i.ytimg.com", "", fa, sizeof(fa)));
+    const uint8_t gfe3[4] = { 64, 233, 161, 101 };
+    front_put("www.google.com", gfe3);
+    CHECK(nd_state("i.ytimg.com") == ND_TRY && front_pick("i.ytimg.com", "", fa, sizeof(fa)) && strcmp(fa, "64.233.161.101") == 0);
+    nd_bad("example.com", "142.250.74.36");                      /* not Google's: left alone, as before */
+    CHECK(nd_state("example.com") == ND_BAD);
+    for (int i = 0; i < FRONT_KEEP; i++) g_front[i].t = now_ms() - FRONT_TTL_MS - 1;   /* too old: forgotten */
+    CHECK(front_list(l) == 0 && nd_state("i.ytimg.com") == ND_BAD);
+    memset(g_front, 0, sizeof(g_front));
+    memset(g_nd, 0, sizeof(g_nd));
+    g_cfg.use_doh = 0;
+  }
+  printf("  Google's front ends: OK\n");
 
   /* 2. learned: a name with nothing of its own takes its site's; its own wins */
   hs_put("a.blocked.example", 3);
@@ -417,7 +469,7 @@ int main(void) {
   /* 10. the --auth-file and the comparison of what a client gives */
   {
     engine_config c; memset(&c, 0, sizeof(c));
-    const char *path = "/tmp/oryvex_test_auth";
+    const char *path = "/tmp/shroudly_test_auth";
     struct { const char *body; int ok; const char *u, *p; } cases[] = {
       { "user:pa:ss\n", 1, "user", "pa:ss" },
       { "u:p", 1, "u", "p" },
@@ -575,6 +627,40 @@ int main(void) {
     CHECK(!winner_get("forget5.example", &out));
   }
   printf("  a new start forgets what the last one learned: OK\n");
+
+  /* 14b. A name every technique failed on over IPv4 is dialled on IPv6 first
+   * for a while (Iran: pbs.twimg.com blocked on IPv4, open on IPv6); a
+   * technique getting through on IPv4 ends it; a new start forgets it; with
+   * IPv4 only it is never kept. */
+  {
+    engine_init_once();
+    engine_forget();
+    memset(&g_cfg, 0, sizeof(g_cfg));
+    CHECK(fambad_get("v4bad.example") == 0);
+    fambad_put("v4bad.example", AF_INET);
+    CHECK(fambad_get("v4bad.example") == AF_INET);
+    CHECK(fambad_get("V4BAD.example") == AF_INET);
+    fambad_clear("v4bad.example", AF_INET6);                      /* the other family: kept */
+    CHECK(fambad_get("v4bad.example") == AF_INET);
+    fambad_clear("v4bad.example", AF_INET);
+    CHECK(fambad_get("v4bad.example") == 0);
+    fambad_put("v4bad.example", AF_INET);
+    mutex_lock(&g_fambad_mx); g_fambad[fambad_find("v4bad.example")].t -= FAMBAD_TTL_MS + 1; mutex_unlock(&g_fambad_mx);
+    CHECK(fambad_get("v4bad.example") == 0);                      /* expired */
+    for (int i = 0; i < FAMBAD_SLOTS + 5; i++) {                  /* bounded */
+      char h[64]; snprintf(h, sizeof(h), "f%d.example", i);
+      fambad_put(h, AF_INET);
+    }
+    CHECK(fambad_get("f68.example") == AF_INET);           /* the newest is kept */
+    fambad_put("forget6.example", AF_INET);
+    engine_forget();
+    CHECK(fambad_get("forget6.example") == 0);
+    g_cfg.ipv4_only = 1;
+    fambad_put("v4only.example", AF_INET);
+    CHECK(fambad_get("v4only.example") == 0);
+    memset(&g_cfg, 0, sizeof(g_cfg));
+  }
+  printf("  a family every technique failed on is dialled last: OK\n");
 
   /* Two untouched failures of k, the second RAW_SECOND_FAIL_MS after the
    * first (what starts a search). */
@@ -768,19 +854,19 @@ int main(void) {
     const char *in = "GET http://Example.com:8080/a/b?c=1#top HTTP/1.1\r\nHost: wrong\r\n"
                      "Proxy-Connection: keep-alive\r\nUser-Agent: x\r\n  folded\r\nConnection: keep-alive\r\n"
                      "Proxy-Authorization: Basic eDp5\r\nAccept: */*\r\n\r\n";
-    int n = http_forward_head(in, (int)strlen(in), out, sizeof(out), host, sizeof(host), &port);
+    int n = http_forward_head(in, (int)strlen(in), out, sizeof(out), host, sizeof(host), &port, NULL);
     CHECK(n > 0 && n == (int)strlen(out));
     CHECK(strcmp(out, "GET /a/b?c=1 HTTP/1.1\r\nHost: Example.com:8080\r\nUser-Agent: x\r\n  folded\r\n"
                       "Accept: */*\r\nConnection: close\r\n\r\n") == 0);
     CHECK(strcmp(host, "Example.com") == 0 && port == 8080);
     /* no path: "/"; a query alone: "/?q"; port 80 when none */
     in = "HEAD http://example.org HTTP/1.0\r\n\r\n";
-    CHECK(http_forward_head(in, (int)strlen(in), out, sizeof(out), host, sizeof(host), &port) > 0);
+    CHECK(http_forward_head(in, (int)strlen(in), out, sizeof(out), host, sizeof(host), &port, NULL) > 0);
     CHECK(strcmp(out, "HEAD / HTTP/1.0\r\nHost: example.org\r\nConnection: close\r\n\r\n") == 0 && port == 80);
     in = "GET http://example.org?q HTTP/1.1\r\n\r\n";
-    CHECK(http_forward_head(in, (int)strlen(in), out, sizeof(out), host, sizeof(host), &port) > 0 && strncmp(out, "GET /?q HTTP/1.1\r\n", 18) == 0);
+    CHECK(http_forward_head(in, (int)strlen(in), out, sizeof(out), host, sizeof(host), &port, NULL) > 0 && strncmp(out, "GET /?q HTTP/1.1\r\n", 18) == 0);
     in = "POST http://[2001:db8::1]:81/x HTTP/1.1\r\nContent-Length: 2\r\n\r\n";
-    CHECK(http_forward_head(in, (int)strlen(in), out, sizeof(out), host, sizeof(host), &port) > 0);
+    CHECK(http_forward_head(in, (int)strlen(in), out, sizeof(out), host, sizeof(host), &port, NULL) > 0);
     CHECK(strcmp(host, "2001:db8::1") == 0 && port == 81 && strstr(out, "Host: [2001:db8::1]:81\r\n") && strstr(out, "Content-Length: 2\r\n"));
     /* refused: what a web page sends to the port itself, another scheme, a
      * password in the URL, a bad port or host, an unfinished head */
@@ -800,15 +886,57 @@ int main(void) {
       "GET http://[::1/ HTTP/1.1\r\n\r\n",
     };
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
-      CHECK(http_forward_head(bad[i], (int)strlen(bad[i]), out, sizeof(out), host, sizeof(host), &port) == -1);
+      CHECK(http_forward_head(bad[i], (int)strlen(bad[i]), out, sizeof(out), host, sizeof(host), &port, NULL) == -1);
     /* a head that does not fit is refused, never cut */
     char big[3000];
     int bl = snprintf(big, sizeof(big), "GET http://example.com/ HTTP/1.1\r\nCookie: ");
     memset(big + bl, 'a', 2500); bl += 2500;
     memcpy(big + bl, "\r\n\r\n", 5); bl += 4;
-    CHECK(http_forward_head(big, bl, out, sizeof(out), host, sizeof(host), &port) == -1);
+    CHECK(http_forward_head(big, bl, out, sizeof(out), host, sizeof(host), &port, NULL) == -1);
   }
   printf("  plain http:// through the HTTP proxy port: rewritten, or refused: OK\n");
+
+  /* Kept open (http_keepalive) only for HTTP/1.1 without a body or anything
+   * that changes the connection. */
+  {
+    char out[2048], host[256];
+    uint16_t port = 0;
+    int ka = -1;
+    struct { const char *in; int ka; } cases[] = {
+      { "GET http://a.com/ HTTP/1.1\r\nUser-Agent: x\r\n\r\n", 1 },
+      { "GET http://a.com/ HTTP/1.1\r\nProxy-Connection: keep-alive\r\nContent-Length: 0\r\n\r\n", 1 },
+      { "HEAD http://a.com/ HTTP/1.1\r\n\r\n", 1 },
+      { "GET http://a.com/ HTTP/1.0\r\n\r\n", 0 },
+      { "POST http://a.com/ HTTP/1.1\r\nContent-Length: 5\r\n\r\n", 0 },
+      { "POST http://a.com/ HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n", 0 },
+      { "PUT http://a.com/ HTTP/1.1\r\nExpect: 100-continue\r\nContent-Length: 0\r\n\r\n", 0 },
+      { "GET http://a.com/ws HTTP/1.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n", 0 },
+      { "GET http://a.com/ HTTP/1.1\r\nConnection: Close\r\n\r\n", 0 },
+      { "GET http://a.com/ HTTP/1.1\r\nProxy-Connection: close\r\n\r\n", 0 },
+      { "GET http://a.com/ HTTP/1.1\r\nX: a\r\n  b\r\n\r\n", 0 },
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+      ka = -1;
+      CHECK(http_forward_head(cases[i].in, (int)strlen(cases[i].in), out, sizeof(out), host, sizeof(host), &port, &ka) > 0);
+      CHECK(ka == cases[i].ka);
+      /* The head itself says close either way: only the main path takes it off. */
+      CHECK(strstr(out, "Connection: close\r\n\r\n") != NULL);
+    }
+  }
+  printf("  plain http:// kept open only without a body or a connection change: OK\n");
+
+  /* A CDN's own domain, which its aliases end in (see "a CDN's nearest copy"). */
+  CHECK(cdn_domain("a1859.dscw27.akamai.net"));
+  CHECK(cdn_domain("D2UMFHU96SOW5G.cloudfront.net."));
+  CHECK(cdn_domain("epicgames.map.fastly.net"));
+  CHECK(cdn_domain("e1234.a.akamaiedge.net"));
+  CHECK(cdn_domain("akamai.net"));
+  CHECK(!cdn_domain("notakamai.net"));
+  CHECK(!cdn_domain("akamai.net.evil.com"));
+  CHECK(!cdn_domain("download.epicgames.com"));
+  CHECK(!cdn_domain("cachefly.cachefly.net"));
+  CHECK(!cdn_domain(""));
+  printf("  CDN domains by their aliases: OK\n");
 
   if (fails == 0) { printf("ENGINE MEMORY TESTS PASSED\n"); return 0; }
   printf("%d FAILED\n", fails);

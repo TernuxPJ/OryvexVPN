@@ -7,7 +7,7 @@
  *
  * Mechanism (same family as zapret's nfqws):
  *   - An iptables (or, failing that, nftables) rule queues outbound IPv4
- *     80/443 packets into NFQUEUE. Our own fakes carry ORYVEX_FWMARK and are
+ *     80/443 packets into NFQUEUE. Our own fakes carry SHROUDLY_FWMARK and are
  *     excluded, so an injected segment is never queued (and faked) again.
  *   - For each queued ClientHello we, by configuration:
  *       * send a FAKE decoy segment (scrambled SNI) with a LOW TTL and BAD
@@ -91,8 +91,10 @@
 #include "tcpdpi.h"
 #include "rawscope.h"
 #include "dnsgate.h"
+#include "udpgate.h"
 
 static int g_raw_fd = -1;
+static int g_raw_grow_fd = -1;    /* the same, its packets also marked SHROUDLY_GROWN */
 static raw_config g_cfg;
 static volatile int g_run = 0;
 static int g_nfq = -1;            /* the queue's netlink socket (nfq.h) */
@@ -108,6 +110,10 @@ static enum { RULE_NONE, RULE_IPTABLES, RULE_NFT } g_rule = RULE_NONE;
 static uint16_t g_ipid = 0x1000; /* rolling IP id for our crafted segments */
 static int g_alert_watch = 0;     /* 1: the inbound TLS alert rule is in place */
 static int g_gate = 0;            /* 1: DNS questions go to the gate (dnsgate.h) */
+static int g_ugate = 0;           /* 1: other datagrams go to the UDP gate (udpgate.h) */
+static int g_ugate_rule = 0;      /* 1: its rule is in place */
+static int g_ugate_want = 0;      /* 1: F.udpgate asks for it (kept over a standby) */
+static udpgate_conf g_ugate_conf;
 
 
 /* Run a firewall tool quietly. Returns its exit status, or -1. */
@@ -142,15 +148,160 @@ static void build_udp_ports(void) {
   snprintf(g_udp_nft, sizeof(g_udp_nft), "%s", nftp);
 }
 
-/* OUTBOUND rule: queue outbound tcp 80/443, skipping our own marked fakes. */
-static int ipt_out(const char *op) {
-  char q[16], mark[32];
+/* ── What is queued ──────────────────────────────────────────────────────
+ * Up to 2.7.2 every outbound segment to 80 and 443 was queued (a download's
+ * acknowledgements included) and, with tlsrec, every inbound segment from
+ * 443 too: each went through this process and back, which on a router's
+ * small processor is the whole line's speed. Only the start of a connection
+ * is changed, so only that is queued now:
+ *   - to 443, the first SHROUDLY_FIRST_PACKETS packets of each connection
+ *     (conntrack's count: the handshake, the ClientHello and its resends,
+ *     which the escalation watches for);
+ *   - to 80, segments longer than a bare acknowledgement: every request
+ *     names its site;
+ *   - with tlsrec, every packet, both ways, of a connection whose ClientHello
+ *     record grew: its sequence numbers are shifted for as long as it lasts.
+ *     The two records sent in place of the ClientHello carry SHROUDLY_GROWN,
+ *     a rule copies that to the connection's conntrack mark, and the
+ *     connection's later packets are queued by that mark; every other
+ *     connection's stay in the kernel.
+ * Where the kernel lacks a match (connbytes / ct packets, connmark / ct
+ * mark, length), that part is queued as before.
+ *
+ * ── On a router (--router) ─────────────────────────────────────────────
+ * The same rules are put on the FORWARD hook too, so every device on the
+ * router's network is helped without running anything. Their packets are
+ * seen there with the device's own address both ways (before the router's
+ * NAT going out, after it coming back), so the tables keyed by address
+ * agree. The decoys and cut segments are sent with the device's address and
+ * leave through the router's NAT as the device's own do: they belong to the
+ * same conntrack entry. While tlsrec runs, conntrack's TCP window check is
+ * made liberal (nf_conntrack_tcp_be_liberal), as a grown connection's
+ * acknowledgements are five bytes ahead of what conntrack saw, and a router
+ * drops "invalid" packets on its forward path. The devices' IPv6 web
+ * traffic, which this IPv4 engine cannot change, is refused at once (a TCP
+ * reset, an ICMP error for QUIC), so they open the same sites over IPv4
+ * straight away. */
+#define SYS_ACCT    "/proc/sys/net/netfilter/nf_conntrack_acct"
+#define SYS_LIBERAL "/proc/sys/net/netfilter/nf_conntrack_tcp_be_liberal"
+static int g_acct_was = -1, g_liberal_was = -1;
+static int g_limited = 0;      /* 1: only the start of a 443 connection is queued */
+static int g_grow_mark = 0;    /* 1: grown connections are queued by their conntrack mark */
+static int g_v6_refused = 0;   /* 1: --router refuses the devices' IPv6 web traffic */
+static int g_grow_mark_off = 0;  /* 1: the grown records' socket could not be made */
+static char g_fwm[32], g_grm[32];
+
+static int sysctl_read(const char *path) {
+  FILE *f = fopen(path, "r");
+  if (!f) return -1;
+  int v = -1;
+  if (fscanf(f, "%d", &v) != 1) v = -1;
+  fclose(f);
+  return v;
+}
+
+static int sysctl_write(const char *path, int v) {
+  FILE *f = fopen(path, "w");
+  if (!f) return -1;
+  int ok = fprintf(f, "%d\n", v) > 0;
+  if (fclose(f) != 0) ok = 0;
+  return ok ? 0 : -1;
+}
+
+/* path set to v, its old value kept in *was for restore_sysctls. 0 when it
+ * is v now. conntrack's settings exist only once conntrack is loaded. */
+static int sysctl_set(const char *path, int v, int *was) {
+  int cur = sysctl_read(path);
+  if (cur < 0) {
+    char *mp[] = { "modprobe", "nf_conntrack", NULL };
+    run_quiet(mp);
+    cur = sysctl_read(path);
+  }
+  if (cur < 0) return -1;
+  if (cur == v) return 0;
+  if (sysctl_write(path, v) != 0 || sysctl_read(path) != v) return -1;
+  if (*was < 0) *was = cur;
+  return 0;
+}
+
+static void restore_sysctls(void) {
+  if (g_acct_was >= 0) { sysctl_write(SYS_ACCT, g_acct_was); g_acct_was = -1; }
+  if (g_liberal_was >= 0) { sysctl_write(SYS_LIBERAL, g_liberal_was); g_liberal_was = -1; }
+}
+
+/* iptables -w -t mangle <op> <chain> <mid...> [-j NFQUEUE ...]. */
+static int ipt(const char *op, const char *chain, const char *const *mid, int queue) {
+  char q[16];
   snprintf(q, sizeof(q), "%d", g_queue_num);
-  snprintf(mark, sizeof(mark), "0x%x/0x%x", ORYVEX_FWMARK, ORYVEX_FWMARK);
-  char *argv[] = { "iptables", "-w", "-t", "mangle", (char *)op, "OUTPUT", "-p", "tcp",
-    "-m", "multiport", "--dports", "80,443", "-m", "mark", "!", "--mark", mark,
-    "-j", "NFQUEUE", "--queue-num", q, "--queue-bypass", NULL };
+  char *argv[64];
+  int n = 0;
+  argv[n++] = "iptables"; argv[n++] = "-w"; argv[n++] = "-t"; argv[n++] = "mangle";
+  argv[n++] = (char *)op; argv[n++] = (char *)chain;
+  for (int i = 0; mid[i] && n < 56; i++) argv[n++] = (char *)mid[i];
+  if (queue) { argv[n++] = "-j"; argv[n++] = "NFQUEUE"; argv[n++] = "--queue-num"; argv[n++] = q; argv[n++] = "--queue-bypass"; }
+  argv[n] = NULL;
   return run_quiet(argv);
+}
+
+/* The TCP rules, by kind. The outbound ones and the inbound ones are put on
+ * OUTPUT and INPUT, and with --router on FORWARD too (which sees both
+ * directions: a device's packets go to port 80/443, the answers come from
+ * it). IR_OALL and IR_I443_ALL are the rules of 2.7.2 and before, used
+ * where the kernel lacks a match (and removed if an earlier run left them). */
+enum { IR_O443_FIRST = 0, IR_O80_REQ, IR_O443_GROWN, IR_OALL,
+       IR_I_RST, IR_I_SYNACK, IR_I_ALERT, IR_I443_GROWN, IR_I443_ALL, IR_GROW_MARK, IR_N };
+#define IR_OUT_FIRST IR_O443_FIRST
+#define IR_OUT_LAST  IR_OALL
+#define IR_IN_FIRST  IR_I_RST
+#define IR_IN_LAST   IR_I443_ALL
+
+static int ipt_rule(const char *op, int id, const char *chain) {
+  char cb[16];
+  snprintf(cb, sizeof(cb), "1:%d", SHROUDLY_FIRST_PACKETS);
+  switch (id) {
+    case IR_O443_FIRST: {
+      const char *m[] = { "-p", "tcp", "--dport", "443", "-m", "connbytes", "--connbytes", cb,
+        "--connbytes-dir", "original", "--connbytes-mode", "packets", "-m", "mark", "!", "--mark", g_fwm, NULL };
+      return ipt(op, chain, m, 1); }
+    case IR_O80_REQ: {
+      const char *m[] = { "-p", "tcp", "--dport", "80", "-m", "length", "--length", "101:65535",
+        "-m", "mark", "!", "--mark", g_fwm, NULL };
+      return ipt(op, chain, m, 1); }
+    case IR_O443_GROWN: {
+      const char *m[] = { "-p", "tcp", "--dport", "443", "-m", "connmark", "--mark", g_grm,
+        "-m", "mark", "!", "--mark", g_fwm, NULL };
+      return ipt(op, chain, m, 1); }
+    case IR_OALL: {
+      const char *m[] = { "-p", "tcp", "-m", "multiport", "--dports", "80,443", "-m", "mark", "!", "--mark", g_fwm, NULL };
+      return ipt(op, chain, m, 1); }
+    case IR_I_RST: {
+      const char *m[] = { "-p", "tcp", "-m", "multiport", "--sports", "80,443", "--tcp-flags", "RST", "RST", NULL };
+      return ipt(op, chain, m, 1); }
+    case IR_I_SYNACK: {
+      const char *m[] = { "-p", "tcp", "-m", "multiport", "--sports", "80,443", "--tcp-flags", "SYN,ACK", "SYN,ACK", NULL };
+      return ipt(op, chain, m, 1); }
+    case IR_I_ALERT: {
+      /* A plaintext TLS alert: u32 walks the IP and TCP header lengths to
+       * the first payload bytes; a packet without payload never matches. */
+      const char *m[] = { "-p", "tcp", "--sport", "443", "-m", "u32", "--u32", "0>>22&0x3C@12>>26&0x3C@0>>16=0x1503", NULL };
+      return ipt(op, chain, m, 1); }
+    case IR_I443_GROWN: {
+      const char *m[] = { "-p", "tcp", "--sport", "443", "-m", "connmark", "--mark", g_grm, NULL };
+      return ipt(op, chain, m, 1); }
+    case IR_I443_ALL: {
+      const char *m[] = { "-p", "tcp", "--sport", "443", NULL };
+      return ipt(op, chain, m, 1); }
+    case IR_GROW_MARK: {
+      /* OUTPUT only: the grown records this engine sends, their mark copied
+       * to their connection's. */
+      const char *m[] = { "-m", "mark", "--mark", g_grm, "-j", "CONNMARK", "--set-xmark", g_grm, NULL };
+      return ipt(op, chain, m, 0); }
+  }
+  return -1;
+}
+
+static void ipt_rule_drain(int id, const char *chain) {
+  for (int i = 0; i < 8 && ipt_rule("-D", id, chain) == 0; i++) {}
 }
 
 /* The UDP counterparts of the TCP rule, over the same NFQUEUE, our own marked
@@ -161,7 +312,7 @@ static int ipt_out(const char *op) {
  * fallback returns 127 (never 0) when no UDP feature is on, so a "-D" drain
  * loop stops at once. */
 enum { UDPR_QUIC = 0, UDPR_DISCOVERY, UDPR_STUN, UDPR_PORTS };
-static int iptables_udp_rule(const char *op, int which) {
+static int iptables_udp_rule(const char *op, int which, const char *chain) {
   const char *ports, *u32 = NULL;
   switch (which) {
     case UDPR_QUIC:      ports = "443";         u32 = UDP_U32_QUIC_LONG; break;
@@ -171,70 +322,31 @@ static int iptables_udp_rule(const char *op, int which) {
       if (!g_udp_ports[0]) return 127;
       ports = g_udp_ports;
   }
-  char q[16], mark[32];
-  snprintf(q, sizeof(q), "%d", g_queue_num);
-  snprintf(mark, sizeof(mark), "0x%x/0x%x", ORYVEX_FWMARK, ORYVEX_FWMARK);
-  char *argv[32];
+  const char *m[24];
   int n = 0;
-  char *head[] = { "iptables", "-w", "-t", "mangle", (char *)op, "OUTPUT", "-p", "udp",
-                   "-m", "multiport", "--dports", (char *)ports };
-  for (size_t i = 0; i < sizeof(head) / sizeof(head[0]); i++) argv[n++] = head[i];
-  if (u32) { argv[n++] = "-m"; argv[n++] = "u32"; argv[n++] = "--u32"; argv[n++] = (char *)u32; }
-  char *tail[] = { "-m", "mark", "!", "--mark", mark, "-j", "NFQUEUE", "--queue-num", q, "--queue-bypass" };
-  for (size_t i = 0; i < sizeof(tail) / sizeof(tail[0]); i++) argv[n++] = tail[i];
-  argv[n] = NULL;
-  return run_quiet(argv);
+  m[n++] = "-p"; m[n++] = "udp"; m[n++] = "-m"; m[n++] = "multiport"; m[n++] = "--dports"; m[n++] = ports;
+  if (u32) { m[n++] = "-m"; m[n++] = "u32"; m[n++] = "--u32"; m[n++] = u32; }
+  m[n++] = "-m"; m[n++] = "mark"; m[n++] = "!"; m[n++] = "--mark"; m[n++] = g_fwm;
+  m[n] = NULL;
+  return ipt(op, chain, m, 1);
 }
 
 /* Remove every rule of one UDP kind (at most a few left by crashed runs). */
-static void iptables_udp_drain(int which) {
-  for (int i = 0; i < 8 && iptables_udp_rule("-D", which) == 0; i++) {}
+static void iptables_udp_drain(int which, const char *chain) {
+  for (int i = 0; i < 8 && iptables_udp_rule("-D", which, chain) == 0; i++) {}
 }
 
 /* The UDP rules for the features that are on: the tested ones when the
  * kernel has u32, else the ports alone. Best effort: TCP works without any. */
-static void iptables_udp_install(void) {
+static void iptables_udp_install(const char *chain) {
   g_udp_match = 0;
   if (!g_udp_ports[0]) return;
   int ok = 1;
-  if (g_quic_block) ok = iptables_udp_rule("-I", UDPR_QUIC) == 0;
-  if (ok && g_udp_fake) ok = iptables_udp_rule("-I", UDPR_DISCOVERY) == 0 && iptables_udp_rule("-I", UDPR_STUN) == 0;
+  if (g_quic_block) ok = iptables_udp_rule("-I", UDPR_QUIC, chain) == 0;
+  if (ok && g_udp_fake) ok = iptables_udp_rule("-I", UDPR_DISCOVERY, chain) == 0 && iptables_udp_rule("-I", UDPR_STUN, chain) == 0;
   if (ok) { g_udp_match = 1; return; }
-  for (int k = UDPR_QUIC; k <= UDPR_STUN; k++) iptables_udp_drain(k);
-  iptables_udp_rule("-I", UDPR_PORTS);
-}
-
-/* INBOUND rule: queue inbound tcp from 80/443 whose flags match `flags`/`mask`
- * (RST for the RST-drop, SYN,ACK for the hop measurement). Low volume. */
-static int ipt_in(const char *op, const char *mask, const char *flags) {
-  char q[16];
-  snprintf(q, sizeof(q), "%d", g_queue_num);
-  char *argv[] = { "iptables", "-w", "-t", "mangle", (char *)op, "INPUT", "-p", "tcp",
-    "-m", "multiport", "--sports", "80,443", "--tcp-flags", (char *)mask, (char *)flags,
-    "-j", "NFQUEUE", "--queue-num", q, "--queue-bypass", NULL };
-  return run_quiet(argv);
-}
-
-/* tlsrec: every inbound TCP segment from 443, so its acknowledgement number can
- * be brought back for a connection whose ClientHello record we grew. */
-static int ipt_in_all443(const char *op) {
-  char q[16];
-  snprintf(q, sizeof(q), "%d", g_queue_num);
-  char *argv[] = { "iptables", "-w", "-t", "mangle", (char *)op, "INPUT", "-p", "tcp",
-    "--sport", "443", "-j", "NFQUEUE", "--queue-num", q, "--queue-bypass", NULL };
-  return run_quiet(argv);
-}
-
-/* INBOUND rule: queue inbound tcp from 443 whose payload starts 15 03 (a
- * plaintext TLS alert). u32 walks the IP and TCP header lengths to the first
- * payload bytes; a packet without payload never matches. */
-static int ipt_alert(const char *op) {
-  char q[16];
-  snprintf(q, sizeof(q), "%d", g_queue_num);
-  char *argv[] = { "iptables", "-w", "-t", "mangle", (char *)op, "INPUT", "-p", "tcp",
-    "--sport", "443", "-m", "u32", "--u32", "0>>22&0x3C@12>>26&0x3C@0>>16=0x1503",
-    "-j", "NFQUEUE", "--queue-num", q, "--queue-bypass", NULL };
-  return run_quiet(argv);
+  for (int k = UDPR_QUIC; k <= UDPR_STUN; k++) iptables_udp_drain(k, chain);
+  iptables_udp_rule("-I", UDPR_PORTS, chain);
 }
 
 /* OUTBOUND rule: queue other programs' DNS questions for the gate: UDP to
@@ -243,62 +355,234 @@ static int ipt_alert(const char *op) {
 static int ipt_dns(const char *op) {
   char q[16], mark[32];
   snprintf(q, sizeof(q), "%d", g_queue_num);
-  snprintf(mark, sizeof(mark), "0x%x/0x%x", ORYVEX_FWMARK, ORYVEX_FWMARK);
+  snprintf(mark, sizeof(mark), "0x%x/0x%x", SHROUDLY_FWMARK, SHROUDLY_FWMARK);
   char *argv[] = { "iptables", "-w", "-t", "mangle", (char *)op, "OUTPUT", "-p", "udp", "--dport", "53",
     "!", "-d", "127.0.0.0/8", "-m", "mark", "!", "--mark", mark,
     "-j", "NFQUEUE", "--queue-num", q, "--queue-bypass", NULL };
   return run_quiet(argv);
 }
 
+/* OUTBOUND rule for the UDP gate: every other datagram to a unicast address
+ * elsewhere, but for the ones the system needs here (DNS has its own gate;
+ * DHCP and the local network's names), our own marked packets excluded. The
+ * gate leaves the rest it does not want (the user's server, the local
+ * network) unchanged. Without the addrtype match, every address. */
+#define UGATE_SKIP_PORTS "53,67,68,137,138,1900,5353,5355"
+static int ipt_ugate(const char *op, int addrtype) {
+  char q[16], mark[16];
+  snprintf(q, sizeof(q), "%d", g_queue_num);
+  snprintf(mark, sizeof(mark), "0x%x/0x%x", SHROUDLY_FWMARK, SHROUDLY_FWMARK);
+  char *with[] = { "iptables", "-w", "-t", "mangle", (char *)op, "OUTPUT", "-p", "udp",
+    "-m", "multiport", "!", "--dports", UGATE_SKIP_PORTS, "-m", "addrtype", "--dst-type", "UNICAST",
+    "-m", "mark", "!", "--mark", mark, "-j", "NFQUEUE", "--queue-num", q, "--queue-bypass", NULL };
+  char *without[] = { "iptables", "-w", "-t", "mangle", (char *)op, "OUTPUT", "-p", "udp",
+    "-m", "multiport", "!", "--dports", UGATE_SKIP_PORTS,
+    "-m", "mark", "!", "--mark", mark, "-j", "NFQUEUE", "--queue-num", q, "--queue-bypass", NULL };
+  return run_quiet(addrtype ? with : without);
+}
+
+static void ipt_ugate_drain(void) {
+  for (int i = 0; i < 8 && ipt_ugate("-D", 1) == 0; i++) {}
+  for (int i = 0; i < 8 && ipt_ugate("-D", 0) == 0; i++) {}
+}
+
+/* The last nft command refused and what nft said, for the error line when
+ * no rule could be made (a router's nft or kernel may lack a part). */
+static char g_nft_fail[512];
+
 static int nft(const char *cmd) {
   char *argv[] = { "nft", (char *)cmd, NULL };
-  return run_quiet(argv);
+  int fds[2];
+  if (pipe(fds) != 0) return run_quiet(argv);
+  pid_t pid = fork();
+  if (pid < 0) { close(fds[0]); close(fds[1]); return -1; }
+  if (pid == 0) {
+    int dn = open("/dev/null", O_WRONLY);
+    if (dn >= 0) dup2(dn, 1);
+    dup2(fds[1], 2);
+    close(fds[0]);
+    execvp(argv[0], argv);
+    _exit(127);
+  }
+  close(fds[1]);
+  char said[256];
+  size_t n = 0;
+  ssize_t r;
+  while ((r = read(fds[0], said + n, sizeof(said) - 1 - n)) > 0 && n < sizeof(said) - 1) n += (size_t)r;
+  while (r > 0) { char sink[256]; r = read(fds[0], sink, sizeof sink); }
+  close(fds[0]);
+  said[n] = 0;
+  int st;
+  if (waitpid(pid, &st, 0) < 0) return -1;
+  int rc = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+  if (rc != 0) {
+    /* one line: nft's first line, quotes and controls left out */
+    char *nl = strchr(said, '\n'); if (nl) *nl = 0;
+    snprintf(g_nft_fail, sizeof g_nft_fail, "%s -> %s", cmd, rc == 127 ? "nft not found" : said);
+    for (char *p = g_nft_fail; *p; p++) if (*p == '"' || *p == '\\' || (unsigned char)*p < 0x20) *p = '\'';
+  }
+  return rc;
+}
+
+/* The UDP gate's rule in a chain of its own (removed whole), after the
+ * others: a datagram they queued and accepted comes here next. */
+static int nft_ugate_add(void) {
+  char rule[512];
+  if (nft("add chain ip shroudly ugate { type filter hook output priority -149 ; }") != 0) return -1;
+  snprintf(rule, sizeof(rule),
+    "add rule ip shroudly ugate udp dport != { " UGATE_SKIP_PORTS " } "
+    "ip daddr != { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } "
+    "meta mark and 0x%x == 0 queue num %d bypass", SHROUDLY_FWMARK, g_queue_num);
+  if (nft(rule) != 0) { nft("delete chain ip shroudly ugate"); return -1; }
+  return 0;
+}
+
+static void nft_ugate_del(void) {
+  nft("flush chain ip shroudly ugate");
+  nft("delete chain ip shroudly ugate");
+}
+
+/* The devices' IPv6 web traffic refused on a router (see "On a router"):
+ * a TCP reset for a connection to 80/443, an ICMP error for QUIC, so a
+ * browser takes IPv4 at once. Best effort, ip6tables or nft. */
+static int ip6_rule(const char *op, int quic) {
+  char *tcp[] = { "ip6tables", "-w", (char *)op, "FORWARD", "-p", "tcp", "-m", "multiport", "--dports", "80,443",
+                  "-j", "REJECT", "--reject-with", "tcp-reset", NULL };
+  char *udp[] = { "ip6tables", "-w", (char *)op, "FORWARD", "-p", "udp", "--dport", "443",
+                  "-j", "REJECT", NULL };
+  return run_quiet(quic ? udp : tcp);
+}
+
+static void ip6_refuse_off(void) {
+  for (int i = 0; i < 8 && ip6_rule("-D", 0) == 0; i++) {}
+  for (int i = 0; i < 8 && ip6_rule("-D", 1) == 0; i++) {}
+  nft("delete table ip6 shroudly6");
+  g_v6_refused = 0;
+}
+
+/* 1 when the router has an IPv4 way out (a default route): an IPv6-only
+ * line (NAT64) has none, and refusing IPv6 there would leave nothing. */
+static int has_v4_default(void) {
+  FILE *f = fopen("/proc/net/route", "r");
+  if (!f) return 1;   /* cannot tell: as if it had */
+  char line[256];
+  int found = 0;
+  while (!found && fgets(line, sizeof line, f)) {
+    char ifc[64]; unsigned long dst, gw; unsigned flags;
+    if (sscanf(line, "%63s %lx %lx %x", ifc, &dst, &gw, &flags) == 4 && dst == 0 && (flags & 1)) found = 1;
+  }
+  fclose(f);
+  return found;
+}
+
+static void ip6_refuse_on(void) {
+  ip6_refuse_off();
+  if (!has_v4_default()) return;
+  if (ip6_rule("-I", 0) == 0) { ip6_rule("-I", 1); g_v6_refused = 1; return; }
+  if (nft("add table ip6 shroudly6") != 0) return;
+  if (nft("add chain ip6 shroudly6 sfwd { type filter hook forward priority -150 ; }") == 0 &&
+      nft("add rule ip6 shroudly6 sfwd tcp dport { 80, 443 } reject with tcp reset") == 0) {
+    nft("add rule ip6 shroudly6 sfwd udp dport 443 reject");
+    g_v6_refused = 1;
+    return;
+  }
+  nft("delete table ip6 shroudly6");
 }
 
 /* Remove any rules a previous (possibly crashed) run left behind. Returns
  * 127 from the UDP rule when no UDP feature is on, so its loop stops at once. */
 static void ipt_clean_all(void) {
-  for (int i = 0; i < 8 && ipt_out("-D") == 0; i++) {}
-  for (int k = UDPR_QUIC; k <= UDPR_PORTS; k++) iptables_udp_drain(k);
-  for (int i = 0; i < 8 && ipt_in("-D", "RST", "RST") == 0; i++) {}
-  for (int i = 0; i < 8 && ipt_in("-D", "SYN,ACK", "SYN,ACK") == 0; i++) {}
-  for (int i = 0; i < 8 && ipt_in_all443("-D") == 0; i++) {}
-  for (int i = 0; i < 8 && ipt_alert("-D") == 0; i++) {}
+  static const char *const outs[] = { "OUTPUT", "FORWARD" };
+  static const char *const ins[] = { "INPUT", "FORWARD" };
+  for (int c = 0; c < 2; c++) {
+    for (int id = IR_OUT_FIRST; id <= IR_OUT_LAST; id++) ipt_rule_drain(id, outs[c]);
+    for (int id = IR_IN_FIRST; id <= IR_IN_LAST; id++) ipt_rule_drain(id, ins[c]);
+    for (int k = UDPR_QUIC; k <= UDPR_PORTS; k++) iptables_udp_drain(k, outs[c]);
+  }
+  ipt_rule_drain(IR_GROW_MARK, "OUTPUT");
+  ipt_ugate_drain();
   for (int i = 0; i < 8 && ipt_dns("-D") == 0; i++) {}
 }
 
-static int install_rule(void) {
-  build_udp_ports();
-  ipt_clean_all();
-  if (ipt_out("-I") == 0) {
-    g_rule = RULE_IPTABLES;
-    if (g_cfg.tlsrec)   ipt_in_all443("-I");      /* every inbound 443 segment, for ack translation */
+/* iptables: the rules on OUTPUT/INPUT (and FORWARD with --router). 0 when the
+ * outbound one is in place. */
+static int install_iptables(void) {
+  const char *outs[2] = { "OUTPUT", g_cfg.router ? "FORWARD" : NULL };
+  const char *ins[2]  = { "INPUT",  g_cfg.router ? "FORWARD" : NULL };
+  /* Grown connections queued by their mark (tlsrec): all three parts, or none. */
+  g_grow_mark = 0;
+  if (g_cfg.tlsrec && !g_grow_mark_off) {
+    int ok = ipt_rule("-I", IR_GROW_MARK, "OUTPUT") == 0;
+    for (int c = 0; c < 2 && ok; c++) if (outs[c]) ok = ipt_rule("-I", IR_O443_GROWN, outs[c]) == 0;
+    for (int c = 0; c < 2 && ok; c++) if (ins[c])  ok = ipt_rule("-I", IR_I443_GROWN, ins[c]) == 0;
+    if (ok) g_grow_mark = 1;
     else {
-      if (g_cfg.drop_rst) ipt_in("-I", "RST", "RST");
-      if (g_cfg.autottl)  ipt_in("-I", "SYN,ACK", "SYN,ACK");
+      ipt_rule_drain(IR_GROW_MARK, "OUTPUT");
+      for (int c = 0; c < 2; c++) {
+        if (outs[c]) ipt_rule_drain(IR_O443_GROWN, outs[c]);
+        if (ins[c])  ipt_rule_drain(IR_I443_GROWN, ins[c]);
+      }
     }
-    iptables_udp_install();                       /* best effort: TCP still works without it */
-    g_alert_watch = ipt_alert("-I") == 0;         /* best effort: needs the u32 match */
-    if (g_cfg.dns_gate > 0 && ipt_dns("-I") != 0) g_cfg.dns_gate = 0;
-    return 0;
   }
+  /* The start of each connection, or (no connbytes / length match, or a
+   * grown connection that could not be marked) every segment, as before. */
+  g_limited = !g_cfg.tlsrec || g_grow_mark;
+  if (g_limited) {
+    for (int c = 0; c < 2 && g_limited; c++) {
+      if (!outs[c]) continue;
+      if (ipt_rule("-I", IR_O443_FIRST, outs[c]) != 0 || ipt_rule("-I", IR_O80_REQ, outs[c]) != 0) g_limited = 0;
+    }
+    if (!g_limited)
+      for (int c = 0; c < 2; c++) if (outs[c]) { ipt_rule_drain(IR_O443_FIRST, outs[c]); ipt_rule_drain(IR_O80_REQ, outs[c]); }
+  }
+  if (!g_limited) {
+    if (ipt_rule("-I", IR_OALL, "OUTPUT") != 0) {
+      ipt_clean_all();
+      g_grow_mark = 0;
+      return -1;
+    }
+    if (outs[1]) ipt_rule("-I", IR_OALL, outs[1]);
+  }
+  /* Inbound: the resets to drop, the SYN-ACKs to measure, the alerts; with
+   * tlsrec and no mark, every segment from 443 (ack translation). */
+  g_alert_watch = 1;
+  for (int c = 0; c < 2; c++) {
+    if (!ins[c]) continue;
+    if (g_cfg.drop_rst) ipt_rule("-I", IR_I_RST, ins[c]);
+    if (g_cfg.autottl)  ipt_rule("-I", IR_I_SYNACK, ins[c]);
+    if (ipt_rule("-I", IR_I_ALERT, ins[c]) != 0) g_alert_watch = 0;   /* best effort: needs the u32 match */
+    if (g_cfg.tlsrec && !g_grow_mark) ipt_rule("-I", IR_I443_ALL, ins[c]);
+  }
+  for (int c = 0; c < 2; c++) if (outs[c]) iptables_udp_install(outs[c]);  /* best effort: TCP still works without it */
+  if (g_cfg.dns_gate > 0 && ipt_dns("-I") != 0) g_cfg.dns_gate = 0;
+  return 0;
+}
 
-  /* nftables fallback: one table, an output chain and an input chain. */
-  char rule[320];
-  nft("delete table ip oryvex");
-  if (nft("add table ip oryvex") != 0) return -1;
-  if (nft("add chain ip oryvex out { type filter hook output priority -150 ; }") != 0) { nft("delete table ip oryvex"); return -1; }
-  snprintf(rule, sizeof(rule),
-    "add rule ip oryvex out tcp dport { 80, 443 } meta mark and 0x%x == 0 queue num %d bypass",
-    ORYVEX_FWMARK, g_queue_num);
-  if (nft(rule) != 0) { nft("delete table ip oryvex"); return -1; }
-  if (g_cfg.dns_gate > 0) {
+/* nft: the outbound rules of chain c (out, or sfwd with --router). */
+static int nft_out_rules(const char *c) {
+  char rule[400];
+  if (g_limited) {
     snprintf(rule, sizeof(rule),
-      "add rule ip oryvex out udp dport 53 ip daddr != 127.0.0.0/8 meta mark and 0x%x == 0 queue num %d bypass",
-      ORYVEX_FWMARK, g_queue_num);
-    if (nft(rule) != 0) g_cfg.dns_gate = 0;
+      "add rule ip shroudly %s tcp dport 443 meta mark and 0x%x == 0 ct original packets 1-%d queue num %d bypass",
+      c, SHROUDLY_FWMARK, SHROUDLY_FIRST_PACKETS, g_queue_num);
+    int a = nft(rule);
+    snprintf(rule, sizeof(rule),
+      "add rule ip shroudly %s tcp dport 80 ip length > 100 meta mark and 0x%x == 0 queue num %d bypass",
+      c, SHROUDLY_FWMARK, g_queue_num);
+    if (a == 0 && nft(rule) == 0) goto grown;
+    return -1;
   }
-  g_udp_match = 0;
+  snprintf(rule, sizeof(rule),
+    "add rule ip shroudly %s tcp dport { 80, 443 } meta mark and 0x%x == 0 queue num %d bypass",
+    c, SHROUDLY_FWMARK, g_queue_num);
+  if (nft(rule) != 0) return -1;
+grown:
+  if (g_grow_mark) {
+    snprintf(rule, sizeof(rule),
+      "add rule ip shroudly %s tcp dport 443 ct mark and 0x%x == 0x%x meta mark and 0x%x == 0 queue num %d bypass",
+      c, SHROUDLY_GROWN, SHROUDLY_GROWN, SHROUDLY_FWMARK, g_queue_num);
+    if (nft(rule) != 0) return -1;
+  }
   if (g_udp_ports[0]) {
     /* The tested rules first; should nft refuse one, the ports alone after
      * them (a datagram is queued by the first rule that takes it). Best
@@ -306,72 +590,145 @@ static int install_rule(void) {
     int ok = 1;
     if (g_quic_block) {
       snprintf(rule, sizeof(rule),
-        "add rule ip oryvex out udp dport 443 " UDP_NFT_QUIC_LONG " meta mark and 0x%x == 0 queue num %d bypass",
-        ORYVEX_FWMARK, g_queue_num);
+        "add rule ip shroudly %s udp dport 443 " UDP_NFT_QUIC_LONG " meta mark and 0x%x == 0 queue num %d bypass",
+        c, SHROUDLY_FWMARK, g_queue_num);
       ok = nft(rule) == 0;
     }
     if (ok && g_udp_fake) {
       snprintf(rule, sizeof(rule),
-        "add rule ip oryvex out udp dport { " UDP_PORTS_NFT " } " UDP_NFT_DISCOVERY " meta mark and 0x%x == 0 queue num %d bypass",
-        ORYVEX_FWMARK, g_queue_num);
+        "add rule ip shroudly %s udp dport { " UDP_PORTS_NFT " } " UDP_NFT_DISCOVERY " meta mark and 0x%x == 0 queue num %d bypass",
+        c, SHROUDLY_FWMARK, g_queue_num);
       ok = nft(rule) == 0;
       snprintf(rule, sizeof(rule),
-        "add rule ip oryvex out udp dport { " UDP_PORTS_NFT " } " UDP_NFT_STUN " meta mark and 0x%x == 0 queue num %d bypass",
-        ORYVEX_FWMARK, g_queue_num);
+        "add rule ip shroudly %s udp dport { " UDP_PORTS_NFT " } " UDP_NFT_STUN " meta mark and 0x%x == 0 queue num %d bypass",
+        c, SHROUDLY_FWMARK, g_queue_num);
       ok = ok && nft(rule) == 0;
     }
     if (ok) g_udp_match = 1;
     else {
+      g_udp_match = 0;
       snprintf(rule, sizeof(rule),
-        "add rule ip oryvex out udp dport { %s } meta mark and 0x%x == 0 queue num %d bypass",
-        g_udp_nft, ORYVEX_FWMARK, g_queue_num);
+        "add rule ip shroudly %s udp dport { %s } meta mark and 0x%x == 0 queue num %d bypass",
+        c, g_udp_nft, SHROUDLY_FWMARK, g_queue_num);
       nft(rule);
     }
   }
-  if (nft("add chain ip oryvex in { type filter hook input priority -150 ; }") != 0) {
-    if (g_cfg.drop_rst || g_cfg.autottl || g_cfg.tlsrec) { nft("delete table ip oryvex"); return -1; }
-  } else if (g_cfg.tlsrec) {
-    /* tlsrec: every inbound 443 segment, for acknowledgement translation. */
-    snprintf(rule, sizeof(rule), "add rule ip oryvex in tcp sport 443 queue num %d bypass", g_queue_num);
-    if (nft(rule) != 0) { nft("delete table ip oryvex"); return -1; }
-    snprintf(rule, sizeof(rule), "add rule ip oryvex in tcp sport 80 @ih,0,16 0x1503 queue num %d bypass", g_queue_num);
-    g_alert_watch = 1;   /* the 443 alerts come through the full rule above */
-  } else {
-    /* The TLS alert rule, best effort: the payload base (@ih) where nft and
-     * the kernel know it, else the two usual TCP header lengths (20 bytes,
-     * and 32 with timestamps) read from the TCP header base. */
-    snprintf(rule, sizeof(rule), "add rule ip oryvex in tcp sport 443 @ih,0,16 0x1503 queue num %d bypass", g_queue_num);
-    if (nft(rule) == 0) g_alert_watch = 1;
-    else {
-      snprintf(rule, sizeof(rule), "add rule ip oryvex in tcp sport 443 tcp doff 8 @th,256,16 0x1503 queue num %d bypass", g_queue_num);
-      int a = nft(rule);
-      snprintf(rule, sizeof(rule), "add rule ip oryvex in tcp sport 443 tcp doff 5 @th,160,16 0x1503 queue num %d bypass", g_queue_num);
-      int b = nft(rule);
-      g_alert_watch = a == 0 || b == 0;
-    }
-    if (g_cfg.drop_rst) {
-      snprintf(rule, sizeof(rule), "add rule ip oryvex in tcp sport { 80, 443 } tcp flags & rst == rst queue num %d bypass", g_queue_num);
-      nft(rule);
-    }
-    if (g_cfg.autottl) {
-      snprintf(rule, sizeof(rule), "add rule ip oryvex in tcp sport { 80, 443 } tcp flags & (syn|ack) == (syn|ack) queue num %d bypass", g_queue_num);
-      nft(rule);
-    }
+  return 0;
+}
+
+/* nft: the inbound rules of chain c (in, or sfwd with --router). */
+static int nft_in_rules(const char *c) {
+  char rule[400];
+  /* The TLS alert rule, best effort: the payload base (@ih) where nft and
+   * the kernel know it, else the two usual TCP header lengths (20 bytes,
+   * and 32 with timestamps) read from the TCP header base. */
+  snprintf(rule, sizeof(rule), "add rule ip shroudly %s tcp sport 443 @ih,0,16 0x1503 queue num %d bypass", c, g_queue_num);
+  if (nft(rule) != 0) {
+    snprintf(rule, sizeof(rule), "add rule ip shroudly %s tcp sport 443 tcp doff 8 @th,256,16 0x1503 queue num %d bypass", c, g_queue_num);
+    int a = nft(rule);
+    snprintf(rule, sizeof(rule), "add rule ip shroudly %s tcp sport 443 tcp doff 5 @th,160,16 0x1503 queue num %d bypass", c, g_queue_num);
+    int b = nft(rule);
+    if (a != 0 && b != 0) g_alert_watch = 0;
   }
-  g_rule = RULE_NFT;
+  if (g_cfg.drop_rst) {
+    snprintf(rule, sizeof(rule), "add rule ip shroudly %s tcp sport { 80, 443 } tcp flags & rst == rst queue num %d bypass", c, g_queue_num);
+    if (nft(rule) != 0) return -1;
+  }
+  if (g_cfg.autottl) {
+    snprintf(rule, sizeof(rule), "add rule ip shroudly %s tcp sport { 80, 443 } tcp flags & (syn|ack) == (syn|ack) queue num %d bypass", c, g_queue_num);
+    if (nft(rule) != 0) return -1;
+  }
+  if (g_cfg.tlsrec) {
+    /* Every segment of a grown connection (by its mark), or from 443 at all. */
+    if (g_grow_mark)
+      snprintf(rule, sizeof(rule), "add rule ip shroudly %s tcp sport 443 ct mark and 0x%x == 0x%x queue num %d bypass",
+               c, SHROUDLY_GROWN, SHROUDLY_GROWN, g_queue_num);
+    else
+      snprintf(rule, sizeof(rule), "add rule ip shroudly %s tcp sport 443 queue num %d bypass", c, g_queue_num);
+    if (nft(rule) != 0) return -1;
+  }
+  return 0;
+}
+
+/* nftables: one table, an output chain and an input chain (and a forward
+ * chain with --router). */
+static int install_nft(void) {
+  char rule[320];
+  nft("delete table ip shroudly");
+  if (nft("add table ip shroudly") != 0) return -1;
+  if (nft("add chain ip shroudly out { type filter hook output priority -150 ; }") != 0) goto fail;
+  if (nft("add chain ip shroudly in { type filter hook input priority -150 ; }") != 0) goto fail;
+  /* Not "fwd": a keyword of nft's ("fwd to"), refused as a chain name. */
+  if (g_cfg.router && nft("add chain ip shroudly sfwd { type filter hook forward priority -150 ; }") != 0) goto fail;
+  /* Grown connections queued by their mark (tlsrec). */
+  g_grow_mark = 0;
+  if (g_cfg.tlsrec && !g_grow_mark_off) {
+    snprintf(rule, sizeof(rule), "add rule ip shroudly out meta mark and 0x%x == 0x%x ct mark set ct mark or 0x%x",
+             SHROUDLY_GROWN, SHROUDLY_GROWN, SHROUDLY_GROWN);
+    g_grow_mark = nft(rule) == 0;
+  }
+  /* "ct original packets" counts only with conntrack's accounting on: with
+   * it off the rule would match nothing, so without it every segment is
+   * queued, as before. */
+  g_limited = (!g_cfg.tlsrec || g_grow_mark) && sysctl_set(SYS_ACCT, 1, &g_acct_was) == 0;
+  for (int pass = 0; pass < 2; pass++) {
+    g_alert_watch = 1;
+    int ok = nft_out_rules("out") == 0 && nft_in_rules("in") == 0 &&
+             (!g_cfg.router || (nft_out_rules("sfwd") == 0 && nft_in_rules("sfwd") == 0));
+    if (g_cfg.dns_gate > 0 && ok) {
+      snprintf(rule, sizeof(rule),
+        "add rule ip shroudly out udp dport 53 ip daddr != 127.0.0.0/8 meta mark and 0x%x == 0 queue num %d bypass",
+        SHROUDLY_FWMARK, g_queue_num);
+      if (nft(rule) != 0) g_cfg.dns_gate = 0;
+    }
+    if (ok) return 0;
+    /* A match this nft or kernel does not know: once more, as before 2.7.3. */
+    if (pass == 1 || (!g_limited && !g_grow_mark)) break;
+    nft("flush chain ip shroudly out");
+    nft("flush chain ip shroudly in");
+    if (g_cfg.router) nft("flush chain ip shroudly sfwd");
+    g_limited = 0;
+    g_grow_mark = 0;
+  }
+fail:
+  nft("delete table ip shroudly");
+  return -1;
+}
+
+static int install_rule(void) {
+  build_udp_ports();
+  snprintf(g_fwm, sizeof(g_fwm), "0x%x/0x%x", SHROUDLY_FWMARK, SHROUDLY_FWMARK);
+  snprintf(g_grm, sizeof(g_grm), "0x%x/0x%x", SHROUDLY_GROWN, SHROUDLY_GROWN);
+  /* A grown connection's acknowledgements are ahead of what conntrack saw
+   * (see "On a router"): its window check is made liberal while tlsrec runs.
+   * Best effort: without it a desktop still works, a router may drop them. */
+  if (g_cfg.tlsrec) sysctl_set(SYS_LIBERAL, 1, &g_liberal_was);
+  ipt_clean_all();
+  /* SHROUDLY_RULES=nft (tests): nft even where iptables is there. */
+  const char *only = getenv("SHROUDLY_RULES");
+  int nft_only = only && !strcmp(only, "nft");
+  if (!nft_only && install_iptables() == 0) g_rule = RULE_IPTABLES;
+  else if (install_nft() == 0) g_rule = RULE_NFT;
+  else { restore_sysctls(); return -1; }
+  if (g_cfg.router) ip6_refuse_on();
   return 0;
 }
 
 void raw_linux_teardown(void) {
   if (g_rule == RULE_IPTABLES) ipt_clean_all();
-  else if (g_rule == RULE_NFT) nft("delete table ip oryvex");
+  else if (g_rule == RULE_NFT) nft("delete table ip shroudly");
+  if (g_v6_refused) ip6_refuse_off();
+  restore_sysctls();
   g_rule = RULE_NONE;
   g_alert_watch = 0;
   g_udp_match = 0;
+  g_ugate_rule = 0;
+  g_limited = 0;
+  g_grow_mark = 0;
 }
 
 /* Inject a self-made IPv4 segment (headers included) via the raw socket. It
- * carries ORYVEX_FWMARK (SO_MARK), so the OUTPUT rule skips it. */
+ * carries SHROUDLY_FWMARK (SO_MARK), so the OUTPUT rule skips it. */
 static void raw_send(const uint8_t *seg, int len, uint32_t daddr, uint16_t dport) {
   if (g_raw_fd < 0 || len <= 0) return;
   struct sockaddr_in dst;
@@ -380,6 +737,20 @@ static void raw_send(const uint8_t *seg, int len, uint32_t daddr, uint16_t dport
   dst.sin_addr.s_addr = daddr;
   dst.sin_port = dport;
   sendto(g_raw_fd, seg, (size_t)len, 0, (struct sockaddr *)&dst, sizeof(dst));
+}
+
+/* The two records tlsrec sends in place of a ClientHello: marked
+ * SHROUDLY_GROWN too, so a rule marks their connection, whose later packets
+ * are then queued for translation ("What is queued"). */
+static void raw_send_grown(const uint8_t *seg, int len, uint32_t daddr, uint16_t dport) {
+  if (g_raw_grow_fd < 0) { raw_send(seg, len, daddr, dport); return; }
+  if (len <= 0) return;
+  struct sockaddr_in dst;
+  memset(&dst, 0, sizeof(dst));
+  dst.sin_family = AF_INET;
+  dst.sin_addr.s_addr = daddr;
+  dst.sin_port = dport;
+  sendto(g_raw_grow_fd, seg, (size_t)len, 0, (struct sockaddr *)&dst, sizeof(dst));
 }
 
 /* The decoy's payload, written to pay (room for 1600 bytes; plen is at most
@@ -434,10 +805,26 @@ static int decoy_ttl_for(uint32_t daddr) {
 
 /* The stronger first segment can be sent this way: a TLS ClientHello to port
  * 443, in the default decoy mode (the fakedsplit modes are a user's own
- * choice, left as they are), and without tlsrec (whose grown connections the
- * stronger way would leave out of step with the translation table). */
-static int strong_fits(const proto_info *pi, int dport) {
-  return pi->kind == PROTO_TLS && dport == 443 && !g_cfg.tlsrec && g_cfg.desync_mode == RAW_DESYNC_FAKE;
+ * choice, left as they are). With tlsrec, not on a connection whose record
+ * already grew (a resend of its first segment): the stronger way would leave
+ * it out of step with the translation table; it is grown the same way again. */
+static int strong_fits(const proto_info *pi, int dport, const struct iphdr *ip, const struct tcphdr *tcp) {
+  if (pi->kind != PROTO_TLS || dport != 443 || g_cfg.desync_mode != RAW_DESYNC_FAKE) return 0;
+  return !g_cfg.tlsrec || !tcpdpi_xlate_has(ip->saddr, ip->daddr, tcp->source, tcp->dest);
+}
+
+/* tlsrec grows a ClientHello only as a program's TLS library sent it: one
+ * already in several records (the engine's own split) is left as it is, and
+ * so is a first segment that went the stronger way before (its bytes may be
+ * at the server cut that way). A connection that grew already grows the
+ * same way again (a resend). The Windows backend also leaves the engine's
+ * own connections (rawown.h); here tlsrec is the user's choice. */
+static int grow_fits(const struct iphdr *ip, const struct tcphdr *tcp, const uint8_t *payload, int plen) {
+  if (tcpdpi_xlate_has(ip->saddr, ip->daddr, tcp->source, tcp->dest)) return 1;
+  if (rawscope_first_went_strong((const uint8_t *)&ip->daddr, 4, ntohs(tcp->dest), ntohs(tcp->source),
+                                 ntohl(tcp->seq), now_ms())) return 0;
+  if (!tcpdpi_hello_one_record(payload, plen)) { rawscope_count(RAWSCOPE_GROW_SPLIT); return 0; }
+  return 1;
 }
 
 /* The stronger first segment, only for a server the usual way did not open
@@ -502,7 +889,7 @@ static int handle_outbound(const struct iphdr *ip, const struct tcphdr *tcp,
    * bytes, so the connection is entered in the translation table; its later
    * segments are shifted by judge(). If it cannot be built or tracked, fall
    * through to the TCP cut below. */
-  if (g_cfg.tlsrec && pi->kind == PROTO_TLS && pi->host_off >= 1) {
+  if (g_cfg.tlsrec && pi->kind == PROTO_TLS && pi->host_off >= 1 && grow_fits(ip, tcp, payload, plen)) {
     int cuts[2], nc = tcpdpi_split_points(payload, plen, pi->host_off, pi->host_len, cuts);
     int cut = nc >= 2 ? cuts[1] : (nc == 1 ? cuts[0] : 0);  /* mid-name where there is one */
     tcpdpi_seg segs[2]; int ns = 0;
@@ -512,7 +899,7 @@ static int handle_outbound(const struct iphdr *ip, const struct tcphdr *tcp,
                                  seq + (uint32_t)plen, TCPDPI_TLSREC_GROWTH, now_ms())) {
       g_ipid = (uint16_t)(g_ipid + 2);
       if (decoy) send_fake(ip, tcp, payload, plen, pi, decoy_ttl_for(ip->daddr));
-      for (int i = 0; i < ns; i++) raw_send(segs[i].data, segs[i].len, ip->daddr, tcp->dest);
+      for (int i = 0; i < ns; i++) raw_send_grown(segs[i].data, segs[i].len, ip->daddr, tcp->dest);
       rawscope_count(RAWSCOPE_GROWN);
       return 1;                          /* the original is replaced by the two records */
     }
@@ -560,7 +947,7 @@ static int handle_outbound(const struct iphdr *ip, const struct tcphdr *tcp,
  * real one (it waits in the queue until they are out): random payload of the
  * same length, valid checksums, and a TTL that should run out before the
  * server (the measured one when this address answered a TCP handshake lately,
- * else the fixed one). They carry ORYVEX_FWMARK (SO_MARK on g_raw_fd), so
+ * else the fixed one). They carry SHROUDLY_FWMARK (SO_MARK on g_raw_fd), so
  * the NFQUEUE rule skips them. */
 static void send_udp_decoys(const struct iphdr *ip, const struct udphdr *udp, int plen) {
   if (g_raw_fd < 0 || plen <= 0 || plen > 1400) return;
@@ -632,12 +1019,83 @@ static void quic_answer_local(const unsigned char *pkt, int len) {
   if (vl > 0) gate_send(vn, vl, NULL, 1);
 }
 
+/* What the UDP gate sends, from its own threads: a reply for a program,
+ * delivered locally as if from where it went (loopback carries a packet of
+ * any size), or one of the program's own sent on unchanged (its checksum
+ * filled in: the system may have left that to the network card). Through
+ * the marked raw socket, so neither is queued again. IPv4 only: the rules
+ * queue no IPv6. */
+static void ugate_send(const uint8_t *pkt, int len, const void *meta, int inbound) {
+  (void)meta;
+  if (len < 28 || len > 65535 || (pkt[0] >> 4) != 4) return;
+  uint8_t *buf = (uint8_t *)malloc((size_t)len);
+  if (!buf) return;
+  memcpy(buf, pkt, (size_t)len);
+  if (!inbound) udpgate_checksum(buf, len);
+  int ihl = (buf[0] & 0x0f) * 4;
+  uint32_t daddr; uint16_t dport;
+  memcpy(&daddr, buf + 16, 4);
+  memcpy(&dport, buf + ihl + 2, 2);
+  raw_send(buf, len, daddr, dport);
+  free(buf);
+}
+
+static int ugate_rule_add(void) {
+  if (g_ugate_rule) return 0;
+  int ok = -1;
+  if (g_rule == RULE_IPTABLES) {
+    ipt_ugate_drain();
+    ok = ipt_ugate("-I", 1) == 0 || ipt_ugate("-I", 0) == 0 ? 0 : -1;
+  } else if (g_rule == RULE_NFT) {
+    nft_ugate_del();
+    ok = nft_ugate_add();
+  }
+  g_ugate_rule = ok == 0;
+  return ok;
+}
+
+static void ugate_rule_del(void) {
+  if (!g_ugate_rule) return;
+  if (g_rule == RULE_IPTABLES) ipt_ugate_drain();
+  else if (g_rule == RULE_NFT) nft_ugate_del();
+  g_ugate_rule = 0;
+}
+
+/* The gate on with g_ugate_conf (its rule last, so nothing is queued for a
+ * gate not yet there), or off (the rule first). From the watchdog thread. */
+static void ugate_up(void) {
+  if (g_ugate || !g_ugate_want || !g_run || g_rule == RULE_NONE) return;
+  if (udpgate_start(g_ugate_conf.port, g_ugate_conf.user, g_ugate_conf.pass, ugate_send, 0) != 0) return;
+  udpgate_exclude(g_ugate_conf.exclude);
+  if (ugate_rule_add() != 0) { udpgate_stop(); return; }
+  g_ugate = 1;
+}
+
+static void ugate_down(void) {
+  ugate_rule_del();
+  if (g_ugate) { udpgate_stop(); g_ugate = 0; }
+}
+
+/* F.udpgate (supervise.h): its text, or NULL once it is gone. 0 before the
+ * packet loop runs (asked again at the next look). */
+int raw_linux_udpgate(const char *text, int len) {
+  if (!g_run) return 0;
+  udpgate_conf c;
+  int ok = text && udpgate_conf_parse(text, len, &c) == 0;
+  ugate_down();
+  g_ugate_want = ok;
+  if (ok) { g_ugate_conf = c; ugate_up(); }
+  printf("{\"type\":\"udpgate\",\"on\":%d,\"asked\":%d,\"bad\":%d}\n", g_ugate, text != NULL, text && !ok);
+  fflush(stdout);
+  return 1;
+}
+
 /* What becomes of one queued packet: NF_ACCEPT or NF_DROP. */
 /* judge already sent a mangled-packet verdict itself; on_packet sends none. */
 #define NFQ_HANDLED 0xffffffffu
 
 static uint32_t judge(const nfq_packet *q) {
-  if (q->mark & ORYVEX_FWMARK) return NF_ACCEPT;
+  if (q->mark & SHROUDLY_FWMARK) return NF_ACCEPT;
 
   unsigned char *pkt = q->payload;
   int len = pkt ? q->len : 0;
@@ -653,6 +1111,7 @@ static uint32_t judge(const nfq_packet *q) {
     struct tcphdr *tcp = (struct tcphdr *)(pkt + iphl);
     int tcphl = tcp->doff * 4;
     if (tcphl < 20 || iphl + tcphl > len) return NF_ACCEPT;
+    rawscope_count(RAWSCOPE_TCP_SEEN);
     int sport = ntohs(tcp->source), dport = ntohs(tcp->dest);
     int web_src = (sport == 80 || sport == 443);
     int web_dst = (dport == 80 || dport == 443);
@@ -741,7 +1200,7 @@ static uint32_t judge(const nfq_packet *q) {
      * "escalate"). Any other server, or one the decoy upsets (no decoy),
      * goes on below exactly as before. */
     rawscope_escalate_drain(now);   /* the app's cut servers, taken in here (rawscope.h) */
-    if (strong_fits(&pi, dport) &&
+    if (strong_fits(&pi, dport, ip, tcp) &&
         rawscope_escalate_first((const uint8_t *)&ip->daddr, 4, (uint16_t)dport, (uint16_t)sport,
                                 seq, decoy, now) &&
         send_strong(ip, tcp, pkt + poff, plen, &pi))
@@ -784,10 +1243,19 @@ static uint32_t judge(const nfq_packet *q) {
         }
         rawscope_count(RAWSCOPE_SKIPPED);
       }
-      return NF_ACCEPT;
+      if (!g_ugate) return NF_ACCEPT;
     }
 
-    /* (2) Discord voice / STUN: decoys ahead of the first datagrams of a flow,
+    /* (2) The UDP gate: through the user's own server (udpgate.h). The
+     * gate leaves what it does not want (the local network, the server
+     * itself) to the rest below. */
+    if (g_ugate) {
+      static const uint8_t none = 0;
+      if (udpgate_take(pkt, len, &none)) return NF_DROP;
+      if (dport_h == 443) return NF_ACCEPT;
+    }
+
+    /* (3) Discord voice / STUN: decoys ahead of the first datagrams of a flow,
      * never toward a local address; the real datagram is always accepted
      * unchanged. */
     if (g_udp_fake && discord_voice_port(dport_h) && plen > 0 && udp_is_discord_voice(up, plen)) {
@@ -828,15 +1296,28 @@ int raw_linux_start(int queue_num, const raw_config *cfg) {
   if (setsockopt(g_raw_fd, IPPROTO_IP, IP_HDRINCL, &one, sizeof(one)) < 0) {
     perror("IP_HDRINCL"); close(g_raw_fd); g_raw_fd = -1; return -1;
   }
-  int mark = ORYVEX_FWMARK;
+  int mark = SHROUDLY_FWMARK;
   if (setsockopt(g_raw_fd, SOL_SOCKET, SO_MARK, &mark, sizeof(mark)) < 0) {
     perror("SO_MARK"); close(g_raw_fd); g_raw_fd = -1; return -1;
+  }
+  /* The grown records' socket: without it they go out on the other one, and
+   * a grown connection is then queued whole by the rule of 2.7.2. */
+  if (g_cfg.tlsrec) {
+    g_raw_grow_fd = socket(AF_INET, SOCK_RAW, IPPROTO_RAW);
+    int gm = SHROUDLY_FWMARK | SHROUDLY_GROWN;
+    if (g_raw_grow_fd >= 0 && (setsockopt(g_raw_grow_fd, IPPROTO_IP, IP_HDRINCL, &one, sizeof(one)) < 0 ||
+                               setsockopt(g_raw_grow_fd, SOL_SOCKET, SO_MARK, &gm, sizeof(gm)) < 0)) {
+      close(g_raw_grow_fd); g_raw_grow_fd = -1;
+    }
+    /* Grown connections can only be told by their mark when it reaches them. */
+    g_grow_mark_off = g_raw_grow_fd < 0;
   }
 
   g_nfq = nfq_open_queue((uint16_t)queue_num, 0xffff);
   if (g_nfq < 0) { fprintf(stderr, "could not open the packet queue: %s\n", strerror(errno)); return -1; }
   if (install_rule() != 0) {
-    fprintf(stderr, "could not install the NFQUEUE rule (need iptables or nft)\n");
+    fprintf(stderr, "could not install the NFQUEUE rule (need iptables or nft)%s%s\n",
+            g_nft_fail[0] ? "; nft: " : "", g_nft_fail);
     return -1;
   }
 
@@ -846,8 +1327,10 @@ int raw_linux_start(int queue_num, const raw_config *cfg) {
   int fd = g_nfq;
   /* A whole packet (up to the 64 KB copied) and its headers, at once. */
   static uint8_t buf[65536 + 4096] __attribute__((aligned));
-  printf("{\"type\":\"raw_ready\",\"queue\":%d,\"ttl\":%d,\"drop_rst\":%d,\"autottl\":%d,\"seqovl\":%d,\"split\":%d,\"mode\":%d,\"quic_block\":%d,\"udp_fake\":%d,\"alert_watch\":%d,\"udp_match\":%d,\"dns_gate\":%d,\"dns_flushed\":%d,\"tlsrec\":%d,\"decoy_names\":%d}\n",
-         queue_num, g_cfg.fake_ttl, g_cfg.drop_rst, g_cfg.autottl, g_cfg.seqovl, g_cfg.split, g_cfg.desync_mode, g_quic_block, g_udp_fake, g_alert_watch, g_udp_match, g_gate, flushed, g_cfg.tlsrec, proto_decoy_name_count());
+  printf("{\"type\":\"raw_ready\",\"queue\":%d,\"ttl\":%d,\"drop_rst\":%d,\"autottl\":%d,\"seqovl\":%d,\"split\":%d,\"mode\":%d,\"quic_block\":%d,\"udp_fake\":%d,\"alert_watch\":%d,\"udp_match\":%d,\"dns_gate\":%d,\"dns_flushed\":%d,\"tlsrec\":%d,\"decoy_names\":%d,"
+         "\"router\":%d,\"rules\":\"%s\",\"limited\":%d,\"grow_mark\":%d,\"v6_refused\":%d}\n",
+         queue_num, g_cfg.fake_ttl, g_cfg.drop_rst, g_cfg.autottl, g_cfg.seqovl, g_cfg.split, g_cfg.desync_mode, g_quic_block, g_udp_fake, g_alert_watch, g_udp_match, g_gate, flushed, g_cfg.tlsrec, proto_decoy_name_count(),
+         g_cfg.router, g_rule == RULE_IPTABLES ? "iptables" : "nft", g_limited, g_grow_mark, g_v6_refused);
   fflush(stdout);
   while (g_run) {
     int rv = recv(fd, buf, sizeof(buf), 0);
@@ -869,6 +1352,7 @@ void raw_linux_pause(void) {
   if (g_standby || !g_run) return;
   g_standby = 1;
   if (g_gate) { dnsgate_stop(); g_gate = 0; }
+  ugate_down();
   raw_linux_teardown();
   printf("{\"type\":\"raw_paused\"}\n");
   fflush(stdout);
@@ -883,16 +1367,19 @@ void raw_linux_resume(void) {
   }
   g_standby = 0;
   g_gate = g_cfg.dns_gate > 0 && dnsgate_start(g_cfg.dns_gate, gate_send, 0) == 0;
-  printf("{\"type\":\"raw_resumed\",\"n\":%d,\"dns_gate\":%d}\n", ++g_resumes, g_gate);
+  ugate_up();
+  printf("{\"type\":\"raw_resumed\",\"n\":%d,\"dns_gate\":%d,\"udpgate\":%d}\n", ++g_resumes, g_gate, g_ugate);
   fflush(stdout);
 }
 
 void raw_linux_stop(void) {
   g_run = 0;
   if (g_gate) { dnsgate_stop(); g_gate = 0; }
+  if (g_ugate) { udpgate_stop(); g_ugate = 0; }
   raw_linux_teardown();
   if (g_nfq >= 0) { nfq_close_queue(g_nfq, (uint16_t)g_queue_num); g_nfq = -1; }
   if (g_raw_fd >= 0) { close(g_raw_fd); g_raw_fd = -1; }
+  if (g_raw_grow_fd >= 0) { close(g_raw_grow_fd); g_raw_grow_fd = -1; }
 }
 
 #endif /* __linux__ */

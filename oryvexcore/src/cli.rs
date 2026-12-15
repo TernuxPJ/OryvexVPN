@@ -361,6 +361,16 @@ Bypass (no tunnel):
   --bypass-profile <p>     auto-probe profile: balanced (default), aggressive, gaming
   --bypass-strategy-cache <path>  persist learned per-network domain strategies to file
   --bypass-doh-urls <csv>  comma-separated DoH upstream URLs for fastest-race resolution
+  --bypass-dns-strict      encrypted DoH forwarder only (no plaintext or system DNS fallback)
+  --bypass-decoy-names <csv>  comma-separated allowed decoy hostnames (up to 8)
+  --bypass-block-ips <csv> comma-separated ISP block-page IPs to refuse
+  --bypass-fake-nets <csv> comma-separated stand-in CIDRs to fail fast (e.g. 198.18.0.0/15)
+  --bypass-watch <csv>     comma-separated domains to watch for voice/call events
+  --bypass-http-open       allow HTTP CONNECT and plain HTTP proxy on non-loopback bind
+  --bypass-upstream <uri>  chain TCP+UDP through your own socks5:// or http:// server
+  --bypass-fallback <uri>  fallback socks5:// or http:// server when DPI bypass fails
+  --bypass-adblock <path>  hosts/domain blocklist file for built-in ad/tracker blocking
+  --bypass-allow <csv>     comma-separated allowlist domains exempt from adblock
                            browsers fall back to TCP)
   --bypass-args <list>     extra options for the engine, separated by spaces
   --bypass-bin <path>      the engine (oryvex-bypass), when it is not beside oryvexcore
@@ -398,6 +408,16 @@ Environment variables:
   ORYVEXCORE_BYPASS_PROFILE            balanced | aggressive | gaming
   ORYVEXCORE_BYPASS_STRATEGY_CACHE     --bypass-strategy-cache
   ORYVEXCORE_BYPASS_DOH_URLS           --bypass-doh-urls
+  ORYVEXCORE_BYPASS_DNS_STRICT         --bypass-dns-strict (1)
+  ORYVEXCORE_BYPASS_DECOY_NAMES        --bypass-decoy-names
+  ORYVEXCORE_BYPASS_BLOCK_IPS          --bypass-block-ips
+  ORYVEXCORE_BYPASS_FAKE_NETS          --bypass-fake-nets
+  ORYVEXCORE_BYPASS_WATCH              --bypass-watch
+  ORYVEXCORE_BYPASS_HTTP_OPEN          --bypass-http-open (1)
+  ORYVEXCORE_BYPASS_UPSTREAM           --bypass-upstream
+  ORYVEXCORE_BYPASS_FALLBACK           --bypass-fallback
+  ORYVEXCORE_BYPASS_ADBLOCK            --bypass-adblock
+  ORYVEXCORE_BYPASS_ALLOW              --bypass-allow
   ORYVEXCORE_BYPASS_ARGS               --bypass-args
   ORYVEXCORE_TOR                       chain for --tor, reverse, or only
   ORYVEXCORE_TOWIX                     1 for --towix (Tor + WebTunnel full-auto mode)
@@ -629,6 +649,16 @@ pub fn parse_args(args: Vec<String>) -> crate::error::Result<Parsed> {
             "--bypass-profile" => set("ORYVEXCORE_BYPASS_PROFILE", next_value!()),
             "--bypass-strategy-cache" => set("ORYVEXCORE_BYPASS_STRATEGY_CACHE", next_value!()),
             "--bypass-doh-urls" => set("ORYVEXCORE_BYPASS_DOH_URLS", next_value!()),
+            "--bypass-dns-strict" => set("ORYVEXCORE_BYPASS_DNS_STRICT", "1"),
+            "--bypass-decoy-names" => set("ORYVEXCORE_BYPASS_DECOY_NAMES", next_value!()),
+            "--bypass-block-ips" => set("ORYVEXCORE_BYPASS_BLOCK_IPS", next_value!()),
+            "--bypass-fake-nets" => set("ORYVEXCORE_BYPASS_FAKE_NETS", next_value!()),
+            "--bypass-watch" => set("ORYVEXCORE_BYPASS_WATCH", next_value!()),
+            "--bypass-http-open" => set("ORYVEXCORE_BYPASS_HTTP_OPEN", "1"),
+            "--bypass-upstream" => set("ORYVEXCORE_BYPASS_UPSTREAM", next_value!()),
+            "--bypass-fallback" => set("ORYVEXCORE_BYPASS_FALLBACK", next_value!()),
+            "--bypass-adblock" => set("ORYVEXCORE_BYPASS_ADBLOCK", next_value!()),
+            "--bypass-allow" => set("ORYVEXCORE_BYPASS_ALLOW", next_value!()),
             "--bypass-args" => set("ORYVEXCORE_BYPASS_ARGS", next_value!()),
             "--mark" => set("ORYVEXCORE_MARK", next_value!()),
             "--stats" => set("ORYVEXCORE_STATS", "1"),

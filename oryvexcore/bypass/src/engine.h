@@ -1,5 +1,5 @@
-#ifndef ORYVEX_ENGINE_H
-#define ORYVEX_ENGINE_H
+#ifndef SHROUDLY_ENGINE_H
+#define SHROUDLY_ENGINE_H
 
 #include "platform.h"
 
@@ -21,14 +21,9 @@ typedef struct {
   /* --drop-quic: datagrams to UDP port 443 (QUIC) are dropped by the relay,
    * so apps use TCP, which the techniques get through (#59). */
   int      drop_quic;
-  /* QUIC handling mode: 0 = keep, 1 = drop (Version Negotiation), 2 = desync
-   * (low-TTL UDP decoy ahead of QUIC Initial, falling back to drop on stall). */
   int      quic_mode;
-  /* Auto-probe profile: PROFILE_BALANCED / PROFILE_AGGRESSIVE / PROFILE_GAMING. */
   bypass_profile profile;
-  /* --strategy-cache <path>: persistent per-network learned strategy cache. */
   char     strategy_cache_path[512];
-  /* --doh-urls <csv>: comma-separated DoH endpoints for multi-DoH racing. */
   char     doh_urls[512];
   /* --raw-local (tests): search for techniques for streams that are not TLS
    * or HTTP on this computer and its network too, which is never done
@@ -55,6 +50,13 @@ typedef struct {
    * be SOCKS5 and give exactly these. */
   char     auth_user[256];
   char     auth_pass[256];
+  /* --gate-auth-file: Advanced mode's UDP gate (udpgate.h) asks for its
+   * associations with these (offering only username/password): their
+   * datagrams go through the user's own server or nowhere, never straight
+   * out, where the gate would take them again. Other clients are taken as
+   * before. Empty: no gate. */
+  char     gate_user[256];
+  char     gate_pass[256];
   /* --upstream-file: the user's own server (a SOCKS5 or HTTP proxy) that
    * every connection to a name goes through; it looks the name up and
    * connects. 0: none, 1: SOCKS5, 2: HTTP CONNECT. User and password are
@@ -110,6 +112,7 @@ int  engine_add_watch(engine_config *cfg, const char *domain);
  * cfg. Each part 1..255 bytes. 0 on success, -1 when the file cannot be read
  * or does not hold that. */
 int  engine_load_auth(engine_config *cfg, const char *path);
+int  engine_load_gate_auth(engine_config *cfg, const char *path);
 
 typedef struct {
   _Atomic uint64_t conns_total;
@@ -178,7 +181,7 @@ __attribute__((format(printf, 1, 2)))
 void engine_printf(const char *fmt, ...);
 
 /* ── the whole run ───────────────────────────────────────────────────────
- * What the oryvex-bypass program does (main.c): read the options, start the
+ * What the shroudly-core program does (main.c): read the options, start the
  * SOCKS port, print the ready line, then obey the commands read from `in`
  * (STATS, PROBE, LEARN, STOP) until STOP or the end of `in`, and print the
  * stopped line. Events go to `out`. Returns the program's exit code.

@@ -1,5 +1,5 @@
 /*
- * oryvex-bypass — cross-platform DPI-evasion engine.
+ * shroudly-core — cross-platform DPI-evasion engine.
  *
  * No kernel driver, no third-party library: it runs a local SOCKS proxy
  * (SOCKS5, and SOCKS4/4a for the clients that only speak those; SOCKS5 UDP
@@ -25,7 +25,7 @@
  * thread of its own process with a pipe each way instead of stdin and stdout;
  * this file is built there with ORYVEX_NO_MAIN.
  *
- * "oryvex-bypass --watchdog ..." is a separate, much smaller job: see
+ * "shroudly-core --watchdog ..." is a separate, much smaller job: see
  * watchdog.h.
  */
 #include "engine.h"
@@ -53,6 +53,7 @@
 #include "supervise.h"
 #include "raw_desync.h"
 #include "rawscope.h"
+#include "udpgate.h"
 #endif
 #include <stdio.h>
 #include <string.h>
@@ -73,11 +74,13 @@ static int g_udp_fake = 1;      /* Advanced mode: decoys for Discord voice UDP *
 static int g_dns_gate = 0;      /* Advanced mode: other programs' DNS from the forwarder on this port */
 static int g_tlsrec   = 0;      /* Advanced mode: split the TLS record of a ClientHello (#48) */
 static int g_keep_driver = 0;   /* Advanced mode, Windows: leave the WinDivert driver loaded at stop */
+static int g_router = 0;        /* Advanced mode, Linux: also the traffic this machine forwards (--router) */
 static int g_fake_repeats = 6;  /* how many decoy datagrams per voice flow */
 static char g_status_file[1024] = "";
 static char g_control_base[1024] = "";  /* Advanced mode: its control files, when not by the status file */
 static int g_from_task = 0;             /* Advanced mode, Windows: started by its task (advtask.h) */
 static char g_auth_file[1024] = "";
+static char g_gate_auth_file[1024] = "";
 static char g_upstream_file[1024] = "";
 static char g_fallback_file[1024] = "";
 static long g_parent_pid = 0;
@@ -110,6 +113,15 @@ static int parse_split_mode(const char *s) {
 static void on_signal(int sig) { (void)sig; engine_stop(); }
 #endif
 
+#if defined(ORYVEX_RAW)
+/* What the Advanced-mode engine did: raw_stats, and udpgate_stats while the
+ * UDP gate is on. Every minute and at stop. */
+static void adv_report(void) {
+  rawscope_stats_print();
+  udpgate_stats_print();
+}
+#endif
+
 /* Every option at its default, as in a process that has just started: a run
  * inside another program (embedded) may follow an earlier one there. */
 static void defaults(void) {
@@ -127,6 +139,7 @@ static void defaults(void) {
   g_control_base[0] = 0;
   g_from_task = 0;
   g_auth_file[0] = 0;
+  g_gate_auth_file[0] = 0;
   g_upstream_file[0] = 0;
   g_fallback_file[0] = 0;
   g_parent_pid = 0;
@@ -148,7 +161,7 @@ static void defaults(void) {
 
 static void usage(void) {
   fprintf(stderr,
-    "oryvex-bypass [options]\n"
+    "shroudly-core [options]\n"
     "  --listen <ip>         listen address (default 127.0.0.1)\n"
     "  --port <n>            SOCKS port, v5/v4/v4a (default 10800)\n"
     "  --strategy <spec>     e.g. \"fake(ttl=4),split(sni)\"\n"
@@ -157,6 +170,8 @@ static void usage(void) {
     "  --dns-strict          only the --doh-port forwarder answers: no plaintext or system fallback\n"
     "  --auth-file <path>    SOCKS5 username/password: the file holds \"user:pass\";\n"
     "                        every client must give them, SOCKS4 is refused\n"
+    "  --gate-auth-file <path> Advanced mode's UDP gate: \"user:pass\" it gives; its\n"
+    "                        datagrams go through --upstream-file's server or nowhere\n"
     "  --decoy-name <host>    a name the network allows, for decoys (repeat, up to 8)\n"
     "  --upstream-file <path> the user's own server, every name through it: the file\n"
     "                        holds socks5://[user:pass@]host:port or http://...\n"
@@ -169,11 +184,6 @@ static void usage(void) {
     "  --ipv6                prefer IPv6 upstream\n"
     "  --ipv4-only           never use IPv6 upstream (no AAAA lookups, no IPv6 connects)\n"
     "  --drop-quic           SOCKS5 UDP: drop datagrams to port 443 (QUIC), so apps use TCP\n"
-    "  --keep-quic           SOCKS5 UDP: let QUIC datagrams pass untouched\n"
-    "  --desync-quic         SOCKS5 UDP: decoy/pad QUIC Initials before forwarding, fallback to drop on stall\n"
-    "  --bypass-profile <p>  auto-probe profile: balanced (default), aggressive, gaming\n"
-    "  --strategy-cache <f>  persist per-network learned domain strategies to file\n"
-    "  --doh-urls <csv>      comma-separated DoH upstream URLs for fastest-race resolution\n"
     "  --adblock <path>      block the names of an ad and tracker list (adblock.h)\n"
     "  --allow <domain>      never block it, nor a name under it (repeatable)\n"
     "  --raw-local           tests: search techniques for non-TLS streams on local addresses too\n"
@@ -187,7 +197,9 @@ static void usage(void) {
     "                        encrypted-DNS forwarder on 127.0.0.1:<port>\n"
     "  --tlsrec <0|1>        Advanced: split the ClientHello's TLS record (#48)\n"
     "  --keep-driver <0|1>   Advanced, Windows: leave the WinDivert driver loaded\n"
-    "                        at stop (another program uses it; default: unload)\n");
+    "                        at stop (another program uses it; default: unload)\n"
+    "  --router              Advanced, Linux: also the traffic this machine forwards\n"
+    "                        (a router or gateway: every device on its network)\n");
 }
 
 /* What became of a list: {"type":"adblock","on":...,"entries":...} with its
@@ -268,6 +280,7 @@ int engine_main(int argc, char **argv, FILE *in, FILE *out, int embedded) {
     else if (!strcmp(argv[i], "--dns-gate") && i+1<argc) g_dns_gate = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--tlsrec") && i+1<argc) g_tlsrec = atoi(argv[++i]) ? 1 : 0;
     else if (!strcmp(argv[i], "--keep-driver") && i+1<argc) g_keep_driver = atoi(argv[++i]) ? 1 : 0;
+    else if (!strcmp(argv[i], "--router")) g_router = 1;
 #if defined(ORYVEX_RAW)
     else if (!strcmp(argv[i], "--drop-rst") && i+1<argc) g_drop_rst = atoi(argv[++i]) ? 1 : 0;
     else if (!strcmp(argv[i], "--autottl") && i+1<argc) g_autottl = atoi(argv[++i]) ? 1 : 0;
@@ -283,6 +296,7 @@ int engine_main(int argc, char **argv, FILE *in, FILE *out, int embedded) {
     else if (!strcmp(argv[i], "--adblock") && i+1<argc) strncpy(g_adblock_file, argv[++i], sizeof(g_adblock_file)-1);
     else if (!strcmp(argv[i], "--allow") && i+1<argc) adblock_allow(argv[++i]);   /* a bad one is left out */
     else if (!strcmp(argv[i], "--auth-file") && i+1<argc) strncpy(g_auth_file, argv[++i], sizeof(g_auth_file)-1);
+    else if (!strcmp(argv[i], "--gate-auth-file") && i+1<argc) strncpy(g_gate_auth_file, argv[++i], sizeof(g_gate_auth_file)-1);
     else if (!strcmp(argv[i], "--http-open")) g_cfg.http_open = 1;
     else if (!strcmp(argv[i], "--upstream-file") && i+1<argc) strncpy(g_upstream_file, argv[++i], sizeof(g_upstream_file)-1);
     else if (!strcmp(argv[i], "--fallback-file") && i+1<argc) strncpy(g_fallback_file, argv[++i], sizeof(g_fallback_file)-1);
@@ -306,6 +320,11 @@ int engine_main(int argc, char **argv, FILE *in, FILE *out, int embedded) {
    * rather than leave the port open. */
   if (g_auth_file[0] && engine_load_auth(&g_cfg, g_auth_file) != 0) {
     engine_printf("{\"type\":\"error\",\"msg\":\"auth file unusable\"}\n");
+    plat_cleanup();
+    return 2;
+  }
+  if (g_gate_auth_file[0] && engine_load_gate_auth(&g_cfg, g_gate_auth_file) != 0) {
+    engine_printf("{\"type\":\"error\",\"msg\":\"gate auth file unusable\"}\n");
     plat_cleanup();
     return 2;
   }
@@ -350,21 +369,25 @@ int engine_main(int argc, char **argv, FILE *in, FILE *out, int embedded) {
     rc.tlsrec = g_tlsrec;
     rc.keep_driver = g_keep_driver;
     rc.fake_repeats = g_fake_repeats;
+    rc.router = g_router;
     /* What the engine did, as a raw_stats line: every minute and at stop. */
     rawscope_counters_reset();
-    sup_set_report(rawscope_stats_print, 60000);
+    sup_set_report(adv_report, 60000);
     /* Servers the app saw cut after their handshake: escalated (rawscope.h). */
     sup_set_escalate(rawscope_escalate_lines);
     /* Standby: let go of the packet hook and take it again, no new prompt. */
   #if defined(__linux__)
     sup_set_standby(raw_linux_pause, raw_linux_resume);
+    /* Other programs' datagrams through the user's own server (udpgate.h). */
+    sup_set_udpgate(raw_linux_udpgate);
   #elif defined(_WIN32)
     sup_set_standby(raw_windows_pause, raw_windows_resume);
+    sup_set_udpgate(raw_windows_udpgate);
   #endif
   #if defined(__linux__)
     sup_start(g_status_file, g_parent_pid, raw_linux_teardown);
   #elif defined(_WIN32)
-    /* A stop request (or Oryvex gone) ends the process from the watchdog:
+    /* A stop request (or Shroudly gone) ends the process from the watchdog:
      * the handle is closed and the driver unloaded there too (#56). */
     sup_start(g_status_file, g_parent_pid, raw_windows_stop);
   #else
@@ -382,7 +405,8 @@ int engine_main(int argc, char **argv, FILE *in, FILE *out, int embedded) {
     printf("{\"type\":\"error\",\"msg\":\"advanced mode not built on this platform\"}\n");
     fflush(stdout);
   #endif
-    if (rr == 0) rawscope_stats_print(); /* the loop ended without a stop request */
+    if (rr == 0) adv_report(); /* the loop ended without a stop request */
+    sup_remove_control();
     plat_cleanup();
     printf("{\"type\":\"stopped\"}\n"); fflush(stdout);
     return rr;
@@ -497,7 +521,7 @@ int engine_main(int argc, char **argv, FILE *in, FILE *out, int embedded) {
 }
 
 #ifndef ORYVEX_NO_MAIN
-/* "oryvex-bypass --broadcast-env": tell Explorer and every running program
+/* "shroudly-core --broadcast-env": tell Explorer and every running program
  * that the environment changed (WM_SETTINGCHANGE "Environment"). Explorer
  * then builds its own again from the registry, so a program started from the
  * Start menu, the taskbar or Win+R gets what the app wrote there (HTTPS_PROXY

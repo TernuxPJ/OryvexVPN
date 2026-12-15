@@ -97,7 +97,7 @@ static int test_strategy(const char *host, const strategy *st, int use_doh) {
 
 /* Is this name censored at the DNS layer? The OS resolver (system DNS) is asked
  * directly; if it answers with a known block-page / bogon address, the name is
- * DNS-blocked here. Oryvex's own resolver (DoH forwarder) sidesteps this, so
+ * DNS-blocked here. Shroudly's own resolver (DoH forwarder) sidesteps this, so
  * the site can still work while DNS is blocked. */
 static int dns_is_censored(const char *host) {
   struct addrinfo hints, *res = NULL;

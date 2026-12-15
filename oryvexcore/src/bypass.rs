@@ -80,6 +80,26 @@ pub struct Options {
     pub strategy_cache: Option<String>,
     /// Optional custom DoH upstream URLs for multi-DoH fastest-race resolution.
     pub doh_urls: Vec<String>,
+    /// Strict encrypted DNS: only the DoH forwarder answers (no plaintext/system fallback).
+    pub dns_strict: bool,
+    /// Allowed decoy hostnames passed via repeatable `--decoy-name` (up to 8).
+    pub decoy_names: Vec<String>,
+    /// ISP block-page IPs to refuse via repeatable `--block-ip`.
+    pub block_ips: Vec<String>,
+    /// Stand-in CIDR ranges to fail fast via `--fake-net`.
+    pub fake_nets: Vec<String>,
+    /// Domains to watch for voice/call starts via repeatable `--watch`.
+    pub watch_domains: Vec<String>,
+    /// Allow HTTP CONNECT / plain HTTP proxy requests on non-loopback binds (`--http-open`).
+    pub http_open: bool,
+    /// Optional upstream SOCKS5/HTTP proxy URI written to a private `--upstream-file`.
+    pub upstream_proxy: Option<String>,
+    /// Optional fallback SOCKS5/HTTP proxy URI written to a private `--fallback-file`.
+    pub fallback_proxy: Option<String>,
+    /// Optional ad/tracker blocklist path passed via `--adblock`.
+    pub adblock_path: Option<String>,
+    /// Allowlist domains exempt from adblock passed via repeatable `--allow`.
+    pub allow_domains: Vec<String>,
     /// v4 | v6 | both
     pub ip: String,
     /// Anything else, passed to the engine as it is.
@@ -96,6 +116,16 @@ impl Default for Options {
             profile: "balanced".to_string(),
             strategy_cache: None,
             doh_urls: Vec::new(),
+            dns_strict: false,
+            decoy_names: Vec::new(),
+            block_ips: Vec::new(),
+            fake_nets: Vec::new(),
+            watch_domains: Vec::new(),
+            http_open: false,
+            upstream_proxy: None,
+            fallback_proxy: None,
+            adblock_path: None,
+            allow_domains: Vec::new(),
             ip: "v4".to_string(),
             extra: Vec::new(),
         }
@@ -133,6 +163,30 @@ impl Options {
                 .map(|u| u.trim().to_string())
                 .filter(|u| u.starts_with("https://"))
                 .collect();
+        }
+        if let Some(v) = env_value("ORYVEXCORE_BYPASS_DNS_STRICT") {
+            o.dns_strict = is_on(&v);
+        }
+        if let Some(v) = env_value("ORYVEXCORE_BYPASS_DECOY_NAMES") {
+            o.decoy_names = v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).take(8).collect();
+        }
+        if let Some(v) = env_value("ORYVEXCORE_BYPASS_BLOCK_IPS") {
+            o.block_ips = v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        }
+        if let Some(v) = env_value("ORYVEXCORE_BYPASS_FAKE_NETS") {
+            o.fake_nets = v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        }
+        if let Some(v) = env_value("ORYVEXCORE_BYPASS_WATCH") {
+            o.watch_domains = v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        }
+        if let Some(v) = env_value("ORYVEXCORE_BYPASS_HTTP_OPEN") {
+            o.http_open = is_on(&v);
+        }
+        o.upstream_proxy = env_value("ORYVEXCORE_BYPASS_UPSTREAM");
+        o.fallback_proxy = env_value("ORYVEXCORE_BYPASS_FALLBACK");
+        o.adblock_path = env_value("ORYVEXCORE_BYPASS_ADBLOCK");
+        if let Some(v) = env_value("ORYVEXCORE_BYPASS_ALLOW") {
+            o.allow_domains = v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
         }
         if let Some(v) = env_value("ORYVEXCORE_IP") {
             o.ip = v.to_ascii_lowercase();
@@ -179,6 +233,38 @@ impl Options {
         if !self.doh_urls.is_empty() {
             args.push("--doh-urls".to_string());
             args.push(self.doh_urls.join(","));
+        }
+        if self.dns_strict {
+            args.push("--dns-strict".to_string());
+        }
+        for name in self.decoy_names.iter().take(8) {
+            args.push("--decoy-name".to_string());
+            args.push(name.clone());
+        }
+        for ip in &self.block_ips {
+            args.push("--block-ip".to_string());
+            args.push(ip.clone());
+        }
+        for cidr in &self.fake_nets {
+            args.push("--fake-net".to_string());
+            args.push(cidr.clone());
+        }
+        for dom in &self.watch_domains {
+            args.push("--watch".to_string());
+            args.push(dom.clone());
+        }
+        if self.http_open {
+            args.push("--http-open".to_string());
+        }
+        if let Some(ref ab) = self.adblock_path {
+            if !ab.trim().is_empty() {
+                args.push("--adblock".to_string());
+                args.push(ab.clone());
+            }
+        }
+        for dom in &self.allow_domains {
+            args.push("--allow".to_string());
+            args.push(dom.clone());
         }
         match self.ip.as_str() {
             "v6" => args.push("--ipv6".to_string()),
@@ -500,7 +586,44 @@ pub async fn run(listen: SocketAddr) -> Result<()> {
         None
     };
 
+    struct TempSecretFile(PathBuf);
+    impl Drop for TempSecretFile {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    let write_secret_file = |tag: &str, value: &str| -> std::io::Result<TempSecretFile> {
+        let fname = format!("oryvex_bypass_{tag}_{}.tmp", std::process::id());
+        let path = std::env::temp_dir().join(fname);
+        std::fs::write(&path, format!("{}\n", value.trim()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        }
+        Ok(TempSecretFile(path))
+    };
+
+    let mut _secret_files: Vec<TempSecretFile> = Vec::new();
     let mut engine_args = options.engine_args(listen);
+    if let Some(ref up_uri) = options.upstream_proxy {
+        if !up_uri.trim().is_empty() {
+            if let Ok(tf) = write_secret_file("upstream", up_uri) {
+                engine_args.push("--upstream-file".to_string());
+                engine_args.push(tf.0.to_string_lossy().to_string());
+                _secret_files.push(tf);
+            }
+        }
+    }
+    if let Some(ref fb_uri) = options.fallback_proxy {
+        if !fb_uri.trim().is_empty() {
+            if let Ok(tf) = write_secret_file("fallback", fb_uri) {
+                engine_args.push("--fallback-file".to_string());
+                engine_args.push(tf.0.to_string_lossy().to_string());
+                _secret_files.push(tf);
+            }
+        }
+    }
     if let Some(ref fwd) = doh_fwd {
         engine_args.push("--doh-ip".to_string());
         engine_args.push("127.0.0.1".to_string());
@@ -768,6 +891,7 @@ mod tests {
             doh_urls: Vec::new(),
             ip: "both".into(),
             extra: vec!["--decoy-name".into(), "example.org".into()],
+            ..Options::default()
         };
         let args = o.engine_args(listen());
         assert!(args.contains(&"--strategy".to_string()));
@@ -825,5 +949,32 @@ mod tests {
         assert!(args.contains(&"--strategy-cache".to_string()));
         assert!(args.contains(&"/tmp/bypass_cache.tsv".to_string()));
         assert!(args.contains(&"--doh-urls".to_string()));
+    }
+
+    #[test]
+    fn shroudly_core_options_emit_expected_engine_flags() {
+        let o = Options {
+            dns_strict: true,
+            decoy_names: vec!["www.google.com".into(), "www.cloudflare.com".into()],
+            block_ips: vec!["10.10.34.34".into()],
+            fake_nets: vec!["198.18.0.0/15".into()],
+            watch_domains: vec!["discord.media".into()],
+            http_open: true,
+            allow_domains: vec!["example.com".into()],
+            ..Options::default()
+        };
+        let args = o.engine_args(listen());
+        assert!(args.contains(&"--dns-strict".to_string()));
+        assert!(args.contains(&"--decoy-name".to_string()));
+        assert!(args.contains(&"www.google.com".to_string()));
+        assert!(args.contains(&"--block-ip".to_string()));
+        assert!(args.contains(&"10.10.34.34".to_string()));
+        assert!(args.contains(&"--fake-net".to_string()));
+        assert!(args.contains(&"198.18.0.0/15".to_string()));
+        assert!(args.contains(&"--watch".to_string()));
+        assert!(args.contains(&"discord.media".to_string()));
+        assert!(args.contains(&"--http-open".to_string()));
+        assert!(args.contains(&"--allow".to_string()));
+        assert!(args.contains(&"example.com".to_string()));
     }
 }

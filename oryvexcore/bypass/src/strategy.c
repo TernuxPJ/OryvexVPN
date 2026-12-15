@@ -31,9 +31,9 @@ int strategy_parse(const char *spec, strategy *out) {
   out->fake_ttl = 4;
   out->fake_auto_ttl = 0;
   out->fake_auto_delta = 2;
+  out->tls_pad_len = 0;
   out->fmode = FAKE_TTL;
   out->split_pos = 2;
-  out->tls_pad_len = 0;
   strncpy(out->name, "custom", sizeof(out->name) - 1);
   if (!spec || !*spec) return -1;
   /* "none": every connection relayed as it is, encrypted DNS only (the
@@ -48,16 +48,9 @@ int strategy_parse(const char *spec, strategy *out) {
   strncpy(tmp, spec, sizeof(tmp) - 1);
   tmp[sizeof(tmp) - 1] = 0;
 
-  char *cursor = tmp;
-  while (cursor && *cursor && out->n_ops < MAX_OPS) {
-    char *tok = cursor;
-    int depth = 0;
-    while (*cursor) {
-      if (*cursor == '(') depth++;
-      else if (*cursor == ')' && depth > 0) depth--;
-      else if (*cursor == ',' && depth == 0) { *cursor++ = '\0'; break; }
-      cursor++;
-    }
+  char *save = NULL;
+  for (char *tok = strtok_r(tmp, ",", &save); tok && out->n_ops < MAX_OPS;
+       tok = strtok_r(NULL, ",", &save)) {
     while (isspace((unsigned char)*tok)) tok++;
     char args[128] = {0};
     char *lp = strchr(tok, '(');
@@ -84,20 +77,16 @@ int strategy_parse(const char *spec, strategy *out) {
     if (op.kind == OP_FAKE) {
       char *t = strstr(args, "ttl=");
       if (t) {
-        const char *tv = t + 4;
-        if (strncmp(tv, "auto", 4) == 0) {
+        if (strncmp(t + 4, "auto", 4) == 0) {
           out->fake_auto_ttl = 1;
           out->fake_auto_delta = 2;
-          out->fake_ttl = 3; /* safe fallback base */
-          if (tv[4] == '-') {
-            int d = atoi(tv + 5);
-            if (d < 1) d = 1;
-            if (d > 16) d = 16;
-            out->fake_auto_delta = d;
+          if (t[8] == '-') {
+            int d = atoi(t + 9);
+            if (d >= 1 && d <= 10) out->fake_auto_delta = d;
           }
         } else {
           out->fake_auto_ttl = 0;
-          out->fake_ttl = atoi(tv);
+          out->fake_ttl = atoi(t + 4);
         }
       }
       if (strstr(args, "badsum")) out->fmode = FAKE_BADSUM;
@@ -150,6 +139,10 @@ int strategy_parse(const char *spec, strategy *out) {
       if (op.ref == POS_ABS && args[0]) op.offset = atoi(args);
     } else if (op.kind == OP_SPLIT || op.kind == OP_DISORDER) {
       op.ref = parse_ref(args, &op.offset);
+      /* A bare number is the position itself. It used to be stored in a field
+       * nothing read, so split(2) and split(76) both silently became split(1)
+       * — which made two presets duplicates of a third and quietly ignored any
+       * offset a user copied from another tool. */
       if (op.ref == POS_ABS && args[0]) op.offset = atoi(args);
     }
     out->ops[out->n_ops++] = op;
@@ -158,13 +151,67 @@ int strategy_parse(const char *spec, strategy *out) {
 }
 
 /* Presets ordered most-universal first. These mirror the techniques that work
- * against real-world DPI (split at SNI, disorder, fakes at low TTL, TLS padding). */
+ * against real-world DPI (split at SNI, disorder, fakes at low TTL). */
 static strategy PRESETS[STRATEGY_MAX_PRESETS];
 static int N_PRESETS = 0;
+
 static bypass_profile g_profile = PROFILE_BALANCED;
 static int PROFILE_ORDER[3][STRATEGY_MAX_PRESETS];
 static int PROFILE_COUNT[3];
 static int PROFILE_READY = 0;
+
+static int find_preset_by_name(const char *name) {
+  for (int i = 0; i < N_PRESETS; i++)
+    if (strcmp(PRESETS[i].name, name) == 0) return i;
+  return -1;
+}
+
+static void build_profile_order(int prof, const char *const *top, int include_extras) {
+  int used[STRATEGY_MAX_PRESETS];
+  memset(used, 0, sizeof(used));
+  int k = 0;
+  if (top) {
+    for (int i = 0; top[i]; i++) {
+      int idx = find_preset_by_name(top[i]);
+      if (idx >= 0 && !used[idx] && k < STRATEGY_MAX_PRESETS) {
+        used[idx] = 1;
+        PROFILE_ORDER[prof][k++] = idx;
+      }
+    }
+  }
+  for (int i = 0; i < N_PRESETS && k < STRATEGY_MAX_PRESETS; i++) {
+    if (used[i]) continue;
+    if (!include_extras && (strcmp(PRESETS[i].name, "tlspad-tlsrec-midsld") == 0 ||
+                            strcmp(PRESETS[i].name, "chop-micro") == 0)) {
+      continue;
+    }
+    used[i] = 1;
+    PROFILE_ORDER[prof][k++] = i;
+  }
+  PROFILE_COUNT[prof] = k;
+}
+
+void strategy_set_profile(bypass_profile p) {
+  if (p != PROFILE_BALANCED && p != PROFILE_AGGRESSIVE && p != PROFILE_GAMING) p = PROFILE_BALANCED;
+  g_profile = p;
+}
+bypass_profile strategy_get_profile(void) { return g_profile; }
+const char *strategy_profile_name(bypass_profile p) {
+  switch (p) {
+    case PROFILE_AGGRESSIVE: return "aggressive";
+    case PROFILE_GAMING:     return "gaming";
+    case PROFILE_BALANCED:
+    default:                 return "balanced";
+  }
+}
+int strategy_parse_profile(const char *s, bypass_profile *out) {
+  if (!s || !out) return -1;
+  if (strcmp(s, "balanced") == 0)   { *out = PROFILE_BALANCED;   return 0; }
+  if (strcmp(s, "aggressive") == 0) { *out = PROFILE_AGGRESSIVE; return 0; }
+  if (strcmp(s, "gaming") == 0)     { *out = PROFILE_GAMING;     return 0; }
+  return -1;
+}
+
 
 static void add(const char *name, const char *spec) {
   if (N_PRESETS >= (int)(sizeof(PRESETS) / sizeof(PRESETS[0]))) return;
@@ -173,47 +220,45 @@ static void add(const char *name, const char *spec) {
   N_PRESETS++;
 }
 
-static int find_preset_idx(const char *name) {
-  for (int i = 0; i < N_PRESETS; i++) {
-    if (strcmp(PRESETS[i].name, name) == 0) return i;
-  }
-  return -1;
-}
-
-static void build_profile_order(int prof, const char *const *priority_names, int include_chop) {
-  int used[STRATEGY_MAX_PRESETS];
-  memset(used, 0, sizeof(used));
-  int k = 0;
-  if (priority_names) {
-    for (int i = 0; priority_names[i]; i++) {
-      int idx = find_preset_idx(priority_names[i]);
-      if (idx >= 0 && !used[idx] && k < N_PRESETS) {
-        PROFILE_ORDER[prof][k++] = idx;
-        used[idx] = 1;
-      }
-    }
-  }
-  for (int i = 0; i < N_PRESETS && k < N_PRESETS; i++) {
-    if (used[i]) continue;
-    if (!include_chop) {
-      int has_chop = 0;
-      for (int op = 0; op < PRESETS[i].n_ops; op++) {
-        if (PRESETS[i].ops[op].kind == OP_CHOP) { has_chop = 1; break; }
-      }
-      if (has_chop) continue;
-    }
-    PROFILE_ORDER[prof][k++] = i;
-  }
-  PROFILE_COUNT[prof] = k;
-}
-
 static void ensure_presets(void) {
   if (N_PRESETS) return;
+  /* Ordered by how much of the world each one opens, cheapest first. The engine
+   * walks this list when a connection is refused, so the entries that work
+   * nearly everywhere come before the ones that only help a few networks.
+   *
+   * What each technique is for:
+   *   tlsrec   — the handshake is re-framed as two TLS records (legal: RFC 8446
+   *              §5.1). Beats filters that reassemble TCP, which plain splitting
+   *              cannot, and costs nothing because it needs no timing or TTL.
+   *   split    — the ClientHello leaves as several TCP segments.
+   *   disorder — the halves genuinely arrive out of order (see desync.c).
+   *   oob      — one byte goes as TCP urgent data; the server drops it from the
+   *              stream, a filter that ignores the urgent pointer does not.
+   *
+   * The combined entries are the ones Turkish users have converged on across
+   * several independent projects (split + disorder + tlsrec together), which
+   * matches what we measured: a filter that reassembles TCP defeats split on
+   * its own but not tlsrec, while some networks need the record split placed
+   * slightly inside the name rather than at its start.
+   *
+   * First, the record cut in the middle of the name: it does what the cut at
+   * the name's start does against a filter that parses the handshake (no
+   * record holds the whole name), and also beats one that only looks for the
+   * blocked domain's bytes anywhere in a packet, which every cut near the
+   * start leaves whole ("www." | "blocked.example"). Behind such a filter
+   * that drops silently, it came sixth and the first connection's 15 s ran
+   * out before it (tests/lab/censor-lab.sh). */
   add("tlsrec-sni-mid",       "tlsrec(sni_mid)");
   add("tlsrec-sni",           "tlsrec(sni+1)");
   add("split-tlsrec",         "split(1),tlsrec(sni+1)");
   add("split-disorder-tlsrec","split(1),disorder(sni+3),tlsrec(sni+1)");
   add("disorder-tlsrec",      "disorder(sni+1),tlsrec(sni+1)");
+  /* The record cut one byte before the name ends, so no record carries its
+   * last label whole (ByeByeDPI's "-r-1+se"): what opens YouTube's video
+   * servers in Iran, where every cut at or near the start of the name is
+   * dropped (issue #37). Last of the record cuts: a site's first name that
+   * gets nowhere with the five before it leaves its next name to start
+   * here (see ladder_start). */
   add("tlsrec-sni-end",       "tlsrec(sni_end-1)");
   add("split-sni",            "split(sni)");
   add("disorder-sni",         "disorder(sni)");
@@ -225,74 +270,82 @@ static void ensure_presets(void) {
   add("split2",               "split(2)");
   add("disorder2",            "disorder(2)");
   add("split-sni-end",        "split(sni_end)");
+  /* Several cuts at once (what zapret calls multisplit / multidisorder, the
+   * basis of the strategies Turkish users run against Türk Telekom and
+   * Turkcell): the start of the record, inside the name, and its end all
+   * become separate segments, so a filter never sees the name whole however
+   * it reassembles. Costs nothing extra over a single split. */
   add("multisplit",           "split(1),split(sni_mid),split(sni_end)");
   add("multidisorder",        "disorder(1),disorder(sni_mid),disorder(sni_end)");
   add("multisplit-tlsrec",    "split(1),split(sni_mid),tlsrec(sni+1)");
-  add("fake-decoy",           "fake(md5,ttl=auto-2)");
+  /* A decoy first segment, where the platform can guarantee the server never
+   * sees it (Linux, via a TCP signature key). It comes last because it is the
+   * least portable, and there is only one of it: variants that differ only in
+   * a TTL guess were removed, because a guess that lands short delivers the
+   * forged request to the origin and poisons that site for the session. */
+  add("fake-decoy",           "fake(md5,ttl=6)");
+  /* Added in 2.6.83, at the end so nothing above moves (a ladder's order is
+   * what makes a network's early winner early; what the apps keep is by
+   * name, so the place itself is free).
+   *
+   * ByeByeDPI's default (-o1 -r-5+se): the record cut five bytes before the
+   * name's end, and one urgent byte right after the first, which a filter
+   * that ignores the urgent pointer takes into the record header it reads.
+   * The one Türk Telekom's users run, and the split(1) variant of it from
+   * the same community's lists. With what opens sites on this network tried
+   * first for new names (engine.c, net_best), a late place costs a network
+   * where only these work two sites, not every site. */
   add("oob-tlsrec-end",       "oob(1),tlsrec(sni_end-5)");
   add("split-tlsrec-end",     "split(1),tlsrec(sni_end-5)");
+  /* The record cut in the middle of the name's own label: what sni_mid is
+   * for a short name, for a long CDN name (rr3---sn-x.googlevideo.com),
+   * where sni_mid falls in the subdomain. */
   add("tlsrec-midsld",        "tlsrec(midsld)");
+  /* Plain HTTP only (left out of every other ladder, so a TLS site's list,
+   * and the time it takes to reach the last way out, stay as they were):
+   * the Host header written the ways the RFC allows that a byte-for-byte
+   * match misses (tpws), and a cut in the name. Only the rewrites every
+   * server tried took: a tab after "Host:" got 400 from example.com, and an
+   * empty line before the request 400 from captive.apple.com (2026-11-18),
+   * and a 400 is an answer the ladder would have learned; those two stay for
+   * a strategy written by hand.
+   *
+   * The other newer TLS techniques (several records, random-size segments)
+   * are not in this list: each one added here is one more a site nothing
+   * opens walks before the last way out. They are a fixed choice in
+   * Settings, applied to every site from the first packet, and remote
+   * settings can give them to a network that needs them. */
   add("http-tricks",          "http(hostcase+domcase+nospace),split(sni_mid)");
-  /* New high-evasion presets for Aggressive & Gaming profiles. */
   add("tlspad-tlsrec-midsld", "tlspad(256),tlsrec(midsld),split(midsld)");
   add("chop-micro",           "tlspad(128),chop(16-48:1-4)");
-  add("split-midsld",         "split(midsld)");
-
   static const char *const AGGRESSIVE_TOP[] = {
-    "tlsrec-midsld",
-    "tlspad-tlsrec-midsld",
-    "chop-micro",
-    "disorder-sni",
-    "split-disorder-tlsrec",
-    "multisplit-tlsrec",
-    "fake-decoy",
-    NULL
+    "tlspad-tlsrec-midsld", "chop-micro", "tlsrec-sni-mid", "tlsrec-midsld", "tlsrec-disorder", NULL
   };
   static const char *const GAMING_TOP[] = {
-    "split-midsld",
-    "split-sni-mid",
-    "tlsrec-midsld",
-    "tlsrec-sni-mid",
-    "split-sni",
-    NULL
+    "split-midsld", "split-sni", "tlsrec-sni-mid", "disorder-sni", NULL
   };
-
   build_profile_order(PROFILE_BALANCED, NULL, 0);
   build_profile_order(PROFILE_AGGRESSIVE, AGGRESSIVE_TOP, 1);
   build_profile_order(PROFILE_GAMING, GAMING_TOP, 0);
   PROFILE_READY = 1;
 }
 
-void strategy_set_profile(bypass_profile p) {
-  if (p != PROFILE_BALANCED && p != PROFILE_AGGRESSIVE && p != PROFILE_GAMING) {
-    p = PROFILE_BALANCED;
-  }
-  g_profile = p;
-}
-
-bypass_profile strategy_get_profile(void) {
-  return g_profile;
-}
-
-const char *strategy_profile_name(bypass_profile p) {
-  switch (p) {
-    case PROFILE_AGGRESSIVE: return "aggressive";
-    case PROFILE_GAMING:     return "gaming";
-    case PROFILE_BALANCED:
-    default:                 return "balanced";
-  }
-}
-
-int strategy_parse_profile(const char *s, bypass_profile *out) {
-  if (!s || !out) return -1;
-  if (strcmp(s, "balanced") == 0)   { *out = PROFILE_BALANCED;   return 0; }
-  if (strcmp(s, "aggressive") == 0) { *out = PROFILE_AGGRESSIVE; return 0; }
-  if (strcmp(s, "gaming") == 0)     { *out = PROFILE_GAMING;     return 0; }
-  return -1;
-}
-
 int strategy_preset_count(void) { ensure_presets(); return PROFILE_READY ? PROFILE_COUNT[(int)g_profile] : N_PRESETS; }
 
+/* The techniques for streams that are not TLS or HTTP (see strategy.h).
+ * Filters that recognise such a protocol do it from its first bytes: an
+ * MTProto connection, for one, is recognisable from the 64 bytes it opens
+ * with, and an "everything that looks random" rule from the first segment's
+ * contents. So the cuts go there: one byte in (the first segment then holds
+ * nothing to recognise), several cuts across the first 64 bytes, the head
+ * arriving after the rest, and a decoy where the platform can guarantee the
+ * server never sees it. Cheapest first.
+ *
+ * No urgent byte (oob): a real server, Telegram's, takes it into the stream
+ * (tests/net/telegram-real.test.js saw the connection closed), so it would
+ * corrupt the very protocol it is meant to carry. A TLS server at least
+ * answers a corrupted handshake with an alert, which the TLS ladder catches;
+ * an unknown protocol gives no such word. */
 static strategy RAW[STRATEGY_MAX_RAW];
 static int N_RAW = 0;
 
@@ -309,7 +362,7 @@ static void ensure_raw(void) {
   add_raw("raw-disorder1",   "disorder(1)");
   add_raw("raw-multisplit",  "split(1),split(8),split(32),split(56)");
   add_raw("raw-disorder32",  "disorder(32)");
-  add_raw("raw-fake",        "fake(md5,ttl=auto-2)");
+  add_raw("raw-fake",        "fake(md5,ttl=6)");
 }
 
 int strategy_raw_count(void) { ensure_raw(); return N_RAW; }

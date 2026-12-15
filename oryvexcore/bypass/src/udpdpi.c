@@ -55,8 +55,6 @@ int quic_build_decoy_initial(const uint8_t *p, int len, uint8_t *out, int cap) {
   if (target > cap) target = cap;
   if (target < hdr + 16) return 0;
   memcpy(out, p, (size_t)hdr);
-  /* Fill body with deterministic non-SNI padding bytes so a stateful DPI
-   * inspecting the first Initial sees an unparseable decoy that dies at low TTL. */
   uint32_t x = 0x517cc1b7u ^ (uint32_t)len;
   for (int i = hdr; i < target; i++) {
     x ^= x << 13; x ^= x >> 17; x ^= x << 5;

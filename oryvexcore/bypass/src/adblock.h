@@ -1,5 +1,5 @@
-#ifndef ORYVEX_ADBLOCK_H
-#define ORYVEX_ADBLOCK_H
+#ifndef SHROUDLY_ADBLOCK_H
+#define SHROUDLY_ADBLOCK_H
 
 /*
  * adblock — names not to reach: ads and trackers, when the user turns it on.
@@ -8,7 +8,7 @@
  * connection or a lookup asks for, never anything inside the traffic. A name
  * on the list is blocked with every name under it (doubleclick.net takes
  * ad.doubleclick.net with it), unless the user allowed it or a name above it,
- * or it is one of Oryvex's own (adb_kept: its encrypted DNS, updates, the
+ * or it is one of Shroudly's own (adb_kept: its encrypted DNS, updates, the
  * live count, Discord, Roblox and the captchas they use).
  *
  * A list is text, one entry per line, in any of the usual forms:
@@ -80,7 +80,7 @@ int adb_listed(const adb_list *l, const char *name);
  * empty label; at most 253 characters). */
 int adb_norm(const char *name, char *out, size_t cap);
 
-/* One of Oryvex's own names, or under one: never blocked. */
+/* One of Shroudly's own names, or under one: never blocked. */
 int adb_kept(const char *name);
 
 /* The answer to a blocked lookup: q is a standard query whose question ends

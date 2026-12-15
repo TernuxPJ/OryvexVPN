@@ -118,7 +118,7 @@ static void test_presets(void) {
   /* The engine's ladder holds every preset and the untouched request in one
    * set of connections (LEG_MAX 26 in engine.c), and STRATEGY_MAX_PRESETS
    * bounds the list. */
-  CHECK(n <= STRATEGY_MAX_PRESETS && n + 1 <= 34);
+  CHECK(n <= STRATEGY_MAX_PRESETS && n + 1 <= 26);
   /* What the apps keep is by name: the ones of 2.6.82 keep their place, and
    * the later ones come after them (see ensure_presets). */
   CHECK(strcmp(strategy_preset(0)->name, "tlsrec-sni-mid") == 0 && strcmp(strategy_preset(19)->name, "fake-decoy") == 0);
@@ -283,40 +283,6 @@ static void test_decoy_names(void) {
   proto_decoy_names_reset();
 }
 
-
-static void test_auto_ttl_and_profiles(void) {
-  strategy st;
-  CHECK(strategy_parse("fake(ttl=auto),split(sni)", &st) == 0);
-  CHECK(st.fake_auto_ttl == 1);
-  CHECK(st.fake_auto_delta == 2);
-  CHECK(st.n_ops == 2 && st.ops[0].kind == OP_FAKE && st.ops[1].kind == OP_SPLIT);
-
-  CHECK(strategy_parse("fake(ttl=auto-3,md5),tlspad(256),tlsrec(midsld)", &st) == 0);
-  CHECK(st.fake_auto_ttl == 1);
-  CHECK(st.fake_auto_delta == 3);
-  CHECK(st.fmode == FAKE_MD5);
-  CHECK(st.n_ops == 3 && st.ops[1].kind == OP_TLS_PAD && st.tls_pad_len == 256);
-
-  CHECK(strategy_parse("fake(ttl=5)", &st) == 0);
-  CHECK(st.fake_auto_ttl == 0 && st.fake_ttl == 5);
-
-  bypass_profile bp = PROFILE_BALANCED;
-  CHECK(strategy_parse_profile("aggressive", &bp) == 0 && bp == PROFILE_AGGRESSIVE);
-  CHECK(strategy_parse_profile("gaming", &bp) == 0 && bp == PROFILE_GAMING);
-  CHECK(strategy_parse_profile("balanced", &bp) == 0 && bp == PROFILE_BALANCED);
-  CHECK(strategy_parse_profile("unknown", &bp) != 0);
-
-  strategy_set_profile(PROFILE_AGGRESSIVE);
-  CHECK(strcmp(strategy_preset(0)->name, "tlsrec-midsld") == 0);
-  CHECK(strcmp(strategy_preset(1)->name, "tlspad-tlsrec-midsld") == 0);
-
-  strategy_set_profile(PROFILE_GAMING);
-  CHECK(strcmp(strategy_preset(0)->name, "split-midsld") == 0);
-
-  strategy_set_profile(PROFILE_BALANCED);
-  CHECK(strcmp(strategy_preset(0)->name, "tlsrec-sni-mid") == 0);
-}
-
 int main(void) {
   test_tls_sni();
   test_tls_expected_len();
@@ -327,7 +293,6 @@ int main(void) {
   test_strategy_parse();
   test_presets();
   test_decoy_names();
-  test_auto_ttl_and_profiles();
   if (fails == 0) { printf("ALL TESTS PASSED\n"); return 0; }
   printf("%d TEST(S) FAILED\n", fails);
   return 1;

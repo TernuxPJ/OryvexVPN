@@ -12,7 +12,7 @@ static int fails = 0;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 
 #define ID "0123456789abcdef0123456789abcdef"
-#define HEAD "oryvex-advanced 1\nid " ID "\n"
+#define HEAD "shroudly-advanced 1\nid " ID "\n"
 
 static char buf[ADVTASK_REQ_MAX + 64];
 static char *argv[ADVTASK_MAX_ARGS];
@@ -44,32 +44,32 @@ static void test_accepts(void) {
   CHECK(n == 29 && !strcmp(argv[3], "--parent-pid") && !strcmp(argv[4], "4242"));
   CHECK(n == 29 && !strcmp(argv[27], "--decoy-name") && !strcmp(argv[28], "e-devlet.example"));
   /* Windows line ends, and no line end after the last one. */
-  n = parse("oryvex-advanced 1\r\nid " ID "\r\n--parent-pid\r\n77\r\n--split\r\ndisorder");
+  n = parse("shroudly-advanced 1\r\nid " ID "\r\n--parent-pid\r\n77\r\n--split\r\ndisorder");
   CHECK(n == 4 && !strcmp(argv[1], "77") && !strcmp(argv[3], "disorder"));
   /* The least there is: who to end with. */
   CHECK(parse(HEAD "--parent-pid\n1\n") == 2);
 }
 
 static void test_uninstall(void) {
-  CHECK(parse("oryvex-advanced 1\nuninstall\n") == 0 && un == 1);
-  CHECK(parse("oryvex-advanced 1\r\nuninstall") == 0 && un == 1);
+  CHECK(parse("shroudly-advanced 1\nuninstall\n") == 0 && un == 1);
+  CHECK(parse("shroudly-advanced 1\r\nuninstall") == 0 && un == 1);
   /* Nothing may follow it. */
-  CHECK(parse("oryvex-advanced 1\nuninstall\n--parent-pid\n1\n") == -1);
+  CHECK(parse("shroudly-advanced 1\nuninstall\n--parent-pid\n1\n") == -1);
 }
 
 static void test_refuses(void) {
   /* Not a request at all. */
   CHECK(parse("") == -1);
   CHECK(parse("\n") == -1);
-  CHECK(parse("oryvex-advanced 1\n") == -1);
-  CHECK(parse("oryvex-advanced 2\nid " ID "\n--parent-pid\n1\n") == -1);
+  CHECK(parse("shroudly-advanced 1\n") == -1);
+  CHECK(parse("shroudly-advanced 2\nid " ID "\n--parent-pid\n1\n") == -1);
   CHECK(parse("id " ID "\n--parent-pid\n1\n") == -1);
   /* The id: 32 lower-case hex digits, nothing else (it names files). */
-  CHECK(parse("oryvex-advanced 1\nid 0123456789abcdef0123456789abcde\n--parent-pid\n1\n") == -1);
-  CHECK(parse("oryvex-advanced 1\nid 0123456789abcdef0123456789abcdef0\n--parent-pid\n1\n") == -1);
-  CHECK(parse("oryvex-advanced 1\nid 0123456789ABCDEF0123456789abcdef\n--parent-pid\n1\n") == -1);
-  CHECK(parse("oryvex-advanced 1\nid ..\\..\\..\\Windows\\System32\\x.dll\n--parent-pid\n1\n") == -1);
-  CHECK(parse("oryvex-advanced 1\nid 0123456789abcdef/123456789abcdef0\n--parent-pid\n1\n") == -1);
+  CHECK(parse("shroudly-advanced 1\nid 0123456789abcdef0123456789abcde\n--parent-pid\n1\n") == -1);
+  CHECK(parse("shroudly-advanced 1\nid 0123456789abcdef0123456789abcdef0\n--parent-pid\n1\n") == -1);
+  CHECK(parse("shroudly-advanced 1\nid 0123456789ABCDEF0123456789abcdef\n--parent-pid\n1\n") == -1);
+  CHECK(parse("shroudly-advanced 1\nid ..\\..\\..\\Windows\\System32\\x.dll\n--parent-pid\n1\n") == -1);
+  CHECK(parse("shroudly-advanced 1\nid 0123456789abcdef/123456789abcdef0\n--parent-pid\n1\n") == -1);
   /* No parent: an engine that would never end. */
   CHECK(parse(HEAD "--fake-ttl\n4\n") == -1);
   CHECK(parse(HEAD "--parent-pid\n0\n") == -1);

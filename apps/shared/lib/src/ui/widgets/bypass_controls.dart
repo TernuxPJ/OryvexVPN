@@ -49,7 +49,14 @@ class BypassControls extends StatelessWidget {
           Choices.bypassQuicModeHints[s.bypassQuicMode] ?? '',
           style: Ox.body(12.5, color: Ox.secondary),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
+        SwitchRow(
+          title: 'Strict encrypted DNS',
+          subtitle: 'DoH forwarder only — zero plaintext DNS fallback.',
+          value: s.bypassDnsStrict,
+          onChanged: (v) => c.updateSettings((x) => x.bypassDnsStrict = v),
+        ),
+        const SizedBox(height: 12),
         // Live Anti-Poisoning & Strategy Cache Telemetry Card
         Container(
           width: double.infinity,
@@ -111,6 +118,24 @@ class BypassControls extends StatelessWidget {
                     _StatChip(
                       label: 'DoH race',
                       value: '${c.bypassDohMs} ms',
+                      accent: Ox.ok,
+                    ),
+                  if (s.bypassStrategy.isNotEmpty)
+                    _StatChip(
+                      label: 'Strategy',
+                      value: s.bypassStrategy,
+                      accent: Ox.link,
+                    ),
+                  if (s.bypassUpstreamProxy.isNotEmpty)
+                    _StatChip(
+                      label: 'Upstream',
+                      value: 'On',
+                      accent: Ox.ok,
+                    ),
+                  if (s.bypassFallbackProxy.isNotEmpty)
+                    _StatChip(
+                      label: 'Fallback',
+                      value: 'Ready',
                       accent: Ox.ok,
                     ),
                 ],

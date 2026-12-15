@@ -1,5 +1,5 @@
-#ifndef ORYVEX_SOCKSUDP_H
-#define ORYVEX_SOCKSUDP_H
+#ifndef SHROUDLY_SOCKSUDP_H
+#define SHROUDLY_SOCKSUDP_H
 
 #include "platform.h"
 

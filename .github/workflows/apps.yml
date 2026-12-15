@@ -834,6 +834,39 @@ jobs:
           Get-ChildItem -Path snispoof/core/target/x86_64-pc-windows-gnu/release -Recurse -Include "WinDivert*.dll","WinDivert*.sys" -ErrorAction SilentlyContinue | ForEach-Object {
             Copy-Item $_.FullName -Destination "stage/snispoof/$($_.Name)" -Force
           }
+          if (-not (Test-Path "stage/snispoof/WinDivert64.sys") -or -not (Test-Path "stage/snispoof/WinDivert.dll")) {
+            Write-Host "WinDivert runtime not found in Cargo output; fetching official WinDivert 2.2.2-A..."
+            $wdZip = "$env:TEMP\WinDivert-2.2.2-A.zip"
+            $wdDir = "$env:TEMP\WinDivert-2.2.2-A"
+            $urls = @(
+              "https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip",
+              "https://reqrypt.org/download/WinDivert-2.2.2-A.zip"
+            )
+            $fetched = $false
+            foreach ($u in $urls) {
+              try {
+                Invoke-WebRequest -Uri $u -OutFile $wdZip -UseBasicParsing -TimeoutSec 60
+                if ((Test-Path $wdZip) -and ((Get-Item $wdZip).Length -gt 100000)) {
+                  $fetched = $true
+                  break
+                }
+              } catch {
+                Write-Warning "Download failed from ${u}: $_"
+              }
+            }
+            if (-not $fetched) { throw "Failed to download WinDivert-2.2.2-A.zip" }
+            if (Test-Path $wdDir) { Remove-Item -Recurse -Force $wdDir }
+            Expand-Archive -Path $wdZip -DestinationPath $wdDir -Force
+            $dll = Get-ChildItem -Path $wdDir -Recurse -Filter "WinDivert.dll" | Where-Object { $_.FullName -match 'x64|amd64' } | Select-Object -First 1
+            $sys = Get-ChildItem -Path $wdDir -Recurse -Filter "WinDivert64.sys" | Select-Object -First 1
+            if (-not $dll -or -not $sys) { throw "WinDivert.dll or WinDivert64.sys missing inside archive" }
+            Copy-Item $dll.FullName -Destination "stage/snispoof/WinDivert.dll" -Force
+            Copy-Item $sys.FullName -Destination "stage/snispoof/WinDivert64.sys" -Force
+          }
+          if (-not (Test-Path "stage/snispoof/WinDivert.dll") -or -not (Test-Path "stage/snispoof/WinDivert64.sys")) {
+            throw "WinDivert.dll and WinDivert64.sys are required beside oryvex-snispoof.exe!"
+          }
+          Get-ChildItem stage/snispoof
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -983,6 +1016,9 @@ jobs:
           }
           Copy-Item ../../LICENSE "$rel/LICENSE.txt"
           New-Item -ItemType Directory -Force ../../dist | Out-Null
+          if (-not (Test-Path "$rel/core/WinDivert64.sys") -or -not (Test-Path "$rel/core/WinDivert.dll")) {
+            throw "WinDivert64.sys or WinDivert.dll missing from $rel/core!"
+          }
           Get-ChildItem "$rel/core"
 
       - name: Patch core Windows binaries to GUI subsystem (zero CMD console windows)

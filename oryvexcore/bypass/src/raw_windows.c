@@ -40,7 +40,7 @@
  * Requires Administrator (the driver loads on first open).
  *
  * The x64 Windows package ships WinDivert.dll + WinDivert64.sys next to
- * oryvex-bypass-adv.exe (scripts/fetch-windivert.js). WinDivert has no ARM64
+ * shroudly-core-adv.exe (scripts/fetch-windivert.js). WinDivert has no ARM64
  * build. If the driver cannot load, the backend reports an error and the app
  * falls back to the default engine.
  *
@@ -70,6 +70,8 @@
 #include "tcpdpi.h"
 #include "rawscope.h"
 #include "dnsgate.h"
+#include "udpgate.h"
+#include "rawown.h"
 
 /* ── Minimal WinDivert 2.2 declarations (avoid needing the SDK header) ───────
  * Must match include/windivert.h of the bundled release byte for byte. */
@@ -126,6 +128,17 @@ static int g_alert_watch = 0;     /* 1: inbound plaintext TLS alerts are capture
 static int g_udp_match = 0;       /* 1: the kernel tests UDP payloads (udpdpi.h) */
 static uint16_t g_ipid = 0x1000; /* rolling IP id for our crafted segments */
 static int g_gate = 0;            /* 1: DNS questions go to the gate (dnsgate.h) */
+/* The UDP gate (udpgate.h): a handle of its own, below the main one, so what
+ * the main one passes on comes to it next and the main filter never changes. */
+#define UGATE_PRIORITY (-1)
+static HANDLE g_ugate_handle = INVALID_HANDLE_VALUE;
+static HANDLE g_ugate_done = NULL;             /* set as its loop ends */
+static SRWLOCK g_ugate_lock = SRWLOCK_INIT;   /* shared: a send; exclusive: the close */
+static CRITICAL_SECTION g_ugate_cs;           /* turning it on and off, from two threads */
+static INIT_ONCE g_ugate_once = INIT_ONCE_STATIC_INIT;
+static int g_ugate = 0;                       /* 1: on */
+static int g_ugate_want = 0;                  /* 1: F.udpgate asks for it (kept over a standby) */
+static udpgate_conf g_ugate_conf;
 
 static uint32_t rd32be(const uint8_t *p) {
   return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];
@@ -148,13 +161,13 @@ static void report_windivert_error(const char *code, const char *what, DWORD err
  * happens:
  *   - another program that used WinDivert (GoodbyeDPI, zapret, a VPN) left
  *     its service pointing at a folder since deleted;
- *   - the kernel cannot read the folder Oryvex runs from (a network or
+ *   - the kernel cannot read the folder Shroudly runs from (a network or
  *     substituted drive, a folder only this user can see).
  * repair_stale_service deletes a stopped "WinDivert" service: stopped, no
  * one uses it, and the next open makes a fresh one. One that runs is
  * someone's in use and stays. use_system_copy then puts the driver where
  * the kernel can always read it and only an administrator can write
- * (Common Files\Oryvex, from the registry, never from the environment)
+ * (Common Files\Shroudly, from the registry, never from the environment)
  * and loads it from there. Each says what it did in a "driver" line. */
 static HMODULE g_wd_mod;
 
@@ -236,7 +249,7 @@ static int use_system_copy(void) {
   dst[MAX_PATH - 1] = 0;
   size_t dl = wcslen(dst);
   if (dl < 3 || dst[1] != L':' || dl + 40 >= MAX_PATH) goto out;
-  wcscat(dst, L"\\Oryvex");
+  wcscat(dst, L"\\Shroudly");
   if (!CreateDirectoryW(dst, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) goto out;
   DWORD at = GetFileAttributesW(dst);
   if (at == INVALID_FILE_ATTRIBUTES || !(at & FILE_ATTRIBUTE_DIRECTORY) || (at & FILE_ATTRIBUTE_REPARSE_POINT)) goto out;
@@ -370,12 +383,306 @@ static int decoy_ttl_for(uint32_t daddr) {
   return g_cfg.fake_ttl;
 }
 
+/* ───────────── tlsrec: the grown connections' own hook ─────────────
+ * A connection whose ClientHello record grew (handle_outbound) is five bytes
+ * ahead of what its program thinks: every later outbound segment's sequence
+ * and every inbound segment's acknowledgement must be shifted, pure ACKs and
+ * a download's data included. Until 2.7.2 the main hook took every 443
+ * segment both ways for that, the app's own (a browser's, through the proxy)
+ * too, and the whole download went up to this process and back: a real cost
+ * on a fast line. Since 2.7.3 only the grown connections' packets come up,
+ * by their local ports, on a hook of their own:
+ *   - outbound to 443 without payload (with payload the main hook takes it);
+ *   - inbound from 443, but not what the main hook takes (resets, SYN-ACKs,
+ *     plaintext alerts).
+ * Its filter names the ports of the connections in the translation table;
+ * when a new one grows, a hook with the new list is opened before the grown
+ * ClientHello leaves, and the old one is shut and read empty by its own
+ * thread, then closed. For the moment both are open a packet could be taken
+ * by both: what was translated is remembered (gsig_*) and not translated
+ * twice. Ports of ended connections stay in the list until some pile up or
+ * none are left. More connections than the filter can name: one hook for
+ * every 443 packet of that kind, as before. The table is shared between the
+ * threads under g_xl_lock. */
+#define GROW_PRIORITY 1          /* above the main hook (0) and the UDP gate (-1) */
+#define GROW_PORTS_MAX 48        /* two tests each: well inside WinDivert's 256 */
+#define GROW_STALE_MAX 16        /* ended connections' ports kept before a new list */
+#define GROW_LOOK_MS 2000        /* how often the main loop looks for ended ones */
+
+static SRWLOCK g_xl_lock = SRWLOCK_INIT;
+static CRITICAL_SECTION g_grow_cs;             /* the hook's swap, from two threads */
+static INIT_ONCE g_grow_once = INIT_ONCE_STATIC_INIT;
+static HANDLE g_grow_handle = INVALID_HANDLE_VALUE;
+static uint16_t g_grow_ports[GROW_PORTS_MAX];
+static int g_grow_n = 0;                       /* ports the open hook names */
+static int g_grow_all = 0;                     /* 1: it takes every grown-like packet */
+static int g_grow_failed = 0;                  /* 1: a hook would not open: no more growing */
+static volatile LONG g_grow_threads = 0;
+static uint64_t g_grow_look = 0;
+
+static BOOL CALLBACK grow_init(PINIT_ONCE o, PVOID p, PVOID *c) {
+  (void)o; (void)p; (void)c;
+  InitializeCriticalSection(&g_grow_cs);
+  return TRUE;
+}
+
+static int xl_has(uint32_t sa, uint32_t da, uint16_t sp, uint16_t dp) {
+  AcquireSRWLockExclusive(&g_xl_lock);
+  int r = tcpdpi_xlate_has(sa, da, sp, dp);
+  ReleaseSRWLockExclusive(&g_xl_lock);
+  return r;
+}
+
+static int xl_begin(uint32_t sa, uint32_t da, uint16_t sp, uint16_t dp, uint32_t at, int growth) {
+  AcquireSRWLockExclusive(&g_xl_lock);
+  int r = tcpdpi_xlate_begin(sa, da, sp, dp, at, growth, now_ms());
+  ReleaseSRWLockExclusive(&g_xl_lock);
+  return r;
+}
+
+static void xl_end(uint32_t sa, uint32_t da, uint16_t sp, uint16_t dp) {
+  AcquireSRWLockExclusive(&g_xl_lock);
+  tcpdpi_xlate_end(sa, da, sp, dp);
+  ReleaseSRWLockExclusive(&g_xl_lock);
+}
+
+/* What was translated lately, by its translated headers (under g_xl_lock). */
+typedef struct { uint32_t sa, da, seq, ack; uint16_t sp, dp, id, len; uint64_t t; } grow_sig;
+#define GSIG_SLOTS 1024
+#define GSIG_MS 3000
+static grow_sig g_gsig[GSIG_SLOTS];
+
+static void gsig_of(const uint8_t *pkt, int ihl, UINT len, grow_sig *g) {
+  const uint8_t *tcp = pkt + ihl;
+  g->sa = rd32be(pkt + 12); g->da = rd32be(pkt + 16);
+  g->sp = (uint16_t)((tcp[0] << 8) | tcp[1]); g->dp = (uint16_t)((tcp[2] << 8) | tcp[3]);
+  g->seq = rd32be(tcp + 4); g->ack = rd32be(tcp + 8);
+  g->id = (uint16_t)((pkt[4] << 8) | pkt[5]); g->len = (uint16_t)len;
+}
+
+static unsigned gsig_slot(const grow_sig *g) {
+  uint32_t h = g->seq * 2654435761u ^ g->ack ^ ((uint32_t)g->sp << 16 | g->dp) ^ g->id;
+  return (h ^ (h >> 15)) & (GSIG_SLOTS - 1);
+}
+
+static int gsig_seen(const grow_sig *g, uint64_t now) {
+  const grow_sig *s = &g_gsig[gsig_slot(g)];
+  return s->t && now - s->t <= GSIG_MS && s->sa == g->sa && s->da == g->da && s->sp == g->sp &&
+         s->dp == g->dp && s->seq == g->seq && s->ack == g->ack && s->id == g->id && s->len == g->len;
+}
+
+/* Shift one IPv4 TCP segment of a grown connection, either way, and forget
+ * the connection at its FIN or RST. 1 when changed (its checksums are then
+ * the caller's to redo). */
+static int grow_xlate(uint8_t *pkt, UINT len, int outbound) {
+  int ihl = (pkt[0] & 0x0f) * 4;
+  if (ihl < 20 || (int)len < ihl + 20 || pkt[9] != 6) return 0;
+  uint8_t *tcp = pkt + ihl;
+  uint64_t now = now_ms();
+  grow_sig g; gsig_of(pkt, ihl, len, &g);
+  int changed = 0;
+  AcquireSRWLockExclusive(&g_xl_lock);
+  if (!gsig_seen(&g, now)) {
+    if (outbound) {
+      uint32_t s = g.seq;
+      changed = tcpdpi_xlate_out(g.sa, g.da, g.sp, g.dp, &s, now);
+      if (changed) { wr32be(tcp + 4, s); g.seq = s; }
+      if (tcp[13] & 0x05) tcpdpi_xlate_end(g.sa, g.da, g.sp, g.dp);           /* FIN or RST */
+    } else {
+      if (tcp[13] & 0x10) {                                                    /* ACK set */
+        uint32_t a = g.ack;
+        changed = tcpdpi_xlate_in(g.sa, g.da, g.sp, g.dp, &a, now);
+        if (changed) { wr32be(tcp + 8, a); g.ack = a; }
+      }
+      if (tcp[13] & 0x05) tcpdpi_xlate_end(g.da, g.sa, g.dp, g.sp);           /* the outbound tuple */
+    }
+    if (changed) { g.t = now; g_gsig[gsig_slot(&g)] = g; }
+  }
+  ReleaseSRWLockExclusive(&g_xl_lock);
+  return changed;
+}
+
+/* A grown-connections hook, read until it is shut, then closed here. */
+static void *grow_loop(void *arg) {
+  HANDLE h = (HANDLE)arg;
+  uint8_t *pkt = (uint8_t *)malloc(65535);
+  WINDIVERT_ADDRESS addr;
+  while (pkt) {
+    UINT len = 0;
+    if (!p_Recv(h, pkt, 65535, &len, &addr)) {
+      DWORD e = GetLastError();
+      if (e == ERROR_NO_DATA || e == ERROR_INVALID_HANDLE || e == ERROR_OPERATION_ABORTED) break;
+      continue;
+    }
+    rawscope_count(RAWSCOPE_GROW_SEEN);
+    if (!addr.IPv6 && len >= 40 && grow_xlate(pkt, len, addr.Outbound)) p_CalcCsum(pkt, len, &addr, 0);
+    UINT s = 0;
+    p_Send(h, pkt, len, &s, &addr);
+  }
+  free(pkt);
+  p_Close(h);
+  InterlockedDecrement(&g_grow_threads);
+  return NULL;
+}
+
+/* The filter for `ports` (n of them), or for every grown-like packet (n < 0).
+ * `skip`: leave out what the main hook takes inbound. */
+static int grow_filter(char *f, size_t cap, const uint16_t *ports, int n, int skip) {
+  char sp[GROW_PORTS_MAX * 24 + 8], dp[GROW_PORTS_MAX * 24 + 8];
+  int a = 0, b = 0;
+  sp[0] = dp[0] = 0;
+  for (int i = 0; i < n; i++) {
+    a += snprintf(sp + a, sizeof sp - (size_t)a, "%stcp.SrcPort == %u", i ? " or " : "", ports[i]);
+    b += snprintf(dp + b, sizeof dp - (size_t)b, "%stcp.DstPort == %u", i ? " or " : "", ports[i]);
+  }
+  char main_in[256]; int m = 0;
+  main_in[0] = 0;
+  if (skip) {
+    if (g_cfg.drop_rst) m += snprintf(main_in + m, sizeof main_in - (size_t)m, "tcp.Rst");
+    if (g_cfg.autottl) m += snprintf(main_in + m, sizeof main_in - (size_t)m, "%s(tcp.Syn and tcp.Ack)", m ? " or " : "");
+    if (g_alert_watch)
+      m += snprintf(main_in + m, sizeof main_in - (size_t)m,
+        "%s(tcp.PayloadLength >= 7 and tcp.Payload[0] == 21 and tcp.Payload[1] == 3)", m ? " or " : "");
+  }
+  int o = snprintf(f, cap,
+    "(outbound and ip and tcp and tcp.DstPort == 443 and tcp.PayloadLength == 0%s%s%s)"
+    " or (inbound and ip and tcp and tcp.SrcPort == 443%s%s%s%s%s%s)",
+    n > 0 ? " and (" : "", n > 0 ? sp : "", n > 0 ? ")" : "",
+    n > 0 ? " and (" : "", n > 0 ? dp : "", n > 0 ? ")" : "",
+    m ? " and !(" : "", main_in, m ? ")" : "");
+  return o > 0 && (size_t)o < cap ? 0 : -1;
+}
+
+/* Shut the open hook (its thread reads it empty and closes it). Under g_grow_cs. */
+static void grow_drop_locked(void) {
+  HANDLE h = g_grow_handle;
+  g_grow_handle = INVALID_HANDLE_VALUE;
+  g_grow_n = 0; g_grow_all = 0;
+  if (h == INVALID_HANDLE_VALUE) return;
+  if (p_Shutdown) p_Shutdown(h, 0x1 /*WINDIVERT_SHUTDOWN_RECV*/);
+  else p_Close(h);   /* an old system copy: its thread ends on the closed handle */
+}
+
+/* The hook made to fit the translation table: opened for new ports, kept
+ * while only a few ended ones are named, shut when none are left. From the
+ * packet loop. 1 when the hook takes every remembered connection's packets. */
+static int grow_sync(void) {
+  if (!g_cfg.tlsrec) return 0;
+  InitOnceExecuteOnce(&g_grow_once, grow_init, NULL, NULL);
+  uint64_t now = now_ms();
+  g_grow_look = now;
+  uint16_t ports[GROW_PORTS_MAX];
+  AcquireSRWLockExclusive(&g_xl_lock);
+  int n = tcpdpi_xlate_sports(ports, GROW_PORTS_MAX, now);
+  ReleaseSRWLockExclusive(&g_xl_lock);
+  /* Without WinDivertShutdown (an old system copy) a hook cannot be swapped
+   * safely: one for everything, opened once. */
+  int all = n > GROW_PORTS_MAX || !p_Shutdown;
+  EnterCriticalSection(&g_grow_cs);
+  int ok = 0;
+  if (!g_run || g_standby || g_handle == INVALID_HANDLE_VALUE) goto out;
+  if (n == 0) { grow_drop_locked(); ok = 1; goto out; }
+  if (g_grow_handle != INVALID_HANDLE_VALUE) {
+    /* One for everything stays until the connections fit a list well again. */
+    if (g_grow_all) { if (all || n > GROW_PORTS_MAX / 2) { ok = 1; goto out; } }
+    else if (!all) {
+      /* Every port named already, and not too many of the named ones ended. */
+      int j = 0, missing = 0;
+      for (int i = 0; i < n; i++) {
+        while (j < g_grow_n && g_grow_ports[j] < ports[i]) j++;
+        if (j >= g_grow_n || g_grow_ports[j] != ports[i]) { missing = 1; break; }
+      }
+      if (!missing && g_grow_n - n <= GROW_STALE_MAX) { ok = 1; goto out; }
+    }
+  }
+  {
+    char filter[GROW_PORTS_MAX * 48 + 1024];
+    HANDLE h = INVALID_HANDLE_VALUE;
+    DWORD err = 0;
+    for (int skip = 1; skip >= 0 && h == INVALID_HANDLE_VALUE; skip--) {
+      if (grow_filter(filter, sizeof filter, ports, all ? 0 : n, skip) != 0) continue;
+      h = p_Open(filter, WINDIVERT_LAYER_NETWORK, GROW_PRIORITY, 0);
+      if (h == INVALID_HANDLE_VALUE) err = GetLastError();
+    }
+    if (h == INVALID_HANDLE_VALUE) {
+      if (!g_grow_failed) {
+        g_grow_failed = 1;
+        printf("{\"type\":\"grow_open\",\"err\":%lu}\n", (unsigned long)err);
+        fflush(stdout);
+      }
+      ok = g_grow_handle != INVALID_HANDLE_VALUE && g_grow_all;
+      goto out;
+    }
+    InterlockedIncrement(&g_grow_threads);
+    if (thread_spawn(grow_loop, (void *)h, 64 * 1024) != 0) {
+      InterlockedDecrement(&g_grow_threads);
+      p_Close(h);
+      ok = g_grow_handle != INVALID_HANDLE_VALUE && g_grow_all;
+      goto out;
+    }
+    grow_drop_locked();             /* the old one, now that the new one takes the packets */
+    g_grow_handle = h;
+    g_grow_all = all;
+    g_grow_n = all ? 0 : n;
+    if (!all) memcpy(g_grow_ports, ports, sizeof(uint16_t) * (size_t)n);
+    ok = 1;
+  }
+out:
+  LeaveCriticalSection(&g_grow_cs);
+  return ok;
+}
+
+/* 1 when the hook takes this local port's packets (from the packet loop,
+ * right after grow_sync). */
+static int grow_covers(uint16_t sport) {
+  EnterCriticalSection(&g_grow_cs);
+  int r = g_grow_handle != INVALID_HANDLE_VALUE && g_grow_all;
+  for (int i = 0; !r && i < g_grow_n; i++) r = g_grow_ports[i] == sport;
+  LeaveCriticalSection(&g_grow_cs);
+  return r;
+}
+
+/* At a stop or standby: the hook shut, its thread given a moment to close it
+ * (the driver is unloaded right after, which waits for its last handle). */
+static void grow_down(void) {
+  InitOnceExecuteOnce(&g_grow_once, grow_init, NULL, NULL);
+  EnterCriticalSection(&g_grow_cs);
+  grow_drop_locked();
+  LeaveCriticalSection(&g_grow_cs);
+  for (int i = 0; i < 30 && g_grow_threads > 0; i++) Sleep(50);
+}
+
 /* The stronger first segment can be sent this way: a TLS ClientHello to port
  * 443, in the default decoy mode (the fakedsplit modes are a user's own
- * choice, left as they are), and without tlsrec (whose grown connections the
- * stronger way would leave out of step with the translation table). */
-static int strong_fits(const proto_info *pi, int dport) {
-  return pi->kind == PROTO_TLS && dport == 443 && !g_cfg.tlsrec && g_cfg.desync_mode == RAW_DESYNC_FAKE;
+ * choice, left as they are). With tlsrec, not on a connection whose record
+ * already grew (a resend of its first segment): the stronger way would leave
+ * it out of step with the translation table; it is grown the same way again. */
+static int strong_fits(const proto_info *pi, int dport, const uint8_t *pkt, int ihl) {
+  if (pi->kind != PROTO_TLS || dport != 443 || g_cfg.desync_mode != RAW_DESYNC_FAKE) return 0;
+  if (!g_cfg.tlsrec) return 1;
+  const uint8_t *tcp = pkt + ihl;
+  return !xl_has(rd32be(pkt + 12), rd32be(pkt + 16),
+                 (uint16_t)((tcp[0] << 8) | tcp[1]), (uint16_t)((tcp[2] << 8) | tcp[3]));
+}
+
+/* tlsrec grows a ClientHello only as a program's TLS library sent it, on a
+ * connection of a program other than the app's engine (rawown.h): the engine
+ * shapes its own connections with the technique it found for each site, and
+ * growing them again broke nearly every site through Shroudly in 2.6.29. A
+ * ClientHello already in several records (the engine's own split) is left
+ * too, and so is a first segment that went the stronger way before (its
+ * bytes may be at the server cut that way). A connection that grew already
+ * grows the same way again (a resend). */
+static int grow_fits(const uint8_t *pkt, int ihl, int poff, int plen) {
+  const uint8_t *tcp = pkt + ihl;
+  uint16_t sp = (uint16_t)((tcp[0] << 8) | tcp[1]), dp = (uint16_t)((tcp[2] << 8) | tcp[3]);
+  if (xl_has(rd32be(pkt + 12), rd32be(pkt + 16), sp, dp)) return 1;
+  if (g_grow_failed) return 0;   /* no hook for grown connections: none grows */
+  uint64_t now = now_ms();
+  if (rawscope_first_went_strong(pkt + 16, 4, dp, sp, rd32be(pkt + ihl + 4), now)) return 0;
+  if (!tcpdpi_hello_one_record(pkt + poff, plen)) { rawscope_count(RAWSCOPE_GROW_SPLIT); return 0; }
+  if (rawown_engine4(pkt, tcp, now)) { rawscope_count(RAWSCOPE_GROW_OWN); return 0; }
+  return 1;
 }
 
 /* The stronger first segment, only for a server the usual way did not open
@@ -439,16 +746,18 @@ static int handle_outbound(const uint8_t *pkt, int len, int ihl, int tcphl, int 
    * grows the connection by five bytes, tracked in the translation table; the
    * loop shifts its later segments. Falls through to the cut if it cannot be
    * built or tracked. */
-  if (g_cfg.tlsrec && pi->kind == PROTO_TLS && pi->host_off >= 1) {
+  if (g_cfg.tlsrec && pi->kind == PROTO_TLS && pi->host_off >= 1 && grow_fits(pkt, ihl, poff, plen)) {
     int cuts[2], nc = tcpdpi_split_points(pkt + poff, plen, pi->host_off, pi->host_len, cuts);
     int cut = nc >= 2 ? cuts[1] : (nc == 1 ? cuts[0] : 0);
     tcpdpi_seg segs[2]; int ns = 0;
     int ok = cut > 5 && tcpdpi_build_tlsrec_pair(segs, &ns, pkt, ihl, pkt + ihl, tcphl,
                                                  g_ipid, seq, otl, pkt + poff, plen, cut);
     uint32_t saddr = rd32be(pkt + 12);
-    if (ok && tcpdpi_xlate_begin(saddr, daddr, (uint16_t)((pkt[ihl] << 8) | pkt[ihl + 1]),
-                                 (uint16_t)((pkt[ihl + 2] << 8) | pkt[ihl + 3]),
-                                 seq + (uint32_t)plen, TCPDPI_TLSREC_GROWTH, now_ms())) {
+    uint16_t sport = (uint16_t)((pkt[ihl] << 8) | pkt[ihl + 1]), dport = (uint16_t)((pkt[ihl + 2] << 8) | pkt[ihl + 3]);
+    int grown = ok && xl_begin(saddr, daddr, sport, dport, seq + (uint32_t)plen, TCPDPI_TLSREC_GROWTH);
+    /* Its later packets must come up here before the grown record leaves. */
+    if (grown && !(grow_sync() && grow_covers(sport))) { xl_end(saddr, daddr, sport, dport); grown = 0; }
+    if (grown) {
       g_ipid = (uint16_t)(g_ipid + 2);
       if (decoy) send_fake(pkt, len, ihl, tcphl, poff, pi, decoy_ttl_for(daddr), addr);
       for (int i = 0; i < ns; i++) raw_send(segs[i].data, segs[i].len, addr);
@@ -555,6 +864,180 @@ static void gate_send(const uint8_t *pkt, int len, const void *meta, int inbound
   p_Send(g_handle, buf, (UINT)len, &s, &a);
 }
 
+/* ── the UDP gate ────────────────────────────────────────────────────────── */
+
+static BOOL CALLBACK ugate_init(PINIT_ONCE o, PVOID p, PVOID *c) {
+  (void)o; (void)p; (void)c;
+  InitializeCriticalSection(&g_ugate_cs);
+  return TRUE;
+}
+
+/* What the UDP gate sends, from its own threads: a reply in to the program,
+ * on the interface its datagram left by, or one of its own out as it came.
+ * Through the gate's handle (below the main one, so the main one never sees
+ * them again). */
+static void ugate_send(const uint8_t *pkt, int len, const void *meta, int inbound) {
+  if (len <= 0 || len > 65535) return;
+  WINDIVERT_ADDRESS a;
+  memcpy(&a, meta, sizeof(a));
+  uint8_t *buf = NULL;
+  if (inbound) {
+    buf = (uint8_t *)malloc((size_t)len);
+    if (!buf) return;
+    memcpy(buf, pkt, (size_t)len);
+    a.Outbound = 0;
+    a.Loopback = 0;
+    a.Impostor = 0;
+    a.IPv6 = (buf[0] >> 4) == 6;
+    p_CalcCsum(buf, (UINT)len, &a, 0);
+  }
+  AcquireSRWLockShared(&g_ugate_lock);
+  if (g_ugate_handle != INVALID_HANDLE_VALUE) {
+    UINT s = 0;
+    p_Send(g_ugate_handle, buf ? buf : pkt, (UINT)len, &s, &a);
+  }
+  ReleaseSRWLockShared(&g_ugate_lock);
+  free(buf);
+}
+
+/* The gate's handle: every program's datagram but the ones the system needs
+ * here (DNS has its own gate; DHCP, the local network's names) and the ones
+ * to the addresses the app names (its server: the engine's own datagrams
+ * must never come back here). udpgate_wanted leaves the rest it does not
+ * want (the local network) to go on unchanged. */
+static int ugate_filter(char *f, size_t cap, const char *exclude) {
+  int n = snprintf(f, cap,
+    "outbound and !loopback and udp and udp.DstPort != 53 and udp.DstPort != 67 and udp.DstPort != 68"
+    " and udp.DstPort != 137 and udp.DstPort != 138 and udp.DstPort != 1900 and udp.DstPort != 5353"
+    " and udp.DstPort != 5355 and udp.SrcPort != 68");
+  const char *s = exclude;
+  while (s && *s && n > 0 && (size_t)n < cap) {
+    const char *e = strchr(s, ',');
+    size_t l = e ? (size_t)(e - s) : strlen(s);
+    char one[64];
+    if (l > 0 && l < sizeof one) {
+      memcpy(one, s, l); one[l] = 0;
+      uint8_t a[16];
+      /* A test on a header the packet has not is false: each one for its own family. */
+      if (inet_pton(AF_INET, one, a) == 1)
+        n += snprintf(f + n, cap - (size_t)n, " and (ipv6 or ip.DstAddr != %s)", one);
+      else if (inet_pton(AF_INET6, one, a) == 1)
+        n += snprintf(f + n, cap - (size_t)n, " and (ip or ipv6.DstAddr != %s)", one);
+    }
+    if (!e) break;
+    s = e + 1;
+  }
+  return n > 0 && (size_t)n < cap ? 0 : -1;
+}
+
+typedef struct { HANDLE h, done; } ugate_ref;
+
+/* The gate's handle read until it is shut down; closed only after this ends
+ * (ugate_down waits), so no other handle could ever be read here. */
+static void *ugate_loop(void *arg) {
+  ugate_ref r = *(ugate_ref *)arg;
+  free(arg);
+  uint8_t *pkt = (uint8_t *)malloc(65535);
+  WINDIVERT_ADDRESS addr;
+  while (pkt) {
+    UINT len = 0;
+    if (!p_Recv(r.h, pkt, 65535, &len, &addr)) {
+      DWORD e = GetLastError();
+      if (e == ERROR_NO_DATA || e == ERROR_INVALID_HANDLE || e == ERROR_OPERATION_ABORTED) break;
+      continue;
+    }
+    if (udpgate_take(pkt, (int)len, &addr)) continue;
+    UINT s = 0;
+    p_Send(r.h, pkt, len, &s, &addr);   /* not the gate's: on unchanged */
+  }
+  free(pkt);
+  SetEvent(r.done);
+  return NULL;
+}
+
+/* On with g_ugate_conf, the handle last (nothing is taken for a gate not yet
+ * there); off, the handle first. Under g_ugate_cs. */
+static void ugate_up(void) {
+  if (g_ugate || !g_ugate_want || !g_run || g_standby || g_handle == INVALID_HANDLE_VALUE) return;
+  char filter[2048];
+  if (ugate_filter(filter, sizeof filter, g_ugate_conf.exclude) != 0) return;
+  if (udpgate_start(g_ugate_conf.port, g_ugate_conf.user, g_ugate_conf.pass, ugate_send, (int)sizeof(WINDIVERT_ADDRESS)) != 0) return;
+  udpgate_exclude(g_ugate_conf.exclude);
+  HANDLE done = CreateEventW(NULL, TRUE, FALSE, NULL);
+  ugate_ref *r = (ugate_ref *)malloc(sizeof(ugate_ref));
+  HANDLE h = done && r ? p_Open(filter, WINDIVERT_LAYER_NETWORK, UGATE_PRIORITY, 0) : INVALID_HANDLE_VALUE;
+  if (h == INVALID_HANDLE_VALUE) {
+    printf("{\"type\":\"udpgate_open\",\"err\":%lu}\n", (unsigned long)GetLastError());
+    fflush(stdout);
+    if (done) CloseHandle(done);
+    free(r);
+    udpgate_stop();
+    return;
+  }
+  r->h = h;
+  r->done = done;
+  if (thread_spawn(ugate_loop, r, 64 * 1024) != 0) {
+    free(r);
+    p_Close(h);
+    CloseHandle(done);
+    udpgate_stop();
+    return;
+  }
+  AcquireSRWLockExclusive(&g_ugate_lock);
+  g_ugate_handle = h;
+  ReleaseSRWLockExclusive(&g_ugate_lock);
+  g_ugate_done = done;
+  g_ugate = 1;
+}
+
+static void ugate_down(void) {
+  /* No gate thread sends on it once this is through (they send holding the
+   * lock shared). */
+  AcquireSRWLockExclusive(&g_ugate_lock);
+  HANDLE h = g_ugate_handle;
+  g_ugate_handle = INVALID_HANDLE_VALUE;
+  ReleaseSRWLockExclusive(&g_ugate_lock);
+  if (h != INVALID_HANDLE_VALUE) {
+    /* Shut down, its loop gone, then closed. Without WinDivertShutdown
+     * (2.2 has it) the close itself ends the read. */
+    if (p_Shutdown) {
+      p_Shutdown(h, 0x3 /*WINDIVERT_SHUTDOWN_BOTH*/);
+      if (g_ugate_done) WaitForSingleObject(g_ugate_done, 3000);
+      p_Close(h);
+    } else {
+      p_Close(h);
+      if (g_ugate_done) WaitForSingleObject(g_ugate_done, 3000);
+    }
+  }
+  if (g_ugate_done) { CloseHandle(g_ugate_done); g_ugate_done = NULL; }
+  if (g_ugate) { udpgate_stop(); g_ugate = 0; }
+}
+
+/* F.udpgate (supervise.h): its text, or NULL once it is gone. 0 before the
+ * packet loop runs (asked again at the next look). */
+int raw_windows_udpgate(const char *text, int len) {
+  if (!g_run) return 0;
+  InitOnceExecuteOnce(&g_ugate_once, ugate_init, NULL, NULL);
+  udpgate_conf c;
+  int ok = text && udpgate_conf_parse(text, len, &c) == 0;
+  EnterCriticalSection(&g_ugate_cs);
+  ugate_down();
+  g_ugate_want = ok;
+  if (ok) { g_ugate_conf = c; ugate_up(); }
+  int on = g_ugate;
+  LeaveCriticalSection(&g_ugate_cs);
+  printf("{\"type\":\"udpgate\",\"on\":%d,\"asked\":%d,\"bad\":%d}\n", on, text != NULL, text && !ok);
+  fflush(stdout);
+  return 1;
+}
+
+static void ugate_locked(int up) {
+  InitOnceExecuteOnce(&g_ugate_once, ugate_init, NULL, NULL);
+  EnterCriticalSection(&g_ugate_cs);
+  if (up) ugate_up(); else ugate_down();
+  LeaveCriticalSection(&g_ugate_cs);
+}
+
 /* Opens the packet hook (WinDivert loads its driver for it): the filter for
  * what the loop acts on, simpler ones should the driver refuse a payload
  * test, and the repairs for a driver that would not load. 0 when open, -1
@@ -595,13 +1078,9 @@ static int open_hook(void) {
   for (int udp_how = UDP_PREFILTER_PAYLOAD; udp_how >= UDP_PREFILTER_PORTS && g_handle == INVALID_HANDLE_VALUE; udp_how--) {
     char udp[1024];
     if (udp_windivert_clause(udp, sizeof(udp), g_quic_block, g_udp_fake, udp_how) < 0) continue;
-    /* With tlsrec, every outbound 443 segment is taken (pure ACKs too), so a
-     * grown connection's later sequence numbers can all be shifted; 80 stays
-     * payload-only. Otherwise, payload-bearing 80/443 as before. */
-    int base = g_cfg.tlsrec
-      ? snprintf(filter, sizeof(filter),
-          "(outbound and ip and tcp and (tcp.DstPort == 443 or (tcp.DstPort == 80 and tcp.PayloadLength > 0)))")
-      : snprintf(filter, sizeof(filter),
+    /* Payload-bearing 80/443. With tlsrec, a grown connection's other
+     * packets come up on a hook of their own (grow_sync). */
+    int base = snprintf(filter, sizeof(filter),
           "(outbound and ip and tcp and (tcp.DstPort == 443 or tcp.DstPort == 80) and tcp.PayloadLength > 0)");
     if (udp[0])
       base += snprintf(filter + base, sizeof(filter) - base, " or (outbound and ip and udp and %s)", udp);
@@ -610,9 +1089,6 @@ static int open_hook(void) {
       base += snprintf(filter + base, sizeof(filter) - base, " or (outbound and !loopback and udp and udp.DstPort == 53)");
     for (int watch = 1; watch >= 0; watch--) {
       char sub[256]; sub[0] = 0; int so = 0;
-      /* With tlsrec, every inbound 443 segment is taken so its ack can be
-       * brought back for a grown connection. */
-      if (g_cfg.tlsrec) so += snprintf(sub + so, sizeof(sub) - so, "tcp.SrcPort == 443");
       if (g_cfg.drop_rst) so += snprintf(sub + so, sizeof(sub) - so, "%stcp.Rst", so ? " or " : "");
       if (g_cfg.autottl)  so += snprintf(sub + so, sizeof(sub) - so, "%s(tcp.Syn and tcp.Ack)", so ? " or " : "");
       if (watch)
@@ -682,7 +1158,9 @@ int raw_windows_start(const raw_config *cfg) {
         continue;
       }
       g_gate = g_cfg.dns_gate > 0 && dnsgate_start(g_cfg.dns_gate, gate_send, (int)sizeof(WINDIVERT_ADDRESS)) == 0;
-      printf("{\"type\":\"raw_resumed\",\"n\":%ld,\"dns_gate\":%d}\n", (long)InterlockedIncrement(&g_resumes), g_gate);
+      ugate_locked(1);
+      grow_sync();   /* connections that grew before the standby */
+      printf("{\"type\":\"raw_resumed\",\"n\":%ld,\"dns_gate\":%d,\"udpgate\":%d}\n", (long)InterlockedIncrement(&g_resumes), g_gate, g_ugate);
       fflush(stdout);
       continue;
     }
@@ -709,6 +1187,7 @@ int raw_windows_start(const raw_config *cfg) {
       int ihl = (pkt[0] & 0x0f) * 4;
       if (ihl >= 20 && (int)len >= ihl + 20) {
         const uint8_t *tcp = pkt + ihl;
+        rawscope_count(RAWSCOPE_TCP_SEEN);
         if (g_cfg.drop_rst && (tcp[13] & 0x04) && tcpdpi_is_injected_rst4(pkt, (int)len)) {
           if (rawscope_touched(pkt + 12, 4, now_ms())) {
             rawscope_count(RAWSCOPE_RST_DROPPED);
@@ -730,17 +1209,9 @@ int raw_windows_start(const raw_config *cfg) {
                                  pkt + ihl + tcphl, (int)len - ihl - tcphl, now_ms());
         /* tlsrec: bring the acknowledgement back for a grown connection, and
          * forget it when it ends. */
-        if (g_cfg.tlsrec && (tcp[13] & 0x10)) {                 /* ACK set */
-          uint32_t sa = rd32be(pkt + 12), da = rd32be(pkt + 16);
-          uint16_t sp = (uint16_t)((tcp[0] << 8) | tcp[1]), dp = (uint16_t)((tcp[2] << 8) | tcp[3]);
-          uint32_t ack = rd32be(pkt + ihl + 8);
-          int changed = tcpdpi_xlate_in(sa, da, sp, dp, &ack, now_ms());
-          if (tcp[13] & 0x05) tcpdpi_xlate_end(da, sa, dp, sp);  /* FIN or RST (outbound tuple) */
-          if (changed) {
-            wr32be(pkt + ihl + 8, ack);
-            p_CalcCsum(pkt, len, &addr, 0);
-            UINT s; p_Send(g_handle, pkt, len, &s, &addr); continue;
-          }
+        if (g_cfg.tlsrec && grow_xlate(pkt, len, 0)) {
+          p_CalcCsum(pkt, len, &addr, 0);
+          UINT s; p_Send(g_handle, pkt, len, &s, &addr); continue;
         }
       }
       UINT s; p_Send(g_handle, pkt, len, &s, &addr); continue; /* kept unchanged */
@@ -803,6 +1274,7 @@ int raw_windows_start(const raw_config *cfg) {
 
     /* TCP: the decoy / desync. Any other protocol is re-injected unchanged. */
     if (proto != 6 || (int)len < ihl + 20) { UINT s; p_Send(g_handle, pkt, len, &s, &addr); continue; }
+    rawscope_count(RAWSCOPE_TCP_SEEN);
     int tcphl = ((pkt[ihl + 12] >> 4) & 0x0f) * 4;
     if (tcphl < 20 || ihl + tcphl > (int)len) { UINT s; p_Send(g_handle, pkt, len, &s, &addr); continue; }
     int poff = ihl + tcphl;
@@ -812,14 +1284,9 @@ int raw_windows_start(const raw_config *cfg) {
      * ClientHello record we grew (the ClientHello itself has no entry yet, so it
      * falls through to the desync below), and forget the connection on FIN/RST. */
     if (g_cfg.tlsrec) {
-      const uint8_t *tcp = pkt + ihl;
-      uint32_t sa = rd32be(pkt + 12), da = rd32be(pkt + 16);
-      uint16_t sp = (uint16_t)((tcp[0] << 8) | tcp[1]), dp = (uint16_t)((tcp[2] << 8) | tcp[3]);
-      uint32_t s = rd32be(pkt + ihl + 4);
-      int changed = tcpdpi_xlate_out(sa, da, sp, dp, &s, now_ms());
-      if (tcp[13] & 0x05) tcpdpi_xlate_end(sa, da, sp, dp);   /* FIN or RST */
-      if (changed) {
-        wr32be(pkt + ihl + 4, s);
+      /* Now and then: a hook naming fewer ended connections' ports. */
+      if (now_ms() - g_grow_look >= GROW_LOOK_MS) grow_sync();
+      if (grow_xlate(pkt, len, 1)) {
         p_CalcCsum(pkt, len, &addr, 0);
         UINT sent; p_Send(g_handle, pkt, len, &sent, &addr);
         continue;
@@ -853,7 +1320,7 @@ int raw_windows_start(const raw_config *cfg) {
          * (rawscope.h, "escalate"). Any other server, or one the decoy
          * upsets (no decoy), goes on below exactly as before. */
         rawscope_escalate_drain(now);   /* the app's cut servers, taken in here (rawscope.h) */
-        if (strong_fits(&pi, dport) && rawscope_escalate_first(pkt + 16, 4, dport, sport, seq, decoy, now))
+        if (strong_fits(&pi, dport, pkt, ihl) && rawscope_escalate_first(pkt + 16, 4, dport, sport, seq, decoy, now))
           handled = send_strong(pkt, (int)len, ihl, tcphl, poff, &pi, &addr);
         if (!handled) handled = handle_outbound(pkt, (int)len, ihl, tcphl, poff, &pi, decoy, &addr);
       }
@@ -912,6 +1379,8 @@ static void unload_driver(void) {
 void raw_windows_pause(void) {
   if (InterlockedCompareExchange(&g_standby, 1, 0) != 0) return;
   if (g_gate) { dnsgate_stop(); g_gate = 0; }
+  ugate_locked(0);
+  grow_down();
   HANDLE h = (HANDLE)InterlockedExchangePointer((PVOID volatile *)&g_handle, INVALID_HANDLE_VALUE);
   if (h != INVALID_HANDLE_VALUE) {
     if (p_Shutdown) p_Shutdown(h, 0x1 /*WINDIVERT_SHUTDOWN_RECV*/);
@@ -924,12 +1393,14 @@ void raw_windows_pause(void) {
 
 void raw_windows_resume(void) { InterlockedExchange(&g_standby, 0); }
 
-/* Every stop path: the watchdog's (a stop request, Oryvex gone; the process
+/* Every stop path: the watchdog's (a stop request, Shroudly gone; the process
  * ends right after) and the end of the packet loop. The handle is taken once,
  * whichever comes first. */
 void raw_windows_stop(void) {
   g_run = 0;
   if (g_gate) { dnsgate_stop(); g_gate = 0; }
+  ugate_locked(0);
+  grow_down();
   HANDLE h = (HANDLE)InterlockedExchangePointer((PVOID volatile *)&g_handle, INVALID_HANDLE_VALUE);
   if (h != INVALID_HANDLE_VALUE) {
     if (p_Shutdown) p_Shutdown(h, 0x1 /*WINDIVERT_SHUTDOWN_RECV*/);

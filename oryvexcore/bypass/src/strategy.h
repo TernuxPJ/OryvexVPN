@@ -1,5 +1,5 @@
-#ifndef ORYVEX_STRATEGY_H
-#define ORYVEX_STRATEGY_H
+#ifndef SHROUDLY_STRATEGY_H
+#define SHROUDLY_STRATEGY_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -22,9 +22,7 @@ typedef enum {
   OP_HTTP,         /* plain HTTP request rewrites the RFC allows (tpws's
                     * hostcase, domcase, hosttab, hostnospace, methodeol);
                     * see desync.c */
-  OP_TLS_PAD       /* inject or extend RFC 7685 TLS Padding Extension (0x0015)
-                    * inside the ClientHello to push SNI past stateless DPI
-                    * inspection windows and disrupt ClientHello size fingerprints */
+  OP_TLS_PAD       /* inject or extend RFC 7685 TLS Padding Extension (0x0015) */
 } op_kind;
 
 /* OP_HTTP's rewrites, as bits of strat_op.offset. */
@@ -65,9 +63,9 @@ typedef struct {
 typedef enum { FAKE_TTL = 0, FAKE_BADSUM = 1, FAKE_TTL_BADSEQ = 2, FAKE_MD5 = 3 } fake_mode;
 
 typedef enum {
-  PROFILE_BALANCED   = 0,  /* default universal auto-probe order */
-  PROFILE_AGGRESSIVE = 1,  /* prioritizes tlspad, tlsrec(midsld), chop, disorder(sni) */
-  PROFILE_GAMING     = 2   /* prioritizes 0ms split(midsld) and low-latency TCP cuts */
+  PROFILE_BALANCED   = 0,
+  PROFILE_AGGRESSIVE = 1,
+  PROFILE_GAMING     = 2
 } bypass_profile;
 
 typedef struct {
@@ -85,20 +83,19 @@ typedef struct {
   int       chop_min, chop_max, chop_wait_min, chop_wait_max;
 } strategy;
 
-/* Parse a strategy string, e.g. "fake(ttl=auto-2),tlspad(256),split(sni)".
+/* Parse a strategy string, e.g. "fake(ttl=4),split(sni),disorder(sni+1)".
  * Returns 0 on success. */
 int strategy_parse(const char *spec, strategy *out);
 
-/* Selectable auto-probe profile (balanced, aggressive, gaming). */
 void            strategy_set_profile(bypass_profile p);
 bypass_profile  strategy_get_profile(void);
 const char     *strategy_profile_name(bypass_profile p);
 int             strategy_parse_profile(const char *s, bypass_profile *out);
 
-/* Built-in presets, indexed 0..strategy_preset_count()-1, ordered according to
- * the active bypass_profile. Used by auto-probe. There are never more than
- * STRATEGY_MAX_PRESETS of them, which is what lets the engine size its attempt
- * ladder to hold every one. */
+/* Built-in presets, indexed 0..strategy_preset_count()-1, ordered by how often
+ * they work in practice (most universal first). Used by auto-probe. There are
+ * never more than STRATEGY_MAX_PRESETS of them, which is what lets the engine
+ * size its attempt ladder to hold every one. */
 #define STRATEGY_MAX_PRESETS 32
 int             strategy_preset_count(void);
 const strategy *strategy_preset(int i);

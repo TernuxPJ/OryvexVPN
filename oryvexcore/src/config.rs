@@ -131,13 +131,17 @@ pub fn load(path: &str) -> Result<Option<Identity>> {
         Ok(value) => value,
         Err(e) => {
             let moved = quarantine(path);
-            return Err(OryvexCoreError::Other(match moved {
-                Some(target) => format!(
-                    "config parse: {e}; the damaged file was moved to {} so a fresh identity can be provisioned",
+            match moved {
+                Some(target) => log::warn!(
+                    "[!] config parse: {e}; moved damaged config to {} and provisioning a fresh identity",
                     target.display()
                 ),
-                None => format!("config parse: {e}; delete {path} to provision a fresh identity"),
-            }));
+                None => {
+                    let _ = std::fs::remove_file(path);
+                    log::warn!("[!] config parse: {e}; removed damaged {path} and provisioning a fresh identity");
+                }
+            }
+            return Ok(None);
         }
     };
 
@@ -224,8 +228,14 @@ pub fn save_masque_creds(
     }
 
     let text = std::fs::read_to_string(path)?;
-    let mut persisted: PersistedIdentity =
-        toml::from_str(&text).map_err(|e| OryvexCoreError::Other(format!("config parse: {e}")))?;
+    let mut persisted: PersistedIdentity = match toml::from_str(&text) {
+        Ok(v) => v,
+        Err(e) => {
+            let _ = quarantine(path);
+            log::warn!("[!] config parse during cert update: {e}; quarantined damaged {path}");
+            return Ok(());
+        }
+    };
 
     persisted.cert_pem = String::from_utf8_lossy(cert_pem).to_string();
     persisted.key_pem = String::from_utf8_lossy(key_pem).to_string();

@@ -1,5 +1,5 @@
-#ifndef ORYVEX_PROTO_H
-#define ORYVEX_PROTO_H
+#ifndef SHROUDLY_PROTO_H
+#define SHROUDLY_PROTO_H
 
 #include <stddef.h>
 #include <stdint.h>

@@ -1,5 +1,5 @@
 /*
- * winreg.c — "oryvex-bypass --reg ...": Windows' registry where Windows will
+ * winreg.c — "shroudly-core --reg ...": Windows' registry where Windows will
  * not start reg.exe (issue #64: a policy, AppLocker or a security program
  * refused it, even to an administrator, and protection could not start). The
  * app runs reg.exe first and comes here only when reg.exe could not start at

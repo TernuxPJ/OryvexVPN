@@ -1,5 +1,5 @@
-#ifndef ORYVEX_UDPDPI_H
-#define ORYVEX_UDPDPI_H
+#ifndef SHROUDLY_UDPDPI_H
+#define SHROUDLY_UDPDPI_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -23,6 +23,7 @@
  * 0x00000000 is Version Negotiation, not Initial, and is rejected, as are
  * short-header packets and any non-QUIC datagram. Needs >= 5 bytes. */
 int quic_is_initial(const uint8_t *p, int len);
+int quic_build_decoy_initial(const uint8_t *p, int len, uint8_t *out, int cap);
 
 /* The answer to a QUIC Initial that tells the client, on the spot, that QUIC
  * is not on offer here: a Version Negotiation packet (RFC 9000 17.2.1) whose
@@ -42,12 +43,6 @@ int quic_version_negotiation(const uint8_t *p, int len, uint8_t *out, int cap);
  * Its length, or 0 when pkt is no IPv4 UDP datagram with an Initial or the
  * answer does not fit. */
 int quic_vn_ipv4_reply(const uint8_t *pkt, int len, uint8_t *out, int cap);
-
-/* Construct a harmless UDP decoy payload shaped like a padded QUIC Initial
- * (long header, same version & connection IDs, zeroed/pseudo-random body) to
- * transmit at low TTL ahead of the real QUIC Initial in --desync-quic mode.
- * Returns decoy length, or 0 if `p` is not a QUIC Initial or cap is too small. */
-int quic_build_decoy_initial(const uint8_t *p, int len, uint8_t *out, int cap);
 
 /* ── Discord voice / STUN ──────────────────────────────────────────────────
  * Discord's 74-byte IP-discovery request: type 0x0001, length 0x0046 (= 70),

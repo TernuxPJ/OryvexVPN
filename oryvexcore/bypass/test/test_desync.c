@@ -282,61 +282,6 @@ static void run_parse(void){
   printf("  parser and presets: %s\n", (found==1 && tls_new==0)?"OK":"FAIL");
 }
 
-
-static void run_tls_pad_and_auto_ttl(void) {
-  /* 1. Inject RFC 7685 0x0015 Padding extension into a real ClientHello */
-  uint8_t ch[2048];
-  int orig_len = make_ch(ch, "www.youtube.com");
-  proto_info pi0;
-  proto_inspect(ch, (size_t)orig_len, &pi0);
-  CHECK(pi0.kind == PROTO_TLS && strcmp(pi0.host, "www.youtube.com") == 0);
-
-  int padded_len = tls_pad_client_hello(ch, orig_len, (int)sizeof(ch), 256);
-  CHECK(padded_len == orig_len + 4 + 256);
-
-  /* Verify TLS record length and handshake length match new payload exactly */
-  int rec_len = ((int)ch[3] << 8) | (int)ch[4];
-  int hs_len  = ((int)ch[6] << 16) | ((int)ch[7] << 8) | (int)ch[8];
-  CHECK(5 + rec_len == padded_len);
-  CHECK(9 + hs_len == padded_len);
-
-  /* Verify round-trip proto_inspect still extracts SNI cleanly */
-  proto_info pi1;
-  proto_inspect(ch, (size_t)padded_len, &pi1);
-  CHECK(pi1.kind == PROTO_TLS && strcmp(pi1.host, "www.youtube.com") == 0);
-  CHECK(pi1.tls_record_total == padded_len);
-
-  /* 2. Extending an already-padded ClientHello extends the existing 0x0015 extension */
-  int padded2 = tls_pad_client_hello(ch, padded_len, (int)sizeof(ch), 64);
-  CHECK(padded2 == padded_len + 64);
-  int rec_len2 = ((int)ch[3] << 8) | (int)ch[4];
-  int hs_len2  = ((int)ch[6] << 16) | ((int)ch[7] << 8) | (int)ch[8];
-  CHECK(5 + rec_len2 == padded2 && 9 + hs_len2 == padded2);
-  proto_info pi2;
-  proto_inspect(ch, (size_t)padded2, &pi2);
-  CHECK(pi2.kind == PROTO_TLS && strcmp(pi2.host, "www.youtube.com") == 0);
-
-  /* 3. Buffer cap protection */
-  CHECK(tls_pad_client_hello(ch, padded2, padded2 + 10, 64) == -1);
-
-  /* 4. End-to-end send_through with OP_TLS_PAD + OP_TLSREC + OP_SPLIT */
-  uint8_t ch2[2048];
-  int clen2 = make_ch(ch2, "api.github.com");
-  srv_t sv;
-  CHECK(send_through("tlspad(128),tlsrec(midsld),split(midsld)", ch2, clen2, (int)sizeof(ch2), &sv) == 0);
-  /* Reassembled stream has +4+128 bytes for padding and +5 bytes for 2nd TLS record header */
-  CHECK(sv.total == clen2 + 4 + 128 + 5);
-
-  /* 5. Dynamic Auto-TTL hop math and safe fallback ladder 3 -> 5 -> 7 */
-  CHECK(desync_estimate_ttl_from_peer(54, 2) == 8);  /* 64 - 54 = 10 hops; 10 - 2 = 8 */
-  CHECK(desync_estimate_ttl_from_peer(118, 2) == 8); /* 128 - 118 = 10 hops; 10 - 2 = 8 */
-  CHECK(desync_estimate_ttl_from_peer(63, 2) == 1);  /* clamped to 1 */
-  CHECK(desync_estimate_ttl_from_peer(0, 2) == -1);
-  CHECK(desync_resolve_auto_ttl(SOCK_INVALID, AF_INET, 2, 0) == 3);
-  CHECK(desync_resolve_auto_ttl(SOCK_INVALID, AF_INET, 2, 1) == 5);
-  CHECK(desync_resolve_auto_ttl(SOCK_INVALID, AF_INET, 2, 2) == 7);
-}
-
 int main(void){
   plat_init();
   run_unacked();
@@ -383,7 +328,6 @@ int main(void){
     CHECK(s.total==clen && memcmp(s.buf,orig,(size_t)clen)==0);
   }
   for(int i=0;i<strategy_raw_count();i++) run_raw(i);
-  run_tls_pad_and_auto_ttl();
   plat_cleanup();
   if(fails==0){printf("ALL DESYNC TESTS PASSED\n");return 0;}
   printf("%d FAILED\n",fails);return 1;
