@@ -215,6 +215,10 @@ class CoreController extends ChangeNotifier {
   int? pingMs;
   bool pingBusy = false;
   DateTime? pingAt;
+  bool testingRealConnection = false;
+  bool? lastRealTestPassed;
+  int? lastRealTestMs;
+  String? lastRealTestHost;
   final List<int> pingSamples = <int>[];
   Timer? _pingTimer;
   bool _verifying = false;
@@ -787,6 +791,10 @@ class CoreController extends ChangeNotifier {
     _pingTimer?.cancel();
     _pingTimer = null;
     pingMs = null;
+    lastRealTestPassed = null;
+    lastRealTestMs = null;
+    lastRealTestHost = null;
+    testingRealConnection = false;
     pingBusy = false;
     pingAt = null;
     pingSamples.clear();
@@ -864,6 +872,10 @@ class CoreController extends ChangeNotifier {
     _pingTimer?.cancel();
     _pingTimer = null;
     pingMs = null;
+    lastRealTestPassed = null;
+    lastRealTestMs = null;
+    lastRealTestHost = null;
+    testingRealConnection = false;
     pingBusy = false;
     pingAt = null;
     pingSamples.clear();
@@ -1240,6 +1252,10 @@ class CoreController extends ChangeNotifier {
     _connectedNetworkKey = null;
     pingBusy = false;
     pingMs = null;
+    lastRealTestPassed = null;
+    lastRealTestMs = null;
+    lastRealTestHost = null;
+    testingRealConnection = false;
     pingSamples.clear();
     connectedCity = null;
     connectedIsp = null;
@@ -1270,6 +1286,10 @@ class CoreController extends ChangeNotifier {
     _pingTimer?.cancel();
     _pingTimer = null;
     pingMs = null;
+    lastRealTestPassed = null;
+    lastRealTestMs = null;
+    lastRealTestHost = null;
+    testingRealConnection = false;
     pingBusy = false;
     pingAt = null;
     pingSamples.clear();
@@ -2019,11 +2039,14 @@ class CoreController extends ChangeNotifier {
         final netCfg = NetworkConfigService.current;
         final probes = usesTor ? netCfg.torTunnelProbes : netCfg.tunnelProbes;
         final probeTimeout = (usesTor || settings.astralOnly) ? const Duration(seconds: 16) : const Duration(seconds: 12);
-        final maxOkStatus = usesTor ? 500 : 400;
+        // Reject 3xx captive-portal / ISP block-page redirects on non-Tor probes.
+        final maxOkStatus = usesTor ? 400 : 300;
+        String? verifiedHost;
 
         for (var round = 0; round < 2 && verifiedMs == null; round++) {
           if ((usesTor || settings.astralOnly) && _coreVerifiedMs != null) {
             verifiedMs = _coreVerifiedMs;
+            verifiedHost = settings.astralOnly ? 'astral-core' : 'towix-core';
             break;
           }
           if (_run != run || state == CoreState.stopped || state == CoreState.stopping) {
@@ -2035,8 +2058,8 @@ class CoreController extends ChangeNotifier {
               return false;
             }
           }
-          // Race to FIRST successful probe instead of waiting for slow/blocked probes to time out.
-          final winner = Completer<int?>();
+          // Race to FIRST successful 2xx probe instead of waiting for slow/blocked probes to time out.
+          final winner = Completer<(int, String)?>();
           var remaining = probes.length;
           for (final target in probes) {
             unawaited(() async {
@@ -2050,7 +2073,9 @@ class CoreController extends ChangeNotifier {
                 );
                 sw.stop();
                 if (reply.statusCode >= 200 && reply.statusCode < maxOkStatus) {
-                  if (!winner.isCompleted) winner.complete(sw.elapsedMilliseconds.clamp(1, 9999));
+                  if (!winner.isCompleted) {
+                    winner.complete((sw.elapsedMilliseconds.clamp(1, 9999), target.$1));
+                  }
                   return;
                 }
               } catch (_) {
@@ -2061,7 +2086,18 @@ class CoreController extends ChangeNotifier {
               }
             }());
           }
-          verifiedMs = await winner.future;
+          final res = await winner.future;
+          if (res != null) {
+            verifiedMs = res.$1;
+            verifiedHost = res.$2;
+          }
+        }
+        if (verifiedMs != null) {
+          lastRealTestPassed = true;
+          lastRealTestMs = verifiedMs;
+          lastRealTestHost = verifiedHost;
+        } else {
+          lastRealTestPassed = false;
         }
 
         if (_run != run || state == CoreState.stopped || state == CoreState.stopping) {
@@ -2113,7 +2149,8 @@ class CoreController extends ChangeNotifier {
         pingAt = DateTime.now();
         pingSamples.add(verifiedMs);
         if (pingSamples.length > 16) pingSamples.removeAt(0);
-        _gui('[gui] connected: real internet verified ($verifiedMs ms)');
+        final via = lastRealTestHost != null ? ' via $lastRealTestHost' : '';
+        _gui('[gui] connected: real internet verified$via ($verifiedMs ms)');
       } else {
         _gui('[gui] connected: tunnel and proxy are up');
       }
@@ -2137,6 +2174,74 @@ class CoreController extends ChangeNotifier {
       return true;
     } finally {
       _verifying = false;
+    }
+  }
+
+  /// Runs an on-demand end-to-end real internet connectivity check through the active tunnel,
+  /// rejecting 3xx ISP hijack redirects and updating live latency & verified telemetry.
+  Future<bool> runManualRealConnectionTest() async {
+    if (state != CoreState.connected || testingRealConnection) return false;
+    final run = _run;
+    testingRealConnection = true;
+    _notify();
+    try {
+      final usesTor = activeProtocol == 'tor' || settings.torOnly || settings.towixOnly;
+      final port = (settings.bypassOnly || settings.veyloOnly) ? null : settings.socksPort;
+      final netCfg = NetworkConfigService.current;
+      final probes = usesTor ? netCfg.torTunnelProbes : netCfg.tunnelProbes;
+      final maxOkStatus = usesTor ? 400 : 300;
+      final timeout = (usesTor || settings.astralOnly)
+          ? const Duration(seconds: 12)
+          : const Duration(seconds: 8);
+
+      final winner = Completer<(int, String)?>();
+      var remaining = probes.length;
+      for (final target in probes) {
+        unawaited(() async {
+          final sw = Stopwatch()..start();
+          try {
+            final reply = await HttpsGet.fetch(
+              target.$1,
+              target.$2,
+              socksPort: port,
+              timeout: timeout,
+            );
+            sw.stop();
+            if (reply.statusCode >= 200 && reply.statusCode < maxOkStatus) {
+              if (!winner.isCompleted) {
+                winner.complete((sw.elapsedMilliseconds.clamp(1, 9999), target.$1));
+              }
+              return;
+            }
+          } catch (_) {
+            sw.stop();
+          } finally {
+            remaining--;
+            if (remaining == 0 && !winner.isCompleted) winner.complete(null);
+          }
+        }());
+      }
+
+      final res = await winner.future;
+      if (_run != run || state != CoreState.connected) return false;
+      if (res != null) {
+        lastRealTestPassed = true;
+        lastRealTestMs = res.$1;
+        lastRealTestHost = res.$2;
+        pingMs = res.$1;
+        pingAt = DateTime.now();
+        pingSamples.add(res.$1);
+        if (pingSamples.length > 16) pingSamples.removeAt(0);
+        _gui('[gui] real connection verified via ${res.$2} (${res.$1} ms)');
+        return true;
+      } else {
+        lastRealTestPassed = false;
+        _gui('[gui] real connection test failed: no 2xx response through tunnel');
+        return false;
+      }
+    } finally {
+      testingRealConnection = false;
+      _notify();
     }
   }
 
@@ -2549,6 +2654,10 @@ class CoreController extends ChangeNotifier {
           if (_consecutivePingFails >= 3) {
             _gui('[gui] warning: 3 consecutive ping checks failed — connection may be stalled');
             pingMs = null;
+            lastRealTestPassed = null;
+            lastRealTestMs = null;
+            lastRealTestHost = null;
+            testingRealConnection = false;
             if (settings.autoReconnect && !_switching) {
               if (isAuto && _autoOrderForRun.length > 1) {
                 _consecutivePingFails = 0;

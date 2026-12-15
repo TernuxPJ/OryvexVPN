@@ -1333,6 +1333,12 @@ class OryvexVpnService : VpnService() {
                     if (trimmed.startsWith("{\"data\":") && trimmed.contains("\"noticeType\":")) {
                         return@forEachLine
                     }
+                    // Suppress harmless Android sandbox notices from Astral/Psiphon startup
+                    if ((trimmed.contains("DoFileMigration") && trimmed.contains("old path does not exist")) ||
+                        (trimmed.contains("hasRoutableIPv6Interface") && trimmed.contains("netlinkrib: permission denied"))
+                    ) {
+                        return@forEachLine
+                    }
                     CoreBus.line(run, line)
                     if (!tunSignaled && line.contains("astral core tunnel ready")) {
                         tunSignaled = true

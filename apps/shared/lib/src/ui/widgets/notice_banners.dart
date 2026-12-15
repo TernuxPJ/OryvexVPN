@@ -122,21 +122,67 @@ class _NoticeBannersState extends State<NoticeBanners> {
   }
 
 
+  static bool _isPersianText(String text) =>
+      RegExp(r'[\u0600-\u06FF]').hasMatch(text);
+
+  static (String, String?) _formatNoticeForNotification(String raw) {
+    String? url;
+    final mdLink = RegExp(r'\[([^\]]+)\]\((https?://[^\s)]+)\)');
+    var cleaned = raw.replaceAllMapped(mdLink, (m) {
+      url ??= m.group(2);
+      return m.group(1) ?? '';
+    });
+    if (url == null) {
+      final bare = RegExp(r'https?://[^\s)\]>]+').firstMatch(cleaned);
+      if (bare != null) url = bare.group(0);
+    }
+    cleaned = cleaned
+        .replaceAll(RegExp(r'\*\*([^*]+)\*\*'), r'$1')
+        .replaceAll(RegExp(r'__([^_]+)__'), r'$1')
+        .replaceAll(RegExp(r'`([^`]+)`'), r'$1')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return (cleaned, url);
+  }
+
   Future<void> _notifyNewNotices(List<NoticeEntry> entries) async {
     if (!widget.controller.backend.isAndroid || entries.isEmpty) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       final seen = (prefs.getStringList('oryvex.notified_notices') ?? <String>[]).toSet();
+      final lang = WidgetsBinding.instance.platformDispatcher.locale.languageCode.toLowerCase();
+      final preferFa = lang == 'fa' || lang == 'prs';
+      final hasFa = entries.any((e) => _isPersianText('${e.title} ${e.description}'));
+      final hasEn = entries.any((e) => !_isPersianText('${e.title} ${e.description}'));
+
+      final filtered = (hasFa && hasEn)
+          ? entries.where((e) => _isPersianText('${e.title} ${e.description}') == preferFa).toList()
+          : entries;
+
       var changed = false;
+      final postedUrls = <String>{};
       for (final n in entries) {
+        if (!filtered.contains(n) && !seen.contains(n.id)) {
+          seen.add(n.id);
+          changed = true;
+        }
+      }
+      for (final n in filtered) {
         if (seen.contains(n.id)) continue;
         seen.add(n.id);
         changed = true;
-        final id = 3000 + (n.id.hashCode.abs() % 50000);
+        final (cleanTitle, titleUrl) = _formatNoticeForNotification(n.title);
+        final (cleanBody, bodyUrl) = _formatNoticeForNotification(
+          n.description.isNotEmpty ? n.description : n.title,
+        );
+        final actionUrl = bodyUrl ?? titleUrl;
+        if (actionUrl != null && !postedUrls.add(actionUrl)) continue;
+        final id = 3000 + ((actionUrl ?? n.id).hashCode.abs() % 50000);
         await widget.controller.backend.showNotification(
           id: id,
-          title: 'OryvexVPN · ${n.title}',
-          body: n.description.isNotEmpty ? n.description : n.title,
+          title: cleanTitle.isNotEmpty ? cleanTitle : 'OryvexVPN Notice',
+          body: cleanBody.isNotEmpty ? cleanBody : cleanTitle,
+          url: actionUrl,
         );
       }
       if (changed) {

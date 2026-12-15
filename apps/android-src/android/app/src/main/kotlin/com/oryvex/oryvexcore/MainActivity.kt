@@ -330,8 +330,28 @@ class MainActivity : FlutterActivity() {
                 ch.description = "Release updates and important service announcements"
                 nm.createNotificationChannel(ch)
             }
-            val tapIntent = if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
-                Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).apply {
+            var resolvedUrl = url?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+            val mdLinkRegex = Regex("\\[([^\\]]+)\\]\\((https?://[^\\s)]+)\\)")
+            fun stripMd(raw: String): String {
+                var out = mdLinkRegex.replace(raw) { m ->
+                    if (resolvedUrl == null) resolvedUrl = m.groupValues[2]
+                    m.groupValues[1]
+                }
+                if (resolvedUrl == null) {
+                    Regex("https?://[^\\s)\\]>]+").find(out)?.let { resolvedUrl = it.value }
+                }
+                return out
+                    .replace(Regex("\\*\\*([^*]+)\\*\\*"), "$1")
+                    .replace(Regex("__([^_]+)__"), "$1")
+                    .replace(Regex("`([^`]+)`"), "$1")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+            }
+            val cleanTitle = stripMd(title).removePrefix("OryvexVPN · ").ifEmpty { "OryvexVPN" }
+            val cleanBody = stripMd(body).ifEmpty { cleanTitle }
+
+            val tapIntent = if (resolvedUrl != null) {
+                Intent(Intent.ACTION_VIEW, android.net.Uri.parse(resolvedUrl)).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             } else {
@@ -348,13 +368,36 @@ class MainActivity : FlutterActivity() {
                 @Suppress("DEPRECATION")
                 Notification.Builder(this)
             }
+            val isUpdate = cleanTitle.contains("Update", ignoreCase = true) ||
+                cleanTitle.contains("Available", ignoreCase = true)
             builder
                 .setSmallIcon(R.drawable.ic_stat_core)
-                .setContentTitle(title)
-                .setContentText(body)
-                .setStyle(Notification.BigTextStyle().bigText(body))
+                .setColor(0xFF0A84FF.toInt())
+                .setSubText(if (isUpdate) "Update" else "Notice")
+                .setContentTitle(cleanTitle)
+                .setContentText(cleanBody)
+                .setStyle(
+                    Notification.BigTextStyle()
+                        .setBigContentTitle(cleanTitle)
+                        .bigText(cleanBody),
+                )
+                .setCategory(Notification.CATEGORY_RECOMMENDATION)
+                .setGroup("com.oryvex.oryvexcore.NOTICES")
                 .setAutoCancel(true)
                 .setContentIntent(pi)
+            if (resolvedUrl != null) {
+                val actionLabel = when {
+                    resolvedUrl!!.contains("t.me/", ignoreCase = true) -> "Open Telegram"
+                    isUpdate || resolvedUrl!!.contains("download", ignoreCase = true) ||
+                        resolvedUrl!!.contains("releases", ignoreCase = true) -> "Download"
+                    else -> "Open"
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    builder.addAction(
+                        Notification.Action.Builder(null, actionLabel, pi).build(),
+                    )
+                }
+            }
             nm.notify(id, builder.build())
         } catch (_: Throwable) {}
     }

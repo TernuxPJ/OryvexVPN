@@ -209,8 +209,28 @@ class OryvexUpdateNoticeJobService : JobService() {
             nm.createNotificationChannel(ch)
         }
 
-        val intent = if (!url.isNullOrBlank()) {
-            Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+        var resolvedUrl = url?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+        val mdLinkRegex = Regex("\\[([^\\]]+)\\]\\((https?://[^\\s)]+)\\)")
+        fun stripMd(raw: String): String {
+            val out = mdLinkRegex.replace(raw) { m ->
+                if (resolvedUrl == null) resolvedUrl = m.groupValues[2]
+                m.groupValues[1]
+            }
+            if (resolvedUrl == null) {
+                Regex("https?://[^\\s)\\]>]+").find(out)?.let { resolvedUrl = it.value }
+            }
+            return out
+                .replace(Regex("\\*\\*([^*]+)\\*\\*"), "$1")
+                .replace(Regex("__([^_]+)__"), "$1")
+                .replace(Regex("`([^`]+)`"), "$1")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        }
+        val cleanTitle = stripMd(title).removePrefix("OryvexVPN · ").ifEmpty { "OryvexVPN" }
+        val cleanText = stripMd(text).ifEmpty { cleanTitle }
+
+        val intent = if (resolvedUrl != null) {
+            Intent(Intent.ACTION_VIEW, Uri.parse(resolvedUrl)).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
         } else {
@@ -228,15 +248,31 @@ class OryvexUpdateNoticeJobService : JobService() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
-        val notif = builder
+        val isUpdate = id == NOTIF_ID_UPDATE
+        builder
             .setSmallIcon(R.drawable.ic_stat_core)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setColor(0xFF0A84FF.toInt())
+            .setSubText(if (isUpdate) "Update" else "Notice")
+            .setContentTitle(cleanTitle)
+            .setContentText(cleanText)
+            .setStyle(
+                Notification.BigTextStyle()
+                    .setBigContentTitle(cleanTitle)
+                    .bigText(cleanText),
+            )
+            .setCategory(Notification.CATEGORY_RECOMMENDATION)
+            .setGroup("com.oryvex.oryvexcore.NOTICES")
             .setAutoCancel(true)
             .setContentIntent(pi)
-            .build()
-        nm.notify(id, notif)
+        if (resolvedUrl != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val actionLabel = when {
+                resolvedUrl!!.contains("t.me/", ignoreCase = true) -> "Open Telegram"
+                isUpdate -> "Download"
+                else -> "Open"
+            }
+            builder.addAction(Notification.Action.Builder(null, actionLabel, pi).build())
+        }
+        nm.notify(id, builder.build())
     }
 
     private fun currentVersionName(): String {
@@ -296,7 +332,7 @@ class OryvexUpdateNoticeJobService : JobService() {
 
     companion object {
         private const val JOB_ID = 0x0581
-        private const val CHANNEL_ID = "oryvex_updates_notices"
+        private const val CHANNEL_ID = "oryvex_alerts"
         private const val PREFS_NAME = "oryvex_bg_notifier_prefs"
         private const val KEY_LAST_VERSION = "last_notified_version"
         private const val NOTIF_ID_UPDATE = 4101
