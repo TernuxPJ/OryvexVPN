@@ -770,6 +770,43 @@ class DesktopBackend implements CoreBackend {
         'ORYVEX_NETWORK_CONFIG': '$dataDir${_sep}network-config.json',
     };
 
+    // Pre-flight guard: remove corrupted/NUL-padded Astral/Aether TOML files before
+    // spawning Astral Engine so a damaged aether-masque.toml never causes a startup crash.
+    for (final base in <String>{storeDir.path, dataDir}) {
+      for (final name in const <String>[
+        'aether.toml',
+        'aether-masque.toml',
+        'aether-masque-gool.toml',
+      ]) {
+        final cfg = File('$base$_sep$name');
+        if (!cfg.existsSync()) continue;
+        try {
+          final bytes = cfg.readAsBytesSync();
+          var damaged = bytes.isEmpty || bytes.contains(0);
+          if (!damaged) {
+            final text = const Utf8Decoder(allowMalformed: false).convert(bytes);
+            for (final rawLine in const LineSplitter().convert(text)) {
+              final trimmed = rawLine.trim();
+              if (trimmed.isEmpty || trimmed.startsWith('#') || trimmed.startsWith('[')) {
+                continue;
+              }
+              if (!trimmed.contains('=')) {
+                damaged = true;
+                break;
+              }
+            }
+          }
+          if (damaged) {
+            cfg.deleteSync();
+          }
+        } catch (_) {
+          try {
+            cfg.deleteSync();
+          } catch (_) {}
+        }
+      }
+    }
+
     final Process proc;
     try {
       proc = await Process.start(

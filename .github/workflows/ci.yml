@@ -106,14 +106,17 @@ jobs:
             bash -n "$f"
           done
 
-      - name: Verify Android consistent keystore & in-place upgrade signing
+      - name: Verify Android release signing policy & in-place upgrade config
         run: |
           set -euo pipefail
-          keytool -list -keystore apps/android-src/android/app/oryvex-default.jks \
-            -storepass "oryvex-consistent-key" -alias oryvex >/dev/null
+          grep -q "ANDROID_KEYSTORE_" apps/android-src/android/app/build.gradle.kts
+          grep -q "Refusing to fall back to debug or a committed default keystore." apps/android-src/android/app/build.gradle.kts
           grep -q "enableV1Signing = true" apps/android-src/android/app/build.gradle.kts
           grep -q "enableV2Signing = true" apps/android-src/android/app/build.gradle.kts
           grep -q "enableV3Signing = true" apps/android-src/android/app/build.gradle.kts
+          grep -q "enableV4Signing = false" apps/android-src/android/app/build.gradle.kts
+          grep -q "ANDROID_KEYSTORE_BASE64" .github/workflows/apps.yml
+          grep -q "ANDROID_EXPECTED_CERT_SHA256" .github/workflows/apps.yml
 
       - name: Verify Android Play Protect & Harmful-App Safety (Static Gate)
         run: |

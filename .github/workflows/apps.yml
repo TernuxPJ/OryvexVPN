@@ -393,6 +393,7 @@ jobs:
           cp /tmp/xray-android/arm64/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
           chmod +x android/app/src/main/jniLibs/arm64-v8a/libxray.so
           if ! curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-android-arm32-v7a.zip" -o /tmp/xray-android/arm32.zip; then
+            echo "::warning::Xray-android-arm32-v7a.zip unavailable for ${XRAY_VER}; falling back to Xray-linux-arm32-v7a.zip (verify Android compatibility on armeabi-v7a devices)."
             curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-linux-arm32-v7a.zip" -o /tmp/xray-android/arm32.zip
           fi
           unzip -o -j /tmp/xray-android/arm32.zip xray -d /tmp/xray-android/arm32
@@ -513,16 +514,11 @@ jobs:
             done
           }
 
-          # Compute a strictly monotonic uniform versionCode across all 3 APKs so even
-          # same-version rebuilds or manual workflow_dispatch runs install in-place without
-          # uninstalling the existing OryvexVPN app.
+          # Compute a uniform versionCode across all 3 APKs (and across workflow_dispatch vs tag
+          # builds) so tag releases never downgrade a prior manual build (INSTALL_FAILED_VERSION_DOWNGRADE).
           pub_vc=$(sed -nE 's/^version:[[:space:]]*[0-9]+\.[0-9]+\.[0-9]+\+([0-9]+).*/\1/p' pubspec.yaml | head -1)
           pub_vc=${pub_vc:-40130001}
-          run_bump=$(( (${GITHUB_RUN_ATTEMPT:-1} - 1) ))
-          if [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ]; then
-            run_bump=$(( run_bump + (${GITHUB_RUN_NUMBER:-1} % 900) ))
-          fi
-          effective_vc=$(( pub_vc + run_bump ))
+          effective_vc=$(( pub_vc + (${GITHUB_RUN_ATTEMPT:-1} - 1) ))
           echo "Using uniform monotonic Android versionCode: $effective_vc"
 
           rm -rf build/app/intermediates/merged_native_libs build/app/intermediates/stripped_native_libs "$out"
@@ -544,22 +540,37 @@ jobs:
           set -euo pipefail
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           ref_sha=""
+          ref_dn=""
           ref_vc=""
           for f in ../../dist/*.apk; do
             echo "== $f"
-            "$bt/zipalign" -c 4 "$f" || { echo "::error::$f failed zipalign 4-byte alignment check!"; exit 1; }
+            "$bt/zipalign" -c -v 4 "$f" >/dev/null || { echo "::error::$f failed zipalign 4-byte alignment check!"; exit 1; }
             sig_out=$("$bt/apksigner" verify --verbose --print-certs "$f" 2>&1)
             echo "$sig_out" | grep -E "Verifies|v1 scheme|v2 scheme|v3 scheme|certificate DN:|certificate SHA-256 digest:" || true
             if echo "$sig_out" | grep -qi "CN=Android Debug"; then
               echo "::error::$f was signed with ephemeral Android Debug keystore!"; exit 1
             fi
             sha=$(echo "$sig_out" | grep -m1 "certificate SHA-256 digest:" | awk '{print $NF}' || true)
+            dn=$(echo "$sig_out" | grep -m1 "certificate DN:" | sed 's/^[^:]*:[[:space:]]*//' || true)
             if [ -z "$sha" ]; then
               echo "::error::Could not extract certificate SHA-256 from $f"; echo "$sig_out"; exit 1
             fi
-            vc=$("$bt/aapt" dump badging "$f" | sed -nE "s/.*versionCode='([0-9]+)'.*/\1/p" | head -1)
-            "$bt/aapt" dump badging "$f" | grep -E "^package:|^sdkVersion:|native-code:"
-            if [ -z "$ref_sha" ]; then ref_sha="$sha"; elif [ "$sha" != "$ref_sha" ]; then
+            badging=$("$bt/aapt" dump badging "$f")
+            echo "$badging" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:|native-code:"
+            echo "$badging" | grep -q "^package: name='com.oryvex.oryvexcore' " || { echo "::error::$f package name is not com.oryvex.oryvexcore!"; exit 1; }
+            echo "$badging" | grep -q "^sdkVersion:'24'" || { echo "::error::$f minSdk is not 24!"; exit 1; }
+            echo "$badging" | grep -q "^targetSdkVersion:'35'" || { echo "::error::$f targetSdk is not 35!"; exit 1; }
+            req_features=$(echo "$badging" | grep -E "^uses-feature:" || true)
+            if [ -n "$req_features" ]; then
+              echo "::error::$f has unexpected required hardware <uses-feature> declaration(s):"
+              echo "$req_features"
+              exit 1
+            fi
+            vc=$(echo "$badging" | sed -nE "s/.*versionCode='([0-9]+)'.*/\1/p" | head -1)
+            if [ -z "$ref_sha" ]; then
+              ref_sha="$sha"
+              ref_dn="${dn:-unknown}"
+            elif [ "$sha" != "$ref_sha" ]; then
               echo "::error::Signing certificate mismatch on $f ($sha != $ref_sha)"; exit 1
             fi
             if [ -n "${ANDROID_EXPECTED_CERT_SHA256:-}" ]; then
@@ -653,6 +664,9 @@ jobs:
 
           {
             echo "## Android APK Verification Dashboard"
+            echo ""
+            echo "- **Signing Certificate SHA-256:** \`$ref_sha\`"
+            echo "- **Signing Certificate DN:** \`$ref_dn\`"
             echo ""
             echo "| APK | Size | versionCode | minSdk / targetSdk | zipalign | Play Protect Hygiene |"
             echo "| --- | --- | --- | --- | --- | --- |"

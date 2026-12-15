@@ -66,16 +66,16 @@ android {
         create("release") {
             when {
                 keystorePropertiesFile.exists() -> {
-                    keyAlias = keystoreProperties["keyAlias"] as String
-                    keyPassword = keystoreProperties["keyPassword"] as String
-                    storeFile = file(keystoreProperties["storeFile"] as String)
-                    storePassword = keystoreProperties["storePassword"] as String
+                    keyAlias = (keystoreProperties["keyAlias"] as String).trim()
+                    keyPassword = (keystoreProperties["keyPassword"] as String).trim()
+                    storeFile = file((keystoreProperties["storeFile"] as String).trim())
+                    storePassword = (keystoreProperties["storePassword"] as String).trim()
                 }
                 hasEnvSigning -> {
-                    keyAlias = envKeyAlias!!
-                    keyPassword = envKeyPassword!!
-                    storeFile = file(envKeystorePath!!)
-                    storePassword = envStorePassword!!
+                    keyAlias = envKeyAlias!!.trim()
+                    keyPassword = envKeyPassword!!.trim()
+                    storeFile = file(envKeystorePath!!.trim())
+                    storePassword = envStorePassword!!.trim()
                 }
             }
             enableV1Signing = true

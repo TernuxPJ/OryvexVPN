@@ -23,7 +23,8 @@ Configure these under **Settings → Secrets and variables → Actions**:
 - `CLOUDFLARE_ACCOUNT_ID` — Cloudflare Account ID (recommended for Wrangler deployments and D1 commands).
 - `MIRROR_GITHUB_TOKEN` — GitHub PAT with `contents: write` on `TernuxPJ/OryvexVirtualVP` (mirrors releases & static `gh-pages` site).
 - `WINDOWS_PFX_BASE64` & `WINDOWS_PFX_PASSWORD` — Optional Windows Authenticode code-signing certificate for executables & installer.
-- `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` — Optional private Android release keystore (falls back to `oryvex-default.jks` for consistent in-place upgrades).
+- `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` — **Required** private Android release keystore for `apps.yml` release APK builds (builds refuse to fall back to debug or any committed default keystore so in-place upgrades never drift).
+- `ANDROID_EXPECTED_CERT_SHA256` — Recommended uppercase/lowercase SHA-256 fingerprint of the Android release signing certificate; locks CI verification in `apps.yml` to prevent accidental signing key rotation (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`).
 
 ## Recommended Branch Protection (`main`)
 
