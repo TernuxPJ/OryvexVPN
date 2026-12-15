@@ -30,28 +30,6 @@ class CoreSettings {
   String bypassQuicMode = 'drop';
   /// Optional comma-separated custom DoH upstream URLs for multi-DoH racing.
   String bypassDohUrls = '';
-  /// Fixed DPI bypass strategy spec (empty = Auto ladder).
-  String bypassStrategy = '';
-  /// Strict encrypted DNS: only the DoH forwarder answers (no plaintext/system fallback).
-  bool bypassDnsStrict = false;
-  /// Comma-separated allowed decoy hostnames (up to 8, --decoy-name).
-  String bypassDecoyNames = '';
-  /// Comma-separated ISP block-page IPs to refuse (--block-ip).
-  String bypassBlockIps = '';
-  /// Comma-separated stand-in CIDRs to fail fast (--fake-net, e.g. 198.18.0.0/15).
-  String bypassFakeNets = '';
-  /// Comma-separated domains to watch for voice/call starts (--watch, e.g. discord.media).
-  String bypassWatchDomains = '';
-  /// Allow HTTP CONNECT and plain HTTP proxy on non-loopback binds (--http-open).
-  bool bypassHttpOpen = false;
-  /// Optional upstream socks5:// or http:// server for TCP+UDP chaining (--upstream-file).
-  String bypassUpstreamProxy = '';
-  /// Optional fallback socks5:// or http:// server when DPI bypass fails (--fallback-file).
-  String bypassFallbackProxy = '';
-  /// Comma-separated allowlist domains exempt from adblock (--allow).
-  String bypassAllowDomains = '';
-  /// Extra raw flags forwarded to oryvex-bypass (--bypass-args).
-  String bypassExtraArgs = '';
 
   // --- Veylo (Serverless Local Shield: Per-App Firewall, Live Monitor, DNS, Blocklists) --------
   bool veyloFirewallEnabled = true;
@@ -750,17 +728,6 @@ class CoreSettings {
         'bypassProfile': bypassProfile,
         'bypassQuicMode': bypassQuicMode == 'desync' ? 'desync' : (bypassDropQuic ? 'drop' : 'keep'),
         'bypassDohUrls': bypassDohUrls,
-        'bypassStrategy': bypassStrategy,
-        'bypassDnsStrict': bypassDnsStrict,
-        'bypassDecoyNames': bypassDecoyNames,
-        'bypassBlockIps': bypassBlockIps,
-        'bypassFakeNets': bypassFakeNets,
-        'bypassWatchDomains': bypassWatchDomains,
-        'bypassHttpOpen': bypassHttpOpen,
-        'bypassUpstreamProxy': bypassUpstreamProxy,
-        'bypassFallbackProxy': bypassFallbackProxy,
-        'bypassAllowDomains': bypassAllowDomains,
-        'bypassExtraArgs': bypassExtraArgs,
         'veyloFirewallEnabled': veyloFirewallEnabled,
         'veyloBlockMetered': veyloBlockMetered,
         'veyloBlockBackground': veyloBlockBackground,
@@ -975,26 +942,6 @@ class CoreSettings {
     }
     final rawDohUrls = j['bypassDohUrls'];
     if (rawDohUrls is String) s.bypassDohUrls = rawDohUrls.trim();
-    final rawBypassStrategy = j['bypassStrategy'];
-    if (rawBypassStrategy is String) s.bypassStrategy = rawBypassStrategy.trim();
-    s.bypassDnsStrict = flag('bypassDnsStrict', s.bypassDnsStrict);
-    final rawDecoys = j['bypassDecoyNames'];
-    if (rawDecoys is String) s.bypassDecoyNames = rawDecoys.trim();
-    final rawBlockIps = j['bypassBlockIps'];
-    if (rawBlockIps is String) s.bypassBlockIps = rawBlockIps.trim();
-    final rawFakeNets = j['bypassFakeNets'];
-    if (rawFakeNets is String) s.bypassFakeNets = rawFakeNets.trim();
-    final rawWatch = j['bypassWatchDomains'];
-    if (rawWatch is String) s.bypassWatchDomains = rawWatch.trim();
-    s.bypassHttpOpen = flag('bypassHttpOpen', s.bypassHttpOpen);
-    final rawUpstream = j['bypassUpstreamProxy'];
-    if (rawUpstream is String) s.bypassUpstreamProxy = rawUpstream.trim();
-    final rawFallback = j['bypassFallbackProxy'];
-    if (rawFallback is String) s.bypassFallbackProxy = rawFallback.trim();
-    final rawAllow = j['bypassAllowDomains'];
-    if (rawAllow is String) s.bypassAllowDomains = rawAllow.trim();
-    final rawExtra = j['bypassExtraArgs'];
-    if (rawExtra is String) s.bypassExtraArgs = rawExtra.trim();
     s.veyloFirewallEnabled = flag('veyloFirewallEnabled', s.veyloFirewallEnabled);
     s.veyloBlockMetered = flag('veyloBlockMetered', s.veyloBlockMetered);
     s.veyloBlockBackground = flag('veyloBlockBackground', s.veyloBlockBackground);
@@ -1437,18 +1384,6 @@ class CoreSettings {
 /// Labels for the choices, kept beside the values so the UI and the CLI never drift apart.
 class Choices {
   Choices._();
-
-  static const bypassStrategyPresets = <String, String>{
-    '': 'Auto (adaptive per-site ladder)',
-    'tlsrec(sni_mid)': 'TLS record split (SNI mid)',
-    'tlsrec(midsld)': 'TLS record split (SLD mid)',
-    'tlsrec(sni_end-1)': 'TLS record split (SNI end-1 · Iran YT)',
-    'oob(1),tlsrec(sni_end-5)': 'OOB + TLS record (ByeByeDPI default)',
-    'split(1),split(sld),split(endsld)': 'Multi-split (Türk Telekom / Turkcell)',
-    'tlspad(256),tlsrec(midsld),split(midsld)': 'TLS Pad 256 + Record + Split',
-    'chop(16-48:1-4)': 'Random micro-chop (16–48 B)',
-    'http(hostcase+domcase+nospace),split(sni_mid)': 'Plain HTTP tricks + split',
-  };
 
   static const bypassProfiles = <String, String>{
     'balanced': 'Balanced',

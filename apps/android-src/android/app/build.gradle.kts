@@ -123,7 +123,6 @@ android {
             keepDebugSymbols.add("**/liboryvex_bypass.so")
             keepDebugSymbols.add("**/liblyrebird.so")
             keepDebugSymbols.add("**/liboryvex_astral.so")
-            keepDebugSymbols.add("**/libpsiphon_tunnel_core.so")
             keepDebugSymbols.add("**/liboryvex_snispoof.so")
             keepDebugSymbols.add("**/libxray.so")
             keepDebugSymbols.add("**/libhev-socks5-tunnel.so")
