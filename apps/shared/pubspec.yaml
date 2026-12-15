@@ -1,7 +1,7 @@
 name: oryvex_shared
 description: "Shared UI, theme, fonts and core control for the OryvexVPN desktop and Android apps."
 publish_to: 'none'
-version: 1.0.0
+version: 4.1.49+40149001
 
 environment:
   sdk: '>=3.8.0 <4.0.0'
