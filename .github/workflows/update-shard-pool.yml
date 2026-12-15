@@ -1,9 +1,10 @@
 name: update-shard-pool
 
-# Fetches the latest SHARD VLESS/Trojan node pool from multiple verified & 15m/1h community repos,
+# Fetches the latest SHARD VLESS/Trojan node pool from 22 verified & 15m/1h community repos,
 # auto-decodes Base64 subscriptions, applies shrink-protection (merges previous pool if upstream dips),
 # live-probes 36+ multi-subnet Cloudflare edges over TLS 443, ranks top 30 by latency,
-# and publishes mirror/shard-nodes.txt + mirror/shard-policy.json to BOTH TernuxPJ/OryvexVPN (main)
+# updates built-in Flutter assets (apps/shared/assets/builtin/), and publishes
+# mirror/shard-nodes.txt + mirror/shard-policy.json to BOTH TernuxPJ/OryvexVPN (main)
 # and TernuxPJ/OryvexVirtualVP (public mirror).
 
 on:
@@ -32,25 +33,35 @@ jobs:
         run: |
           set -euo pipefail
           python3 - << 'PY'
-          import base64, concurrent.futures, datetime, ipaddress, json, os, socket, ssl, time, urllib.parse, urllib.request
+          import base64, concurrent.futures, datetime, ipaddress, json, os, shutil, socket, ssl, time, urllib.parse, urllib.request
           from pathlib import Path
 
           POLICY_URL = "https://raw.githubusercontent.com/mbm110/MSN-GUARD/master/remote/policy.json"
 
-          # Prioritized upstream sources: (label, url, per_source_cap)
+          # 22 prioritized upstream sources: (label, url, per_source_cap)
           NODE_SOURCES = [
               ("msn-guard",           "https://raw.githubusercontent.com/mbm110/MSN-GUARD/master/remote/shard-nodes.txt", 140),
               ("mehrtat-vless",       "https://raw.githubusercontent.com/mehrtat/vless-collector/main/vless.txt", 100),
               ("au1rxx-verified",     "https://github.com/Au1rxx/free-vpn-subscriptions/raw/main/output/v2ray-base64.txt", 120),
               ("alirewa-top",         "https://raw.githubusercontent.com/Alirewa/V2ray-Configs/main/sub1.txt", 100),
+              ("alirewa-sub2",        "https://raw.githubusercontent.com/Alirewa/V2ray-Configs/main/sub2.txt", 80),
+              ("alirewa-all",         "https://raw.githubusercontent.com/Alirewa/V2ray-Configs/main/config.txt", 80),
               ("radikal-verified",    "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/verified/configs.txt", 100),
               ("patterniha",          "https://raw.githubusercontent.com/patterniha/Free-Configs/main/configs.txt", 120),
               ("matinghanbari-vless", "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/vless.txt", 100),
               ("matinghanbari-trojan","https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/trojan.txt", 60),
+              ("matinghanbari-all",   "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/v2ray/all_sub.txt", 60),
               ("solispirit",          "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/refs/heads/main/all_configs.txt", 80),
-              ("barry-far",           "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub1.txt", 80),
+              ("barry-far-sub1",      "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub1.txt", 80),
+              ("barry-far-sub2",      "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub2.txt", 60),
               ("psg-mix",             "https://raw.githubusercontent.com/itsyebekhe/PSG/main/subscriptions/xray/mix", 80),
               ("v2rayroot-vless",     "https://raw.githubusercontent.com/V2RayRoot/V2RayConfig/refs/heads/main/Config/vless.txt", 80),
+              ("mr-meshky-vless",     "https://github.com/Mr-Meshky/vify/raw/refs/heads/main/configs/vless.txt", 80),
+              ("ebrasha-all",         "https://raw.githubusercontent.com/ebrasha/free-v2ray-public-list/refs/heads/main/V2Ray-Config-By-EbraSha-All-Type.txt", 80),
+              ("t3stacc-all",         "https://raw.githubusercontent.com/T3stAcc/V2Ray/main/All_Configs_Sub.txt", 80),
+              ("ripaojiedian",        "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub", 60),
+              ("pawdroid",            "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub", 60),
+              ("igareck-vless",       "https://github.com/igareck/vpn-configs-for-russia/raw/refs/heads/main/BLACK_VLESS_RUS.txt", 80),
           ]
 
           # Curated multi-subnet Cloudflare Anycast Edge IP pool (12+ distinct CIDRs)
@@ -72,12 +83,12 @@ jobs:
 
           CDN_PORTS = {80, 8080, 8880, 2052, 2082, 2086, 2095, 443, 2053, 2083, 2087, 2096, 8443}
           VALID_NETWORKS = {"ws", "httpupgrade", "xhttp", "splithttp", "grpc", "h2", "http", "tcp"}
-          MAX_NODES = 600
-          MIN_HEALTHY_NODES = 120
+          MAX_NODES = 800
+          MIN_HEALTHY_NODES = 200
           TARGET_EDGES = 30
 
           def fetch_text(url: str, timeout: int = 25) -> str:
-              req = urllib.request.Request(url, headers={"User-Agent": "OryvexVPN-Shard-Sync/3.0"})
+              req = urllib.request.Request(url, headers={"User-Agent": "OryvexVPN-Shard-Sync/4.0"})
               with urllib.request.urlopen(req, timeout=timeout) as r:
                   return r.read().decode("utf-8", errors="ignore")
 
@@ -185,7 +196,6 @@ jobs:
                   if res is not None:
                       probed.append(res)
 
-          # Keep upstream edges prioritized if responsive, then sort by RTT across diverse /16 prefixes
           probed_map = dict(probed)
           ranked = []
           for ip in upstream_edges:
@@ -216,7 +226,7 @@ jobs:
 
           print(f"Selected {len(edges)} live Cloudflare edges (probed {len(probed)}/{len(candidate_edges)} reachable)")
 
-          # 2) Fetch all node sources in parallel, auto-decode Base64, deduplicate with per-source caps
+          # 2) Fetch all 22 node sources in parallel, auto-decode Base64, deduplicate with per-source caps
           def fetch_source(entry):
               label, url, cap = entry
               try:
@@ -226,8 +236,7 @@ jobs:
               except Exception as exc:
                   return (label, cap, "", str(exc))
 
-          fetched_results = []
-          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+          with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
               fetched_results = list(pool.map(fetch_source, NODE_SOURCES))
 
           seen = set()
@@ -312,7 +321,7 @@ jobs:
 
           total_routes = (len(cdn_nodes) * len(edges)) + len(direct_nodes)
           policy_out = {
-              "schema": 3,
+              "schema": 4,
               "updated_at": now_iso,
               "node_count": len(clean_lines),
               "cdn_node_count": len(cdn_nodes),
@@ -325,9 +334,16 @@ jobs:
               "sources": sources_used,
               "source_counts": source_counts,
           }
-          Path("mirror/shard-policy.json").write_text(
-              json.dumps(policy_out, indent=2) + "\n", encoding="utf-8"
-          )
+          policy_path = Path("mirror/shard-policy.json")
+          policy_path.write_text(json.dumps(policy_out, indent=2) + "\n", encoding="utf-8")
+
+          # 5) Keep built-in Flutter assets synced with the latest mirror snapshot
+          builtin_dir = Path("apps/shared/assets/builtin")
+          builtin_dir.mkdir(parents=True, exist_ok=True)
+          shutil.copyfile(nodes_path, builtin_dir / "shard-nodes.txt")
+          shutil.copyfile(policy_path, builtin_dir / "shard-policy.json")
+          if Path("mirror/network-config.json").exists():
+              shutil.copyfile("mirror/network-config.json", builtin_dir / "network-config.json")
 
           summary = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary:
@@ -340,17 +356,20 @@ jobs:
                       f"- **Verified Cloudflare Edges:** `{len(edges)}` (across multiple /16 subnets)\n"
                       f"- **Total Candidate Routes:** `{total_routes}`\n"
                   )
-          print(f"Wrote mirror/shard-policy.json ({len(edges)} edges, {len(clean_lines)} nodes, {total_routes} routes)")
+          print(f"Wrote mirror/shard-policy.json + builtin assets ({len(edges)} edges, {len(clean_lines)} nodes, {total_routes} routes)")
           PY
 
-      - name: Commit & push SHARD mirror pool to OryvexVPN main
+      - name: Commit & push SHARD mirror pool & built-in snapshot to OryvexVPN main
         run: |
           set -euo pipefail
           git config user.name "oryvexofficial"
           git config user.email "oryvex_official@proton.me"
-          git add mirror/shard-nodes.txt mirror/shard-policy.json
+          git add mirror/shard-nodes.txt mirror/shard-policy.json \
+            apps/shared/assets/builtin/shard-nodes.txt \
+            apps/shared/assets/builtin/shard-policy.json \
+            apps/shared/assets/builtin/network-config.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore(shard): update mirrored SHARD node pool & 30 verified Cloudflare edges [skip ci]"
+            git commit -m "chore(shard): update mirrored SHARD pool, 30 edges & built-in snapshot [skip ci]"
             for attempt in 1 2 3 4; do
               if git push origin HEAD:main; then
                 break

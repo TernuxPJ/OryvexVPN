@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart' show rootBundle;
+
 import 'repo_fetch.dart';
 
 /// Tracks where the active [NetworkConfigSnapshot] came from so callers can
@@ -132,7 +134,7 @@ class NetworkConfigSnapshot {
   /// Complete compiled-in built-in configuration used when mirror & cache are
   /// unavailable, and as per-field fallback when mirror JSON omits a section.
   static final NetworkConfigSnapshot defaults = NetworkConfigSnapshot(
-    schemaVersion: 3,
+    schemaVersion: 4,
     probeUrls: <Uri>[
       Uri.https('cp.cloudflare.com', '/generate_204'),
       Uri.https('connectivitycheck.gstatic.com', '/generate_204'),
@@ -327,8 +329,28 @@ class NetworkConfigSnapshot {
       '172.67.217.240',
       '104.16.132.229',
       '104.16.133.229',
-      '188.114.96.1',
+      '104.16.51.111',
+      '104.16.53.111',
+      '104.17.147.22',
+      '104.17.148.22',
+      '104.18.2.161',
+      '104.18.3.161',
+      '104.18.32.7',
+      '104.18.33.7',
+      '104.21.16.1',
+      '104.21.48.1',
+      '104.24.10.1',
+      '104.26.10.228',
       '172.64.155.209',
+      '172.64.146.1',
+      '172.64.150.1',
+      '172.67.160.1',
+      '172.67.182.1',
+      '188.114.96.1',
+      '188.114.96.3',
+      '188.114.98.1',
+      '162.159.192.1',
+      '141.101.120.15',
     ],
     ttlHours: 6,
   );
@@ -814,7 +836,14 @@ class NetworkConfigService {
       return _source;
     }
 
-    // 3. Final fallback: compiled-in built-in defaults.
+    // 3. Fallback to build-time bundled assets/builtin/network-config.json.
+    final loadedBuiltin = await _tryLoadBuiltinAsset(cachePath);
+    if (loadedBuiltin) {
+      log?.call('[gui] mirror unreachable — using bundled built-in network config (v${_current.schemaVersion})');
+      return _source;
+    }
+
+    // 4. Final fallback: compiled-in built-in defaults.
     _current = NetworkConfigSnapshot.defaults;
     _source = NetworkConfigSource.builtin;
     log?.call('[gui] mirror unreachable — using built-in network config');
@@ -826,6 +855,9 @@ class NetworkConfigService {
   static Future<void> ensureLoaded({required String cachePath, int? socksPort}) async {
     _cachePath = cachePath;
     final loadedCache = await _tryLoadDiskCache(cachePath);
+    if (!loadedCache) {
+      await _tryLoadBuiltinAsset(cachePath);
+    }
     if (loadedCache && _lastFetchedAt != null) {
       final age = DateTime.now().difference(_lastFetchedAt!);
       if (age < Duration(hours: _current.ttlHours)) {
@@ -833,6 +865,34 @@ class NetworkConfigService {
       }
     }
     unawaited(refreshInBackground(cachePath: cachePath, socksPort: socksPort));
+  }
+
+  static Future<bool> _tryLoadBuiltinAsset(String? cachePath) async {
+    for (final assetPath in const <String>[
+      'packages/oryvex_shared/assets/builtin/network-config.json',
+      'assets/builtin/network-config.json',
+    ]) {
+      try {
+        final raw = await rootBundle.loadString(assetPath);
+        final parsed = NetworkConfigSnapshot.tryParse(raw, cachedFilePath: cachePath);
+        if (parsed == null) continue;
+        _current = parsed;
+        _source = NetworkConfigSource.builtin;
+        if (cachePath != null && cachePath.isNotEmpty) {
+          final f = File(cachePath);
+          if (!await f.exists()) {
+            try {
+              await f.parent.create(recursive: true);
+              await f.writeAsString(raw, flush: true);
+            } catch (_) {}
+          }
+        }
+        return true;
+      } on Object {
+        // Asset unavailable in headless unit test harness; try next path.
+      }
+    }
+    return false;
   }
 
   static Future<bool> _tryLoadDiskCache(String cachePath) async {

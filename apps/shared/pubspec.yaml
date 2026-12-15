@@ -30,6 +30,7 @@ flutter:
     - assets/flags/
     - assets/protocols/
     - assets/planets/
+    - assets/builtin/
   fonts:
     - family: Geist
       fonts:

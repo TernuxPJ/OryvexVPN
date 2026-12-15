@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart' show rootBundle;
+
 import 'https_client.dart';
 import 'network_config_service.dart';
 import 'repo_fetch.dart';
@@ -165,8 +167,28 @@ class ShardEngine {
     '172.67.217.240',
     '104.16.132.229',
     '104.16.133.229',
-    '188.114.96.1',
+    '104.16.51.111',
+    '104.16.53.111',
+    '104.17.147.22',
+    '104.17.148.22',
+    '104.18.2.161',
+    '104.18.3.161',
+    '104.18.32.7',
+    '104.18.33.7',
+    '104.21.16.1',
+    '104.21.48.1',
+    '104.24.10.1',
+    '104.26.10.228',
     '172.64.155.209',
+    '172.64.146.1',
+    '172.64.150.1',
+    '172.67.160.1',
+    '172.67.182.1',
+    '188.114.96.1',
+    '188.114.96.3',
+    '188.114.98.1',
+    '162.159.192.1',
+    '141.101.120.15',
   ];
 
   static const Set<int> cdnPorts = <int>{
@@ -180,7 +202,7 @@ class ShardEngine {
   static String get lastWinnerSummary => _lastWinnerSummary;
   static ShardPoolInfo _cachedInfo = const ShardPoolInfo(
     nodeCount: 0,
-    edgeCount: 10,
+    edgeCount: 30,
     pathCount: 0,
   );
   static List<ShardNode> _memoryNodes = const <ShardNode>[];
@@ -199,9 +221,66 @@ class ShardEngine {
     if (summary.isNotEmpty) _lastWinnerSummary = summary;
   }
 
-  /// Syncs `mirror/shard-nodes.txt` and `mirror/shard-policy.json` from the
-  /// official OryvexVPN mirror (`oryvex.top` -> `OryvexVirtualVP` via jsDelivr/raw)
-  /// and caches them locally in [cacheDir].
+  static Future<String?> _loadBuiltinAsset(String filename) async {
+    for (final path in <String>[
+      'packages/oryvex_shared/assets/builtin/$filename',
+      'assets/builtin/$filename',
+    ]) {
+      try {
+        final content = await rootBundle.loadString(path);
+        if (content.trim().isNotEmpty) return content;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  static Future<void> _writeFileAtomic(File target, String content) async {
+    try {
+      await target.parent.create(recursive: true);
+      final tmp = File('${target.path}.tmp');
+      await tmp.writeAsString(content, flush: true);
+      await tmp.rename(target.path);
+    } catch (_) {
+      try {
+        await target.writeAsString(content, flush: true);
+      } catch (_) {}
+    }
+  }
+
+  /// Seeds `_memoryNodes` and `_memoryEdges` from the build-time bundled
+  /// assets (`assets/builtin/`) if the local disk cache does not have them yet,
+  /// and persists them to disk so offline first-launch works immediately.
+  static Future<void> _seedFromBuiltinIfNeeded(File nodesFile, File policyFile) async {
+    if (_memoryEdges.length <= defaultEdges.length && !policyFile.existsSync()) {
+      final rawPolicy = await _loadBuiltinAsset('shard-policy.json');
+      if (rawPolicy != null) {
+        final edges = parsePolicyEdges(rawPolicy);
+        if (edges.isNotEmpty) {
+          _memoryEdges = edges;
+          await _writeFileAtomic(policyFile, rawPolicy);
+        }
+      }
+    }
+    if (_memoryNodes.isEmpty) {
+      final rawNodes = await _loadBuiltinAsset('shard-nodes.txt');
+      if (rawNodes != null) {
+        final parsed = parseNodes(rawNodes);
+        if (parsed.isNotEmpty) {
+          _memoryNodes = parsed;
+          if (!nodesFile.existsSync()) {
+            await _writeFileAtomic(nodesFile, rawNodes);
+          }
+        }
+      }
+    }
+  }
+
+  /// Syncs `mirror/shard-nodes.txt` and `mirror/shard-policy.json` using a
+  /// 3-layer offline-first architecture:
+  /// 1. Local persistent disk cache (`$cacheDir/shard/`) for instant startup.
+  /// 2. Build-time bundled built-in assets (`assets/builtin/`) on fresh install.
+  /// 3. Official OryvexVPN mirror (`oryvex.top` -> `OryvexVirtualVP`) as live
+  ///    updater that atomically refreshes the local disk cache.
   static Future<ShardPoolInfo> syncMirrorPool({
     required String cacheDir,
     String customCfIp = '',
@@ -216,8 +295,10 @@ class ShardEngine {
     final nodesFile = File('${shardDir.path}${sep}shard-nodes.txt');
     final policyFile = File('${shardDir.path}${sep}shard-policy.json');
 
-    // Load existing disk cache first so UI always has immediate counts.
+    // Layer 1: Load existing persistent disk cache first.
     _loadFromDisk(nodesFile, policyFile);
+    // Layer 2: Seed from build-time built-in snapshot if cache is missing/empty.
+    await _seedFromBuiltinIfNeeded(nodesFile, policyFile);
 
     final now = DateTime.now().toUtc();
     final stale = force ||
@@ -241,12 +322,23 @@ class ShardEngine {
         final rawText = utf8.decode(nodesReply.bodyBytes, allowMalformed: true);
         final parsed = parseNodes(rawText);
         if (parsed.isNotEmpty) {
-          _memoryNodes = parsed;
+          // Client-side shrink-protection: never collapse a healthy local pool
+          // if the mirror momentarily returned a tiny dip (< 50 nodes).
+          if (parsed.length < 50 && _memoryNodes.length >= 50) {
+            final merged = <ShardNode>[...parsed];
+            final seenKeys = parsed.map((n) => n.key).toSet();
+            for (final existing in _memoryNodes) {
+              if (seenKeys.add(existing.key)) {
+                merged.add(existing);
+              }
+            }
+            _memoryNodes = merged;
+          } else {
+            _memoryNodes = parsed;
+            await _writeFileAtomic(nodesFile, rawText);
+          }
           _lastSyncUtc = now;
           synced = true;
-          try {
-            await nodesFile.writeAsString(rawText);
-          } catch (_) {}
         }
       }
 
@@ -256,9 +348,7 @@ class ShardEngine {
         final edges = parsePolicyEdges(rawPolicy);
         if (edges.isNotEmpty) {
           _memoryEdges = edges;
-          try {
-            await policyFile.writeAsString(rawPolicy);
-          } catch (_) {}
+          await _writeFileAtomic(policyFile, rawPolicy);
         }
       }
     }
