@@ -59,6 +59,31 @@ class MainActivity : FlutterActivity() {
             try {
                 when (call.method) {
                     "configDir" -> result.success(filesDir.absolutePath)
+                    "installCaCertificate" -> {
+                        val certPath = call.argument<String>("path") ?: ""
+                        val certName = call.argument<String>("name") ?: "OryvexVPN MITM CA"
+                        try {
+                            val certFile = java.io.File(certPath)
+                            if (!certFile.exists()) {
+                                result.success(mapOf("ok" to false, "message" to "Certificate file not found"))
+                            } else {
+                                val bytes = certFile.readBytes()
+                                val intent = android.security.KeyChain.createInstallIntent().apply {
+                                    putExtra(android.security.KeyChain.EXTRA_NAME, certName)
+                                    putExtra(android.security.KeyChain.EXTRA_CERTIFICATE, bytes)
+                                }
+                                startActivity(intent)
+                                result.success(mapOf("ok" to true, "message" to "Opened Android CA installer"))
+                            }
+                        } catch (e: Throwable) {
+                            try {
+                                startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS))
+                                result.success(mapOf("ok" to true, "message" to "Opened Android Security Settings"))
+                            } catch (e2: Throwable) {
+                                result.success(mapOf("ok" to false, "message" to (e.message ?: "Unable to launch CA installer")))
+                            }
+                        }
+                    }
                     "pickConfigFile" -> {
                         pendingFilePick?.success(null)
                         pendingFilePick = result

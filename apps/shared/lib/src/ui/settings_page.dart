@@ -21,6 +21,7 @@ import 'widgets/brand.dart';
 import '../core/veylo_engine.dart';
 import 'widgets/veylo_controls.dart';
 import 'widgets/astral_controls.dart';
+import 'widgets/mitm_controls.dart';
 import 'widgets/changelogs_dialog.dart';
 import 'widgets/cloudflare_relay_setup.dart';
 import 'widgets/oryvex_relay_modal.dart';
@@ -43,6 +44,7 @@ enum _SettingsCategory {
   fox('Fox', 'Fox connection & personal Cloudflare relay', Icons.cloud_outlined),
   xray('Xray', 'VLESS/VMess/Trojan routing, DoH, MTU, Mux & Fragment', Icons.hub_rounded),
   astral('Astral', 'Astral Core carrier (WG/MASQUE/Gool/MIM), SNI, fragment & countries', Icons.auto_awesome_rounded),
+  mitm('MITM', 'Domain Fronting Root CA certificate, DoH, clean Google IPs & fronting SNIs', Icons.shield_rounded),
   sniSpoof('SNI Spoofing', 'Fake TLS ClientHello injection, SNI pool, timing & Xray chain', Icons.security_rounded),
   proxyVpn('Proxy & VPN', 'Local ports, Android VPN & system proxy', Icons.lan_rounded),
   advanced('Advanced', 'Peer override, tunnel DNS & logs', Icons.code_rounded),
@@ -1438,6 +1440,63 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         );
 
+        final mitmSection = OxSection(
+          title: 'MITM Domain Fronting & Root CA',
+          icon: Icons.shield_rounded,
+          footer: 'Serverless local TLS-repack Domain Fronting powered by Xray v26. The Root CA is generated locally on your device and never leaves it.',
+          children: [
+            MitmCertManagerPanel(controller: c),
+            FieldRow(
+              label: 'DoH server URL',
+              hint: 'https://1.1.1.1/dns-query',
+              value: s.mitmDohUrl,
+              onChanged: (v) => set((x) => x.mitmDohUrl = v.trim().isEmpty ? 'https://1.1.1.1/dns-query' : v.trim()),
+            ),
+            FieldRow(
+              label: 'Clean Google IP (empty = Auto)',
+              hint: '216.239.38.120',
+              value: s.mitmGoogleIp,
+              onChanged: (v) => set((x) => x.mitmGoogleIp = v.trim()),
+            ),
+            FieldRow(
+              label: 'Google / YouTube fronting SNI',
+              hint: 'www.google.com',
+              value: s.mitmGoogleSni,
+              onChanged: (v) => set((x) => x.mitmGoogleSni = v.trim().isEmpty ? 'www.google.com' : v.trim()),
+            ),
+            FieldRow(
+              label: 'Meta / Instagram fronting SNI',
+              hint: 'www.microsoft.com',
+              value: s.mitmMetaSni,
+              onChanged: (v) => set((x) => x.mitmMetaSni = v.trim().isEmpty ? 'www.microsoft.com' : v.trim()),
+            ),
+            FieldRow(
+              label: 'Fastly / GitHub fronting SNI',
+              hint: 'github.githubassets.com',
+              value: s.mitmFastlySni,
+              onChanged: (v) => set((x) => x.mitmFastlySni = v.trim().isEmpty ? 'github.githubassets.com' : v.trim()),
+            ),
+            FieldRow(
+              label: 'DoH fronting SNI',
+              hint: 'www.microsoft.com',
+              value: s.mitmDnsSni,
+              onChanged: (v) => set((x) => x.mitmDnsSni = v.trim().isEmpty ? 'www.microsoft.com' : v.trim()),
+            ),
+            SwitchRow(
+              title: 'Block ads & trackers in MITM',
+              subtitle: 'Drops ad networks (DoubleClick, Google Ads, Taboola, etc.) locally inside Xray.',
+              value: s.mitmAdBlock,
+              onChanged: (v) => set((x) => x.mitmAdBlock = v),
+            ),
+            SwitchRow(
+              title: 'TLS ClientHello fragmentation',
+              subtitle: 'Splits outbound TLS ClientHello packets (10-20 bytes) to defeat deep packet inspection.',
+              value: s.mitmFragmentEnabled,
+              onChanged: (v) => set((x) => x.mitmFragmentEnabled = v),
+            ),
+          ],
+        );
+
         final sniSpoofSection = OxSection(
           title: 'SNI Spoofing',
           icon: Icons.security_rounded,
@@ -1765,6 +1824,10 @@ class _SettingsPageState extends State<SettingsPage> {
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.astral),
             astralSection,
           ],
+          if (show(_SettingsCategory.mitm)) ...[
+            mitmSection,
+            const SizedBox(height: 18),
+          ],
           if (show(_SettingsCategory.sniSpoof)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.sniSpoof),
             sniSpoofSection,
@@ -1959,6 +2022,7 @@ class _CategoryRailState extends State<_CategoryRail> {
           child: SingleChildScrollView(
             controller: _sc,
             scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
             child: Row(
               children: [
                 for (final cat in _SettingsCategory.values) ...[

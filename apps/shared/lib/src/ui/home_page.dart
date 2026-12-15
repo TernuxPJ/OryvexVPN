@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -25,6 +26,7 @@ import 'widgets/sparkline.dart';
 import 'widgets/steps_view.dart';
 import 'widgets/tor_exit_picker.dart' show CountryFlag, TorExitPicker;
 import 'widgets/custom_sni_card.dart';
+import 'widgets/mitm_controls.dart';
 import 'widgets/shard_controls.dart';
 import 'widgets/xray_controls.dart';
 import 'widgets/astral_controls.dart';
@@ -50,7 +52,7 @@ class HomePage extends StatelessWidget {
   final bool showPingCard;
 
   /// Widest the page content grows; past this it stays centred.
-  static const maxContent = 1180.0;
+  static const maxContent = 1340.0;
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +117,8 @@ class HomePage extends StatelessWidget {
                                 panel,
                                 const SizedBox(height: 10),
                                 steps,
+                                stats,
+                                const SizedBox(height: 10),
                                 myLocation,
                                 if (showPingCard) ...[const SizedBox(height: 10), pingCard],
                               ],
@@ -127,14 +131,17 @@ class HomePage extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 route,
-                                const SizedBox(height: 10),
-                                stats,
-                                const SizedBox(height: 10),
-                                _DashboardRightExtras(controller: c, onOpenActivity: onOpenActivity),
                               ],
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 10),
+                      _DashboardRightExtras(
+                        controller: c,
+                        onOpenActivity: onOpenActivity,
+                        wide: true,
+                        colGap: colGap,
                       ),
                     ],
                   )
@@ -1074,6 +1081,10 @@ class _RouteAndMode extends StatelessWidget {
             const SizedBox(height: 18),
             XrayControls(controller: c),
           ],
+          if (s.mitmOnly) ...[
+            MitmHomeCard(controller: c),
+            const SizedBox(height: 12),
+          ],
           if (s.shardOnly) ...[
             const SizedBox(height: 16),
             ShardControls(controller: c),
@@ -1319,23 +1330,25 @@ class _DashboardRightExtras extends StatelessWidget {
   const _DashboardRightExtras({
     required this.controller,
     this.onOpenActivity,
+    this.wide = false,
+    this.colGap = 12.0,
   });
 
   final CoreController controller;
   final VoidCallback? onOpenActivity;
+  final bool wide;
+  final double colGap;
 
   @override
   Widget build(BuildContext context) {
     final c = controller;
     final s = c.settings;
     final preset = Ox.presetById(s.accentTheme);
-    final recent = c.logs.length > 5 ? c.logs.sublist(c.logs.length - 5) : c.logs;
+    final maxLogs = wide ? 8 : 5;
+    final recent = c.logs.length > maxLogs ? c.logs.sublist(c.logs.length - maxLogs) : c.logs;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // 0) Quick Tools Card (Network Doctor & LAN Sharing)
-        Container(
+    // 0) Quick Tools Card (Network Doctor & LAN Sharing)
+    final toolsCard = Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: Ox.card,
@@ -1438,10 +1451,10 @@ class _DashboardRightExtras extends StatelessWidget {
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 10),
-        // 1) Quick Dark Theme & Local Endpoints Card
-        Container(
+        );
+
+    // 1) Quick Dark Theme & Local Endpoints Card
+    final appearanceCard = Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: Ox.card,
@@ -1517,10 +1530,10 @@ class _DashboardRightExtras extends StatelessWidget {
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 10),
-        // 2) Live Connection Activity Feed Card
-        Container(
+        );
+
+    // 2) Live Connection Activity Feed Card
+    final activityCard = Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: Ox.card,
@@ -1567,7 +1580,40 @@ class _DashboardRightExtras extends StatelessWidget {
                   ),
             ],
           ),
-        ),
+        );
+
+    if (wide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 10,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                toolsCard,
+                const SizedBox(height: 10),
+                appearanceCard,
+              ],
+            ),
+          ),
+          SizedBox(width: colGap),
+          Expanded(
+            flex: 11,
+            child: activityCard,
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        toolsCard,
+        const SizedBox(height: 10),
+        appearanceCard,
+        const SizedBox(height: 10),
+        activityCard,
       ],
     );
   }
@@ -1659,10 +1705,11 @@ const Map<String, String> _kProtocolSubtitles = <String, String>{
   'gool': 'WARP-in-WARP',
   'bypass': 'DPI Evasion',
   'veylo': 'Stealth Relay',
-  'fox': 'Psiphon Tunnel',
+  'fox': 'FireFox VPN',
   'towix': 'Tor Network',
   'xray': 'VLESS / Reality',
   'shard': 'Auto Xray + CF',
+  'mitm': 'Domain Fronting',
   'astral': 'Multi-Carrier',
   'snispoof': 'Fake SNI Tunnel',
 };
@@ -1832,14 +1879,54 @@ class _ProtocolGlassCard extends StatelessWidget {
   }
 }
 
-class _TopConnectionsBar extends StatelessWidget {
+class _TopConnectionsBar extends StatefulWidget {
   const _TopConnectionsBar({required this.controller});
 
   final CoreController controller;
 
   @override
+  State<_TopConnectionsBar> createState() => _TopConnectionsBarState();
+}
+
+class _TopConnectionsBarState extends State<_TopConnectionsBar> {
+  final ScrollController _sc = ScrollController();
+
+  @override
+  void dispose() {
+    _sc.dispose();
+    super.dispose();
+  }
+
+  void _scrollBy(double delta) {
+    if (!_sc.hasClients) return;
+    final target = (_sc.offset + delta).clamp(0.0, _sc.position.maxScrollExtent);
+    _sc.animateTo(
+      target,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is PointerScrollEvent && _sc.hasClients) {
+      final delta = event.scrollDelta.dx != 0 ? event.scrollDelta.dx : event.scrollDelta.dy;
+      if (delta == 0) return;
+      final maxExt = _sc.position.maxScrollExtent;
+      if (maxExt <= 0) return;
+      final next = (_sc.offset + delta).clamp(0.0, maxExt);
+      if (next != _sc.offset) {
+        GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+          if (_sc.hasClients) {
+            _sc.jumpTo((_sc.offset + delta).clamp(0.0, _sc.position.maxScrollExtent));
+          }
+        });
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final s = controller.settings;
+    final s = widget.controller.settings;
     final activeName = Choices.protocols[s.protocol] ?? s.protocol;
     final activeSub = _kProtocolSubtitles[s.protocol] ?? 'Active Route';
     return OxTile(
@@ -1876,7 +1963,19 @@ class _TopConnectionsBar extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
+              _ScrollArrowBtn(
+                icon: Icons.chevron_left_rounded,
+                tooltip: 'Scroll left',
+                onTap: () => _scrollBy(-240),
+              ),
+              const SizedBox(width: 4),
+              _ScrollArrowBtn(
+                icon: Icons.chevron_right_rounded,
+                tooltip: 'Scroll right',
+                onTap: () => _scrollBy(240),
+              ),
+              const SizedBox(width: 6),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
@@ -1906,68 +2005,84 @@ class _TopConnectionsBar extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              children: [
-                for (final entry in Choices.protocols.entries) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Pressable(
-                      onTap: () => controller.updateSettings((x) => x.protocol = entry.key),
-                      semanticLabel: entry.value,
-                      borderRadius: BorderRadius.circular(10),
-                      child: AnimatedContainer(
-                        duration: context.reduceMotion ? Duration.zero : Ox.fast,
-                        curve: Ox.easeOut,
-                        padding: const EdgeInsets.fromLTRB(7, 5, 10, 5),
-                        decoration: BoxDecoration(
-                          color: s.protocol == entry.key ? Ox.accent : Ox.field,
+          Listener(
+            onPointerSignal: _onPointerSignal,
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(
+                dragDevices: const <PointerDeviceKind>{
+                  PointerDeviceKind.touch,
+                  PointerDeviceKind.mouse,
+                  PointerDeviceKind.trackpad,
+                  PointerDeviceKind.stylus,
+                  PointerDeviceKind.unknown,
+                },
+                scrollbars: false,
+              ),
+              child: SingleChildScrollView(
+                controller: _sc,
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                child: Row(
+                  children: [
+                    for (final entry in Choices.protocols.entries) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Pressable(
+                          onTap: () => widget.controller.updateSettings((x) => x.protocol = entry.key),
+                          semanticLabel: entry.value,
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: s.protocol == entry.key ? Ox.accent : Ox.border,
-                            width: 1.0,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (protocolIcons[entry.key] != null) ...[
-                              Container(
-                                width: 20,
-                                height: 20,
-                                padding: const EdgeInsets.all(2.5),
-                                decoration: BoxDecoration(
-                                  color: s.protocol == entry.key
-                                      ? Ox.onAccent.withValues(alpha: 0.16)
-                                      : Ox.iconWell,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: SvgPicture.asset(
-                                  protocolIcons[entry.key]!,
-                                  package: 'oryvex_shared',
-                                  width: 14,
-                                  height: 14,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                            ],
-                            Text(
-                              entry.value,
-                              style: Ox.body(
-                                12,
-                                weight: FontWeight.w600,
-                                color: s.protocol == entry.key ? Ox.onAccent : Ox.text,
+                          child: AnimatedContainer(
+                            duration: context.reduceMotion ? Duration.zero : Ox.fast,
+                            curve: Ox.easeOut,
+                            padding: const EdgeInsets.fromLTRB(7, 5, 10, 5),
+                            decoration: BoxDecoration(
+                              color: s.protocol == entry.key ? Ox.accent : Ox.field,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: s.protocol == entry.key ? Ox.accent : Ox.border,
+                                width: 1.0,
                               ),
                             ),
-                          ],
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (protocolIcons[entry.key] != null) ...[
+                                  Container(
+                                    width: 20,
+                                    height: 20,
+                                    padding: const EdgeInsets.all(2.5),
+                                    decoration: BoxDecoration(
+                                      color: s.protocol == entry.key
+                                          ? Ox.onAccent.withValues(alpha: 0.16)
+                                          : Ox.iconWell,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: SvgPicture.asset(
+                                      protocolIcons[entry.key]!,
+                                      package: 'oryvex_shared',
+                                      width: 14,
+                                      height: 14,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
+                                Text(
+                                  entry.value,
+                                  style: Ox.body(
+                                    12,
+                                    weight: FontWeight.w700,
+                                    color: s.protocol == entry.key ? Ox.onAccent : Ox.text,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                ],
-              ],
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ],
@@ -1976,7 +2091,39 @@ class _TopConnectionsBar extends StatelessWidget {
   }
 }
 
-/// Interactive Quick Core Tuning card: edit TLS Fragment size/delay, MASQUE SNI, ECH, IP stack, and reconnect live.
+class _ScrollArrowBtn extends StatelessWidget {
+  const _ScrollArrowBtn({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(7),
+        onTap: onTap,
+        child: Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(
+            color: Ox.field,
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(color: Ox.border),
+          ),
+          child: Icon(icon, size: 16, color: Ox.secondary),
+        ),
+      ),
+    );
+  }
+}
+
 class _QuickCoreTuningCard extends StatelessWidget {
   const _QuickCoreTuningCard({required this.controller, this.astralMode = false});
 

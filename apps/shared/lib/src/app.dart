@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:system_tray/system_tray.dart';
@@ -513,6 +514,7 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
     }
     final selectedTheme = buildOxTheme(dark: dark);
     return MaterialApp(
+      scrollBehavior: const _OxScrollBehavior(),
       title: kAppName,
       navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
@@ -3127,4 +3129,18 @@ class _TabItem extends StatelessWidget {
       ],
     );
   }
+}
+
+
+class _OxScrollBehavior extends MaterialScrollBehavior {
+  const _OxScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const <PointerDeviceKind>{
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.unknown,
+      };
 }

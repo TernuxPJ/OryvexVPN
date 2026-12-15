@@ -4,6 +4,7 @@
 //   - update-towix-exits.yml
 //   - sync-network-config.yml (mirror + built-in network-config.json)
 //   - update-shard-pool.yml   (22 sources + 50 CF edges + mirror + built-in shard-nodes.txt & shard-policy.json)
+//   - update-mitm-config.yml  (MITM Domain Fronting mirror, clean Google IPs & DoH servers)
 //   - nightly.yml             (live endpoint & mirror health checks)
 // Exposes /health and authenticated /run (or /run?workflow=<name>) endpoints.
 
@@ -12,6 +13,7 @@ const WORKFLOWS = [
   "update-towix-exits.yml",
   "sync-network-config.yml",
   "update-shard-pool.yml",
+  "update-mitm-config.yml",
   "nightly.yml",
 ];
 

@@ -105,6 +105,19 @@ class ConnectionPlan {
           finishes: const ['towix is ready', 'tor is ready'],
           idle: 'Building encrypted Towix Core circuit…'));
       steps.add(_exitStep(s));
+    } else if (s.mitmOnly) {
+      steps.add(ConnStep('cert', 'Verify MITM Root CA',
+          starts: const ['mitm: checking', 'mitm: generating'],
+          finishes: const ['mitm: ca ready', 'mitm: syncing'],
+          idle: 'Verifying local OryvexVPN MITM Root CA certificate…'));
+      steps.add(ConnStep('sync', 'Sync clean Google IPs & DoH',
+          starts: const ['mitm: syncing'],
+          finishes: const ['mitm: selected google ip', 'mitm: starting'],
+          idle: 'Loading mirrored Google IPs & DoH servers…'));
+      steps.add(ConnStep('tunnel', 'Start MITM Domain Fronting',
+          starts: const ['mitm: starting'],
+          finishes: const ['mitm is ready', 'xray is ready'],
+          idle: 'Launching Xray v26 TLS-repack engine…'));
     } else if (s.shardOnly) {
       steps.add(ConnStep('sync', 'Sync SHARD pool',
           starts: const ['shard: syncing'],

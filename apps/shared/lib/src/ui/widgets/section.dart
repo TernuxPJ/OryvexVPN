@@ -319,6 +319,7 @@ const protocolIcons = <String, String>{
   'dns': 'assets/protocols/dns.svg',
   'xray': 'assets/protocols/xray.svg',
   'shard': 'assets/protocols/shard.svg',
+  'mitm': 'assets/protocols/mitm.svg',
   'astral': 'assets/protocols/astral.svg',
   'snispoof': 'assets/protocols/snispoof.svg',
 };

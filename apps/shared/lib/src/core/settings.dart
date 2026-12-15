@@ -339,6 +339,16 @@ class CoreSettings {
   bool shardSmartSplit = true;
   bool shardRotateIp = true;
   String shardCustomCfIp = '';
+
+  // --- MITM Domain Fronting (Xray v26 local TLS repack) ---
+  String mitmDohUrl = 'https://1.1.1.1/dns-query';
+  String mitmGoogleIp = '';
+  String mitmGoogleSni = 'www.google.com';
+  String mitmFastlySni = 'github.githubassets.com';
+  String mitmMetaSni = 'www.microsoft.com';
+  String mitmDnsSni = 'www.microsoft.com';
+  bool mitmAdBlock = false;
+  bool mitmFragmentEnabled = true;
   String shardCustomSni = '';
   int shardRaceWidth = 24;
   bool shardMux = false;
@@ -637,6 +647,7 @@ class CoreSettings {
 
   bool get xrayOnly => protocol == 'xray';
   bool get shardOnly => protocol == 'shard';
+  bool get mitmOnly => protocol == 'mitm';
   bool get astralOnly => protocol == 'astral';
   bool get sniSpoofOnly => protocol == 'snispoof';
 
@@ -644,7 +655,7 @@ class CoreSettings {
   bool get directOnly => bypassOnly || veyloOnly;
 
   /// Routes that manage their own dedicated engine rather than the standard direct edge tunnel.
-  bool get noTunnel => torOnly || towixOnly || bypassOnly || veyloOnly || foxOnly || dnsOnly || xrayOnly || shardOnly || sniSpoofOnly;
+  bool get noTunnel => torOnly || towixOnly || bypassOnly || veyloOnly || foxOnly || dnsOnly || xrayOnly || shardOnly || mitmOnly || sniSpoofOnly;
 
   /// Tor's exit choice is in play for this configuration.
   bool get usesTorExit => torOnly || towixOnly || chain == 'tor';
@@ -906,6 +917,14 @@ class CoreSettings {
         'shardSmartSplit': shardSmartSplit,
         'shardRotateIp': shardRotateIp,
         'shardCustomCfIp': shardCustomCfIp,
+        'mitmDohUrl': mitmDohUrl,
+        'mitmGoogleIp': mitmGoogleIp,
+        'mitmGoogleSni': mitmGoogleSni,
+        'mitmFastlySni': mitmFastlySni,
+        'mitmMetaSni': mitmMetaSni,
+        'mitmDnsSni': mitmDnsSni,
+        'mitmAdBlock': mitmAdBlock,
+        'mitmFragmentEnabled': mitmFragmentEnabled,
         'shardCustomSni': shardCustomSni,
         'shardRaceWidth': shardRaceWidth,
         'shardMux': shardMux,
@@ -1185,6 +1204,14 @@ class CoreSettings {
     s.shardSmartSplit = j['shardSmartSplit'] is bool ? j['shardSmartSplit'] as bool : s.shardSmartSplit;
     s.shardRotateIp = j['shardRotateIp'] is bool ? j['shardRotateIp'] as bool : s.shardRotateIp;
     s.shardCustomCfIp = j['shardCustomCfIp'] is String ? (j['shardCustomCfIp'] as String).trim() : s.shardCustomCfIp;
+    s.mitmDohUrl = j['mitmDohUrl'] is String && (j['mitmDohUrl'] as String).trim().isNotEmpty ? (j['mitmDohUrl'] as String).trim() : s.mitmDohUrl;
+    s.mitmGoogleIp = j['mitmGoogleIp'] is String ? (j['mitmGoogleIp'] as String).trim() : s.mitmGoogleIp;
+    s.mitmGoogleSni = j['mitmGoogleSni'] is String && (j['mitmGoogleSni'] as String).trim().isNotEmpty ? (j['mitmGoogleSni'] as String).trim() : s.mitmGoogleSni;
+    s.mitmFastlySni = j['mitmFastlySni'] is String && (j['mitmFastlySni'] as String).trim().isNotEmpty ? (j['mitmFastlySni'] as String).trim() : s.mitmFastlySni;
+    s.mitmMetaSni = j['mitmMetaSni'] is String && (j['mitmMetaSni'] as String).trim().isNotEmpty ? (j['mitmMetaSni'] as String).trim() : s.mitmMetaSni;
+    s.mitmDnsSni = j['mitmDnsSni'] is String && (j['mitmDnsSni'] as String).trim().isNotEmpty ? (j['mitmDnsSni'] as String).trim() : s.mitmDnsSni;
+    if (j['mitmAdBlock'] is bool) s.mitmAdBlock = j['mitmAdBlock'] as bool;
+    if (j['mitmFragmentEnabled'] is bool) s.mitmFragmentEnabled = j['mitmFragmentEnabled'] as bool;
     s.shardCustomSni = j['shardCustomSni'] is String ? (j['shardCustomSni'] as String).trim() : s.shardCustomSni;
     final rw = j['shardRaceWidth'];
     if (rw is int && rw >= 8 && rw <= 48) s.shardRaceWidth = rw;
@@ -1545,6 +1572,7 @@ class Choices {
     'towix': 'Towix',
     'xray': 'Xray',
     'shard': 'Shard',
+    'mitm': 'MITM',
     'astral': 'Astral',
     'snispoof': 'SNI Spoofing',
   };
@@ -1602,6 +1630,7 @@ class Choices {
     'towix': 'Towix Core full-auto route: disguises traffic as standard HTTPS with warm-cache fast resume, TLS-verified nodes, and 30 top exit countries with exit-node ping testing.',
     'xray': 'Connect with VLESS, VMess, Trojan, Shadowsocks, custom JSON, or subscription links imported via Clipboard, QR Code, File, or URL.',
     'shard': 'Mirror-synced VLESS/Trojan pool expanded across clean Cloudflare edges with 24-way parallel Xray speed racing and Smart Split TLS fragmentation.',
+    'mitm': 'Serverless local MITM Domain Fronting powered by Xray v26: repacks Google, YouTube, Meta, and Fastly HTTPS traffic with clean SNI & DoH without external VPN servers.',
     'astral': 'Astral Core multi-carrier engine: pair Gool, MIM, WireGuard, or MASQUE with 25+ Astral Core exit countries, TLS fragmentation, and CDN fronting.',
     'snispoof': 'Packet-level TLS ClientHello SNI spoofing engine with Mirror/Built-in clean SNI pool and optional Xray (VLESS/VMess/Trojan) chaining.',
   };
@@ -1619,6 +1648,7 @@ class Choices {
     'towix': 'Towix Core · warm-cache fast resume + 30 top countries',
     'xray': 'VLESS / VMess / Trojan / SS · Clipboard, QR & Subscriptions',
     'shard': 'Auto Xray + Cloudflare Edge 24-way race · Smart Split & TLS Fragment',
+    'mitm': 'Serverless TLS-Repack Domain Fronting · Clean Google IPs & DoH · Local CA',
     'astral': 'Gool · MIM · WireGuard · MASQUE + Astral Core 25+ countries',
     'snispoof': 'Fake TLS ClientHello SNI injection · Mirror/Built-in SNI pool + Xray chain',
   };

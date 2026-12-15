@@ -160,6 +160,24 @@ const routeAbout = <String, RouteAbout>{
     ],
     platforms: 'Android 7.0+ (ARM64 and ARMv7) and Windows 10/11 (x64).',
   ),
+  'mitm': RouteAbout(
+    title: 'MITM',
+    summary: 'Serverless local MITM Domain Fronting engine powered by Xray-core v26 (based on @patterniha MITM-DomainFronting): repacks HTTPS traffic to YouTube, Google, Instagram, GitHub, Reddit, and Fastly using clean SNI, DoH, and curated Google IPs with zero external VPN servers.',
+    how: <String>[
+      'Generates a local 10-year OryvexVPN MITM Root CA certificate on your device (never leaves your device).',
+      'Intercepts HTTPS requests for supported fronted domains locally, then re-encrypts them outbound with clean fronted SNIs and TLS fragmentation.',
+      'Syncs curated Google clean IPs and 12 DoH resolvers every 6 hours from the OryvexVPN mirror with full offline built-in fallback.',
+    ],
+    good: <String>[
+      'Zero external proxy servers or bandwidth bottlenecks — direct ISP speed to YouTube, Google, Instagram, GitHub, and Reddit',
+      'Built-in Windows Trusted Root CA installer and Android CA KeyChain installer/exporter',
+      'One-tap Google Clean IP latency scanner, 12 DoH servers, Ad-Block toggle, and Global *. Wildcard Whitelist',
+    ],
+    limits: <String>[
+      'Requires trusting the locally generated OryvexVPN MITM Root CA certificate on Windows or Android for HTTPS inspection',
+    ],
+    platforms: 'Windows 10/11 (x64) and Android 7.0+ (ARM64 and ARMv7).',
+  ),
   'shard': RouteAbout(
     title: 'SHARD',
     summary: 'Auto-updating VLESS/Trojan pool synced every 6 hours from the OryvexVPN mirror, expanded across clean Cloudflare edges with 24-way parallel Xray speed racing and Smart Split TLS fragmentation.',

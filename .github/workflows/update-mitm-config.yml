@@ -1,0 +1,156 @@
+name: Update MITM Config & Clean Google IPs (6h)
+
+on:
+  schedule:
+    - cron: '25 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-mitm-config
+  cancel-in-progress: true
+
+jobs:
+  sync-mitm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout OryvexVPN
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Sync upstream MITM-DomainFronting & probe Google clean IPs + DoH
+        run: |
+          python3 - << 'PYEOF'
+          import concurrent.futures, json, os, socket, ssl, time, urllib.request
+          from datetime import datetime, timezone
+
+          UPSTREAM_URLS = [
+              "https://raw.githubusercontent.com/patterniha/MITM-DomainFronting/refs/heads/main/Subscription/MITM-DomainFronting.json",
+              "https://raw.githubusercontent.com/patterniha/MITM-DomainFronting/main/Xray-config/MITM-DomainFronting.json",
+          ]
+
+          EXISTING_PATH = "mirror/mitm-config.json"
+          with open(EXISTING_PATH, "r", encoding="utf-8") as f:
+              data = json.load(f)
+
+          # 1. Pull latest upstream @patterniha MITM-DomainFronting domains/SNIs
+          upstream_json = None
+          for url in UPSTREAM_URLS:
+              try:
+                  req = urllib.request.Request(url, headers={"User-Agent": "OryvexVPN-MirrorSync/4.1"})
+                  with urllib.request.urlopen(req, timeout=15) as r:
+                      upstream_json = json.loads(r.read().decode("utf-8", errors="ignore"))
+                  print(f"[OK] Fetched upstream MITM template from {url}")
+                  break
+              except Exception as e:
+                  print(f"[WARN] Upstream fetch failed ({url}): {e}")
+
+          def dedupe(seq):
+              seen = set()
+              out = []
+              for x in seq:
+                  if x and x not in seen and not x.startswith("geosite:") and not x.startswith("geoip:"):
+                      seen.add(x)
+                      out.append(x)
+              return out
+
+          if isinstance(upstream_json, dict):
+              g_doms = list(data.get("googleDomains", []))
+              m_doms = list(data.get("metaDomains", []))
+              f_doms = list(data.get("fastlyDomains", []))
+              for rule in upstream_json.get("routing", {}).get("rules", []):
+                  tag = rule.get("outboundTag", "")
+                  doms = rule.get("domain", [])
+                  if not isinstance(doms, list):
+                      continue
+                  if tag == "tls-repack-google":
+                      g_doms.extend(doms)
+                  elif tag == "tls-repack-meta":
+                      m_doms.extend(doms)
+                  elif tag == "tls-repack-fastly":
+                      f_doms.extend(doms)
+              data["googleDomains"] = dedupe(g_doms)
+              data["metaDomains"] = dedupe(m_doms)
+              data["fastlyDomains"] = dedupe(f_doms)
+
+          # 2. Probe Google clean IPs over TLS-443 and rank fastest first (preserve pool size)
+          base_ips = list(dict.fromkeys(data.get("googleIps", [])))
+          def probe_ip(ip):
+              t0 = time.monotonic()
+              try:
+                  ctx = ssl.create_default_context()
+                  ctx.check_hostname = False
+                  ctx.verify_mode = ssl.CERT_NONE
+                  with socket.create_connection((ip, 443), timeout=3.0) as sock:
+                      with ctx.wrap_socket(sock, server_hostname="www.google.com") as ss:
+                          _ = ss.version()
+                  return (ip, True, int((time.monotonic() - t0) * 1000))
+              except Exception:
+                  return (ip, False, 9999)
+
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+              results = list(ex.map(probe_ip, base_ips))
+          results.sort(key=lambda x: (not x[1], x[2]))
+          alive_count = sum(1 for _, ok, _ in results if ok)
+          print(f"[INFO] Google clean IPs alive: {alive_count}/{len(results)}")
+          for ip, ok, ms in results:
+              print(f"  - {ip}: {'OK ' + str(ms) + 'ms' if ok else 'FAIL'}")
+
+          if alive_count >= 3:
+              data["googleIps"] = [ip for ip, _, _ in results]
+
+          data["updatedAt"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          payload = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+
+          for out_path in ("mirror/mitm-config.json", "apps/shared/assets/builtin/mitm-config.json"):
+              os.makedirs(os.path.dirname(out_path), exist_ok=True)
+              with open(out_path, "w", encoding="utf-8") as f:
+                  f.write(payload)
+          print("[OK] Wrote mirror/mitm-config.json and apps/shared/assets/builtin/mitm-config.json")
+          PYEOF
+
+      - name: Commit & push to OryvexVPN
+        run: |
+          git config user.name "oryvexofficial"
+          git config user.email "oryvex_official@proton.me"
+          git add mirror/mitm-config.json apps/shared/assets/builtin/mitm-config.json
+          if git diff --cached --quiet; then
+            echo "No MITM config changes to commit."
+          else
+            git commit -m "chore(mitm): sync mirrored MITM config & clean Google IPs [skip release]"
+            git pull --rebase origin main || true
+            git push origin HEAD:main
+          fi
+
+      - name: Mirror mitm-config.json to TernuxPJ/OryvexVirtualVP
+        env:
+          MIRROR_TOKEN: ${{ secrets.ORYVEX_MIRROR_TOKEN || secrets.MIRROR_SYNC_TOKEN || '' }}
+        run: |
+          if [ -z "$MIRROR_TOKEN" ]; then
+            echo "::notice::No ORYVEX_MIRROR_TOKEN secret set; skipping OryvexVirtualVP push."
+            exit 0
+          fi
+          rm -rf /tmp/oryvex-vvp
+          git clone --depth 1 "https://x-access-token:${MIRROR_TOKEN}@github.com/TernuxPJ/OryvexVirtualVP.git" /tmp/oryvex-vvp
+          mkdir -p /tmp/oryvex-vvp/mirror
+          cp -f mirror/mitm-config.json /tmp/oryvex-vvp/mirror/mitm-config.json
+          cd /tmp/oryvex-vvp
+          git config user.name "oryvexofficial"
+          git config user.email "oryvex_official@proton.me"
+          git add mirror/mitm-config.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(mirror): update mitm-config.json"
+            git push origin HEAD:main
+            echo "[OK] Mirrored mitm-config.json to OryvexVirtualVP"
+          else
+            echo "OryvexVirtualVP mitm-config.json already up to date."
+          fi

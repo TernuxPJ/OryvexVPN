@@ -175,7 +175,7 @@ class OryvexVpnService : VpnService() {
             launchDns(req)
             return
         }
-        if (req.protocol == "xray" || req.protocol == "shard" || (req.protocol == "snispoof" && req.args.contains("--snispoof-xray"))) {
+        if (req.protocol == "xray" || req.protocol == "shard" || req.protocol == "mitm" || (req.protocol == "snispoof" && req.args.contains("--snispoof-xray"))) {
             launchXray(req)
             return
         }

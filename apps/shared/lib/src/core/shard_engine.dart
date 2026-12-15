@@ -1198,44 +1198,23 @@ class ShardEngine {
       outbounds.add(<String, dynamic>{
         'tag': 'direct-frag',
         'protocol': 'freedom',
-        'streamSettings': <String, dynamic>{
-          'finalmask': <String, dynamic>{
-            'tcp': <Map<String, dynamic>>[
-              <String, dynamic>{
-                'type': 'fragment',
-                'settings': <String, dynamic>{
-                  'packets': 'tlshello',
-                  'lengths': <String>['5', '1'],
-                  'delays': <String>['0'],
-                  'maxSplit': '0',
-                },
-              },
-              <String, dynamic>{
-                'type': 'fragment',
-                'settings': <String, dynamic>{
-                  'packets': '1-1',
-                  'lengths': <String>['43', '1'],
-                  'delays': <String>['1'],
-                  'maxSplit': '522',
-                },
-              },
-            ],
+        'settings': <String, dynamic>{
+          'fragment': <String, dynamic>{
+            'packets': 'tlshello',
+            'length': '10-20',
+            'interval': '10-20',
           },
+        },
+        'streamSettings': <String, dynamic>{
           'sockopt': <String, dynamic>{
             'domainStrategy': 'ForceIP',
-            'happyEyeballs': <String, dynamic>{
-              'tryDelayMs': 300,
-              'prioritizeIPv6': true,
-              'interleave': 2,
-              'maxConcurrentTry': 20,
-            },
           },
         },
       });
       outbounds.add(<String, dynamic>{
         'tag': 'dns-out',
         'protocol': 'dns',
-        'settings': <String, dynamic>{'nonIPQuery': 'drop', 'userLevel': 1},
+        'settings': <String, dynamic>{'nonIPQuery': 'drop'},
       });
     }
 
@@ -1252,19 +1231,9 @@ class ShardEngine {
     if (!isSmartSplit) {
       dnsConfig = <String, dynamic>{
         'queryStrategy': 'UseIPv4',
-        'useSystemHosts': true,
-        'serveStale': true,
         'servers': <dynamic>[
-          <String, dynamic>{
-            'tag': 'doh-resolver',
-            'address': 'https://1.1.1.1/dns-query',
-            'timeoutMs': 4000,
-          },
-          <String, dynamic>{
-            'tag': 'doh-resolver-fallback',
-            'address': 'https://8.8.8.8/dns-query',
-            'timeoutMs': 4000,
-          },
+          'https://1.1.1.1/dns-query',
+          'https://8.8.8.8/dns-query',
         ],
       };
       rules.addAll(<Map<String, dynamic>>[
@@ -1299,62 +1268,62 @@ class ShardEngine {
         ...XrayEngine.buildCustomXrayRules(settings.parsedRouteDirectEntries, 'direct-plain', android: android),
       ]);
     } else {
+      // Pure self-contained domain rules (zero geosite.dat / geoip.dat dependency so Xray 25.x
+      // never crashes on missing/outdated .dat lists on Windows or Android).
       const blockedDomains = <String>[
-        'geosite:youtube', 'geosite:google', 'geosite:instagram', 'geosite:facebook',
-        'geosite:twitter', 'geosite:tiktok', 'geosite:spotify', 'geosite:netflix',
-        'geosite:amazon', 'geosite:apple', 'geosite:openai', 'geosite:anthropic',
-        'geosite:xai', 'geosite:google-deepmind', 'geosite:reddit', 'geosite:twitch',
-        'geosite:discord', 'geosite:pinterest', 'geosite:medium', 'geosite:soundcloud',
-        'geosite:bbc', 'geosite:signal', 'geosite:clubhouse', 'geosite:quora',
-        'geosite:patreon', 'geosite:binance', 'geosite:coingecko',
-        'geosite:telegram', 'geosite:whatsapp',
-        'domain:googlevideo.com', 'domain:ytimg.com', 'domain:ggpht.com',
-        'domain:clients6.google.com', 'full:content.googleapis.com',
+        'domain:youtube.com', 'domain:youtu.be', 'domain:googlevideo.com', 'domain:ytimg.com', 'domain:ggpht.com',
+        'domain:google.com', 'domain:googleapis.com', 'domain:gstatic.com', 'domain:googleusercontent.com', 'domain:gmail.com',
+        'domain:instagram.com', 'domain:cdninstagram.com', 'domain:facebook.com', 'domain:fbcdn.net', 'domain:meta.com',
+        'domain:twitter.com', 'domain:x.com', 'domain:twimg.com', 'domain:t.co',
+        'domain:tiktok.com', 'domain:tiktokcdn.com', 'domain:spotify.com', 'domain:scdn.co',
+        'domain:netflix.com', 'domain:nflxvideo.net', 'domain:amazon.com', 'domain:apple.com',
+        'domain:openai.com', 'domain:chatgpt.com', 'domain:anthropic.com', 'domain:claude.ai',
+        'domain:x.ai', 'domain:grok.com', 'domain:deepmind.com', 'domain:gemini.google.com',
+        'domain:reddit.com', 'domain:redd.it', 'domain:twitch.tv', 'domain:discord.com', 'domain:discord.gg', 'domain:discordapp.com',
+        'domain:pinterest.com', 'domain:medium.com', 'domain:soundcloud.com', 'domain:bbc.com', 'domain:bbc.co.uk',
+        'domain:signal.org', 'domain:clubhouse.com', 'domain:quora.com', 'domain:patreon.com',
+        'domain:binance.com', 'domain:coingecko.com', 'domain:coinmarketcap.com',
+        'domain:telegram.org', 'domain:t.me', 'domain:telegra.ph', 'domain:whatsapp.com', 'domain:whatsapp.net',
+      ];
+      const privateCidrs = <String>[
+        '10.0.0.0/8',
+        '127.0.0.0/8',
+        '169.254.0.0/16',
+        '172.16.0.0/12',
+        '192.168.0.0/16',
+        '::1/128',
+        'fc00::/7',
+        'fe80::/10',
       ];
       dnsConfig = <String, dynamic>{
-        'queryStrategy': 'UseSystem',
-        'useSystemHosts': true,
-        'serveStale': true,
+        'queryStrategy': 'UseIPv4',
         'servers': <dynamic>[
           <String, dynamic>{
-            'tag': 'shard-dns',
             'address': 'https://8.8.8.8/dns-query',
             'domains': blockedDomains,
             'skipFallback': true,
-            'finalQuery': true,
-            'timeoutMs': 4000,
           },
           <String, dynamic>{
             'address': 'localhost',
-            'domains': <String>['domain:ir', 'geosite:category-ir', 'full:challenges.cloudflare.com'],
+            'domains': <String>[r'regexp:.*\.ir$', 'full:challenges.cloudflare.com'],
             'skipFallback': true,
-            'finalQuery': true,
           },
-          <String, dynamic>{
-            'tag': 'doh',
-            'address': 'https://1.1.1.1/dns-query',
-            'timeoutMs': 4000,
-          },
+          'https://1.1.1.1/dns-query',
         ],
       };
       rules.addAll(<Map<String, dynamic>>[
-        <String, dynamic>{
-          'type': 'field',
-          'inboundTag': <String>['shard-dns', 'doh'],
-          'outboundTag': 'proxy',
-        },
         <String, dynamic>{'type': 'field', 'port': '53', 'outboundTag': 'dns-out'},
         ...XrayEngine.buildCustomXrayRules(settings.parsedRouteBlockEntries, 'blackhole', android: android),
         ...XrayEngine.buildCustomXrayRules(settings.parsedRouteDirectEntries, 'direct-plain', android: android),
         if (settings.routeIranDirect)
           <String, dynamic>{
             'type': 'field',
-            'domain': <String>['domain:ir', 'geosite:category-ir'],
+            'domain': <String>[r'regexp:.*\.ir$'],
             'outboundTag': 'direct-plain',
           },
         <String, dynamic>{
           'type': 'field',
-          'ip': <String>['geoip:ir', 'geoip:private'],
+          'ip': privateCidrs,
           'outboundTag': 'direct-plain',
         },
         <String, dynamic>{
@@ -1369,7 +1338,7 @@ class ShardEngine {
         },
         <String, dynamic>{
           'type': 'field',
-          'ip': <String>['geoip:telegram', 'geoip:facebook', 'geoip:google', '15.197.128.0/17', '3.33.128.0/17'],
+          'ip': <String>['91.108.4.0/22', '91.108.8.0/22', '91.108.56.0/22', '149.154.160.0/20', '15.197.128.0/17', '3.33.128.0/17'],
           'outboundTag': 'proxy',
         },
         <String, dynamic>{

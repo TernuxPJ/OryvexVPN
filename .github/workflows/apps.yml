@@ -386,7 +386,7 @@ jobs:
       - name: Download Xray-core (Android arm64-v8a & armeabi-v7a)
         run: |
           set -euo pipefail
-          XRAY_VER="v25.3.6"
+          XRAY_VER="v26.11.9"
           mkdir -p /tmp/xray-android
           curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-android-arm64-v8a.zip" -o /tmp/xray-android/arm64.zip
           unzip -o -j /tmp/xray-android/arm64.zip xray -d /tmp/xray-android/arm64
@@ -487,6 +487,7 @@ jobs:
           mkdir -p ../shared/assets/builtin
           cp -f ../../mirror/shard-nodes.txt ../shared/assets/builtin/shard-nodes.txt
           cp -f ../../mirror/shard-policy.json ../shared/assets/builtin/shard-policy.json
+          cp -f ../../mirror/mitm-config.json ../shared/assets/builtin/mitm-config.json
           cp -f ../../mirror/network-config.json ../shared/assets/builtin/network-config.json
 
       - name: Unit tests
@@ -754,7 +755,7 @@ jobs:
           mkdir -p ../stage/core
           cp target/x86_64-pc-windows-msvc/release/oryvexcore.exe ../stage/core/
           cp bypass-out/oryvex-bypass.exe ../stage/core/
-          XRAY_VER="v25.3.6"
+          XRAY_VER="v26.11.9"
           curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-windows-64.zip" -o xray-win64.zip
           python -c "import zipfile, pathlib; z=zipfile.ZipFile('xray-win64.zip'); [pathlib.Path('../stage/core', pathlib.Path(n).name).write_bytes(z.read(n)) for n in z.namelist() if pathlib.Path(n).name in ('xray.exe','geoip.dat','geosite.dat')]"
           rm -f xray-win64.zip
@@ -1018,6 +1019,7 @@ jobs:
           New-Item -ItemType Directory -Force "../shared/assets/builtin" | Out-Null
           Copy-Item -Force "../../mirror/shard-nodes.txt" "../shared/assets/builtin/shard-nodes.txt"
           Copy-Item -Force "../../mirror/shard-policy.json" "../shared/assets/builtin/shard-policy.json"
+          Copy-Item -Force "../../mirror/mitm-config.json" "../shared/assets/builtin/mitm-config.json"
           Copy-Item -Force "../../mirror/network-config.json" "../shared/assets/builtin/network-config.json"
 
       - name: Shared Flutter tests

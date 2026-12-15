@@ -16,7 +16,7 @@
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android-0F172A?style=for-the-badge&logo=windows11&logoColor=60A5FA)](https://oryvex.top/downloads/)
 [![Privacy](https://img.shields.io/badge/Telemetry-Zero%20Trackers-10B981?style=for-the-badge&logo=shield&logoColor=white)](https://oryvex.top/privacy/)
 
-[Downloads](https://oryvex.top/downloads/) · [13 Engines](#-13-adaptive-routing-engines) · [SHARD Engine](#-shard-engine--5000-node-auto-pool) · [Astral Core](#-astral-core-engine) · [Wildcard Whitelist](#-global-wildcard-whitelist--direct-routing) · [Verify SHA-256](#-verify-your-download-sha-256)
+[Downloads](https://oryvex.top/downloads/) · [14 Engines](#-13-adaptive-routing-engines) · [SHARD Engine](#-shard-engine--5000-node-auto-pool) · [Astral Core](#-astral-core-engine) · [Wildcard Whitelist](#-global-wildcard-whitelist--direct-routing) · [Verify SHA-256](#-verify-your-download-sha-256)
 
 </div>
 
@@ -24,15 +24,15 @@
 
 ## Overview
 
-**OryvexVPN** is an offline-first, multi-protocol VPN client with **20 curated flat themes** engineered for hostile and heavily filtered networks. Instead of locking you into a single protocol that can be throttled or blocked, OryvexVPN bundles **13 adaptive routing engines** — including **SHARD** (mirror-synced VLESS/Trojan pool + 50 live Cloudflare edges + real-test failover), **Astral Core**, **Towix** (53+ exit countries), **MASQUE / MASQUE² (MIM)**, **WireGuard**, **Gool**, **C11 DPI Bypass v2**, **Veylo** local shield, **Fox**, **Xray**, and **SNI Spoofing** — inside a unified native experience on Windows and Android.
+**OryvexVPN** is an offline-first, multi-protocol VPN client with **20 curated flat themes** engineered for hostile and heavily filtered networks. Instead of locking you into a single protocol that can be throttled or blocked, OryvexVPN bundles **14 adaptive routing engines** — including **SHARD** (mirror-synced VLESS/Trojan pool + 50 live Cloudflare edges + real-test failover), **Astral Core**, **Towix** (53+ exit countries), **MASQUE / MASQUE² (MIM)**, **WireGuard**, **Gool**, **C11 DPI Bypass v2**, **Veylo** local shield, **Fox**, **Xray**, and **SNI Spoofing** — inside a unified native experience on Windows and Android.
 
 - **Zero Trackers & 3-Layer Offline-First Assets:** No third-party analytics, no ad SDKs, bundled fonts, protocol icons, and built-in offline mirror snapshots (`apps/shared/assets/builtin/`) with atomic disk cache updates and signed SHA-256 checksums.
 - **Clean Android Packaging:** Minimal permissions (`REQUEST_INSTALL_PACKAGES` removed, `android:allowBackup="false"`) for cleaner Play Protect verification and transparent device security.
-- **Automated 6-Hour Mirror & Directory Sync:** A Cloudflare Cron Worker (`scheduler/worker.js`) dispatches all 5 refresh workflows every 6 hours across both `TernuxPJ/OryvexVPN` and `TernuxPJ/OryvexVirtualVP`.
+- **Automated 6-Hour Mirror & Directory Sync:** A Cloudflare Cron Worker (`scheduler/worker.js`) dispatches all 6 refresh workflows every 6 hours across both `TernuxPJ/OryvexVPN` and `TernuxPJ/OryvexVirtualVP`.
 
 ---
 
-## 13 Adaptive Routing Engines
+## 14 Adaptive Routing Engines
 
 | Icon | # | Engine | Transport / Architecture | Best For |
 | :---: | :-: | :--- | :--- | :--- |
@@ -46,7 +46,8 @@
 | <img src="apps/shared/assets/protocols/fox.svg" width="24" alt="Fox" /> | 8 | **Fox** | Native Firefox Account VPN integration with personal relay support | Using existing Firefox VPN accounts inside OryvexVPN |
 | <img src="apps/shared/assets/protocols/towix.svg" width="24" alt="Towix" /> | 9 | **Towix** | Full-auto obfuscated engine with warm-cache fast resume & **53+ exit countries** | Deep censorship evasion with instant country switching |
 | <img src="apps/shared/assets/protocols/xray.svg" width="24" alt="Xray" /> | 10 | **Xray** | VLESS, VMess, Trojan, Shadowsocks, Reality & subscription importer | Importing personal or community Xray / Reality configs |
-| <img src="apps/shared/assets/protocols/shard.svg" width="24" alt="SHARD" /> | 11 | **SHARD** | 22-source VLESS/Trojan pool (up to 5,000 nodes) × 50 live Cloudflare edges, 8-wave progressive failover & real-test verification | Zero-config high-resilience Xray access with automatic real-connection verification |
+| <img src="apps/shared/assets/protocols/shard.svg" width="24" alt="SHARD" /> | 11 | <img src="apps/shared/assets/protocols/mitm.svg" width="24"/> | **14** | **MITM** | Local Xray v26 TLS-Repack Domain Fronting (Windows & Android CA + DoH + Clean Google IPs) | Direct ISP-speed YouTube, Google, Instagram, GitHub & Reddit without external VPN servers |
+| **SHARD** | 22-source VLESS/Trojan pool (up to 5,000 nodes) × 50 live Cloudflare edges, 8-wave progressive failover & real-test verification | Zero-config high-resilience Xray access with automatic real-connection verification |
 | <img src="apps/shared/assets/protocols/astral.svg" width="24" alt="Astral" /> | 12 | **Astral** | Multi-carrier (**MASQUE / WireGuard / Gool / MIM**) + **Astral Core** (**45+ exit countries**) | Maximum flexibility with carrier switching, TLS fragmentation & live country flags |
 | <img src="apps/shared/assets/protocols/snispoof.svg" width="24" alt="SNI Spoofing" /> | 13 | **SNI Spoofing** | Packet-level fake TLS `ClientHello` SNI injection (**WinDivert / raw socket** + Xray chain) with 50 Mirror + Built-in clean SNIs | Bypassing SNI-based DPI firewalls or chaining VLESS/VMess/Trojan behind spoofed SNIs |
 
@@ -113,7 +114,7 @@ sha256sum OryvexVPN-arm64-v8a.apk
 ```text
 OryvexVPN/
 ├── apps/
-│   ├── shared/              # Flutter UI (20 themes), 13-engine controller, SHARD, Astral Core & offline builtin assets
+│   ├── shared/              # Flutter UI (20 themes), 14-engine controller, SHARD, Astral Core & offline builtin assets
 │   ├── windows-src/         # Windows desktop runner, WinTUN & system proxy bridge
 │   └── android-src/         # Android VpnService, per-app split tunnel & clean manifest
 ├── oryvexcore/              # Rust multi-protocol core with wildcard --route-direct / --route-block

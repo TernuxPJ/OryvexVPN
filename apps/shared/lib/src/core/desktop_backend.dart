@@ -10,6 +10,7 @@ import 'backend.dart';
 import 'network_config_service.dart';
 import 'controller.dart';
 import 'dns_engine.dart';
+import 'mitm_engine.dart';
 import 'shard_engine.dart';
 import 'xray_engine.dart';
 import 'settings.dart';
@@ -243,6 +244,15 @@ class DesktopBackend implements CoreBackend {
       if (_dnsRun != 0) await _stopDnsSession(emitExit: false);
       if (targetRun != _latestRun) return;
       await _startXraySession(settings, run, targetRun);
+      return;
+    }
+    if (settings.mitmOnly) {
+      final old = _current;
+      if (old != null && old.alive) await _stopSession(old);
+      if (_foxRun != 0) await _stopFoxConnection();
+      if (_dnsRun != 0) await _stopDnsSession(emitExit: false);
+      if (targetRun != _latestRun) return;
+      await _startMitmSession(settings, run, targetRun);
       return;
     }
     if (settings.shardOnly) {
@@ -1443,6 +1453,112 @@ class DesktopBackend implements CoreBackend {
         _emit(s, '[+] http proxy listening on 127.0.0.1:${settings.httpPort}');
       }
       _emit(s, '[+] socks5 server listening on 127.0.0.1:${settings.socksPort}');
+    }
+  }
+
+  Future<void> _startMitmSession(CoreSettings settings, int run, int targetRun) async {
+    final dir = Directory(dataDir);
+    if (!await dir.exists()) await dir.create(recursive: true);
+
+    final cDir = File(coreExe).parent.path;
+    final exeName = Platform.isWindows ? 'xray.exe' : 'xray';
+    final xrayBin = MitmCertService.resolveXrayBinary(coreDir: cDir) ?? exeName;
+
+    _events.add(LineEvent(run, '[*] mitm: checking local Root CA certificate...'));
+    final genErr = await MitmCertService.generateCa(dataDir: dir.path, xrayBin: xrayBin);
+    if (genErr != null) {
+      throw BackendException(genErr);
+    }
+    if (targetRun != _latestRun) return;
+
+    final certStatus = await MitmCertService.inspect(dataDir: dir.path);
+    if (Platform.isWindows && !certStatus.installedInWindowsRoot) {
+      _events.add(LineEvent(run, '[!] mitm: Root CA is not yet trusted in Windows Root Store — tap Install Windows CA in the MITM card for HTTPS'));
+    } else {
+      _events.add(LineEvent(run, '[+] mitm: ca ready (${certStatus.summary})'));
+    }
+
+    _events.add(LineEvent(run, '[*] mitm: syncing Google clean IPs & DoH mirror...'));
+    await MitmEngine.syncMirrorConfig(cacheDir: dir.path, force: false);
+    if (targetRun != _latestRun) return;
+
+    final activeIp = await MitmEngine.resolveActiveGoogleIp(settings);
+    if (targetRun != _latestRun) return;
+    _events.add(LineEvent(run, '[+] mitm: selected google ip $activeIp'));
+
+    final apiPort = await _pickRandomFreePort(
+      avoid: <int>{settings.socksPort, settings.httpPort, settings.torPort, 11666, 11777},
+    );
+    final configFile = File('${dir.path}${_sep}mitm_config.json');
+    configFile.writeAsStringSync(
+      MitmEngine.buildLiveConfig(
+        settings,
+        certPath: MitmCertService.certFile(dir.path).path,
+        keyPath: MitmCertService.keyFile(dir.path).path,
+        android: false,
+        activeGoogleIp: activeIp,
+        apiPort: apiPort,
+      ),
+    );
+
+    final Process proc;
+    try {
+      proc = await Process.start(
+        xrayBin,
+        <String>['run', '-c', configFile.path],
+        workingDirectory: MitmCertService.mitmDir(dir.path).path,
+        environment: <String, String>{'XRAY_LOCATION_ASSET': cDir},
+        mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
+      );
+    } on ProcessException catch (e) {
+      throw BackendException('Xray binary ($exeName) not found in $cDir or PATH (${e.message}).');
+    }
+
+    final proxyHostPort = Platform.isWindows && settings.systemProxy
+        ? '127.0.0.1:${settings.httpPort}'
+        : null;
+    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort, proxyOverrides: settings.windowsProxyOverrides);
+    _current = s;
+    _recent.clear();
+    unawaited(proc.stdin.close().catchError((_) {}));
+    _emit(s, '[*] mitm: starting Xray v26 Domain Fronting (Google IP $activeIp)');
+
+    for (final stream in [proc.stdout, proc.stderr]) {
+      s.subs.add(stream
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .transform(const LineSplitter())
+          .listen(
+            (line) => _emit(s, line),
+            onDone: () => _streamDone(s),
+            onError: (_) {},
+            cancelOnError: false,
+          ));
+    }
+
+    if (!Platform.isWindows) {
+      unawaited(proc.exitCode.then((code) => _finish(s, code), onError: (_) => _finish(s, null)));
+    }
+
+    final wantHttp = settings.hasHttpProxyListener(android: false);
+    final socksReady = await _waitForLocalTcpReady(s, settings.socksPort, timeout: const Duration(seconds: 12));
+    final httpReady = !wantHttp ||
+        (socksReady && await _waitForLocalTcpReady(s, settings.httpPort, timeout: const Duration(seconds: 6)));
+    if (identical(_current, s) && s.alive) {
+      if (!socksReady || !httpReady) {
+        final failedPort = !socksReady ? settings.socksPort : settings.httpPort;
+        await _stopSession(s);
+        throw BackendException(
+          'MITM started but port 127.0.0.1:$failedPort did not become ready. Ensure Xray v26.2.6+ is installed.',
+        );
+      }
+      if (wantHttp) {
+        _emit(s, '[+] http proxy listening on 127.0.0.1:${settings.httpPort}');
+      }
+      _emit(s, '[+] socks5 server listening on 127.0.0.1:${settings.socksPort}');
+      _emit(s, '[+] mitm is ready · Google IP $activeIp');
+      if (apiPort != null) {
+        _startXrayStatsPoller(s, xrayBin, cDir, apiPort);
+      }
     }
   }
 

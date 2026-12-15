@@ -1,6 +1,6 @@
 # OryvexVPN CI/CD Architecture
 
-OryvexVPN ships with a complete, SHA-pinned GitHub Actions CI/CD suite covering 13-engine verification, security scanning, cross-platform builds (Windows x64 & Android), automated releases, 6-hour mirror & SHARD pool publishing, Cloudflare Worker + D1 deployment, and nightly health monitoring.
+OryvexVPN ships with a complete, SHA-pinned GitHub Actions CI/CD suite covering 14-engine verification, security scanning, cross-platform builds (Windows x64 & Android), automated releases, 6-hour mirror & SHARD pool publishing, Cloudflare Worker + D1 deployment, and nightly health monitoring.
 
 ## Workflows Overview
 

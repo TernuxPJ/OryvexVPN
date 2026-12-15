@@ -769,7 +769,7 @@ jobs:
       - name: Verify Xray-core v25.3.6 downloads (Windows x64, Android arm64-v8a, Android armeabi-v7a)
         run: |
           set -euo pipefail
-          XRAY_VER="v25.3.6"
+          XRAY_VER="v26.11.9"
           mkdir -p /tmp/xray-test/win64 /tmp/xray-test/arm64 /tmp/xray-test/arm32
 
           echo "=== [1/3] Windows x64 (Xray-windows-64.zip) ==="
@@ -926,14 +926,14 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
-      - name: Verify all 13 protocol icons, SHARD engine/mirror/builtin, wildcard whitelist, SNI Spoofing & Rust --route-direct
+      - name: Verify all 14 protocol icons, MITM & SHARD engines/mirrors/builtins, wildcard whitelist, SNI Spoofing & Rust --route-direct
         run: |
           node --check scheduler/worker.js
           python3 - <<'PY'
           import json
           from pathlib import Path
-          protos = ["auto", "wg", "masque", "mim", "gool", "bypass", "veylo", "fox", "towix", "xray", "shard", "astral", "snispoof"]
-          assert len(protos) == 13
+          protos = ["auto", "wg", "masque", "mim", "gool", "bypass", "veylo", "fox", "towix", "xray", "shard", "mitm", "astral", "snispoof"]
+          assert len(protos) == 14
           route_about = Path("apps/shared/lib/src/core/route_about.dart").read_text(encoding="utf-8")
           settings_dart = Path("apps/shared/lib/src/core/settings.dart").read_text(encoding="utf-8")
           for p in protos:
@@ -958,18 +958,24 @@ jobs:
           shard_dart = Path("apps/shared/lib/src/core/shard_engine.dart").read_text(encoding="utf-8")
           for sym in ("buildLiveConfig", "XrayEngine.buildCustomXrayRules", "shardCustomSni", "_recentWinners", "_failedKeys"):
               assert sym in shard_dart, f"Missing {sym} in shard_engine.dart"
-          for rel in ("mirror/shard-nodes.txt", "mirror/shard-policy.json", "mirror/network-config.json",
+          mitm_dart = Path("apps/shared/lib/src/core/mitm_engine.dart").read_text(encoding="utf-8")
+          for sym in ("MitmEngine", "MitmCertService", "buildLiveConfig", "XrayEngine.buildCustomXrayRules", "syncMirrorConfig", "installWindowsCa", "installAndroidCa"):
+              assert sym in mitm_dart, f"Missing {sym} in mitm_engine.dart"
+          assert Path("apps/shared/lib/src/ui/widgets/mitm_controls.dart").is_file(), "Missing mitm_controls.dart"
+          assert "req.protocol == \"mitm\"" in Path("apps/android-src/android/app/src/main/kotlin/com/oryvex/oryvexcore/OryvexVpnService.kt").read_text(encoding="utf-8")
+          for rel in ("mirror/shard-nodes.txt", "mirror/shard-policy.json", "mirror/mitm-config.json", "mirror/network-config.json",
                       "apps/shared/assets/builtin/shard-nodes.txt", "apps/shared/assets/builtin/shard-policy.json",
-                      "apps/shared/assets/builtin/network-config.json"):
+                      "apps/shared/assets/builtin/mitm-config.json", "apps/shared/assets/builtin/network-config.json"):
               fp = Path(rel)
               assert fp.is_file() and fp.stat().st_size > 20, f"Missing or empty {rel}"
               if rel.endswith(".json"):
                   json.loads(fp.read_text(encoding="utf-8"))
           assert "assets/builtin/" in Path("apps/shared/pubspec.yaml").read_text(encoding="utf-8"), "pubspec.yaml missing assets/builtin/"
           assert Path(".github/workflows/update-shard-pool.yml").is_file(), "Missing update-shard-pool.yml"
+          assert Path(".github/workflows/update-mitm-config.yml").is_file(), "Missing update-mitm-config.yml"
           assert Path("branding/banner.png").is_file(), "Missing branding/banner.png"
           worker_js = Path("scheduler/worker.js").read_text(encoding="utf-8")
-          for wf in ("update-astral-servers.yml", "update-towix-exits.yml", "sync-network-config.yml", "update-shard-pool.yml", "nightly.yml"):
+          for wf in ("update-astral-servers.yml", "update-towix-exits.yml", "sync-network-config.yml", "update-shard-pool.yml", "update-mitm-config.yml", "nightly.yml"):
               assert wf in worker_js, f"scheduler/worker.js missing {wf}"
           # SNI Spoofing core/mirror/builtin + Android native
           assert Path("snispoof/core/Cargo.toml").is_file(), "Missing snispoof/core/Cargo.toml"
@@ -989,7 +995,7 @@ jobs:
           # Zero BoxShadow hygiene across Flutter shared UI
           for df in Path("apps/shared/lib").rglob("*.dart"):
               assert "BoxShadow(" not in df.read_text(encoding="utf-8", errors="ignore"), f"BoxShadow found in {df}"
-          print("[OK] All 13 protocol icons, SHARD engine/mirror/builtin, wildcard whitelist, SNI Spoofing & Rust --route-direct verified!")
+          print("[OK] All 14 protocol icons, MITM & SHARD engines/mirrors/builtins, wildcard whitelist, SNI Spoofing & Rust --route-direct verified!")
           PY
       - name: Verify site/gh-pages-src static site build
         working-directory: site/gh-pages-src

@@ -58,6 +58,7 @@ class _CustomSniCardState extends State<CustomSniCard> {
     final s = widget.controller.settings;
     if (s.astralOnly) return s.astralMasqueSni.trim();
     if (s.shardOnly) return s.shardCustomSni.trim();
+    if (s.mitmOnly) return s.mitmGoogleSni.trim();
     if (s.sniSpoofOnly) return s.sniSpoofAutoSelectSni ? '' : s.sniSpoofFakeSni.trim();
     final v = s.masqueSni.trim();
     return v == 'auto' ? '' : v;
@@ -67,6 +68,7 @@ class _CustomSniCardState extends State<CustomSniCard> {
     final s = widget.controller.settings;
     if (s.astralOnly) return s.astralMasqueSni.trim().isEmpty || s.astralMasqueSni.trim() == 'auto';
     if (s.shardOnly) return s.shardCustomSni.trim().isEmpty;
+    if (s.mitmOnly) return s.mitmGoogleSni.trim().isEmpty;
     if (s.sniSpoofOnly) return s.sniSpoofAutoSelectSni;
     return s.masqueSni.trim().isEmpty || s.masqueSni.trim() == 'auto';
   }
@@ -79,6 +81,8 @@ class _CustomSniCardState extends State<CustomSniCard> {
         x.astralMasqueSni = clean.isEmpty ? 'auto' : clean;
       } else if (x.shardOnly) {
         x.shardCustomSni = clean;
+      } else if (x.mitmOnly) {
+        x.mitmGoogleSni = clean.isEmpty ? 'www.google.com' : clean;
       } else if (x.sniSpoofOnly) {
         if (clean.isEmpty) {
           x.sniSpoofAutoSelectSni = true;

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'args.dart';
 import 'dns_engine.dart';
+import 'mitm_engine.dart';
 import 'shard_engine.dart';
 import 'xray_engine.dart';
 import 'backend.dart';
@@ -322,6 +323,35 @@ class AndroidBackend implements CoreBackend {
         XrayEngine.buildXrayConfig(chosen, settings, android: true, apiPort: apiPort),
       );
       args = <String>['run', '-c', cfgPath, '--xray-name', chosen.name, '--xray-api-port', '$apiPort'];
+    } else if (settings.mitmOnly) {
+      final genErr = await MitmCertService.generateCa(dataDir: dir);
+      if (genErr != null) {
+        throw BackendException(genErr);
+      }
+      await MitmEngine.syncMirrorConfig(cacheDir: dir, force: false);
+      final activeIp = await MitmEngine.resolveActiveGoogleIp(settings);
+      int apiPort = 18292;
+      try {
+        final probeSock = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        apiPort = probeSock.port;
+        await probeSock.close();
+      } catch (_) {}
+      final cfgPath = '$dir/mitm_config.json';
+      File(cfgPath).writeAsStringSync(
+        MitmEngine.buildLiveConfig(
+          settings,
+          certPath: MitmCertService.certFile(dir).path,
+          keyPath: MitmCertService.keyFile(dir).path,
+          android: true,
+          activeGoogleIp: activeIp,
+          apiPort: apiPort,
+        ),
+      );
+      args = <String>[
+        'run', '-c', cfgPath,
+        '--xray-name', 'MITM · $activeIp',
+        '--xray-api-port', '$apiPort',
+      ];
     } else if (settings.shardOnly) {
       await ShardEngine.syncMirrorPool(
         cacheDir: dir,
