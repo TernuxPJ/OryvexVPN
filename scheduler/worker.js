@@ -6,6 +6,7 @@ const WORKFLOWS = [
   "update-astral-servers.yml",
   "update-towix-exits.yml",
   "sync-network-config.yml",
+  "update-shard-pool.yml",
   "nightly.yml",
 ];
 

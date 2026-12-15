@@ -24,6 +24,8 @@ import 'widgets/section.dart';
 import 'widgets/sparkline.dart';
 import 'widgets/steps_view.dart';
 import 'widgets/tor_exit_picker.dart' show CountryFlag, TorExitPicker;
+import 'widgets/custom_sni_card.dart';
+import 'widgets/shard_controls.dart';
 import 'widgets/xray_controls.dart';
 import 'widgets/astral_controls.dart';
 import 'widgets/fox_controls.dart';
@@ -1072,6 +1074,12 @@ class _RouteAndMode extends StatelessWidget {
             const SizedBox(height: 18),
             XrayControls(controller: c),
           ],
+          if (s.shardOnly) ...[
+            const SizedBox(height: 16),
+            ShardControls(controller: c),
+            const SizedBox(height: 10),
+            CustomSniCard(controller: c),
+          ],
           if (s.astralOnly) ...[
             const SizedBox(height: 18),
             AstralControls(controller: c),
@@ -1134,6 +1142,10 @@ class _RouteAndMode extends StatelessWidget {
           if (s.towixOnly) ...[
             const SizedBox(height: 10),
             TowixRelayCard(controller: c),
+          ],
+          if (usesMasqueCarrier(s.protocol) || s.protocol == 'auto' || s.astralOnly || s.sniSpoofOnly) ...[
+            const SizedBox(height: 14),
+            CustomSniCard(controller: c),
           ],
           if (usesMasqueCarrier(s.protocol) || s.protocol == 'auto') ...[
             const SizedBox(height: 18),
@@ -1650,6 +1662,7 @@ const Map<String, String> _kProtocolSubtitles = <String, String>{
   'fox': 'Psiphon Tunnel',
   'towix': 'Tor Network',
   'xray': 'VLESS / Reality',
+  'shard': 'Auto Xray + CF',
   'astral': 'Multi-Carrier',
   'snispoof': 'Fake SNI Tunnel',
 };

@@ -10,6 +10,7 @@ import 'backend.dart';
 import 'network_config_service.dart';
 import 'controller.dart';
 import 'dns_engine.dart';
+import 'shard_engine.dart';
 import 'xray_engine.dart';
 import 'settings.dart';
 import 'tor_exits.dart';
@@ -242,6 +243,15 @@ class DesktopBackend implements CoreBackend {
       if (_dnsRun != 0) await _stopDnsSession(emitExit: false);
       if (targetRun != _latestRun) return;
       await _startXraySession(settings, run, targetRun);
+      return;
+    }
+    if (settings.shardOnly) {
+      final old = _current;
+      if (old != null && old.alive) await _stopSession(old);
+      if (_foxRun != 0) await _stopFoxConnection();
+      if (_dnsRun != 0) await _stopDnsSession(emitExit: false);
+      if (targetRun != _latestRun) return;
+      await _startShardSession(settings, run, targetRun);
       return;
     }
     if (settings.sniSpoofOnly) {
@@ -1433,6 +1443,151 @@ class DesktopBackend implements CoreBackend {
         _emit(s, '[+] http proxy listening on 127.0.0.1:${settings.httpPort}');
       }
       _emit(s, '[+] socks5 server listening on 127.0.0.1:${settings.socksPort}');
+    }
+  }
+
+  Future<void> _startShardSession(CoreSettings settings, int run, int targetRun) async {
+    final dir = Directory(dataDir);
+    if (!await dir.exists()) await dir.create(recursive: true);
+
+    final coreDir = File(coreExe).parent.path;
+    final exeName = Platform.isWindows ? 'xray.exe' : 'xray';
+    final binCandidates = <String>[
+      '$coreDir$_sep$exeName',
+      '${dir.path}$_sep$exeName',
+      exeName,
+    ];
+    String? xrayBin;
+    for (final c in binCandidates) {
+      if (c == exeName || File(c).existsSync()) {
+        xrayBin = c;
+        break;
+      }
+    }
+
+    _events.add(LineEvent(run, '[*] shard: syncing mirrored SHARD node pool & Cloudflare edges...'));
+    final info = await ShardEngine.syncMirrorPool(
+      cacheDir: dir.path,
+      customCfIp: settings.shardCustomCfIp,
+      force: false,
+    );
+    if (targetRun != _latestRun) return;
+
+    var candidates = ShardEngine.buildCandidateQueue(settings: settings);
+    if (candidates.isEmpty) {
+      await ShardEngine.syncMirrorPool(
+        cacheDir: dir.path,
+        customCfIp: settings.shardCustomCfIp,
+        force: true,
+      );
+      if (targetRun != _latestRun) return;
+      candidates = ShardEngine.buildCandidateQueue(settings: settings);
+    }
+    if (candidates.isEmpty) {
+      throw BackendException(
+        'SHARD mirror pool is empty right now. Check your connection or tap Sync Pool and try again.',
+      );
+    }
+
+    _events.add(LineEvent(
+      run,
+      '[*] shard: loaded ${info.nodeCount} nodes (${candidates.length} routes); racing fastest edge...',
+    ));
+
+    final winnerRace = await ShardEngine.raceCandidatesDesktop(
+      candidates: candidates,
+      xrayBin: xrayBin ?? exeName,
+      workDir: dir.path,
+      assetDir: coreDir,
+      onLog: (line) => _events.add(LineEvent(run, line)),
+      isCancelled: () => targetRun != _latestRun,
+      customRaceWidth: settings.shardRaceWidth,
+    );
+    if (targetRun != _latestRun) return;
+
+    final chosen = winnerRace?.node ?? candidates.first;
+    ShardEngine.markConnectedIp(chosen.address, summary: '${chosen.address}:${chosen.port}${winnerRace != null ? ' · ${winnerRace.rttMs}ms' : ''}');
+    if (winnerRace != null) {
+      _events.add(LineEvent(
+        run,
+        '[+] shard: selected ${chosen.address}:${chosen.port} (${chosen.protocol.toUpperCase()}) in ${winnerRace.rttMs}ms',
+      ));
+    } else {
+      _events.add(LineEvent(
+        run,
+        '[*] shard: probe race timed out; connecting via ${chosen.address}:${chosen.port}',
+      ));
+    }
+
+    final apiPort = await _pickRandomFreePort(
+      avoid: <int>{settings.socksPort, settings.httpPort, settings.torPort},
+    );
+    final configFile = File('${dir.path}${_sep}shard_config.json');
+    configFile.writeAsStringSync(
+      ShardEngine.buildLiveConfig(chosen, settings, android: false, apiPort: apiPort),
+    );
+
+    final Process proc;
+    try {
+      proc = await Process.start(
+        xrayBin ?? exeName,
+        ['run', '-c', configFile.path],
+        workingDirectory: dir.path,
+        environment: <String, String>{'XRAY_LOCATION_ASSET': coreDir},
+        mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
+      );
+    } on ProcessException catch (e) {
+      throw BackendException(
+        'Xray binary ($exeName) not found in $coreDir or PATH (${e.message}).',
+      );
+    }
+
+    final proxyHostPort = Platform.isWindows && settings.systemProxy
+        ? '127.0.0.1:${settings.httpPort}'
+        : null;
+    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort, proxyOverrides: settings.windowsProxyOverrides);
+    _current = s;
+    _recent.clear();
+    unawaited(proc.stdin.close().catchError((_) {}));
+    _emit(s, '[*] shard: starting live tunnel ${chosen.address}:${chosen.port} (${chosen.protocol.toUpperCase()})');
+
+    for (final stream in [proc.stdout, proc.stderr]) {
+      s.subs.add(stream
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .transform(const LineSplitter())
+          .listen(
+            (line) => _emit(s, line),
+            onDone: () => _streamDone(s),
+            onError: (_) {},
+            cancelOnError: false,
+          ));
+    }
+
+    if (!Platform.isWindows) {
+      unawaited(proc.exitCode.then((code) => _finish(s, code), onError: (_) => _finish(s, null)));
+    }
+
+    final wantHttp = settings.hasHttpProxyListener(android: false);
+    final socksReady = await _waitForLocalTcpReady(s, settings.socksPort, timeout: const Duration(seconds: 12));
+    final httpReady = !wantHttp ||
+        (socksReady && await _waitForLocalTcpReady(s, settings.httpPort, timeout: const Duration(seconds: 6)));
+    if (identical(_current, s) && s.alive) {
+      if (!socksReady || !httpReady) {
+        final failedPort = !socksReady ? settings.socksPort : settings.httpPort;
+        await _stopSession(s);
+        ShardEngine.advanceRotation(ShardEngine.raceWidth);
+        throw BackendException(
+          'SHARD started but port 127.0.0.1:$failedPort did not become ready. Tap Rotate or try again.',
+        );
+      }
+      if (wantHttp) {
+        _emit(s, '[+] http proxy listening on 127.0.0.1:${settings.httpPort}');
+      }
+      _emit(s, '[+] socks5 server listening on 127.0.0.1:${settings.socksPort}');
+      _emit(s, '[+] shard is ready · ${chosen.address}:${chosen.port}');
+      if (apiPort != null) {
+        _startXrayStatsPoller(s, xrayBin ?? exeName, coreDir, apiPort);
+      }
     }
   }
 

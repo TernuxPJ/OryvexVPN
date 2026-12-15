@@ -1,0 +1,241 @@
+name: update-shard-pool
+
+# Fetches the latest SHARD VLESS/Trojan node pool and Cloudflare edge IPs every 6 hours,
+# validates & deduplicates them into mirror/shard-nodes.txt + mirror/shard-policy.json,
+# and publishes them to BOTH TernuxPJ/OryvexVPN (main) and TernuxPJ/OryvexVirtualVP (public mirror).
+
+on:
+  schedule:
+    - cron: "30 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-shard-pool
+  cancel-in-progress: true
+
+jobs:
+  sync-shard-pool:
+    name: Fetch & Mirror SHARD Nodes and Cloudflare Edges
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+
+      - name: Fetch, validate & deduplicate SHARD pool and edge policy
+        run: |
+          set -euo pipefail
+          python3 - << 'PY'
+          import datetime, ipaddress, json, urllib.parse, urllib.request
+          from pathlib import Path
+
+          PRIMARY_NODES_URL = "https://raw.githubusercontent.com/mbm110/MSN-GUARD/master/remote/shard-nodes.txt"
+          FALLBACK_NODES_URL = "https://raw.githubusercontent.com/patterniha/Free-Configs/main/configs.txt"
+          POLICY_URL = "https://raw.githubusercontent.com/mbm110/MSN-GUARD/master/remote/policy.json"
+
+          DEFAULT_EDGES = [
+              "104.21.70.21",
+              "104.21.33.59",
+              "188.114.97.0",
+              "188.114.97.6",
+              "172.67.141.182",
+              "172.67.217.240",
+              "104.16.132.229",
+              "104.16.133.229",
+              "188.114.96.1",
+              "172.64.155.209",
+          ]
+          VALID_NETWORKS = {"ws", "httpupgrade", "xhttp", "splithttp", "grpc", "h2", "http", "tcp"}
+          MAX_NODES = 400
+
+          def fetch_text(url: str, timeout: int = 20) -> str:
+              req = urllib.request.Request(url, headers={"User-Agent": "OryvexVPN-Shard-Sync/1.0"})
+              with urllib.request.urlopen(req, timeout=timeout) as r:
+                  return r.read().decode("utf-8", errors="ignore")
+
+          def node_key(line: str):
+              line = line.strip()
+              if not line or line.startswith("#"):
+                  return None
+              idx = line.find("://")
+              if idx <= 0:
+                  return None
+              scheme = line[:idx].lower()
+              if scheme not in ("vless", "trojan"):
+                  return None
+              rest = line[idx + 3:]
+              if "#" in rest:
+                  rest = rest.split("#", 1)[0]
+              if "@" not in rest:
+                  return None
+              cred, host_q = rest.split("@", 1)
+              if not cred:
+                  return None
+              if "?" in host_q:
+                  host_port, query = host_q.split("?", 1)
+              else:
+                  host_port, query = host_q, ""
+              if "[" in host_port or "]" in host_port or ":" not in host_port:
+                  return None
+              addr, port_s = host_port.rsplit(":", 1)
+              addr = addr.strip()
+              if not addr or addr in ("127.0.0.1", "localhost", "0.0.0.0") or addr.startswith("127."):
+                  return None
+              try:
+                  port = int(port_s)
+                  if not (1 <= port <= 65535):
+                      return None
+              except ValueError:
+                  return None
+              params = urllib.parse.parse_qs(query, keep_blank_values=False)
+              net = (params.get("type", ["tcp"])[0] or "tcp").lower()
+              if net not in VALID_NETWORKS:
+                  return None
+              host = params.get("host", [""])[0]
+              path = params.get("path", ["/"])[0] or "/"
+              sec = (params.get("security", ["none"])[0] or "none").lower()
+              return f"{scheme}|{cred}|{addr}|{port}|{net}|{sec}|{host}|{path}"
+
+          # 1) Fetch Cloudflare edge policy
+          edges = []
+          try:
+              policy_raw = fetch_text(POLICY_URL)
+              policy_obj = json.loads(policy_raw)
+              for item in policy_obj.get("edges", []):
+                  if isinstance(item, str):
+                      ip = item.strip()
+                      try:
+                          ipaddress.ip_address(ip)
+                          if ip not in edges:
+                              edges.append(ip)
+                      except ValueError:
+                          pass
+              print(f"Fetched {len(edges)} valid edge IPs from policy.json")
+          except Exception as exc:
+              print(f"Policy fetch warning: {exc}")
+
+          if not edges:
+              existing_policy = Path("mirror/shard-policy.json")
+              if existing_policy.exists():
+                  try:
+                      old = json.loads(existing_policy.read_text("utf-8"))
+                      edges = [e for e in old.get("edges", []) if isinstance(e, str)]
+                  except Exception:
+                      pass
+          if not edges:
+              edges = list(DEFAULT_EDGES)
+
+          # 2) Fetch primary & fallback SHARD node pools
+          seen = set()
+          clean_lines = []
+          sources_used = []
+          for label, url in (("primary", PRIMARY_NODES_URL), ("fallback", FALLBACK_NODES_URL)):
+              try:
+                  text = fetch_text(url)
+                  added = 0
+                  for raw_line in text.splitlines():
+                      k = node_key(raw_line)
+                      if k and k not in seen:
+                          seen.add(k)
+                          clean_lines.append(raw_line.strip())
+                          added += 1
+                          if len(clean_lines) >= MAX_NODES:
+                              break
+                  if added > 0:
+                      sources_used.append(label)
+                  print(f"Source '{label}': added {added} valid unique nodes (total={len(clean_lines)})")
+                  if len(clean_lines) >= MAX_NODES:
+                      break
+              except Exception as exc:
+                  print(f"Source '{label}' warning: {exc}")
+
+          Path("mirror").mkdir(parents=True, exist_ok=True)
+          nodes_path = Path("mirror/shard-nodes.txt")
+          if clean_lines:
+              header = (
+                  f"# OryvexVPN SHARD Mirror Pool\n"
+                  f"# Updated: {datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}\n"
+                  f"# Nodes: {len(clean_lines)}\n"
+              )
+              nodes_path.write_text(header + "\n".join(clean_lines) + "\n", encoding="utf-8")
+          elif not nodes_path.exists():
+              nodes_path.write_text("# OryvexVPN SHARD Mirror Pool (pending first sync)\n", encoding="utf-8")
+
+          policy_out = {
+              "schema": 1,
+              "updated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "node_count": len(clean_lines),
+              "edge_count": len(edges),
+              "edges": edges,
+              "sources": sources_used,
+          }
+          Path("mirror/shard-policy.json").write_text(
+              json.dumps(policy_out, indent=2) + "\n", encoding="utf-8"
+          )
+          print(f"Wrote mirror/shard-policy.json ({len(edges)} edges, {len(clean_lines)} nodes)")
+          PY
+
+      - name: Commit & push SHARD mirror pool to OryvexVPN main
+        run: |
+          set -euo pipefail
+          git config user.name "oryvexofficial"
+          git config user.email "oryvex_official@proton.me"
+          git add mirror/shard-nodes.txt mirror/shard-policy.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(shard): update mirrored SHARD node pool & Cloudflare edges [skip ci]"
+            for attempt in 1 2 3 4; do
+              if git push origin HEAD:main; then
+                break
+              fi
+              if [ "$attempt" -eq 4 ]; then
+                echo "::error::Failed to push SHARD mirror pool after 4 attempts"
+                exit 1
+              fi
+              git fetch origin main --depth=20
+              git rebase -X theirs origin/main
+            done
+          else
+            echo "No changes in SHARD mirror pool."
+          fi
+
+      - name: Mirror SHARD pool to TernuxPJ/OryvexVirtualVP
+        env:
+          MIRROR_PAT: ${{ secrets.MIRROR_GITHUB_TOKEN || secrets.MIRROR_PAT }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MIRROR_PAT:-}" ]; then
+            echo "MIRROR_GITHUB_TOKEN/MIRROR_PAT not set; skipping public mirror sync."
+            exit 0
+          fi
+          rm -rf /tmp/oryvex-mirror
+          git clone --depth 1 --branch main \
+            "https://x-access-token:${MIRROR_PAT}@github.com/TernuxPJ/OryvexVirtualVP.git" \
+            /tmp/oryvex-mirror
+          mkdir -p /tmp/oryvex-mirror/mirror
+          cp -f mirror/shard-nodes.txt /tmp/oryvex-mirror/mirror/shard-nodes.txt
+          cp -f mirror/shard-policy.json /tmp/oryvex-mirror/mirror/shard-policy.json
+          cd /tmp/oryvex-mirror
+          git config user.name "oryvexofficial"
+          git config user.email "oryvex_official@proton.me"
+          if git diff --quiet -- mirror/shard-nodes.txt mirror/shard-policy.json; then
+            echo "Public mirror SHARD pool is already up to date."
+            exit 0
+          fi
+          git add mirror/shard-nodes.txt mirror/shard-policy.json
+          git commit -m "chore(shard): sync SHARD node pool & Cloudflare edges"
+          for attempt in 1 2 3 4; do
+            if git push origin main; then
+              break
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "::error::Failed to push SHARD pool to OryvexVirtualVP after 4 attempts"
+              exit 1
+            fi
+            git fetch origin main --depth=20
+            git rebase -X theirs origin/main
+          done
+          echo "Synced SHARD pool to TernuxPJ/OryvexVirtualVP (main)."

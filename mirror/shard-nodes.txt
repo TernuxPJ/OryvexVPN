@@ -1,0 +1,2 @@
+# OryvexVPN SHARD Mirror Pool
+# Auto-updated every 6 hours by update-shard-pool.yml & oryvex-scheduler

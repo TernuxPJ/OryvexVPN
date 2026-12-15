@@ -71,6 +71,13 @@ class NetworkConfigSnapshot {
     required this.astralForceTurboWhenBalanced,
     required this.astralReadyTimeoutSec,
     required this.astralNoiseLogFilters,
+    required this.shardNodesPath,
+    required this.shardPolicyPath,
+    required this.shardRaceWidth,
+    required this.shardMaxSlices,
+    required this.shardProbeTimeoutMs,
+    required this.shardRaceBudgetMs,
+    required this.shardDefaultEdges,
     required this.ttlHours,
     this.cachedFilePath,
   });
@@ -109,6 +116,13 @@ class NetworkConfigSnapshot {
   final bool astralForceTurboWhenBalanced;
   final int astralReadyTimeoutSec;
   final List<String> astralNoiseLogFilters;
+  final String shardNodesPath;
+  final String shardPolicyPath;
+  final int shardRaceWidth;
+  final int shardMaxSlices;
+  final int shardProbeTimeoutMs;
+  final int shardRaceBudgetMs;
+  final List<String> shardDefaultEdges;
   final int ttlHours;
   final String? cachedFilePath;
 
@@ -298,6 +312,24 @@ class NetworkConfigSnapshot {
       'ssh: rejected: administratively prohibited',
       'relayhttprequest#536: context canceled',
     ],
+    shardNodesPath: 'mirror/shard-nodes.txt',
+    shardPolicyPath: 'mirror/shard-policy.json',
+    shardRaceWidth: 24,
+    shardMaxSlices: 3,
+    shardProbeTimeoutMs: 3000,
+    shardRaceBudgetMs: 4500,
+    shardDefaultEdges: const <String>[
+      '104.21.70.21',
+      '104.21.33.59',
+      '188.114.97.0',
+      '188.114.97.6',
+      '172.67.141.182',
+      '172.67.217.240',
+      '104.16.132.229',
+      '104.16.133.229',
+      '188.114.96.1',
+      '172.64.155.209',
+    ],
     ttlHours: 6,
   );
 
@@ -348,6 +380,13 @@ class NetworkConfigSnapshot {
       bool astralForceTurboWhenBalanced = defaults.astralForceTurboWhenBalanced;
       int astralReadyTimeoutSec = defaults.astralReadyTimeoutSec;
       List<String> astralNoiseLogFilters = defaults.astralNoiseLogFilters;
+      String shardNodesPath = defaults.shardNodesPath;
+      String shardPolicyPath = defaults.shardPolicyPath;
+      int shardRaceWidth = defaults.shardRaceWidth;
+      int shardMaxSlices = defaults.shardMaxSlices;
+      int shardProbeTimeoutMs = defaults.shardProbeTimeoutMs;
+      int shardRaceBudgetMs = defaults.shardRaceBudgetMs;
+      List<String> shardDefaultEdges = defaults.shardDefaultEdges;
       List<String> traceUrls = defaults.traceUrls;
 
       if (masque is Map<String, dynamic>) {
@@ -477,6 +516,31 @@ class NetworkConfigSnapshot {
         if (parsedNoise.isNotEmpty) astralNoiseLogFilters = parsedNoise;
       }
 
+      final shard = map['shard'];
+      if (shard is Map<String, dynamic>) {
+        final np = shard['nodes_path'];
+        if (np is String && np.trim().isNotEmpty) shardNodesPath = np.trim();
+        final pp = shard['policy_path'];
+        if (pp is String && pp.trim().isNotEmpty) shardPolicyPath = pp.trim();
+        final rw = shard['race_width'];
+        if (rw is int && rw >= 4 && rw <= 48) shardRaceWidth = rw;
+        final ms = shard['max_slices'];
+        if (ms is int && ms >= 1 && ms <= 6) shardMaxSlices = ms;
+        final pt = shard['probe_timeout_ms'];
+        if (pt is int && pt >= 1000 && pt <= 10000) shardProbeTimeoutMs = pt;
+        final rb = shard['race_budget_ms'];
+        if (rb is int && rb >= 1500 && rb <= 15000) shardRaceBudgetMs = rb;
+        final edgesRaw = shard['default_edges'];
+        if (edgesRaw is List) {
+          final parsedEdges = edgesRaw
+              .whereType<String>()
+              .map((e) => e.trim())
+              .where((e) => e.isNotEmpty && InternetAddress.tryParse(e) != null)
+              .toList();
+          if (parsedEdges.isNotEmpty) shardDefaultEdges = parsedEdges;
+        }
+      }
+
       if (routing is Map<String, dynamic>) {
         final parsedAuto = _parseFilteredStrings(routing['auto_order'], _validAutoProtocols);
         if (parsedAuto.isNotEmpty) autoOrder = parsedAuto;
@@ -520,6 +584,13 @@ class NetworkConfigSnapshot {
         astralForceTurboWhenBalanced: astralForceTurboWhenBalanced,
         astralReadyTimeoutSec: astralReadyTimeoutSec,
         astralNoiseLogFilters: astralNoiseLogFilters,
+        shardNodesPath: shardNodesPath,
+        shardPolicyPath: shardPolicyPath,
+        shardRaceWidth: shardRaceWidth,
+        shardMaxSlices: shardMaxSlices,
+        shardProbeTimeoutMs: shardProbeTimeoutMs,
+        shardRaceBudgetMs: shardRaceBudgetMs,
+        shardDefaultEdges: shardDefaultEdges,
         ttlHours: ttlHours,
         cachedFilePath: cachedFilePath,
       );

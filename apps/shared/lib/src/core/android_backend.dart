@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'args.dart';
 import 'dns_engine.dart';
+import 'shard_engine.dart';
 import 'xray_engine.dart';
 import 'backend.dart';
 import 'network_config_service.dart';
@@ -321,6 +322,42 @@ class AndroidBackend implements CoreBackend {
         XrayEngine.buildXrayConfig(chosen, settings, android: true, apiPort: apiPort),
       );
       args = <String>['run', '-c', cfgPath, '--xray-name', chosen.name, '--xray-api-port', '$apiPort'];
+    } else if (settings.shardOnly) {
+      await ShardEngine.syncMirrorPool(
+        cacheDir: dir,
+        customCfIp: settings.shardCustomCfIp,
+        force: false,
+      );
+      var candidates = ShardEngine.buildCandidateQueue(settings: settings);
+      if (candidates.isEmpty) {
+        await ShardEngine.syncMirrorPool(
+          cacheDir: dir,
+          customCfIp: settings.shardCustomCfIp,
+          force: true,
+        );
+        candidates = ShardEngine.buildCandidateQueue(settings: settings);
+      }
+      if (candidates.isEmpty) {
+        throw BackendException('SHARD mirror pool is empty right now. Tap Sync Pool and try again.');
+      }
+      final raced = await ShardEngine.raceCandidatesTcp(candidates);
+      final chosen = raced?.node ?? candidates.first;
+      ShardEngine.markConnectedIp(chosen.address);
+      int apiPort = 18290;
+      try {
+        final probeSock = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        apiPort = probeSock.port;
+        await probeSock.close();
+      } catch (_) {}
+      final cfgPath = '$dir/shard_config.json';
+      File(cfgPath).writeAsStringSync(
+        ShardEngine.buildLiveConfig(chosen, settings, android: true, apiPort: apiPort),
+      );
+      args = <String>[
+        'run', '-c', cfgPath,
+        '--xray-name', 'SHARD · ${chosen.address}:${chosen.port}',
+        '--xray-api-port', '$apiPort',
+      ];
     } else if (settings.astralOnly) {
       final mode = settings.astralCoreMode.trim().toLowerCase();
       final region = settings.astralRegion.trim().toUpperCase();

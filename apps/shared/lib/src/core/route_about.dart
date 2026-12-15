@@ -160,6 +160,24 @@ const routeAbout = <String, RouteAbout>{
     ],
     platforms: 'Android 7.0+ (ARM64 and ARMv7) and Windows 10/11 (x64).',
   ),
+  'shard': RouteAbout(
+    title: 'SHARD',
+    summary: 'Auto-updating VLESS/Trojan pool synced every 6 hours from the OryvexVPN mirror, expanded across clean Cloudflare edges with 24-way parallel Xray speed racing and Smart Split TLS fragmentation.',
+    how: <String>[
+      'Syncs validated VLESS and Trojan nodes plus clean Cloudflare edge IPs from the OryvexVPN mirror.',
+      'Races 24 edge routes simultaneously through a local Xray probe and selects the lowest-latency live path.',
+      'Smart Split routes Iranian domains/IPs directly, sends blocked sites through the proxy, and applies TLS ClientHello fragmentation to remaining HTTPS traffic.',
+    ],
+    good: <String>[
+      'Zero manual config hunting — pool refreshes automatically every 6 hours via mirror',
+      'Sub-4-second 24-way parallel route verification picks the fastest working edge',
+      'Built-in Smart Split + TLS Fragmentation and one-tap Edge IP Rotation',
+    ],
+    limits: <String>[
+      'Relies on mirrored community nodes; tap Rotate if a selected edge slows down',
+    ],
+    platforms: 'Windows 10/11 (x64) and Android 7.0+ (ARM64 and ARMv7).',
+  ),
   'astral': RouteAbout(
     title: 'Astral Core',
     summary: 'Pairs your choice of Gool, MIM, WireGuard, or MASQUE carrier with Astral Core 25+ country exits, TLS ClientHello fragmentation, and CDN fronting.',

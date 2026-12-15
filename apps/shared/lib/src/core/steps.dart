@@ -105,6 +105,19 @@ class ConnectionPlan {
           finishes: const ['towix is ready', 'tor is ready'],
           idle: 'Building encrypted Towix Core circuit…'));
       steps.add(_exitStep(s));
+    } else if (s.shardOnly) {
+      steps.add(ConnStep('sync', 'Sync SHARD pool',
+          starts: const ['shard: syncing'],
+          finishes: const ['shard: loaded', 'shard: racing'],
+          idle: 'Loading mirrored SHARD nodes & Cloudflare edges…'));
+      steps.add(ConnStep('race', 'Race edge routes',
+          starts: const ['shard: racing'],
+          finishes: const ['shard: selected', 'shard: starting live tunnel'],
+          idle: 'Testing 24 Cloudflare edge routes in parallel…'));
+      steps.add(ConnStep('tunnel', 'Start SHARD tunnel',
+          starts: const ['shard: starting live tunnel'],
+          finishes: const ['shard is ready', 'xray is ready'],
+          idle: 'Launching live Xray tunnel…'));
     } else if (s.sniSpoofOnly) {
       steps.add(ConnStep('start', 'Start SNI Spoofing',
           finishes: const ['snispoof: starting', 'sni_spoof_rs'],

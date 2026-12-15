@@ -335,6 +335,14 @@ class CoreSettings {
   /// Operation mode: 'proxy' (SNI Spoof Proxy) | 'xray' (All-in-One SNI + Xray chaining).
   String sniSpoofMode = 'proxy';
 
+  // --- SHARD (Mirror-synced VLESS/Trojan + Cloudflare Edge 24-way Race + Smart Split) --------
+  bool shardSmartSplit = true;
+  bool shardRotateIp = true;
+  String shardCustomCfIp = '';
+  String shardCustomSni = '';
+  int shardRaceWidth = 24;
+  bool shardMux = false;
+
   /// Spoofed TLS ClientHello SNI hostname (e.g. 'security.vercel.com').
   String sniSpoofFakeSni = 'security.vercel.com';
 
@@ -628,6 +636,7 @@ class CoreSettings {
   /// Xray-core route (VLESS, VMess, Trojan, Shadowsocks, Subscriptions).
 
   bool get xrayOnly => protocol == 'xray';
+  bool get shardOnly => protocol == 'shard';
   bool get astralOnly => protocol == 'astral';
   bool get sniSpoofOnly => protocol == 'snispoof';
 
@@ -635,7 +644,7 @@ class CoreSettings {
   bool get directOnly => bypassOnly || veyloOnly;
 
   /// Routes that manage their own dedicated engine rather than the standard direct edge tunnel.
-  bool get noTunnel => torOnly || towixOnly || bypassOnly || veyloOnly || foxOnly || dnsOnly || xrayOnly || sniSpoofOnly;
+  bool get noTunnel => torOnly || towixOnly || bypassOnly || veyloOnly || foxOnly || dnsOnly || xrayOnly || shardOnly || sniSpoofOnly;
 
   /// Tor's exit choice is in play for this configuration.
   bool get usesTorExit => torOnly || towixOnly || chain == 'tor';
@@ -866,6 +875,12 @@ class CoreSettings {
         'astralIp': astralIp,
         'astralCoreMode': astralCoreMode,
         'sniSpoofMode': sniSpoofMode,
+        'shardSmartSplit': shardSmartSplit,
+        'shardRotateIp': shardRotateIp,
+        'shardCustomCfIp': shardCustomCfIp,
+        'shardCustomSni': shardCustomSni,
+        'shardRaceWidth': shardRaceWidth,
+        'shardMux': shardMux,
         'sniSpoofFakeSni': sniSpoofFakeSni,
         'sniSpoofTarget': sniSpoofTarget,
         'sniSpoofListenPort': sniSpoofListenPort,
@@ -1139,6 +1154,13 @@ class CoreSettings {
     s.astralNoize = str('astralNoize', s.astralNoize, Choices.noizes);
     s.astralIp = str('astralIp', s.astralIp, Choices.ips);
     s.sniSpoofMode = str('sniSpoofMode', s.sniSpoofMode, Choices.sniSpoofModes);
+    s.shardSmartSplit = raw['shardSmartSplit'] is bool ? raw['shardSmartSplit'] as bool : s.shardSmartSplit;
+    s.shardRotateIp = raw['shardRotateIp'] is bool ? raw['shardRotateIp'] as bool : s.shardRotateIp;
+    s.shardCustomCfIp = raw['shardCustomCfIp'] is String ? (raw['shardCustomCfIp'] as String).trim() : s.shardCustomCfIp;
+    s.shardCustomSni = raw['shardCustomSni'] is String ? (raw['shardCustomSni'] as String).trim() : s.shardCustomSni;
+    final rw = raw['shardRaceWidth'];
+    if (rw is int && rw >= 8 && rw <= 48) s.shardRaceWidth = rw;
+    s.shardMux = raw['shardMux'] is bool ? raw['shardMux'] as bool : s.shardMux;
     final rawSpoofSni = j['sniSpoofFakeSni'];
     if (rawSpoofSni is String && rawSpoofSni.trim().isNotEmpty) {
       s.sniSpoofFakeSni = rawSpoofSni.trim();
@@ -1494,6 +1516,7 @@ class Choices {
     'fox': 'Fox',
     'towix': 'Towix',
     'xray': 'Xray',
+    'shard': 'Shard',
     'astral': 'Astral',
     'snispoof': 'SNI Spoofing',
   };
@@ -1550,6 +1573,7 @@ class Choices {
     'fox': 'Connect through Mozilla’s unofficial Firefox VPN service with a Firefox Account. Manage sign-in and locations in the Route card.',
     'towix': 'Towix Core full-auto route: disguises traffic as standard HTTPS with warm-cache fast resume, TLS-verified nodes, and 30 top exit countries with exit-node ping testing.',
     'xray': 'Connect with VLESS, VMess, Trojan, Shadowsocks, custom JSON, or subscription links imported via Clipboard, QR Code, File, or URL.',
+    'shard': 'Mirror-synced VLESS/Trojan pool expanded across clean Cloudflare edges with 24-way parallel Xray speed racing and Smart Split TLS fragmentation.',
     'astral': 'Astral Core multi-carrier engine: pair Gool, MIM, WireGuard, or MASQUE with 25+ Astral Core exit countries, TLS fragmentation, and CDN fronting.',
     'snispoof': 'Packet-level TLS ClientHello SNI spoofing engine with Mirror/Built-in clean SNI pool and optional Xray (VLESS/VMess/Trojan) chaining.',
   };
@@ -1566,6 +1590,7 @@ class Choices {
     'fox': 'Mozilla Firefox Account connection',
     'towix': 'Towix Core · warm-cache fast resume + 30 top countries',
     'xray': 'VLESS / VMess / Trojan / SS · Clipboard, QR & Subscriptions',
+    'shard': 'Auto Xray + Cloudflare Edge 24-way race · Smart Split & TLS Fragment',
     'astral': 'Gool · MIM · WireGuard · MASQUE + Astral Core 25+ countries',
     'snispoof': 'Fake TLS ClientHello SNI injection · Mirror/Built-in SNI pool + Xray chain',
   };
@@ -1687,6 +1712,7 @@ class Choices {
         'fox' => 'Fox (Firefox Account)',
         'towix' => 'Towix Core',
         'xray' => 'Xray',
+        'shard' => 'SHARD (Auto Xray + CF)',
         'astral' => 'Astral Core',
         'veylo' => 'Veylo',
         'snispoof' => 'SNI Spoofing',
