@@ -918,49 +918,219 @@
     });
   }
 
-  // 7. System Notice & Maintenance Bars
+  // 7. System Notice & Maintenance Bars (Rich Markdown, CTA Pill, EN/FA Switcher, Smooth IN/OUT)
+  function isPersianText(str) {
+    return /[\u0600-\u06FF]/.test(String(str || ''));
+  }
+
+  function extractNoticeParts(rawTitle, rawBody) {
+    let title = String(rawTitle || '').trim();
+    let body = String(rawBody || '').trim();
+    let cta = null;
+
+    // Extract primary markdown link [Label](https://...) into a dedicated pill button
+    const mdLinkRe = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/;
+    const m = mdLinkRe.exec(body);
+    if (m) {
+      cta = { label: m[1].trim(), href: m[2].trim() };
+      body = (body.slice(0, m.index) + body.slice(m.index + m[0].length))
+        .replace(/\s*[:—–-]\s*$/, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+    }
+    return { title, body, cta, rtl: isPersianText(title + ' ' + body) };
+  }
+
+  function makeSysBarSvg(kind) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 20 20');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    if (kind === 'telegram') {
+      svg.setAttribute('width', '14');
+      svg.setAttribute('height', '14');
+      const p = document.createElementNS(ns, 'path');
+      p.setAttribute('d', 'M17.5 3.4L2.6 9.2c-1 .4-1 1.1-.2 1.3l3.8 1.2 1.4 4.4c.2.5.4.7.8.7.4 0 .6-.2.9-.5l1.9-1.8 3.9 2.9c.7.4 1.2.2 1.4-.6l2.5-11.9c.2-1-.4-1.5-1.5-1.5zM8.3 11.9l6.7-4.2-5.1 5.3-.3 2.3-1.3-3.4z');
+      p.setAttribute('fill', 'currentColor');
+      svg.appendChild(p);
+    } else if (kind === 'arrow') {
+      svg.setAttribute('width', '13');
+      svg.setAttribute('height', '13');
+      const p = document.createElementNS(ns, 'path');
+      p.setAttribute('d', 'M5 10h10M11 6l4 4-4 4');
+      p.setAttribute('stroke', 'currentColor');
+      p.setAttribute('stroke-width', '1.8');
+      p.setAttribute('stroke-linecap', 'round');
+      p.setAttribute('stroke-linejoin', 'round');
+      svg.appendChild(p);
+    } else if (kind === 'close') {
+      svg.setAttribute('width', '14');
+      svg.setAttribute('height', '14');
+      const p = document.createElementNS(ns, 'path');
+      p.setAttribute('d', 'M5 5l10 10M15 5L5 15');
+      p.setAttribute('stroke', 'currentColor');
+      p.setAttribute('stroke-width', '1.9');
+      p.setAttribute('stroke-linecap', 'round');
+      svg.appendChild(p);
+    }
+    return svg;
+  }
+
   function renderSystemBars(boot) {
     const slot = document.getElementById('ox-bar-slot');
     if (!slot || !boot) return;
+
     const bars = [];
     if (boot.maintenance?.active) {
       bars.push({
         id: 'maint-' + (boot.maintenance.title || 'on'),
         tone: 'warn',
-        text: `${boot.maintenance.title || 'Maintenance'}: ${boot.maintenance.message || 'Scheduled maintenance is currently active.'}`,
+        badge: 'Maintenance',
+        title: boot.maintenance.title || 'Maintenance',
+        body: boot.maintenance.message || 'Scheduled maintenance is currently active.',
       });
     }
-    (Array.isArray(boot.notices) ? boot.notices : []).forEach((n) => {
-      if (!n || !n.body) return;
-      bars.push({
-        id: 'notice-' + String(n.id || n.title || n.body).slice(0, 32),
-        tone: ['info', 'success', 'warn', 'error'].includes(n.type) ? n.type : 'info',
-        text: n.title ? `${n.title}: ${n.body}` : n.body,
+
+    const rawNotices = (Array.isArray(boot.notices) ? boot.notices : [])
+      .filter((n) => n && (n.body || n.message))
+      .map((n) => {
+        const body = n.body || n.message || '';
+        const title = n.title || '';
+        const tone = ['info', 'success', 'ok', 'warn', 'error', 'danger'].includes(n.type || n.kind)
+          ? (n.type || n.kind)
+          : 'info';
+        return {
+          id: 'notice-' + String(n.id || title || body).slice(0, 32),
+          tone,
+          title,
+          body,
+          rtl: isPersianText(title + ' ' + body),
+        };
       });
-    });
+
+    // Pair bilingual EN + FA notices into a single sleek bar with an instant EN / FA switcher
+    const enNotices = rawNotices.filter((n) => !n.rtl);
+    const faNotices = rawNotices.filter((n) => n.rtl);
+    if (enNotices.length === 1 && faNotices.length === 1 && enNotices[0].tone === faNotices[0].tone) {
+      bars.push({
+        id: 'notice-bilingual-' + enNotices[0].id,
+        tone: enNotices[0].tone,
+        variants: { en: enNotices[0], fa: faNotices[0] },
+      });
+    } else {
+      rawNotices.forEach((n) => bars.push(n));
+    }
 
     slot.innerHTML = '';
     bars.forEach((b) => {
       try { if (sessionStorage.getItem('ox-dismiss-' + b.id) === '1') return; } catch {}
+
+      let activeLang = 'en';
+      if (b.variants) {
+        try {
+          const saved = sessionStorage.getItem('ox-notice-lang');
+          if (saved === 'fa' || saved === 'en') activeLang = saved;
+          else if ((navigator.language || '').toLowerCase().startsWith('fa')) activeLang = 'fa';
+        } catch {}
+      }
+
       const bar = document.createElement('div');
       bar.className = 'sys-bar';
       bar.setAttribute('data-tone', b.tone);
       bar.setAttribute('role', 'status');
+
       const inner = document.createElement('div');
       inner.className = 'wrap sys-bar-inner';
-      const span = document.createElement('span');
-      span.setAttribute('dir', 'auto');
-      span.textContent = b.text;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'sys-bar-close';
-      btn.setAttribute('aria-label', 'Dismiss notice');
-      btn.textContent = '×';
-      btn.addEventListener('click', () => {
-        bar.remove();
+
+      const content = document.createElement('div');
+      content.className = 'sys-bar-content';
+
+      const actions = document.createElement('div');
+      actions.className = 'sys-bar-actions';
+
+      const renderContent = () => {
+        const cur = b.variants ? b.variants[activeLang] : b;
+        const parts = extractNoticeParts(cur.title, cur.body);
+        content.innerHTML = '';
+        content.setAttribute('dir', parts.rtl ? 'rtl' : 'ltr');
+        content.classList.toggle('is-rtl', parts.rtl);
+
+        // Status / channel pill badge
+        const badge = document.createElement('span');
+        badge.className = 'sys-bar-badge';
+        const dot = document.createElement('span');
+        dot.className = 'sys-bar-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        badge.appendChild(dot);
+        const badgeLabel = b.badge
+          || (parts.cta && /t\.me|telegram/i.test(parts.cta.href) ? (parts.rtl ? 'تلگرام' : 'Telegram')
+          : (parts.rtl ? 'اطلاعیه' : 'Notice'));
+        badge.appendChild(document.createTextNode(badgeLabel));
+        content.appendChild(badge);
+
+        // Message body with parsed bold/code/links
+        const msg = document.createElement('span');
+        msg.className = 'sys-bar-msg';
+        if (parts.title && !/^notice$/i.test(parts.title)) {
+          const tStrong = document.createElement('strong');
+          tStrong.className = 'sys-bar-title';
+          appendFormattedInline(tStrong, parts.title);
+          msg.appendChild(tStrong);
+          msg.appendChild(document.createTextNode(parts.rtl ? ' — ' : ' — '));
+        }
+        appendFormattedInline(msg, parts.body);
+        content.appendChild(msg);
+
+        // Dedicated clickable CTA pill button
+        if (parts.cta) {
+          const a = document.createElement('a');
+          a.href = parts.cta.href;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.className = 'sys-bar-cta';
+          const isTg = /t\.me|telegram/i.test(parts.cta.href);
+          a.appendChild(makeSysBarSvg(isTg ? 'telegram' : 'arrow'));
+          const lbl = document.createElement('span');
+          lbl.textContent = parts.cta.label;
+          a.appendChild(lbl);
+          content.appendChild(a);
+        }
+      };
+
+      renderContent();
+
+      if (b.variants) {
+        const langBtn = document.createElement('button');
+        langBtn.type = 'button';
+        langBtn.className = 'sys-bar-lang';
+        const syncLangBtn = () => {
+          langBtn.textContent = activeLang === 'en' ? 'فارسی' : 'EN';
+          langBtn.setAttribute('aria-label', activeLang === 'en' ? 'Switch notice to Persian' : 'Switch notice to English');
+        };
+        syncLangBtn();
+        langBtn.addEventListener('click', () => {
+          activeLang = activeLang === 'en' ? 'fa' : 'en';
+          try { sessionStorage.setItem('ox-notice-lang', activeLang); } catch {}
+          syncLangBtn();
+          renderContent();
+        });
+        actions.appendChild(langBtn);
+      }
+
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'sys-bar-close';
+      closeBtn.setAttribute('aria-label', 'Dismiss notice');
+      closeBtn.appendChild(makeSysBarSvg('close'));
+      closeBtn.addEventListener('click', () => {
+        bar.setAttribute('data-closing', 'true');
         try { sessionStorage.setItem('ox-dismiss-' + b.id, '1'); } catch {}
+        window.setTimeout(() => bar.remove(), 220);
       });
-      inner.append(span, btn);
+      actions.appendChild(closeBtn);
+
+      inner.append(content, actions);
       bar.appendChild(inner);
       slot.appendChild(bar);
     });

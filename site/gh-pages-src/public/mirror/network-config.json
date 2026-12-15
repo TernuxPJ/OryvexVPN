@@ -646,9 +646,9 @@
     ],
     "veylo_blocklist_urls": {
       "oisd_ads": "https://small.oisd.nl/domainswild2",
-      "hagezi_multi": "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0",
+      "hagezi_multi": "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/multi.txt",
       "malware_phishing": "https://urlhaus.abuse.ch/downloads/hostfile/",
-      "telemetry": "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0"
+      "telemetry": "https://v.firebog.net/hosts/Easyprivacy.txt"
     }
   },
   "warp_api": {
