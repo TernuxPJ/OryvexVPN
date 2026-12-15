@@ -90,7 +90,7 @@ class RepoFetch {
     final sources = <(String, String)>[
       if (isLiveControlFile) ...[
         // Live notice & maintenance files: prefer primary oryvex.top and jsDelivr mirror
-        // before raw.githubusercontent.com (which is often throttled or blocked).
+        // before GitHub raw mirror fallback (which is often throttled or blocked).
         if (forcePrimary || !PrimarySiteHealth.isDegraded) (_siteHost, primaryPath),
         ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/$clean'),
         ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/mirror/$clean'),

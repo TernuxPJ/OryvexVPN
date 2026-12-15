@@ -112,5 +112,16 @@ jobs:
           fi
           git add mirror/network-config.json
           git commit -m "chore(mirror): sync network-config.json from OryvexVPN"
-          git push origin main
+          for attempt in 1 2 3 4; do
+            if git push origin main; then
+              break
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "::error::Failed to push mirror/network-config.json after 4 attempts"
+              exit 1
+            fi
+            echo "Push race detected (attempt $attempt/4); rebasing onto origin/main..."
+            git fetch origin main --depth=20
+            git rebase -X theirs origin/main
+          done
           echo "Synced mirror/network-config.json to TernuxPJ/OryvexVirtualVP (main)."
