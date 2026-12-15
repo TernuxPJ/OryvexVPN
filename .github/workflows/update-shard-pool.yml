@@ -44,28 +44,28 @@ jobs:
 
           # 22 prioritized upstream sources: (label, url, per_source_cap)
           NODE_SOURCES = [
-              ("msn-guard",           "https://raw.githubusercontent.com/mbm110/MSN-GUARD/master/remote/shard-nodes.txt", 140),
-              ("mehrtat-vless",       "https://raw.githubusercontent.com/mehrtat/vless-collector/main/vless.txt", 100),
-              ("au1rxx-verified",     "https://github.com/Au1rxx/free-vpn-subscriptions/raw/main/output/v2ray-base64.txt", 120),
-              ("alirewa-top",         "https://raw.githubusercontent.com/Alirewa/V2ray-Configs/main/sub1.txt", 100),
-              ("alirewa-sub2",        "https://raw.githubusercontent.com/Alirewa/V2ray-Configs/main/sub2.txt", 80),
-              ("alirewa-all",         "https://raw.githubusercontent.com/Alirewa/V2ray-Configs/main/config.txt", 80),
-              ("radikal-verified",    "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/verified/configs.txt", 100),
-              ("patterniha",          "https://raw.githubusercontent.com/patterniha/Free-Configs/main/configs.txt", 120),
-              ("matinghanbari-vless", "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/vless.txt", 100),
-              ("matinghanbari-trojan","https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/trojan.txt", 60),
+              ("msn-guard",           "https://raw.githubusercontent.com/mbm110/MSN-GUARD/master/remote/shard-nodes.txt", 80),
+              ("mehrtat-vless",       "https://raw.githubusercontent.com/mehrtat/vless-collector/main/vless.txt", 80),
+              ("au1rxx-verified",     "https://github.com/Au1rxx/free-vpn-subscriptions/raw/main/output/v2ray-base64.txt", 80),
+              ("alirewa-top",         "https://raw.githubusercontent.com/Alirewa/V2ray-Configs/main/sub1.txt", 70),
+              ("alirewa-sub2",        "https://raw.githubusercontent.com/Alirewa/V2ray-Configs/main/sub2.txt", 60),
+              ("alirewa-all",         "https://raw.githubusercontent.com/Alirewa/V2ray-Configs/main/config.txt", 60),
+              ("radikal-verified",    "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/verified/configs.txt", 70),
+              ("patterniha",          "https://raw.githubusercontent.com/patterniha/Free-Configs/main/configs.txt", 80),
+              ("matinghanbari-vless", "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/vless.txt", 70),
+              ("matinghanbari-trojan","https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/trojan.txt", 50),
               ("matinghanbari-all",   "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/v2ray/all_sub.txt", 60),
-              ("solispirit",          "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/refs/heads/main/all_configs.txt", 80),
-              ("barry-far-sub1",      "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub1.txt", 80),
+              ("solispirit",          "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/refs/heads/main/all_configs.txt", 70),
+              ("barry-far-sub1",      "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub1.txt", 70),
               ("barry-far-sub2",      "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub2.txt", 60),
-              ("psg-mix",             "https://raw.githubusercontent.com/itsyebekhe/PSG/main/subscriptions/xray/mix", 80),
-              ("v2rayroot-vless",     "https://raw.githubusercontent.com/V2RayRoot/V2RayConfig/refs/heads/main/Config/vless.txt", 80),
-              ("mr-meshky-vless",     "https://github.com/Mr-Meshky/vify/raw/refs/heads/main/configs/vless.txt", 80),
-              ("ebrasha-all",         "https://raw.githubusercontent.com/ebrasha/free-v2ray-public-list/refs/heads/main/V2Ray-Config-By-EbraSha-All-Type.txt", 80),
-              ("t3stacc-all",         "https://raw.githubusercontent.com/T3stAcc/V2Ray/main/All_Configs_Sub.txt", 80),
+              ("psg-mix",             "https://raw.githubusercontent.com/itsyebekhe/PSG/main/subscriptions/xray/mix", 70),
+              ("v2rayroot-vless",     "https://raw.githubusercontent.com/V2RayRoot/V2RayConfig/refs/heads/main/Config/vless.txt", 70),
+              ("mr-meshky-vless",     "https://github.com/Mr-Meshky/vify/raw/refs/heads/main/configs/vless.txt", 70),
+              ("ebrasha-all",         "https://raw.githubusercontent.com/ebrasha/free-v2ray-public-list/refs/heads/main/V2Ray-Config-By-EbraSha-All-Type.txt", 70),
+              ("t3stacc-all",         "https://raw.githubusercontent.com/T3stAcc/V2Ray/main/All_Configs_Sub.txt", 70),
               ("ripaojiedian",        "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub", 60),
               ("pawdroid",            "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub", 60),
-              ("igareck-vless",       "https://github.com/igareck/vpn-configs-for-russia/raw/refs/heads/main/BLACK_VLESS_RUS.txt", 80),
+              ("igareck-vless",       "https://github.com/igareck/vpn-configs-for-russia/raw/refs/heads/main/BLACK_VLESS_RUS.txt", 70),
           ]
 
           # Curated multi-subnet Cloudflare Anycast Edge IP pool (12+ distinct CIDRs)
@@ -124,7 +124,7 @@ jobs:
 
           CDN_PORTS = {80, 8080, 8880, 2052, 2082, 2086, 2095, 443, 2053, 2083, 2087, 2096, 8443}
           VALID_NETWORKS = {"ws", "httpupgrade", "xhttp", "splithttp", "grpc", "h2", "http", "tcp"}
-          MAX_NODES = 800
+          MAX_NODES = 1500
           MIN_HEALTHY_NODES = 200
           TARGET_EDGES = 50
 
@@ -310,8 +310,6 @@ jobs:
                   sources_used.append(label)
                   source_counts[label] = added
               print(f"Source '{label}': added {added} valid unique nodes")
-              if (len(cdn_nodes) + len(direct_nodes)) >= MAX_NODES:
-                  break
 
           # 3) Shrink-protection: merge previous mirror/shard-nodes.txt if fresh total is below MIN_HEALTHY_NODES
           Path("mirror").mkdir(parents=True, exist_ok=True)
