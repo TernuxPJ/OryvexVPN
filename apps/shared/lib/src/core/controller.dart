@@ -771,6 +771,7 @@ class CoreController extends ChangeNotifier {
     autoIndex = 0;
     connectAttempt = 1;
     activeAstralCarrier = null;
+    _cachedFallbackSni = null;
     torExitInUse = null;
     exitNodeFailCount = 0;
     exitNodeFailTarget = null;
@@ -832,6 +833,41 @@ class CoreController extends ChangeNotifier {
     await _launch();
   }
 
+  String? _cachedFallbackSni;
+
+  /// Probes candidate SNIs over TLS-443 in parallel and returns the fastest responsive host.
+  Future<String?> _pickFastestPingingSni(List<String> candidates) async {
+    if (_cachedFallbackSni != null && _cachedFallbackSni!.isNotEmpty) {
+      return _cachedFallbackSni;
+    }
+    final hosts = candidates.map((e) => e.trim()).where((e) => e.isNotEmpty).toSet().take(8).toList();
+    if (hosts.isEmpty) return null;
+    final results = await Future.wait<(String, int)?>(hosts.map((host) async {
+      final sw = Stopwatch()..start();
+      SecureSocket? sock;
+      try {
+        sock = await SecureSocket.connect(
+          host,
+          443,
+          timeout: const Duration(milliseconds: 2200),
+          onBadCertificate: (_) => true,
+        );
+        sw.stop();
+        return (host, sw.elapsedMilliseconds);
+      } catch (_) {
+        return null;
+      } finally {
+        try {
+          sock?.destroy();
+        } catch (_) {}
+      }
+    }));
+    final ok = results.whereType<(String, int)>().toList()..sort((a, b) => a.$2.compareTo(b.$2));
+    if (ok.isEmpty) return null;
+    _cachedFallbackSni = ok.first.$1;
+    return _cachedFallbackSni;
+  }
+
   /// The settings one attempt runs with: Auto's current protocol and Astral Auto's current carrier.
   CoreSettings _attemptSettings() {
     final s = settings.copy();
@@ -857,6 +893,37 @@ class CoreController extends ChangeNotifier {
     final run = math.max(DateTime.now().millisecondsSinceEpoch, _run + 1);
     _run = run;
     final attempt = _attemptSettings();
+    final netCfg = NetworkConfigService.current;
+    if (attempt.astralOnly && connectAttempt == 1 && settings.astralCarrier == 'gool' && settings.astralMasqueSni == 'chatgpt.com' && !settings.astralFragment && settings.astralIp == 'both') {
+      // Allow live mirror overrides for default Astral preset when user keeps defaults.
+      attempt.astralCarrier = netCfg.astralDefaultCarrier == 'auto'
+          ? (netCfg.astralCarrierOrder.isNotEmpty ? netCfg.astralCarrierOrder.first : 'gool')
+          : netCfg.astralDefaultCarrier;
+      attempt.astralTransport = netCfg.astralDefaultTransport;
+      attempt.astralMasqueSni = netCfg.astralDefaultMasqueSni;
+      attempt.astralFragment = netCfg.astralDefaultFragment;
+      attempt.astralIp = netCfg.astralDefaultIp;
+      activeAstralCarrier = attempt.astralCarrier;
+    }
+    if (!isAuto &&
+        connectAttempt >= 2 &&
+        netCfg.coreFallbackEnabled &&
+        netCfg.coreFallbackProtocols.contains(attempt.protocol)) {
+      attempt.transport = netCfg.coreFallbackTransport;
+      attempt.masqueOpener = netCfg.coreFallbackUdpOpener;
+      if (netCfg.coreFallbackAutoTestSni &&
+          (attempt.masqueSni.trim().isEmpty || attempt.masqueSni.trim().toLowerCase() == 'auto' || connectAttempt >= 2)) {
+        final candidates = netCfg.coreFallbackSniCandidates.isNotEmpty
+            ? netCfg.coreFallbackSniCandidates
+            : netCfg.masqueSniList;
+        final picked = await _pickFastestPingingSni(candidates);
+        if (picked != null && picked.isNotEmpty) {
+          attempt.masqueSni = picked;
+        }
+      }
+      _gui('[gui] fallback profile (State 2): Carrier=${attempt.transport.toUpperCase()}, '
+          'UDP Opener=${attempt.masqueOpener.toUpperCase()}, SNI=${attempt.masqueSni}');
+    }
     activeProtocol = attempt.protocol;
     edge = null;
     coreUptime = null;

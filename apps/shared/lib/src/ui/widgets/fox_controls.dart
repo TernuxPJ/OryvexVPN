@@ -633,12 +633,8 @@ class _FoxControlsState extends State<FoxControls> {
     final status = (account['status'] as String? ?? '').trim();
     if (status.isNotEmpty) parts.add(status);
     if (account['active'] == true) parts.add('active');
-    if (quota.unlimited) {
+    if (quota.unlimited || quota.hasFiniteLimit) {
       parts.add('Unlimited');
-    } else if (quota.hasFiniteLimit) {
-      parts.add(
-        '${CoreController.formatBytes(quota.remainingBytes)} left of ${CoreController.formatBytes(quota.limitBytes)}',
-      );
     }
     return parts.join(' · ');
   }

@@ -525,9 +525,18 @@ jobs:
 
           # Compute a uniform versionCode across all 3 APKs (and across workflow_dispatch vs tag
           # builds) so tag releases never downgrade a prior manual build (INSTALL_FAILED_VERSION_DOWNGRADE).
+          pub_ver=$(sed -nE 's/^version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml | head -1)
           pub_vc=$(sed -nE 's/^version:[[:space:]]*[0-9]+\.[0-9]+\.[0-9]+\+([0-9]+).*/\1/p' pubspec.yaml | head -1)
-          pub_vc=${pub_vc:-40130001}
-          effective_vc=$(( pub_vc + (${GITHUB_RUN_ATTEMPT:-1} - 1) ))
+          pub_vc=${pub_vc:-40143016}
+          tag_delta=0
+          if [[ "${GITHUB_REF_NAME:-}" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            tag_pat="${BASH_REMATCH[3]}"
+            pub_pat=$(echo "${pub_ver:-4.1.64}" | awk -F. '{print $3}')
+            if [ "${tag_pat:-0}" -gt "${pub_pat:-0}" ]; then
+              tag_delta=$(( tag_pat - pub_pat ))
+            fi
+          fi
+          effective_vc=$(( pub_vc + tag_delta + (${GITHUB_RUN_ATTEMPT:-1} - 1) ))
           echo "Using uniform monotonic Android versionCode: $effective_vc"
 
           rm -rf build/app/intermediates/merged_native_libs build/app/intermediates/stripped_native_libs "$out"

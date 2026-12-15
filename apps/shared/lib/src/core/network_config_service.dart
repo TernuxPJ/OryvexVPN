@@ -69,7 +69,18 @@ class NetworkConfigSnapshot {
     required this.sniSpoofDefaultIdleTimeoutSec,
     required this.sniSpoofDefaultGracefulShutdownSec,
     required this.sniSpoofScanSnis,
+    required this.astralDefaultCarrier,
+    required this.astralDefaultTransport,
+    required this.astralDefaultMasqueSni,
+    required this.astralDefaultFragment,
+    required this.astralDefaultIp,
     required this.astralDefaultScan,
+    required this.coreFallbackEnabled,
+    required this.coreFallbackProtocols,
+    required this.coreFallbackTransport,
+    required this.coreFallbackUdpOpener,
+    required this.coreFallbackAutoTestSni,
+    required this.coreFallbackSniCandidates,
     required this.astralForceTurboWhenBalanced,
     required this.astralReadyTimeoutSec,
     required this.astralNoiseLogFilters,
@@ -114,7 +125,18 @@ class NetworkConfigSnapshot {
   final int sniSpoofDefaultIdleTimeoutSec;
   final int sniSpoofDefaultGracefulShutdownSec;
   final List<String> sniSpoofScanSnis;
+  final String astralDefaultCarrier;
+  final String astralDefaultTransport;
+  final String astralDefaultMasqueSni;
+  final bool astralDefaultFragment;
+  final String astralDefaultIp;
   final String astralDefaultScan;
+  final bool coreFallbackEnabled;
+  final List<String> coreFallbackProtocols;
+  final String coreFallbackTransport;
+  final String coreFallbackUdpOpener;
+  final bool coreFallbackAutoTestSni;
+  final List<String> coreFallbackSniCandidates;
   final bool astralForceTurboWhenBalanced;
   final int astralReadyTimeoutSec;
   final List<String> astralNoiseLogFilters;
@@ -221,7 +243,7 @@ class NetworkConfigSnapshot {
       'telemetry': 'https://v.firebog.net/hosts/Easyprivacy.txt',
     },
     autoOrder: const <String>['wg', 'masque', 'mim', 'gool'],
-    astralCarrierOrder: const <String>['masque', 'wg', 'gool', 'mim'],
+    astralCarrierOrder: const <String>['gool', 'masque', 'wg', 'mim'],
     masqueDefaultSni: 'www.cloudflare.com',
     masqueOpener: 'auto',
     masqueSniList: const <String>[
@@ -305,7 +327,27 @@ class NetworkConfigSnapshot {
       'postman.com',
       'figma.com',
     ],
+    astralDefaultCarrier: 'gool',
+    astralDefaultTransport: 'h2',
+    astralDefaultMasqueSni: 'chatgpt.com',
+    astralDefaultFragment: false,
+    astralDefaultIp: 'both',
     astralDefaultScan: 'turbo',
+    coreFallbackEnabled: true,
+    coreFallbackProtocols: const <String>['wg', 'gool', 'masque', 'mim'],
+    coreFallbackTransport: 'h3',
+    coreFallbackUdpOpener: 'stun',
+    coreFallbackAutoTestSni: true,
+    coreFallbackSniCandidates: const <String>[
+      'chatgpt.com',
+      'www.cloudflare.com',
+      'cdnjs.cloudflare.com',
+      'imagedelivery.net',
+      'developers.cloudflare.com',
+      'speed.cloudflare.com',
+      'one.one.one.one',
+      'discord.com',
+    ],
     astralForceTurboWhenBalanced: true,
     astralReadyTimeoutSec: 120,
     astralNoiseLogFilters: const <String>[
@@ -418,7 +460,18 @@ class NetworkConfigSnapshot {
       int sniSpoofDefaultIdleTimeoutSec = defaults.sniSpoofDefaultIdleTimeoutSec;
       int sniSpoofDefaultGracefulShutdownSec = defaults.sniSpoofDefaultGracefulShutdownSec;
       List<String> sniSpoofScanSnis = defaults.sniSpoofScanSnis;
+      String astralDefaultCarrier = defaults.astralDefaultCarrier;
+      String astralDefaultTransport = defaults.astralDefaultTransport;
+      String astralDefaultMasqueSni = defaults.astralDefaultMasqueSni;
+      bool astralDefaultFragment = defaults.astralDefaultFragment;
+      String astralDefaultIp = defaults.astralDefaultIp;
       String astralDefaultScan = defaults.astralDefaultScan;
+      bool coreFallbackEnabled = defaults.coreFallbackEnabled;
+      List<String> coreFallbackProtocols = defaults.coreFallbackProtocols;
+      String coreFallbackTransport = defaults.coreFallbackTransport;
+      String coreFallbackUdpOpener = defaults.coreFallbackUdpOpener;
+      bool coreFallbackAutoTestSni = defaults.coreFallbackAutoTestSni;
+      List<String> coreFallbackSniCandidates = defaults.coreFallbackSniCandidates;
       bool astralForceTurboWhenBalanced = defaults.astralForceTurboWhenBalanced;
       int astralReadyTimeoutSec = defaults.astralReadyTimeoutSec;
       List<String> astralNoiseLogFilters = defaults.astralNoiseLogFilters;
@@ -542,6 +595,26 @@ class NetworkConfigSnapshot {
 
       final astralCfg = decoded['astral'];
       if (astralCfg is Map<String, dynamic>) {
+        final rawACarrier = astralCfg['default_carrier'];
+        if (rawACarrier is String && const <String>{'auto', 'gool', 'masque', 'wg', 'mim'}.contains(rawACarrier.trim())) {
+          astralDefaultCarrier = rawACarrier.trim();
+        }
+        final rawATransport = astralCfg['default_transport'];
+        if (rawATransport is String && const <String>{'h2', 'h3'}.contains(rawATransport.trim())) {
+          astralDefaultTransport = rawATransport.trim();
+        }
+        final rawASni = astralCfg['default_masque_sni'];
+        if (rawASni is String && rawASni.trim().isNotEmpty) {
+          astralDefaultMasqueSni = rawASni.trim();
+        }
+        final rawAFrag = astralCfg['default_fragment'];
+        if (rawAFrag is bool) {
+          astralDefaultFragment = rawAFrag;
+        }
+        final rawAIp = astralCfg['default_ip'];
+        if (rawAIp is String && const <String>{'v4', 'v6', 'both'}.contains(rawAIp.trim())) {
+          astralDefaultIp = rawAIp.trim();
+        }
         final rawAScan = astralCfg['default_scan'];
         if (rawAScan is String && const <String>{'turbo', 'balanced', 'thorough', 'verified', 'ironclad'}.contains(rawAScan.trim())) {
           astralDefaultScan = rawAScan.trim();
@@ -583,6 +656,26 @@ class NetworkConfigSnapshot {
         }
       }
 
+      final coreFallbackCfg = decoded['core_fallback'];
+      if (coreFallbackCfg is Map<String, dynamic>) {
+        final rawEnabled = coreFallbackCfg['enabled'];
+        if (rawEnabled is bool) coreFallbackEnabled = rawEnabled;
+        final parsedFbProtos = _parseFilteredStrings(coreFallbackCfg['protocols'], _validAutoProtocols);
+        if (parsedFbProtos.isNotEmpty) coreFallbackProtocols = parsedFbProtos;
+        final rawFbTr = coreFallbackCfg['carrier_transport'];
+        if (rawFbTr is String && const <String>{'h2', 'h3'}.contains(rawFbTr.trim())) {
+          coreFallbackTransport = rawFbTr.trim();
+        }
+        final rawFbOpener = coreFallbackCfg['udp_opener'];
+        if (rawFbOpener is String && const <String>{'auto', 'stun', 'quic-v2', 'off'}.contains(rawFbOpener.trim())) {
+          coreFallbackUdpOpener = rawFbOpener.trim();
+        }
+        final rawFbAutoSni = coreFallbackCfg['auto_test_sni'];
+        if (rawFbAutoSni is bool) coreFallbackAutoTestSni = rawFbAutoSni;
+        final parsedFbSnis = _parseStrings(coreFallbackCfg['sni_candidates']);
+        if (parsedFbSnis.isNotEmpty) coreFallbackSniCandidates = parsedFbSnis;
+      }
+
       if (routing is Map<String, dynamic>) {
         final parsedAuto = _parseFilteredStrings(routing['auto_order'], _validAutoProtocols);
         if (parsedAuto.isNotEmpty) autoOrder = parsedAuto;
@@ -622,7 +715,18 @@ class NetworkConfigSnapshot {
         sniSpoofDefaultIdleTimeoutSec: sniSpoofDefaultIdleTimeoutSec,
         sniSpoofDefaultGracefulShutdownSec: sniSpoofDefaultGracefulShutdownSec,
         sniSpoofScanSnis: sniSpoofScanSnis,
+        astralDefaultCarrier: astralDefaultCarrier,
+        astralDefaultTransport: astralDefaultTransport,
+        astralDefaultMasqueSni: astralDefaultMasqueSni,
+        astralDefaultFragment: astralDefaultFragment,
+        astralDefaultIp: astralDefaultIp,
         astralDefaultScan: astralDefaultScan,
+        coreFallbackEnabled: coreFallbackEnabled,
+        coreFallbackProtocols: coreFallbackProtocols,
+        coreFallbackTransport: coreFallbackTransport,
+        coreFallbackUdpOpener: coreFallbackUdpOpener,
+        coreFallbackAutoTestSni: coreFallbackAutoTestSni,
+        coreFallbackSniCandidates: coreFallbackSniCandidates,
         astralForceTurboWhenBalanced: astralForceTurboWhenBalanced,
         astralReadyTimeoutSec: astralReadyTimeoutSec,
         astralNoiseLogFilters: astralNoiseLogFilters,

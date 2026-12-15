@@ -307,13 +307,13 @@ class CoreSettings {
 
   // --- Astral (Gool / MIM / WireGuard / MASQUE + Astral Core country chainer) -----------------
   /// Outer carrier for Astral: auto | masque | wg | gool | mim
-  String astralCarrier = 'auto';
+  String astralCarrier = 'gool';
   /// MASQUE transport for Astral: h2 | h3
   String astralTransport = 'h2';
   /// MASQUE SNI hostname for Astral
   String astralMasqueSni = 'chatgpt.com';
   /// TLS ClientHello fragmentation for Astral
-  bool astralFragment = true;
+  bool astralFragment = false;
   String astralFragmentSize = '10-30';
   String astralFragmentDelay = '10-20';
   /// Scan mode for Astral carrier: turbo | balanced | thorough | verified | ironclad
@@ -321,7 +321,7 @@ class CoreSettings {
   /// Obfuscation profile for Astral carrier: auto | off | light | firewall | balanced | gfw | aggressive
   String astralNoize = 'auto';
   /// IP stack for Astral carrier: v4 | v6 | both
-  String astralIp = 'v4';
+  String astralIp = 'both';
   /// Astral Core chaining mode: chain | reverse | only | off
   String astralCoreMode = 'chain';
   /// Astral Core exit region (empty = Auto, or 2-letter ISO code like DE, US, NL)

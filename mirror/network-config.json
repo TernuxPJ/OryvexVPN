@@ -1,6 +1,6 @@
 {
   "schema": 4,
-  "updated_at": "2026-12-15T17:05:00Z",
+  "updated_at": "2026-12-15T21:55:00Z",
   "ttl_hours": 6,
   "wireguard": {
     "cidrs_v4": [
@@ -668,9 +668,9 @@
       "gool"
     ],
     "astral_carrier_order": [
+      "gool",
       "masque",
       "wg",
-      "gool",
       "mim"
     ]
   },
@@ -759,14 +759,18 @@
   "astral": {
     "default_scan": "turbo",
     "force_turbo_when_balanced": true,
-    "default_masque_sni": "www.cloudflare.com",
+    "default_masque_sni": "chatgpt.com",
     "ready_timeout_secs": 120,
     "noise_log_filters": [
       "old path does not exist",
       "sockspeekbyte() failed: eof",
       "ssh: rejected: administratively prohibited",
       "relayhttprequest#536: context canceled"
-    ]
+    ],
+    "default_carrier": "gool",
+    "default_transport": "h2",
+    "default_fragment": false,
+    "default_ip": "both"
   },
   "shard": {
     "nodes_path": "mirror/shard-nodes.txt",
@@ -826,6 +830,28 @@
       "141.101.120.15",
       "198.41.192.7",
       "108.162.198.1"
+    ]
+  },
+  "core_fallback": {
+    "enabled": true,
+    "protocols": [
+      "wg",
+      "gool",
+      "masque",
+      "mim"
+    ],
+    "carrier_transport": "h3",
+    "udp_opener": "stun",
+    "auto_test_sni": true,
+    "sni_candidates": [
+      "chatgpt.com",
+      "www.cloudflare.com",
+      "cdnjs.cloudflare.com",
+      "imagedelivery.net",
+      "developers.cloudflare.com",
+      "speed.cloudflare.com",
+      "one.one.one.one",
+      "discord.com"
     ]
   }
 }

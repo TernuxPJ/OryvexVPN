@@ -241,6 +241,27 @@ void main() {
     );
   });
 
+  test('Astral defaults and mirror core_fallback profile parse cleanly', () {
+    final s = CoreSettings();
+    expect(s.astralCarrier, 'gool');
+    expect(s.astralTransport, 'h2');
+    expect(s.astralMasqueSni, 'chatgpt.com');
+    expect(s.astralFragment, isFalse);
+    expect(s.astralIp, 'both');
+
+    final snap = NetworkConfigSnapshot.defaults;
+    expect(snap.astralDefaultCarrier, 'gool');
+    expect(snap.astralDefaultTransport, 'h2');
+    expect(snap.astralDefaultMasqueSni, 'chatgpt.com');
+    expect(snap.astralDefaultFragment, isFalse);
+    expect(snap.astralDefaultIp, 'both');
+    expect(snap.coreFallbackEnabled, isTrue);
+    expect(snap.coreFallbackTransport, 'h3');
+    expect(snap.coreFallbackUdpOpener, 'stun');
+    expect(snap.coreFallbackAutoTestSni, isTrue);
+    expect(snap.coreFallbackProtocols, containsAll(<String>['wg', 'gool', 'masque', 'mim']));
+  });
+
   test('MITM engine builds Xray v26 Domain Fronting config with DoH, Google IP & wildcard whitelist', () {
     final s = CoreSettings()
       ..protocol = 'mitm'
