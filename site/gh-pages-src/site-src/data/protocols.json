@@ -5,7 +5,7 @@
     "icon": "auto.svg",
     "category": "Adaptive",
     "tagline": "Smart multi-engine race and automatic failover",
-    "description": "Probes WireGuard, MASQUE, MASQUE\u00b2, and Gool in parallel and locks onto the fastest reachable route for your current network.",
+    "description": "Probes WireGuard, MASQUE, MASQUE², and Gool in parallel and locks onto the fastest reachable route for your current network.",
     "speedRating": "Very High",
     "stealthRating": "High",
     "hop": "Smart Failover",
@@ -36,7 +36,7 @@
     "faqs": [
       {
         "q": "Which engines does Auto race?",
-        "a": "Auto probes WireGuard, MASQUE, MASQUE\u00b2, and Gool and connects using the first healthy tunnel."
+        "a": "Auto probes WireGuard, MASQUE, MASQUE², and Gool and connects using the first healthy tunnel."
       }
     ]
   },
@@ -122,7 +122,7 @@
   },
   {
     "id": "masque2",
-    "name": "MASQUE\u00b2",
+    "name": "MASQUE²",
     "icon": "mim.svg",
     "category": "Stealth",
     "tagline": "Nested double-hop MASQUE-in-MASQUE HTTP/3 tunnel",
@@ -154,7 +154,7 @@
     ],
     "faqs": [
       {
-        "q": "Does MASQUE\u00b2 add latency?",
+        "q": "Does MASQUE² add latency?",
         "a": "Slightly, because packets traverse two hops instead of one, in exchange for stronger resilience against edge throttling."
       }
     ]
@@ -409,7 +409,7 @@
     "name": "Astral",
     "icon": "astral.svg",
     "category": "Multi-Carrier",
-    "tagline": "Gool \u00b7 MIM \u00b7 WireGuard \u00b7 MASQUE + Astral Core 25+ exit countries",
+    "tagline": "Gool · MIM · WireGuard · MASQUE + Astral Core 25+ exit countries",
     "description": "Pair your choice of MASQUE, WireGuard, Gool, or MIM carrier with Astral Core country routing, live mirror server sync, custom MASQUE SNI, TLS ClientHello fragmentation, and CDN fronting.",
     "speedRating": "High",
     "stealthRating": "Very High",
@@ -449,7 +449,7 @@
     "name": "SNI Spoofing",
     "icon": "snispoof.svg",
     "category": "Packet DPI",
-    "tagline": "Fake TLS ClientHello SNI injection \u00b7 Mirror/Built-in SNI pool + Xray chain",
+    "tagline": "Fake TLS ClientHello SNI injection · Mirror/Built-in SNI pool + Xray chain",
     "description": "Packet-level TLS ClientHello SNI spoofing engine powered by a native Rust core with WinDivert/raw-socket injection on desktop, non-root TLS fragmentation on Android, 50-domain Mirror + Built-in clean SNI pool, and optional Xray (VLESS/VMess/Trojan) chaining.",
     "speedRating": "Very High",
     "stealthRating": "Very High",
@@ -481,6 +481,86 @@
       {
         "q": "What happens if the Mirror is unreachable when picking a Fake SNI?",
         "a": "OryvexVPN includes the complete 50-domain clean SNI pool and defaults built directly into the app, so SNI Spoofing works offline immediately without requiring mirror access."
+      }
+    ]
+  },
+  {
+    "id": "shard",
+    "name": "SHARD",
+    "icon": "shard.svg",
+    "category": "Auto Xray Pool",
+    "tagline": "22-source VLESS/Trojan pool × 50 live Cloudflare edges · real-test failover",
+    "description": "Zero-config adaptive Xray pool synced every 6 hours from the OryvexVPN mirror (up to 5,000 VLESS/Trojan nodes across 50 live Cloudflare edges) with 8-wave progressive racing, real HTTP 204 connection verification, and Smart Split TLS fragmentation.",
+    "speedRating": "High",
+    "stealthRating": "Very High",
+    "hop": "Cloudflare Edge + Xray",
+    "topology": [
+      "Device",
+      "24-Way Edge Racer",
+      "Cloudflare Edge / VLESS",
+      "Internet"
+    ],
+    "bestFor": [
+      "Zero-config high-resilience Xray access without hunting for subscriptions",
+      "Automatic 6-hour mirror refresh with offline built-in pool fallback"
+    ],
+    "notIdealFor": [
+      "Users who specifically need a fixed residential IP address"
+    ],
+    "appSettings": [
+      "Full Tunnel & Smart Split modes",
+      "Custom Cloudflare IP & Custom SNI override",
+      "One-tap Rotate Edge IP & Sync Mirror Pool"
+    ],
+    "related": [
+      "xray",
+      "mitm",
+      "astral"
+    ],
+    "faqs": [
+      {
+        "q": "How often does the SHARD node pool update?",
+        "a": "Every 6 hours via automated GitHub Actions workflows and Cloudflare Cron scheduler, with a full offline built-in snapshot bundled inside the app."
+      }
+    ]
+  },
+  {
+    "id": "mitm",
+    "name": "MITM",
+    "icon": "mitm.svg",
+    "category": "Domain Fronting",
+    "tagline": "Serverless Xray v26 TLS-repack Domain Fronting · Windows & Android CA + DoH",
+    "description": "Serverless local MITM Domain Fronting powered by Xray-core v26: repacks HTTPS traffic to YouTube, Google, Instagram, GitHub, Reddit, and Fastly using clean fronted SNIs, 12 DoH servers, and a curated Google clean IP scanner — at full ISP speed with zero external VPN servers.",
+    "speedRating": "Maximum",
+    "stealthRating": "Very High",
+    "hop": "Local TLS Repack (Zero VPN Hop)",
+    "topology": [
+      "Device + Local Root CA",
+      "Xray v26 MITM Repack",
+      "Clean Google / Fastly / Meta Edge",
+      "Target Service"
+    ],
+    "bestFor": [
+      "Direct ISP-speed YouTube, Google, Instagram, GitHub, and Reddit without remote VPN bottlenecks",
+      "Built-in 10-year Windows Trusted Root CA installer and Android KeyChain CA installer"
+    ],
+    "notIdealFor": [
+      "Masking your public IP address (use WireGuard, MASQUE, Towix, or Astral for IP masking)"
+    ],
+    "appSettings": [
+      "Windows & Android Root CA Install / Regenerate / Export / Remove",
+      "12 DoH servers, Clean Google IP TLS-443 scanner & custom fronting SNIs",
+      "Ad-Block toggle, TLS ClientHello fragmentation & Global *. Wildcard Whitelist"
+    ],
+    "related": [
+      "bypass",
+      "snispoof",
+      "shard"
+    ],
+    "faqs": [
+      {
+        "q": "Does the MITM Root CA private key ever leave my device?",
+        "a": "No. OryvexVPN generates a unique 10-year Root CA locally on your device using Xray's built-in TLS generator and never uploads or shares the private key."
       }
     ]
   }

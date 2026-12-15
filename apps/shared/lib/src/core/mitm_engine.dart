@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import 'https_fetch.dart';
 import 'repo_fetch.dart';
 import 'settings.dart';
 import 'xray_engine.dart';
@@ -454,8 +455,8 @@ class MitmEngine {
         ref: 'live',
         bust: bust,
         socksPort: socksPort,
-      ).catchError((_) => HttpsBytesReply.err('mirror fetch failed'));
-      if (reply.ok && reply.bodyBytes.isNotEmpty) {
+      ).then<HttpsBytesReply?>((r) => r).catchError((_) => null);
+      if (reply != null && reply.ok && reply.bodyBytes.isNotEmpty) {
         final raw = utf8.decode(reply.bodyBytes, allowMalformed: true);
         if (_applyConfigJson(raw)) {
           await _writeFileAtomic(cacheFile, raw);
@@ -584,7 +585,7 @@ class MitmEngine {
     final inbounds = <Map<String, dynamic>>[
       <String, dynamic>{
         'tag': 'socks-in',
-        'listen': settings.allowLan ? '0.0.0.0' : '127.0.0.1',
+        'listen': settings.shareLan ? '0.0.0.0' : '127.0.0.1',
         'port': settings.socksPort,
         'protocol': 'socks',
         'settings': <String, dynamic>{'auth': 'noauth', 'udp': true},
@@ -597,7 +598,7 @@ class MitmEngine {
       if (settings.hasHttpProxyListener(android: android))
         <String, dynamic>{
           'tag': 'http-in',
-          'listen': settings.allowLan ? '0.0.0.0' : '127.0.0.1',
+          'listen': settings.shareLan ? '0.0.0.0' : '127.0.0.1',
           'port': settings.httpPort,
           'protocol': 'http',
           'settings': <String, dynamic>{'allowTransparent': false},
@@ -672,7 +673,7 @@ class MitmEngine {
         'address': h2cUrl,
         'tag': 'dns-doh',
       },
-      if (settings.iranDirect)
+      if (settings.routeIranDirect)
         <String, dynamic>{
           'address': '185.51.200.2',
           'port': 53,
@@ -821,12 +822,10 @@ class MitmEngine {
       },
     ];
 
-    final customRules = XrayEngine.buildCustomXrayRules(
-      settings,
-      proxyTag: 'direct',
-      directTag: 'direct',
-      blockTag: 'block',
-    );
+    final customRules = <Map<String, dynamic>>[
+      ...XrayEngine.buildCustomXrayRules(settings.parsedRouteBlockEntries, 'block', android: android),
+      ...XrayEngine.buildCustomXrayRules(settings.parsedRouteDirectEntries, 'direct', android: android),
+    ];
 
     final routingRules = <Map<String, dynamic>>[
       if (apiPort != null)
@@ -858,7 +857,7 @@ class MitmEngine {
         'outboundTag': 'block',
       },
       // Iran Direct bypass
-      if (settings.iranDirect)
+      if (settings.routeIranDirect)
         <String, dynamic>{
           'type': 'field',
           'domain': <String>['regexp:\\.ir\$', 'domain:digikala.com', 'domain:snapp.ir', 'domain:aparat.com', 'domain:divar.ir'],

@@ -241,6 +241,34 @@ void main() {
     );
   });
 
+  test('MITM engine builds Xray v26 Domain Fronting config with DoH, Google IP & wildcard whitelist', () {
+    final s = CoreSettings()
+      ..protocol = 'mitm'
+      ..mitmDohUrl = 'https://8.8.8.8/dns-query'
+      ..mitmGoogleIp = '142.250.180.14'
+      ..mitmAdBlock = true
+      ..routeDirectEntries = '*.bankmellat.ir\nhttps://example.ir/login'
+      ..routeBlockEntries = '*.tracker.test';
+
+    final raw = MitmEngine.buildLiveConfig(
+      s,
+      certPath: '/tmp/mycert.crt',
+      keyPath: '/tmp/mycert.key',
+      android: true,
+      activeGoogleIp: '142.250.180.14',
+    );
+    expect(raw.contains('geosite:'), isFalse);
+    expect(raw.contains('geoip:'), isFalse);
+    expect(raw.contains('h2c://8.8.8.8/dns-query'), isTrue);
+    expect(raw.contains('142.250.180.14'), isTrue);
+    expect(raw.contains('fromMitM'), isTrue);
+    expect(raw.contains('tls-decrypt-h211'), isTrue);
+    expect(raw.contains('tls-repack-google'), isTrue);
+    expect(raw.contains('doubleclick.net'), isTrue);
+    expect(raw.contains('bankmellat'), isTrue);
+    expect(raw.contains('tracker'), isTrue);
+  });
+
   test('Bypass asks for no tunnel, no scan and no WARP identity', () {
     final s = CoreSettings()..protocol = 'bypass';
     expect(s.bypassOnly, isTrue);
@@ -939,32 +967,4 @@ class _TestBackend implements CoreBackend {
   @override
   Future<void> shutdown() async {}
 
-
-  test('MITM engine builds Xray v26 Domain Fronting config with DoH, Google IP & wildcard whitelist', () {
-    final s = CoreSettings()
-      ..protocol = 'mitm'
-      ..mitmDohUrl = 'https://8.8.8.8/dns-query'
-      ..mitmGoogleIp = '142.250.180.14'
-      ..mitmAdBlock = true
-      ..directDomains = '*.bankmellat.ir\nhttps://example.ir/login'
-      ..blockDomains = '*.tracker.test';
-
-    final raw = MitmEngine.buildLiveConfig(
-      s,
-      certPath: '/tmp/mycert.crt',
-      keyPath: '/tmp/mycert.key',
-      android: true,
-      activeGoogleIp: '142.250.180.14',
-    );
-    expect(raw.contains('geosite:'), isFalse);
-    expect(raw.contains('geoip:'), isFalse);
-    expect(raw.contains('h2c://8.8.8.8/dns-query'), isTrue);
-    expect(raw.contains('142.250.180.14'), isTrue);
-    expect(raw.contains('fromMitM'), isTrue);
-    expect(raw.contains('tls-decrypt-h211'), isTrue);
-    expect(raw.contains('tls-repack-google'), isTrue);
-    expect(raw.contains('doubleclick.net'), isTrue);
-    expect(raw.contains('bankmellat'), isTrue);
-    expect(raw.contains('tracker'), isTrue);
-  });
 }

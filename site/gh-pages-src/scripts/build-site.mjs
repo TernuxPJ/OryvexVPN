@@ -40,6 +40,8 @@ const BYPASS_ROUTES = [
   { slug: 'towix', label: 'Towix' },
   { slug: 'xray', label: 'Xray' },
   { slug: 'astral', label: 'Astral' },
+  { slug: 'shard', label: 'SHARD' },
+  { slug: 'mitm', label: 'MITM' },
   { slug: 'snispoof', label: 'SNI Spoofing' },
 ];
 
@@ -581,7 +583,7 @@ function buildHome() {
                 <span class="pv-acc-icon" aria-hidden="true"></span>
               </button>
               <div class="pv-acc-panel">
-                Instead of relying on a single easily blocked protocol, OryvexVPN races ${protocols.length} specialized routing engines — from local C11 DPI desync and Veylo Shield to HTTP/3 MASQUE, WireGuard, Astral Core, SNI Spoofing, Fox Relay, Xray, and Towix Auto &amp; country exits, all with unified .ir &amp; custom domain whitelisting.
+                Instead of relying on a single easily blocked protocol, OryvexVPN races ${protocols.length} specialized routing engines — from local C11 DPI desync and Veylo Shield to HTTP/3 MASQUE, WireGuard, Astral Core, SNI Spoofing, Fox Relay, Xray, SHARD, MITM Domain Fronting, and Towix Auto &amp; country exits, all with unified .ir &amp; custom domain whitelisting.
               </div>
             </div>
           </div>

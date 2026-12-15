@@ -3131,7 +3131,7 @@ fn worth_enabling_again(error: &OryvexCoreError) -> bool {
     !matches!(error, OryvexCoreError::IdentityRefused(_))
 }
 
-const GOOL_INNER_ATTEMPTS: u32 = 2;
+const GOOL_INNER_ATTEMPTS: u32 = 1;
 
 async fn run_gool_tunnel(
     identity: &account::Identity,
@@ -3166,7 +3166,7 @@ async fn run_gool_tunnel(
         let (forwarder, forwarder_guard) = spawn_udp_forwarder(&outer.stack, inner_peer).await?;
         log::info!("[*] wireguard to {inner_peer} rides inside the masque tunnel via {forwarder}");
         for attempt in 1..=GOOL_INNER_ATTEMPTS {
-            match establish_wg(&inner_identity, forwarder, INNER_MTU, false, 25, "inner").await {
+            match establish_wg(&inner_identity, forwarder, INNER_MTU, false, 10, "inner").await {
                 Ok(hop) => {
                     established = Some((inner_peer, hop, forwarder_guard));
                     break 'peers;

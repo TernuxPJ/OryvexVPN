@@ -482,10 +482,10 @@ class _MitmCertManagerPanelState extends State<MitmCertManagerPanel> {
                 onTap: () async {
                   final dir = await _dir();
                   final path = await MitmCertService.exportCertificate(dataDir: dir);
-                  if (!mounted) return;
+                  if (!context.mounted) return;
                   if (path != null) {
                     await Clipboard.setData(ClipboardData(text: path));
-                    if (!mounted) return;
+                    if (!context.mounted) return;
                     OxToast.show(context, 'Exported CA to $path', kind: OxToastKind.success);
                   }
                 },
