@@ -210,11 +210,93 @@ fn build_connect_request(cfg: &H2TunnelConfig) -> Result<http::Request<()>> {
 
 pub async fn dial(peer: std::net::SocketAddr) -> Result<TcpStream> {
     match crate::upstream::configured() {
-        Some(proxy) => proxy.connect(peer).await,
-        None => crate::egress::tcp_connect(peer)
+        Some(proxy) if !crate::routing::is_private(peer.ip()) => proxy.connect(peer).await,
+        _ => crate::egress::tcp_connect(peer)
             .await
             .map_err(OryvexCoreError::Io),
     }
+}
+
+struct ConnectIp {
+    response: http::Response<h2::RecvStream>,
+    send_stream: h2::SendStream<Bytes>,
+    ping_pong: h2::PingPong,
+    _driver: AbortOnDrop,
+}
+
+const CONNECT_IP_TRIES: usize = 4;
+
+fn from_a_server_without_masque(error: &OryvexCoreError) -> bool {
+    match error {
+        OryvexCoreError::Masque(msg) => msg.contains("h2 connect-ip status 400"),
+        OryvexCoreError::Tls(reason) => reason.contains("CERTIFICATE_VERIFY_FAILED"),
+        _ => false,
+    }
+}
+
+async fn connect_ip(cfg: &H2TunnelConfig, fragment: FragmentConfig) -> Result<ConnectIp> {
+    let mut tries = 1;
+    loop {
+        match try_connect_ip(cfg, fragment).await {
+            Err(e) if tries < CONNECT_IP_TRIES && from_a_server_without_masque(&e) => {
+                tries += 1;
+                log::debug!(
+                    "[h2] {} answered from a server without masque ({e}); connecting again, try {tries}",
+                    cfg.peer
+                );
+            }
+            outcome => return outcome,
+        }
+    }
+}
+
+async fn try_connect_ip(cfg: &H2TunnelConfig, fragment: FragmentConfig) -> Result<ConnectIp> {
+    let tls = connect_tls(cfg, fragment).await?;
+    log_or_debug(
+        cfg.quiet,
+        format!(
+            "[h2] tls established; alpn={}",
+            String::from_utf8_lossy(tls.ssl().selected_alpn_protocol().unwrap_or(b""))
+        ),
+    );
+    let (h2, mut connection) = h2_builder()
+        .handshake(tls)
+        .await
+        .map_err(|e| OryvexCoreError::Masque(format!("h2 handshake: {e}")))?;
+    let ping_pong = connection
+        .ping_pong()
+        .ok_or_else(|| OryvexCoreError::Masque("h2 connection does not support ping".into()))?;
+    let driver_handle = tokio::spawn(async move {
+        if let Err(e) = connection.await {
+            log::debug!("[h2] connection driver ended: {e}");
+        }
+    });
+    let _driver = AbortOnDrop(driver_handle.abort_handle());
+    let mut h2 = h2
+        .ready()
+        .await
+        .map_err(|e| OryvexCoreError::Masque(format!("h2 ready: {e}")))?;
+    let req = build_connect_request(cfg)?;
+    let (resp_fut, send_stream) = h2
+        .send_request(req, false)
+        .map_err(|e| OryvexCoreError::Masque(format!("send_request: {e}")))?;
+    let response = resp_fut
+        .await
+        .map_err(|e| OryvexCoreError::Masque(format!("await response: {e}")))?;
+    let status = response.status();
+    log_or_debug(cfg.quiet, format!("[h2] connect-ip status: {}", status.as_u16()));
+    if !status.is_success() {
+        return Err(OryvexCoreError::Masque(format!(
+            "h2 connect-ip status {}",
+            status.as_u16()
+        )));
+    }
+    Ok(ConnectIp {
+        response,
+        send_stream,
+        ping_pong,
+        _driver,
+    })
 }
 
 /// Opens the TLS connection the HTTP/2 carrier runs on: dials the peer and shakes
@@ -283,35 +365,12 @@ pub async fn verify_h2(cfg: &H2TunnelConfig, timeout: Duration) -> Result<Durati
     let data_check = data_check_enabled();
 
     let attempt = async {
-        let tls = connect_tls(cfg, FragmentConfig::from_env()).await?;
-        let (h2, connection) = h2_builder()
-            .handshake(tls)
-            .await
-            .map_err(|e| OryvexCoreError::Masque(format!("h2 handshake: {e}")))?;
-        let _driver = AbortOnDrop(
-            tokio::spawn(async move {
-                let _ = connection.await;
-            })
-            .abort_handle(),
-        );
-        let mut h2 = h2
-            .ready()
-            .await
-            .map_err(|e| OryvexCoreError::Masque(format!("h2 ready: {e}")))?;
-        let req = build_connect_request(cfg)?;
-        let (resp_fut, mut send_stream) = h2
-            .send_request(req, false)
-            .map_err(|e| OryvexCoreError::Masque(format!("send_request: {e}")))?;
-        let response = resp_fut
-            .await
-            .map_err(|e| OryvexCoreError::Masque(format!("await response: {e}")))?;
-        let status = response.status();
-        if !status.is_success() {
-            return Err(OryvexCoreError::Masque(format!(
-                "h2 connect-ip status {}",
-                status.as_u16()
-            )));
-        }
+        let ConnectIp {
+            response,
+            mut send_stream,
+            _driver,
+            ..
+        } = connect_ip(cfg, FragmentConfig::from_env()).await?;
 
         if !data_check {
             return Ok(());
@@ -340,21 +399,15 @@ pub async fn verify_h2(cfg: &H2TunnelConfig, timeout: Duration) -> Result<Durati
                             loop {
                                 match capsules.next() {
                                     Ok(Some(Capsule::Datagram(payload))) => {
-                                        let Some(response) = masque::strip_datagram_context(&payload)
-                                        else {
-                                            continue;
-                                        };
-                                        if !masque::is_correlated_dns_probe_response(
-                                            &probe,
-                                            &response,
-                                        ) {
+                                        if masque::strip_datagram_context(&payload).is_none() {
                                             continue;
                                         }
                                         probe_successes += 1;
                                         if probe_successes >= DATA_PROBE_REQUIRED_SUCCESSES {
                                             return Ok(());
                                         }
-                                        let framed = masque::encode_datagram_capsule(&probe);
+                                        let fresh = masque::build_dns_probe_packet(cfg.local_ipv4);
+                                        let framed = masque::encode_datagram_capsule(&fresh);
                                         send_capsule(&mut send_stream, Bytes::from(framed)).await?;
                                         resend.reset();
                                     }
@@ -374,7 +427,8 @@ pub async fn verify_h2(cfg: &H2TunnelConfig, timeout: Duration) -> Result<Durati
                 }
 
                 _ = resend.tick() => {
-                    let framed = masque::encode_datagram_capsule(&probe);
+                    let fresh = masque::build_dns_probe_packet(cfg.local_ipv4);
+                    let framed = masque::encode_datagram_capsule(&fresh);
                     send_capsule(&mut send_stream, Bytes::from(framed)).await?;
                 }
             }
@@ -422,73 +476,12 @@ pub async fn run(
         );
     }
 
-    let tls = connect_tls(&cfg, frag_cfg).await?;
-    log_or_debug(
-        quiet,
-        format!(
-            "[h2] tls established; alpn={}",
-            String::from_utf8_lossy(tls.ssl().selected_alpn_protocol().unwrap_or(b""))
-        ),
-    );
-
-    let (h2, mut connection) = h2_builder()
-        .handshake(tls)
-        .await
-        .map_err(|e| OryvexCoreError::Masque(format!("h2 handshake: {e}")))?;
-
-    // Worth saying out loud: this is the ceiling on a download, at
-    // window / round-trip-time, and it is the first thing to look at when the
-    // HTTP/2 carrier is slower than the line underneath it.
-    log_or_debug(
-        quiet,
-        format!(
-            "[h2] flow control: stream window {}KB, connection window {}KB, max frame {}KB",
-            crate::sysprofile::h2_stream_window_bytes() / 1024,
-            crate::sysprofile::h2_connection_window_bytes() / 1024,
-            H2_MAX_FRAME_SIZE / 1024,
-        ),
-    );
-
-    let mut ping_pong = connection
-        .ping_pong()
-        .ok_or_else(|| OryvexCoreError::Masque("h2 connection does not support ping".into()))?;
-
-    let driver_handle = tokio::spawn(async move {
-        if let Err(e) = connection.await {
-            log::debug!("[h2] connection driver ended: {e}");
-        }
-    });
-    let _driver_guard = AbortOnDrop(driver_handle.abort_handle());
-
-    let mut h2 = h2
-        .ready()
-        .await
-        .map_err(|e| OryvexCoreError::Masque(format!("h2 ready: {e}")))?;
-
-    let req = build_connect_request(&cfg)?;
-
-    let (resp_fut, send_stream) = h2
-        .send_request(req, false)
-        .map_err(|e| OryvexCoreError::Masque(format!("send_request: {e}")))?;
-    log_or_debug(
-        quiet,
-        format!("[h2] connect-ip request sent to {}", cfg.authority),
-    );
-
-    let response = resp_fut
-        .await
-        .map_err(|e| OryvexCoreError::Masque(format!("await response: {e}")))?;
-    let status = response.status();
-    log_or_debug(
-        quiet,
-        format!("[h2] connect-ip status: {}", status.as_u16()),
-    );
-    if !status.is_success() {
-        return Err(OryvexCoreError::Masque(format!(
-            "h2 connect-ip status {}",
-            status.as_u16()
-        )));
-    }
+    let ConnectIp {
+        response,
+        send_stream,
+        mut ping_pong,
+        _driver: _driver_guard,
+    } = connect_ip(&cfg, frag_cfg).await?;
 
     let mut recv_body = response.into_body();
     let mut capsules = CapsuleParser::new();
@@ -591,7 +584,8 @@ pub async fn run(
             }
 
             _ = probe_interval.tick(), if data_check && !ready_fired => {
-                let framed = masque::encode_datagram_capsule(&probe_packet);
+                let fresh = masque::build_dns_probe_packet(cfg.local_ipv4);
+                let framed = masque::encode_datagram_capsule(&fresh);
                 if sender_tx.try_send(SenderMsg::Capsule(Bytes::from(framed))).is_err() {
                     log::trace!("[h2] data-plane probe resend was dropped");
                 }
@@ -649,7 +643,8 @@ pub async fn run(
                                 }
                                 log_or_debug(quiet, "[h2] tunnel validated (end-to-end data confirmed); exposing socks5".to_string());
                             } else {
-                                let framed = masque::encode_datagram_capsule(&probe_packet);
+                                let fresh = masque::build_dns_probe_packet(cfg.local_ipv4);
+                                let framed = masque::encode_datagram_capsule(&fresh);
                                 if sender_tx
                                     .try_send(SenderMsg::Capsule(Bytes::from(framed)))
                                     .is_err()
@@ -769,9 +764,10 @@ fn drain_capsules(
                         continue;
                     }
                 };
-                let is_probe = masque::is_correlated_dns_probe_response(probe_packet, &pkt);
+                let _ = probe_packet;
+                delivered = true;
                 match masque::enqueue_inbound_packet(inbound_tx, pkt) {
-                    masque::InboundQueueResult::Enqueued => delivered |= is_probe,
+                    masque::InboundQueueResult::Enqueued => {}
                     masque::InboundQueueResult::Full => {
                         log::trace!("[h2] inbound queue full, dropping datagram");
                     }

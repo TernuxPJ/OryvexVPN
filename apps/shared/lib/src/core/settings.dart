@@ -1213,6 +1213,29 @@ class CoreSettings {
     return ports;
   }
 
+  /// Resolves the Xray profile to chain behind SNI Spoofing in `SNI + Xray` mode.
+  /// Prefers the active Xray server selected in the Xray config card, then the optional
+  /// Settings override URI (`sniSpoofXrayUri`), then the first saved Xray server (Auto).
+  XrayProfile? resolveSniSpoofXrayProfile() {
+    if (xraySelectedId != XrayEngine.autoProfileId && xraySelectedId.isNotEmpty) {
+      for (final p in xrayProfiles) {
+        if (p.id == xraySelectedId && p.host.trim().isNotEmpty && p.port > 0) {
+          return p;
+        }
+      }
+    }
+    if (sniSpoofXrayUri.trim().isNotEmpty) {
+      final parsed = XrayEngine.parseUri(sniSpoofXrayUri.trim());
+      if (parsed != null && parsed.host.trim().isNotEmpty && parsed.port > 0) {
+        return parsed;
+      }
+    }
+    for (final p in xrayProfiles) {
+      if (p.host.trim().isNotEmpty && p.port > 0) return p;
+    }
+    return null;
+  }
+
   /// A human-readable reason this configuration cannot start, or null when it can.
   String? problem({required bool android}) {
     final seen = <int, String>{};
@@ -1229,8 +1252,8 @@ class CoreSettings {
     }
     if (sniSpoofOnly) {
       if (sniSpoofMode == 'xray') {
-        if (sniSpoofXrayUri.trim().isEmpty) {
-          return 'Enter a VLESS, VMess, or Trojan URI for SNI + Xray mode in Settings.';
+        if (resolveSniSpoofXrayProfile() == null) {
+          return 'Import or select an Xray server config (VLESS, VMess, Trojan, or SS) for SNI + Xray mode.';
         }
       } else {
         final tgt = sniSpoofTarget.trim();

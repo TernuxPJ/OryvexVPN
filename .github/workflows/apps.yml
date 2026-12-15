@@ -331,14 +331,47 @@ jobs:
             -o ../../apps/android-src/android/app/src/main/jniLibs/armeabi-v7a/liboryvex_astral.so .
           chmod +x ../../apps/android-src/android/app/src/main/jniLibs/arm64-v8a/liboryvex_astral.so ../../apps/android-src/android/app/src/main/jniLibs/armeabi-v7a/liboryvex_astral.so
 
+      - name: Build Native Android NDK Psiphon Tunnel Core (arm64-v8a & armeabi-v7a, 16 KB aligned)
+        working-directory: .
+        env:
+          ANDROID_NDK_HOME: ${{ steps.fox-ndk.outputs.ndk-path }}
+        run: |
+          set -euo pipefail
+          ndk_root="${ANDROID_NDK_HOME}"
+          ndk_bin="$(ls -d "$ndk_root/toolchains/llvm/prebuilt"/*/bin | head -n 1)"
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          src="$work/psiphon"
+          git init --quiet "$src"
+          git -C "$src" config core.longpaths true
+          git -C "$src" fetch --quiet --depth 1 https://github.com/CluvexStudio/psiphon-tunnel-core.git 83aa73b9b982e7421e00117f5b0c5aceb5dda452
+          git -C "$src" checkout --quiet FETCH_HEAD
+          (
+            cd "$src"
+            pinned_tc="$(awk '/^toolchain / {print $2; exit}' go.mod 2>/dev/null || true)"
+            if [ -n "$pinned_tc" ]; then
+              export GOTOOLCHAIN="$pinned_tc"
+            fi
+            CGO_ENABLED=1 GOOS=android GOARCH=arm64 GOFLAGS=-mod=vendor \
+              CC="$ndk_bin/aarch64-linux-android24-clang" \
+              CGO_LDFLAGS="-Wl,-z,max-page-size=16384" \
+              go build -buildmode=pie -trimpath -ldflags="-s -w -checklinkname=0" \
+              -o "$GITHUB_WORKSPACE/apps/android-src/android/app/src/main/jniLibs/arm64-v8a/libpsiphon_tunnel_core.so" ./ConsoleClient
+            CGO_ENABLED=1 GOOS=android GOARCH=arm GOARM=7 GOFLAGS=-mod=vendor \
+              CC="$ndk_bin/armv7a-linux-androideabi24-clang" \
+              CGO_LDFLAGS="-Wl,-z,max-page-size=16384" \
+              go build -buildmode=pie -trimpath -ldflags="-s -w -checklinkname=0" \
+              -o "$GITHUB_WORKSPACE/apps/android-src/android/app/src/main/jniLibs/armeabi-v7a/libpsiphon_tunnel_core.so" ./ConsoleClient
+          )
+          chmod +x apps/android-src/android/app/src/main/jniLibs/arm64-v8a/libpsiphon_tunnel_core.so apps/android-src/android/app/src/main/jniLibs/armeabi-v7a/libpsiphon_tunnel_core.so
+
       - name: Bundle Signed Psiphon Server List for Android NDK Astral Core
         working-directory: .
         run: |
           set -euo pipefail
           mkdir -p /tmp/aether-android apps/android-src/android/app/src/main/assets
           # Fetch and verify only the signed psiphon_servers.dat asset; never package desktop Linux musl
-          # binaries (liboryvex_aether.so / libpsiphon_tunnel_core.so) into Android jniLibs because they
-          # trigger seccomp SIGSYS and fail Android 15/16 16 KB ELF LOAD alignment. Android uses NDK liboryvex_astral.so.
+          # binaries (liboryvex_aether.so) into Android jniLibs. Android uses NDK liboryvex_astral.so + NDK libpsiphon_tunnel_core.so.
           bash tools/fetch-aether-bundle.sh linux-arm64 /tmp/aether-android
           cp /tmp/aether-android/psiphon_servers.dat apps/android-src/android/app/src/main/assets/psiphon_servers.dat
           rm -rf /tmp/aether-android
@@ -359,9 +392,7 @@ jobs:
           unzip -o -j /tmp/xray-android/arm64.zip xray -d /tmp/xray-android/arm64
           cp /tmp/xray-android/arm64/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
           chmod +x android/app/src/main/jniLibs/arm64-v8a/libxray.so
-          if ! curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-android-arm32-v7a.zip" -o /tmp/xray-android/arm32.zip; then
-            curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-linux-arm32-v7a.zip" -o /tmp/xray-android/arm32.zip
-          fi
+          curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-android-arm32-v7a.zip" -o /tmp/xray-android/arm32.zip
           unzip -o -j /tmp/xray-android/arm32.zip xray -d /tmp/xray-android/arm32
           cp /tmp/xray-android/arm32/xray android/app/src/main/jniLibs/armeabi-v7a/libxray.so
           chmod +x android/app/src/main/jniLibs/armeabi-v7a/libxray.so
@@ -480,21 +511,28 @@ jobs:
             done
           }
 
-          # Build each target with strict Gradle ndk.abiFilters AND uniform versionCode so:
-          #   1. arm64-v8a APK contains ONLY arm64-v8a native libs (no broken armeabi-v7a leftovers)
-          #   2. armeabi-v7a APK contains ONLY armeabi-v7a native libs (no broken arm64-v8a leftovers)
-          #   3. universal APK contains BOTH complete ABIs (libflutter.so + libapp.so + all cores)
-          #   4. All 3 APKs share the exact same versionCode and signing cert for in-place updates.
+          # Compute a strictly monotonic uniform versionCode across all 3 APKs so even
+          # same-version rebuilds or manual workflow_dispatch runs install in-place without
+          # uninstalling the existing OryvexVPN app.
+          pub_vc=$(sed -nE 's/^version:[[:space:]]*[0-9]+\.[0-9]+\.[0-9]+\+([0-9]+).*/\1/p' pubspec.yaml | head -1)
+          pub_vc=${pub_vc:-40130001}
+          run_bump=$(( (${GITHUB_RUN_ATTEMPT:-1} - 1) ))
+          if [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ]; then
+            run_bump=$(( run_bump + (${GITHUB_RUN_NUMBER:-1} % 900) ))
+          fi
+          effective_vc=$(( pub_vc + run_bump ))
+          echo "Using uniform monotonic Android versionCode: $effective_vc"
+
           rm -rf build/app/intermediates/merged_native_libs build/app/intermediates/stripped_native_libs "$out"
-          ORG_GRADLE_PROJECT_targetAbis="arm64-v8a,armeabi-v7a" run_apk_build --target-platform android-arm,android-arm64
+          ORG_GRADLE_PROJECT_targetAbis="arm64-v8a,armeabi-v7a" run_apk_build --build-number "$effective_vc" --target-platform android-arm,android-arm64
           cp "$out/app-release.apk" ../../dist/OryvexVPN-android-universal.apk
 
           rm -rf build/app/intermediates/merged_native_libs build/app/intermediates/stripped_native_libs "$out"
-          ORG_GRADLE_PROJECT_targetAbis="arm64-v8a" run_apk_build --target-platform android-arm64
+          ORG_GRADLE_PROJECT_targetAbis="arm64-v8a" run_apk_build --build-number "$effective_vc" --target-platform android-arm64
           cp "$out/app-release.apk" ../../dist/OryvexVPN-android-arm64-v8a.apk
 
           rm -rf build/app/intermediates/merged_native_libs build/app/intermediates/stripped_native_libs "$out"
-          ORG_GRADLE_PROJECT_targetAbis="armeabi-v7a" run_apk_build --target-platform android-arm
+          ORG_GRADLE_PROJECT_targetAbis="armeabi-v7a" run_apk_build --build-number "$effective_vc" --target-platform android-arm
           cp "$out/app-release.apk" ../../dist/OryvexVPN-android-armeabi-v7a.apk
 
       - name: Verify APKs (signature consistency, strict ABIs, versionCode, minSdk)
@@ -551,11 +589,11 @@ jobs:
 
           for abi in arm64-v8a armeabi-v7a; do
             "$bt/aapt" dump badging "$universal" | grep '^native-code:' | grep -q "$abi" || { echo "universal APK has no $abi"; exit 1; }
-            for lib in libflutter.so libapp.so liboryvexcore_cli.so liboryvex_bypass.so libhev-socks5-tunnel.so liblyrebird.so libxray.so liboryvex_astral.so liboryvex_snispoof.so; do
+            for lib in libflutter.so libapp.so liboryvexcore_cli.so liboryvex_bypass.so libhev-socks5-tunnel.so liblyrebird.so libxray.so liboryvex_astral.so libpsiphon_tunnel_core.so liboryvex_snispoof.so; do
               unzip -l "$universal" "lib/$abi/$lib" | grep -q "lib/$abi/$lib" || { echo "universal APK is missing $abi/$lib"; exit 1; }
             done
           done
-          for lib in liboryvex_aether.so libpsiphon_tunnel_core.so; do
+          for lib in liboryvex_aether.so; do
             if unzip -l "$universal" | grep -q "$lib" || unzip -l "$arm64" | grep -q "$lib"; then
               echo "::error::Desktop Linux musl binary $lib must not be packaged in Android APKs!"; exit 1
             fi

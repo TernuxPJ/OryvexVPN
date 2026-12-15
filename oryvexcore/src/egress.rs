@@ -13,6 +13,25 @@ use crate::error::{OryvexCoreError, Result};
 
 static MARK: AtomicU32 = AtomicU32::new(0);
 
+pub(crate) const MAX_TRANSIENT_RECV_ERRORS: u32 = 64;
+pub(crate) const TRANSIENT_RECV_BACKOFF: Duration = Duration::from_millis(50);
+
+pub fn is_transient_socket_error(error: &io::Error) -> bool {
+    use std::io::ErrorKind;
+
+    matches!(
+        error.kind(),
+        ErrorKind::ConnectionRefused
+            | ErrorKind::ConnectionReset
+            | ErrorKind::ConnectionAborted
+            | ErrorKind::HostUnreachable
+            | ErrorKind::NetworkUnreachable
+            | ErrorKind::Interrupted
+            | ErrorKind::WouldBlock
+            | ErrorKind::TimedOut
+    )
+}
+
 pub fn init() -> Result<()> {
     let raw = match std::env::var("ORYVEXCORE_MARK") {
         Ok(value) if !value.trim().is_empty() => value,

@@ -48,7 +48,7 @@ impl FragmentConfig {
 
         let sni_split = std::env::var("ORYVEXCORE_MASQUE_H2_FRAGMENT_SNI")
             .map(|v| is_truthy(&v))
-            .unwrap_or(false);
+            .unwrap_or(enabled);
 
         Self {
             enabled,

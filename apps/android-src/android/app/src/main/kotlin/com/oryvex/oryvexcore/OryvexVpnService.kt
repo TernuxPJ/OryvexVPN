@@ -744,11 +744,11 @@ class OryvexVpnService : VpnService() {
         val aScan = extractFlag("--astral-scan").ifEmpty { "balanced" }
         val aIp = extractFlag("--astral-ip").ifEmpty { "v4" }
         val aFrag = extractFlag("--astral-fragment") != "0"
-        val aFragSize = extractFlag("--astral-fragment-size").ifEmpty { "10-30" }
-        val aFragDelay = extractFlag("--astral-fragment-delay").ifEmpty { "10-20" }
+        val aFragSize = extractFlag("--astral-fragment-size").ifEmpty { "8-16" }
+        val aFragDelay = extractFlag("--astral-fragment-delay").ifEmpty { "2-10" }
         val aNoize = extractFlag("--astral-noize").ifEmpty { "auto" }
         val aCoreTransport = extractFlag("--astral-core-transport").ifEmpty { "auto" }
-        val aCdnSets = extractFlag("--astral-cdn-sets").ifEmpty { "cloudflare,fastly,cloudfront" }
+        val aCdnSets = extractFlag("--astral-cdn-sets")
         val aRelay = extractFlag("--astral-relay-url")
         val stripFlags = setOf(
             "--astral-mode", "--astral-country", "--astral-data-dir", "--astral-carrier-port",
@@ -801,9 +801,13 @@ class OryvexVpnService : VpnService() {
                     val httpPort = req.socksPort + 1
                     val cmd = mutableListOf(aetherBin.absolutePath, "--bind", "127.0.0.1:$bindPort")
                     if (mode != "only") {
-                        val coreProto = if (aCarrier == "wg-over-masque") "gool" else aCarrier
+                        val coreProto = when {
+                            aCarrier == "wg-over-masque" -> "gool"
+                            mode == "reverse" && aCarrier == "wg" -> "masque"
+                            else -> aCarrier
+                        }
                         cmd.addAll(listOf("--protocol", coreProto, "--scan", aScan, "--ip", aIp))
-                        val masqueOverH2 = aTransport == "h2" || mode == "reverse"
+                        val masqueOverH2 = aTransport == "h2" || mode == "reverse" || aFrag
                         if (coreProto == "masque" || coreProto == "gool" || coreProto == "mim") {
                             cmd.addAll(listOf("--masque-sni", aSni))
                             if (masqueOverH2) cmd.add("--h2")
@@ -820,7 +824,7 @@ class OryvexVpnService : VpnService() {
                         else -> cmd.addAll(listOf("--psiphon", "--psiphon-bind", "127.0.0.1:${req.socksPort}", "--psiphon-http", "127.0.0.1:$httpPort"))
                     }
                     cmd.addAll(listOf("--psiphon-mode", aCoreTransport))
-                    if (aCoreTransport != "direct") {
+                    if (aCoreTransport != "direct" && aCdnSets.isNotEmpty()) {
                         cmd.addAll(listOf("--psiphon-cdn-sets", aCdnSets))
                     }
                     if (country.length == 2) cmd.addAll(listOf("--psiphon-region", country))
@@ -1013,8 +1017,200 @@ class OryvexVpnService : VpnService() {
 
         updateNotification("Astral Core · ${country.ifEmpty { "Auto" }}")
         thread(name = "oryvex-astral-boot-$run", isDaemon = true) {
+            val astralDataFolder = File(dataDir).apply { mkdirs() }
+            astralDataFolder.listFiles()?.forEach { f ->
+                if (f.isDirectory && f.name.startsWith("store-run-")) {
+                    runCatching { f.deleteRecursively() }
+                }
+            }
+            val astralRunStore = File(astralDataFolder, "store-run-$run").apply { mkdirs() }
+
+            // Always unpack signed psiphon_servers.dat into psiphon_entries.txt for instant bootstrap.
+            val entriesFile = File(astralDataFolder, "psiphon_entries.txt")
+            if (!entriesFile.exists() || entriesFile.length() < 1000L) {
+                runCatching {
+                    val raw = assets.open("psiphon_servers.dat").use { it.readBytes() }
+                    val inf = java.util.zip.Inflater()
+                    inf.setInput(raw)
+                    val baos = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    while (!inf.finished()) {
+                        val n = inf.inflate(buf)
+                        if (n <= 0) break
+                        baos.write(buf, 0, n)
+                    }
+                    inf.end()
+                    val json = org.json.JSONObject(baos.toString("UTF-8"))
+                    val lines = json.getString("data").lines().filter { it.isNotBlank() }
+                    if (lines.size >= 20) entriesFile.writeText(lines.joinToString("\n"))
+                }
+            }
+
+            fun buildAstralCmd(listenPort: Int, upstreamAddr: String?): MutableList<String> {
+                val cmd = mutableListOf(
+                    astralBin.absolutePath,
+                    "--listen", "127.0.0.1:$listenPort",
+                    "--data-dir", astralRunStore.absolutePath,
+                    "--mode", aCoreTransport
+                )
+                if (psiphonBin.exists()) {
+                    cmd.addAll(listOf("--psiphon-bin", psiphonBin.absolutePath))
+                }
+                if (entriesFile.exists() && entriesFile.length() > 1000L) {
+                    cmd.addAll(listOf("--server-entries", entriesFile.absolutePath))
+                }
+                if (aCoreTransport != "direct" && aCdnSets.isNotEmpty()) {
+                    cmd.addAll(listOf("--cdn-sets", aCdnSets))
+                }
+                if (!upstreamAddr.isNullOrEmpty()) {
+                    cmd.addAll(listOf("--upstream", upstreamAddr))
+                }
+                if (country.isNotEmpty()) {
+                    cmd.addAll(listOf("--country", country))
+                }
+                return cmd
+            }
+
+            // REVERSE MODE: Start Astral/Psiphon FIRST on carrierPort, then dial OryvexCore (H2) through it.
+            if (mode == "reverse" && carrierPort > 0 && carrierArgs.isNotEmpty()) {
+                val coreBin = File(applicationInfo.nativeLibraryDir, "liboryvexcore_cli.so")
+                if (!coreBin.exists()) {
+                    main.post {
+                        CoreBus.line(run, "[-] astral: carrier core binary missing")
+                        CoreBus.exit(run, 1)
+                        stopEverything()
+                    }
+                    return@thread
+                }
+                CoreBus.line(run, "[*] astral: starting Reverse Astral Core first (${country.ifEmpty { "Auto" }})")
+                val aCmd = buildAstralCmd(carrierPort, null)
+                val astralProc = try {
+                    val apb = ProcessBuilder(aCmd)
+                        .directory(astralRunStore)
+                        .redirectErrorStream(true)
+                    apb.environment().apply {
+                        put("HOME", astralRunStore.absolutePath)
+                        put("TMPDIR", cacheDir.absolutePath)
+                        if (psiphonBin.exists()) put("ASTRAL_PSIPHON_BIN", psiphonBin.absolutePath)
+                    }
+                    apb.start()
+                } catch (e: Throwable) {
+                    main.post {
+                        CoreBus.line(run, "[-] astral: failed to launch Reverse Astral Core (${e.message})")
+                        CoreBus.exit(run, 1)
+                        stopEverything()
+                    }
+                    return@thread
+                }
+                companionProcess = astralProc
+                val astralReady = java.util.concurrent.atomic.AtomicBoolean(false)
+                val astralExited = java.util.concurrent.atomic.AtomicBoolean(false)
+                thread(name = "oryvex-astral-rev-$run", isDaemon = true) {
+                    try {
+                        astralProc.inputStream.bufferedReader().forEachLine { line ->
+                            val trimmed = line.trimStart()
+                            if (trimmed.startsWith("{\"data\":") && trimmed.contains("\"noticeType\":")) {
+                                return@forEachLine
+                            }
+                            CoreBus.line(run, line)
+                            if (line.contains("astral core tunnel ready")) {
+                                astralReady.set(true)
+                            }
+                        }
+                    } catch (_: Throwable) {}
+                    astralExited.set(true)
+                    if (!stopping && companionProcess === astralProc) {
+                        CoreBus.line(run, "[-] astral: inner Astral Core exited unexpectedly")
+                        main.post {
+                            val active = process
+                            if (active != null && !stopping && companionProcess === astralProc) {
+                                try { active.destroyForcibly() } catch (_: Throwable) {}
+                            }
+                        }
+                    }
+                }
+                val aDeadline = System.currentTimeMillis() + 120_000L
+                var revUp = false
+                while (System.currentTimeMillis() < aDeadline && !stopping && !astralExited.get()) {
+                    if (astralReady.get()) {
+                        try {
+                            java.net.Socket().use { s ->
+                                s.connect(InetSocketAddress("127.0.0.1", carrierPort), 400)
+                            }
+                            revUp = true
+                            break
+                        } catch (_: Throwable) {}
+                    }
+                    try { Thread.sleep(350L) } catch (_: Throwable) {}
+                }
+                if (!revUp || stopping) {
+                    try { astralProc.destroyForcibly() } catch (_: Throwable) {}
+                    companionProcess = null
+                    if (!stopping) {
+                        main.post {
+                            CoreBus.line(run, "[-] astral: Reverse Astral Core did not become ready")
+                            CoreBus.exit(run, 1)
+                            stopEverything()
+                        }
+                    }
+                    return@thread
+                }
+
+                CoreBus.line(run, "[*] astral: dialling tunnel through Astral Core on 127.0.0.1:$carrierPort")
+                val cCmd = mutableListOf(coreBin.absolutePath)
+                cCmd.addAll(carrierArgs)
+                cCmd.addAll(listOf("--upstream", "socks5://127.0.0.1:$carrierPort"))
+                val proc = try {
+                    val cpb = ProcessBuilder(cCmd)
+                        .directory(filesDir)
+                        .redirectErrorStream(true)
+                    cpb.environment().apply {
+                        put("HOME", filesDir.absolutePath)
+                        put("TMPDIR", cacheDir.absolutePath)
+                        put("RUST_LOG_STYLE", "never")
+                        put("NO_COLOR", "1")
+                        File(filesDir, "network-config.json").takeIf { it.exists() }?.let {
+                            put("ORYVEX_NETWORK_CONFIG", it.absolutePath)
+                        }
+                    }
+                    cpb.start()
+                } catch (e: Throwable) {
+                    try { astralProc.destroyForcibly() } catch (_: Throwable) {}
+                    companionProcess = null
+                    main.post {
+                        CoreBus.line(run, "[-] astral: failed to start tunnel over Astral (${e.message})")
+                        CoreBus.exit(run, 1)
+                        stopEverything()
+                    }
+                    return@thread
+                }
+                main.post {
+                    process = proc
+                    watchCoreNetwork(astralProc)
+                }
+                var tunSignaled = false
+                try {
+                    proc.inputStream.bufferedReader().forEachLine { line ->
+                        CoreBus.line(run, line)
+                        if (!tunSignaled && line.contains("listening on 127.0.0.1:${req.socksPort}")) {
+                            tunSignaled = true
+                            main.post {
+                                if (process === proc && !stopping) onTunnelUp(proc)
+                            }
+                        }
+                    }
+                } catch (_: Throwable) {}
+                val code = try { proc.waitFor() } catch (_: Throwable) { null }
+                try { companionProcess?.destroyForcibly() } catch (_: Throwable) {}
+                companionProcess = null
+                killOrphanedAstralChildren()
+                main.post { onCoreExit(proc, code) }
+                return@thread
+            }
+
+            // CHAIN / ONLY MODE
             var carrierProc: Process? = null
-            if (mode != "only" && carrierPort > 0 && carrierArgs.isNotEmpty()) {
+            if (mode == "chain" && carrierPort > 0 && carrierArgs.isNotEmpty()) {
                 val coreBin = File(applicationInfo.nativeLibraryDir, "liboryvexcore_cli.so")
                 if (!coreBin.exists()) {
                     main.post {
@@ -1103,26 +1299,8 @@ class OryvexVpnService : VpnService() {
             }
 
             if (stopping) return@thread
-            val astralDataFolder = File(dataDir).apply { mkdirs() }
-            astralDataFolder.listFiles()?.forEach { f ->
-                if (f.isDirectory && f.name.startsWith("store-run-")) {
-                    runCatching { f.deleteRecursively() }
-                }
-            }
-            val astralRunStore = File(astralDataFolder, "store-run-$run").apply { mkdirs() }
-            val aCmd = mutableListOf(
-                astralBin.absolutePath,
-                "--listen", "127.0.0.1:${req.socksPort}",
-                "--data-dir", astralRunStore.absolutePath
-            )
-            if (mode != "only" && carrierPort > 0) {
-                aCmd.add("--upstream")
-                aCmd.add("127.0.0.1:$carrierPort")
-            }
-            if (country.isNotEmpty()) {
-                aCmd.add("--country")
-                aCmd.add(country)
-            }
+            val upstreamArg = if (mode == "chain" && carrierPort > 0) "127.0.0.1:$carrierPort" else null
+            val aCmd = buildAstralCmd(req.socksPort, upstreamArg)
             CoreBus.line(run, "[*] astral: starting Astral Core (${country.ifEmpty { "Auto" }})")
             val proc = try {
                 val apb = ProcessBuilder(aCmd)
@@ -1131,6 +1309,7 @@ class OryvexVpnService : VpnService() {
                 apb.environment().apply {
                     put("HOME", astralRunStore.absolutePath)
                     put("TMPDIR", cacheDir.absolutePath)
+                    if (psiphonBin.exists()) put("ASTRAL_PSIPHON_BIN", psiphonBin.absolutePath)
                 }
                 apb.start()
             } catch (e: Throwable) {
@@ -1169,6 +1348,7 @@ class OryvexVpnService : VpnService() {
             val code = try { proc.waitFor() } catch (_: Throwable) { null }
             try { companionProcess?.destroyForcibly() } catch (_: Throwable) {}
             companionProcess = null
+            killOrphanedAstralChildren()
             main.post { onCoreExit(proc, code) }
         }
     }

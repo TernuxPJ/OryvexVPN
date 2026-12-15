@@ -18,6 +18,7 @@ import 'package:oryvex_shared/src/core/tor_exits.dart';
 import 'package:oryvex_shared/src/core/version.dart';
 import 'package:oryvex_shared/src/core/steps.dart';
 import 'package:oryvex_shared/src/core/win_startup.dart';
+import 'package:oryvex_shared/src/core/xray_engine.dart';
 import 'package:oryvex_shared/src/ui/theme.dart';
 
 void main() {
@@ -742,6 +743,24 @@ void main() {
     s.sniSpoofCustomScanList = 'cdn.custom.example\nother.example';
     final autoArgs = buildCoreArgs(s, configPath: '/data/oryvexcore.toml', android: true);
     expect(autoArgs, containsAllInOrder(<String>['--masque-sni', 'cdn.custom.example']));
+  });
+
+  test('SNI + Xray resolves active XrayControls profile before Settings override URI', () {
+    final p1 = XrayEngine.parseUri('vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443?security=tls&sni=example.com#NodeOne')!;
+    final p2 = XrayEngine.parseUri('trojan://secret@5.6.7.8:443?sni=two.example.com#NodeTwo')!;
+    final s = CoreSettings()
+      ..protocol = 'snispoof'
+      ..sniSpoofMode = 'xray';
+    expect(s.resolveSniSpoofXrayProfile(), isNull);
+    expect(s.problem(android: false), isNotNull);
+
+    s.xrayProfiles = <XrayProfile>[p1, p2];
+    s.xraySelectedId = p2.id;
+    expect(s.resolveSniSpoofXrayProfile()?.id, p2.id);
+    expect(s.problem(android: false), isNull);
+
+    s.xraySelectedId = XrayEngine.autoProfileId;
+    expect(s.resolveSniSpoofXrayProfile()?.id, p1.id);
   });
 
 }

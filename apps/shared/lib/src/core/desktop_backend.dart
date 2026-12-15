@@ -687,9 +687,11 @@ class DesktopBackend implements CoreBackend {
     final host = settings.shareLan ? '0.0.0.0' : '127.0.0.1';
     final wantHttp = settings.hasHttpProxyListener(android: false);
     final region = settings.astralRegion.trim().toUpperCase();
-    final carrier = const <String>{'masque', 'wg', 'gool', 'mim'}.contains(settings.astralCarrier)
+    final rawCarrier = const <String>{'masque', 'wg', 'gool', 'mim'}.contains(settings.astralCarrier)
         ? settings.astralCarrier
         : 'masque';
+    // Psiphon carries TCP only; Reverse mode refuses UDP-only WireGuard, so auto-upgrade to MASQUE H2.
+    final carrier = (mode == 'reverse' && rawCarrier == 'wg') ? 'masque' : rawCarrier;
     try {
       for (final ent in astralDir.listSync()) {
         if (ent is Directory && ent.path.split(_sep).last.startsWith('store-run-')) {
@@ -710,10 +712,10 @@ class DesktopBackend implements CoreBackend {
     final args = <String>['--bind', '$host:$innerBindPort'];
     if (mode != 'only') {
       args.addAll(['--protocol', carrier, '--scan', settings.astralScan, '--ip', settings.astralIp]);
-      final masqueOverH2 = settings.astralTransport == 'h2' || mode == 'reverse';
+      final masqueOverH2 = settings.astralTransport == 'h2' || mode == 'reverse' || settings.astralFragment;
       final aNoize = settings.astralNoize.trim().isEmpty ? 'auto' : settings.astralNoize.trim();
-      final fragSize = settings.astralFragmentSize.trim().isEmpty ? '10-30' : settings.astralFragmentSize.trim();
-      final fragDelay = settings.astralFragmentDelay.trim().isEmpty ? '10-20' : settings.astralFragmentDelay.trim();
+      final fragSize = settings.astralFragmentSize.trim().isEmpty ? '8-16' : settings.astralFragmentSize.trim();
+      final fragDelay = settings.astralFragmentDelay.trim().isEmpty ? '2-10' : settings.astralFragmentDelay.trim();
       if (usesMasqueCarrier(carrier)) {
         final sni = settings.astralMasqueSni.trim().isEmpty ? 'chatgpt.com' : settings.astralMasqueSni.trim();
         args.addAll(['--masque-sni', sni]);
@@ -742,9 +744,9 @@ class DesktopBackend implements CoreBackend {
       if (wantHttp) args.addAll(['--psiphon-http', '$host:${settings.httpPort}']);
     }
     final aCoreTransport = settings.astralCoreTransport.trim().isEmpty ? 'auto' : settings.astralCoreTransport.trim();
-    final aCdnSets = settings.astralCdnSets.isEmpty ? 'cloudflare,fastly,cloudfront' : settings.astralCdnSets.join(',');
+    final aCdnSets = settings.astralCdnSets.join(',');
     args.addAll(['--psiphon-mode', aCoreTransport]);
-    if (aCoreTransport != 'direct') {
+    if (aCoreTransport != 'direct' && aCdnSets.isNotEmpty) {
       args.addAll(['--psiphon-cdn-sets', aCdnSets]);
     }
     if (region.length == 2) {
@@ -921,13 +923,14 @@ class DesktopBackend implements CoreBackend {
         ? settings.sniSpoofListenPort
         : snap.sniSpoofDefaultListenPort;
 
-    final bool chainXray = settings.sniSpoofMode == 'xray' && settings.sniSpoofXrayUri.trim().isNotEmpty;
-    XrayProfile? xrayProfile;
+    final bool chainXray = settings.sniSpoofMode == 'xray';
+    final XrayProfile? xrayProfile = chainXray ? settings.resolveSniSpoofXrayProfile() : null;
     String target;
     if (chainXray) {
-      xrayProfile = XrayEngine.parseUri(settings.sniSpoofXrayUri.trim());
       if (xrayProfile == null) {
-        throw BackendException('Invalid SNI + Xray URI. Paste a valid vless://, vmess://, or trojan:// link.');
+        throw BackendException(
+          'No valid Xray server config selected for SNI + Xray mode. Import or select a VLESS, VMess, Trojan, or SS config.',
+        );
       }
       var resolvedHost = xrayProfile.host;
       if (InternetAddress.tryParse(resolvedHost) == null) {
@@ -1279,9 +1282,16 @@ class DesktopBackend implements CoreBackend {
     } catch (_) {}
     final astralRunDir = Directory('${astralDir.path}${_sep}store-run-$run');
     if (!await astralRunDir.exists()) await astralRunDir.create(recursive: true);
+    final entriesPath = _prepareAstralEntries(cDir, astralDir.path);
+    final aCoreTransport = settings.astralCoreTransport.trim().isEmpty ? 'auto' : settings.astralCoreTransport.trim();
+    final aCdnSets = settings.astralCdnSets.join(',');
     final astralArgs = <String>[
       '--listen', '$host:${settings.socksPort}',
       if (wantHttp) ...['--http-listen', '$host:${settings.httpPort}'],
+      if (File(psiphonBin).existsSync()) ...['--psiphon-bin', psiphonBin],
+      if (entriesPath != null) ...['--server-entries', entriesPath],
+      '--mode', aCoreTransport,
+      if (aCoreTransport != 'direct' && aCdnSets.isNotEmpty) ...['--cdn-sets', aCdnSets],
       if (carrierPort != null) ...['--upstream', '127.0.0.1:$carrierPort'],
       if (region.isNotEmpty) ...['--country', region],
       '--data-dir', astralRunDir.path,

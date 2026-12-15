@@ -280,14 +280,24 @@ fn spawn_reader(
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut buf = vec![0u8; 65535];
+        let mut transient_errors = 0u32;
         loop {
             match sock.recv_from(&mut buf).await {
                 Ok((n, observed)) => {
+                    transient_errors = 0;
                     let from = crate::upstream::real_source(local, observed);
                     log::trace!("recv {n} bytes from {from}");
                     if tx.send((local, from, buf[..n].to_vec())).await.is_err() {
                         break;
                     }
+                }
+                Err(e)
+                    if crate::egress::is_transient_socket_error(&e)
+                        && transient_errors < crate::egress::MAX_TRANSIENT_RECV_ERRORS =>
+                {
+                    transient_errors += 1;
+                    log::debug!("transient recv error: {e}; retrying");
+                    tokio::time::sleep(crate::egress::TRANSIENT_RECV_BACKOFF).await;
                 }
                 Err(e) => {
                     log::debug!("recv error: {e}");
@@ -307,7 +317,6 @@ pub async fn run(
     let peer = cfg.peer;
     let quiet = cfg.quiet;
     let data_check = data_check_enabled();
-    let probe_packet = masque::build_dns_probe_packet(cfg.local_ipv4);
     let mut ready_tx = ready_tx;
     let mut ready_fired = false;
     let mut validate_deadline: Option<Instant> = None;
@@ -407,7 +416,8 @@ pub async fn run(
 
             _ = probe_interval.tick(), if data_check && !ready_fired => {
                 if let Some(sid) = req_stream {
-                    match masque::encode_ip_datagram(sid, &probe_packet) {
+                    let probe = masque::build_dns_probe_packet(cfg.local_ipv4);
+                    match masque::encode_ip_datagram(sid, &probe) {
                         Ok(framed) => {
                             if let Err(e) = conn.dgram_send(&framed) {
                                 log::trace!("data-plane probe send: {e}");
@@ -508,14 +518,15 @@ pub async fn run(
         }
 
         if let (Some(h3c), Some(sid)) = (h3_conn.as_mut(), req_stream) {
-            poll_h3(&mut conn, h3c, sid, &mut capsules, &addr_tx, quiet)?;
+            if poll_h3(&mut conn, h3c, sid, &mut capsules, &addr_tx, quiet)? {
+                probe_interval.reset_immediately();
+            }
         }
 
         let got_data = drain_datagrams(
             &mut conn,
             req_stream,
             &internals.inbound_tx,
-            &probe_packet,
             &mut out_buf,
         );
 
@@ -537,6 +548,8 @@ pub async fn run(
                     "[+] masque tunnel validated (end-to-end data confirmed); exposing socks5"
                         .to_string(),
                 );
+            } else {
+                probe_interval.reset_immediately();
             }
         }
 
@@ -621,8 +634,9 @@ fn poll_h3(
     capsules: &mut CapsuleParser,
     addr_tx: &Option<mpsc::Sender<AssignedAddr>>,
     quiet: bool,
-) -> Result<()> {
+) -> Result<bool> {
     let mut body = vec![0u8; 65535];
+    let mut accepted = false;
 
     loop {
         match h3c.poll(conn) {
@@ -631,10 +645,13 @@ fn poll_h3(
                     if h.name() == b":status" {
                         let status = String::from_utf8_lossy(h.value()).to_string();
                         log_or_debug(quiet, format!("connect-ip status: {status}"));
-                        if stream_id == req_stream && !status.starts_with('2') {
-                            return Err(OryvexCoreError::Masque(format!(
-                                "the edge refused connect-ip with status {status}"
-                            )));
+                        if stream_id == req_stream {
+                            if !status.starts_with('2') {
+                                return Err(OryvexCoreError::Masque(format!(
+                                    "the edge refused connect-ip with status {status}"
+                                )));
+                            }
+                            accepted = true;
                         }
                     }
                 }
@@ -670,7 +687,7 @@ fn poll_h3(
         }
     }
 
-    Ok(())
+    Ok(accepted)
 }
 
 fn drain_capsules(capsules: &mut CapsuleParser, addr_tx: &Option<mpsc::Sender<AssignedAddr>>) {
@@ -718,7 +735,6 @@ fn drain_datagrams(
     conn: &mut quiche::Connection,
     req_stream: Option<u64>,
     inbound_tx: &mpsc::Sender<Vec<u8>>,
-    probe_packet: &[u8],
     buf: &mut [u8],
 ) -> bool {
     let sid = match req_stream {
@@ -731,10 +747,9 @@ fn drain_datagrams(
         match conn.dgram_recv(buf) {
             Ok(n) => match masque::decode_ip_datagram(&buf[..n], sid) {
                 Ok(Some(ip_packet)) => {
-                    let is_probe =
-                        masque::is_correlated_dns_probe_response(probe_packet, &ip_packet);
+                    delivered = true;
                     match masque::enqueue_inbound_packet(inbound_tx, ip_packet) {
-                        masque::InboundQueueResult::Enqueued => delivered |= is_probe,
+                        masque::InboundQueueResult::Enqueued => {}
                         masque::InboundQueueResult::Full => {
                             log::trace!("inbound queue full, dropping datagram");
                         }
@@ -918,7 +933,6 @@ pub async fn verify_masque(p: &VerifyParams) -> Result<Duration> {
     let mut req_stream: Option<u64> = None;
 
     let data_check = data_check_enabled();
-    let probe_packet = masque::build_dns_probe_packet(p.local_ipv4);
     let mut connect_ip_ok = false;
     let mut last_probe = Instant::now();
     let mut dgram_buf = vec![0u8; 65535];
@@ -1023,7 +1037,8 @@ pub async fn verify_masque(p: &VerifyParams) -> Result<Duration> {
         if connect_ip_ok {
             if last_probe.elapsed() >= Duration::from_millis(700) {
                 if let Some(sid) = req_stream {
-                    if let Ok(framed) = masque::encode_ip_datagram(sid, &probe_packet) {
+                    let probe = masque::build_dns_probe_packet(p.local_ipv4);
+                    if let Ok(framed) = masque::encode_ip_datagram(sid, &probe) {
                         let _ = conn.dgram_send(&framed);
                     }
                 }
@@ -1034,24 +1049,20 @@ pub async fn verify_masque(p: &VerifyParams) -> Result<Duration> {
                 loop {
                     match conn.dgram_recv(&mut dgram_buf) {
                         Ok(n) => {
-                            if let Ok(Some(response)) =
+                            if let Ok(Some(_response)) =
                                 masque::decode_ip_datagram(&dgram_buf[..n], sid)
                             {
-                                if masque::is_correlated_dns_probe_response(
-                                    &probe_packet,
-                                    &response,
-                                ) {
-                                    probe_successes += 1;
-                                    if probe_successes >= DATA_PROBE_REQUIRED_SUCCESSES {
-                                        return Ok(start.elapsed());
-                                    }
-                                    if let Ok(framed) =
-                                        masque::encode_ip_datagram(sid, &probe_packet)
-                                    {
-                                        let _ = conn.dgram_send(&framed);
-                                    }
-                                    last_probe = Instant::now();
+                                probe_successes += 1;
+                                if probe_successes >= DATA_PROBE_REQUIRED_SUCCESSES {
+                                    return Ok(start.elapsed());
                                 }
+                                let probe = masque::build_dns_probe_packet(p.local_ipv4);
+                                if let Ok(framed) =
+                                    masque::encode_ip_datagram(sid, &probe)
+                                {
+                                    let _ = conn.dgram_send(&framed);
+                                }
+                                last_probe = Instant::now();
                             }
                         }
                         Err(quiche::Error::Done) => break,

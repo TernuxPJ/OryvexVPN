@@ -1,4 +1,5 @@
-use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -315,6 +316,10 @@ async fn query_udp(server: SocketAddr, domain: &str) -> Result<Vec<u8>> {
         while let Ok(received) = timeout_at(resend_at, sock.recv(&mut buf)).await {
             let n = received?;
             if response_matches(&buf[..n], id, domain, RR_HTTPS) {
+                if buf[2] & 0x02 != 0 {
+                    log::debug!("the ech dns reply over udp was truncated; asking again over tcp");
+                    return query_tcp(server, domain).await;
+                }
                 return answer_ech(&buf[..n], domain);
             }
             log::debug!("discarding an ech dns reply that does not match the query");
@@ -475,7 +480,30 @@ pub fn response_matches(
     u16::from_be_bytes([msg[pos], msg[pos + 1]]) == expected_qtype
 }
 
-fn build_query(name: &str, qtype: u16) -> (Vec<u8>, u16) {
+const PROBE_QUERY: [u8; 32] = [
+    0x00, 0x00, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 10, b'c', b'l', b'o',
+    b'u', b'd', b'f', b'l', b'a', b'r', b'e', 3, b'c', b'o', b'm', 0x00, 0x00, 0x01, 0x00, 0x01,
+];
+
+const PROBE_RESOLVERS: [Ipv4Addr; 4] = [
+    Ipv4Addr::new(9, 9, 9, 9),
+    Ipv4Addr::new(208, 67, 222, 222),
+    Ipv4Addr::new(94, 140, 14, 14),
+    Ipv4Addr::new(8, 8, 8, 8),
+];
+
+pub(crate) fn probe_resolver() -> Ipv4Addr {
+    static TURN: AtomicUsize = AtomicUsize::new(0);
+    PROBE_RESOLVERS[TURN.fetch_add(1, Ordering::Relaxed) % PROBE_RESOLVERS.len()]
+}
+
+pub(crate) fn probe_query() -> Vec<u8> {
+    let mut query = PROBE_QUERY.to_vec();
+    query[..2].copy_from_slice(&rand::random::<u16>().to_be_bytes());
+    query
+}
+
+pub(crate) fn build_query(name: &str, qtype: u16) -> (Vec<u8>, u16) {
     let mut q = Vec::with_capacity(32 + name.len());
     let id: u16 = rand::random();
     q.extend_from_slice(&id.to_be_bytes());

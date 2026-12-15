@@ -383,17 +383,58 @@ class _AstralControlsState extends State<AstralControls> {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      'TLS ClientHello Fragment (${s.astralFragmentSize}, ${s.astralFragmentDelay}ms)',
-                      style: Ox.body(13, weight: FontWeight.w500),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'TLS ClientHello Fragment (${s.astralFragmentSize.trim().isEmpty ? '8-16' : s.astralFragmentSize.trim()}, ${s.astralFragmentDelay.trim().isEmpty ? '2-10' : s.astralFragmentDelay.trim()}ms)',
+                          style: Ox.body(13, weight: FontWeight.w600),
+                        ),
+                        if (s.astralFragment)
+                          Text(
+                            'Auto-uses HTTP/2 (TCP) carrier + SNI split for DPI bypass',
+                            style: Ox.body(11, color: Ox.blue),
+                          ),
+                      ],
                     ),
                   ),
                   Switch.adaptive(
                     value: s.astralFragment,
-                    onChanged: (v) => c.updateSettings((x) => x.astralFragment = v),
+                    onChanged: (v) => c.updateSettings((x) {
+                      x.astralFragment = v;
+                      if (v && x.astralTransport != 'h2') x.astralTransport = 'h2';
+                    }),
                   ),
                 ],
               ),
+              if (s.astralFragment) ...[
+                const SizedBox(height: 8),
+                Text('Fragment Chunk Size (bytes)', style: Ox.body(12, weight: FontWeight.w600, color: Ox.secondary)),
+                const SizedBox(height: 6),
+                ChoicePills(
+                  options: const <String, String>{
+                    '4-8': '4-8 B',
+                    '8-16': '8-16 B',
+                    '10-30': '10-30 B',
+                    '20-40': '20-40 B',
+                  },
+                  value: s.astralFragmentSize.trim().isEmpty ? '8-16' : s.astralFragmentSize.trim(),
+                  onChanged: (v) => c.updateSettings((x) => x.astralFragmentSize = v),
+                ),
+                const SizedBox(height: 8),
+                Text('Fragment Delay (ms)', style: Ox.body(12, weight: FontWeight.w600, color: Ox.secondary)),
+                const SizedBox(height: 6),
+                ChoicePills(
+                  options: const <String, String>{
+                    '1-5': '1-5 ms',
+                    '2-10': '2-10 ms',
+                    '5-15': '5-15 ms',
+                    '10-20': '10-20 ms',
+                  },
+                  value: s.astralFragmentDelay.trim().isEmpty ? '2-10' : s.astralFragmentDelay.trim(),
+                  onChanged: (v) => c.updateSettings((x) => x.astralFragmentDelay = v),
+                ),
+              ],
             ],
             if (s.astralCoreMode != 'only') ...[
               const SizedBox(height: 10),

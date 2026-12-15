@@ -114,11 +114,16 @@ List<String> buildCoreArgs(
         args.add('-4');
     }
     if (usesMasqueCarrier(carrier)) {
-      args.add(s.astralTransport == 'h2' ? '--h2' : '--h3');
+      // TLS ClientHello fragmentation requires TCP (HTTP/2); force --h2 whenever fragment is enabled.
+      args.add((s.astralTransport == 'h2' || s.astralFragment) ? '--h2' : '--h3');
       final sni = s.astralMasqueSni.trim();
       if (sni.isNotEmpty) args.addAll(['--masque-sni', sni]);
+      if (s.astralFragment) {
+        final fSize = s.astralFragmentSize.trim().isEmpty ? '8-16' : s.astralFragmentSize.trim();
+        final fDelay = s.astralFragmentDelay.trim().isEmpty ? '2-10' : s.astralFragmentDelay.trim();
+        args.addAll(['--fragment', '--fragment-size', fSize, '--fragment-delay', fDelay]);
+      }
     }
-    if (s.astralFragment) args.add('--fragment');
     if (s.astralNoize != 'auto') args.addAll(['--noize', s.astralNoize]);
   } else if (s.sniSpoofOnly) {
     final snap = NetworkConfigService.current;

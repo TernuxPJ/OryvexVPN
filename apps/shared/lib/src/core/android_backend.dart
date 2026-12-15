@@ -327,10 +327,10 @@ class AndroidBackend implements CoreBackend {
       final astralDir = '$dir/astral';
       final relayUrl = settings.effectiveAstralRelay;
       final cdnSets = settings.astralCdnSets.isEmpty
-          ? 'cloudflare,fastly,cloudfront'
+          ? ''
           : settings.astralCdnSets.join(',');
-      final fragSize = settings.astralFragmentSize.trim().isEmpty ? '10-30' : settings.astralFragmentSize.trim();
-      final fragDelay = settings.astralFragmentDelay.trim().isEmpty ? '10-20' : settings.astralFragmentDelay.trim();
+      final fragSize = settings.astralFragmentSize.trim().isEmpty ? '8-16' : settings.astralFragmentSize.trim();
+      final fragDelay = settings.astralFragmentDelay.trim().isEmpty ? '2-10' : settings.astralFragmentDelay.trim();
       final extraPulse = <String>[
         '--astral-carrier', settings.astralCarrier,
         '--astral-transport', settings.astralTransport,
@@ -360,10 +360,17 @@ class AndroidBackend implements CoreBackend {
           await sock.close();
         } catch (_) {}
         final carrierSettings = CoreSettings.fromJson(settings.toJson())
-          ..socksPort = carrierPort
+          ..socksPort = (mode == 'reverse') ? settings.socksPort : carrierPort
           ..httpProxy = false
           ..systemProxy = false
           ..shareLan = false;
+        if (mode == 'reverse') {
+          // Psiphon carries TCP only; WARP over Psiphon requires MASQUE/Gool/MiM over HTTP/2.
+          if (carrierSettings.astralCarrier == 'wg' || carrierSettings.astralCarrier == 'auto') {
+            carrierSettings.astralCarrier = 'masque';
+          }
+          carrierSettings.astralTransport = 'h2';
+        }
         final carrierArgs = buildCoreArgs(
           carrierSettings,
           configPath: '$dir/oryvexcore.toml',
@@ -416,10 +423,12 @@ class AndroidBackend implements CoreBackend {
       final listenPort = settings.sniSpoofListenPort >= 1024 && settings.sniSpoofListenPort <= 65535
           ? settings.sniSpoofListenPort
           : snap.sniSpoofDefaultListenPort;
-      if (settings.sniSpoofMode == 'xray' && settings.sniSpoofXrayUri.trim().isNotEmpty) {
-        final xrayProfile = XrayEngine.parseUri(settings.sniSpoofXrayUri.trim());
+      if (settings.sniSpoofMode == 'xray') {
+        final xrayProfile = settings.resolveSniSpoofXrayProfile();
         if (xrayProfile == null) {
-          throw BackendException('Invalid SNI + Xray URI. Paste a valid vless://, vmess://, or trojan:// link.');
+          throw BackendException(
+            'No valid Xray server config selected for SNI + Xray mode. Import or select a VLESS, VMess, Trojan, or SS config.',
+          );
         }
         var resolvedHost = xrayProfile.host;
         if (InternetAddress.tryParse(resolvedHost) == null) {

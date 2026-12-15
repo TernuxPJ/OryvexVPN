@@ -92,38 +92,55 @@ class HomePage extends StatelessWidget {
             final stats = RepaintBoundary(child: Reveal(delay: const Duration(milliseconds: 150), child: _Bento(controller: c)));
             final route = RepaintBoundary(child: Reveal(delay: const Duration(milliseconds: 200), child: _RouteAndMode(controller: c)));
 
+            final topConnectionsBar = RepaintBoundary(
+              child: _TopConnectionsBar(controller: c),
+            );
+
             final Widget body = wide
-                ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        flex: 10,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [panel, const SizedBox(height: 14), route],
-                        ),
-                      ),
-                      SizedBox(width: colGap),
-                      Expanded(
-                        flex: 11,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            steps,
-                            myLocation,
-                            if (showPingCard) ...[const SizedBox(height: 14), pingCard],
-                            const SizedBox(height: 14),
-                            stats,
+                      topConnectionsBar,
                       const SizedBox(height: 14),
-                      _DashboardRightExtras(controller: c, onOpenActivity: onOpenActivity),
-                          ],
-                        ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 10,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                panel,
+                                const SizedBox(height: 14),
+                                steps,
+                                myLocation,
+                                if (showPingCard) ...[const SizedBox(height: 14), pingCard],
+                              ],
+                            ),
+                          ),
+                          SizedBox(width: colGap),
+                          Expanded(
+                            flex: 11,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                route,
+                                const SizedBox(height: 14),
+                                stats,
+                                const SizedBox(height: 14),
+                                _DashboardRightExtras(controller: c, onOpenActivity: onOpenActivity),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   )
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      topConnectionsBar,
+                      const SizedBox(height: 14),
                       panel,
                       const SizedBox(height: 14),
                       steps,
@@ -1077,9 +1094,15 @@ class _RouteAndMode extends StatelessWidget {
                   ),
               ],
             ),
+            if (s.sniSpoofMode == 'xray') ...[
+              const SizedBox(height: 18),
+              XrayControls(controller: c),
+            ],
             const SizedBox(height: 10),
             _Hint(
-              'Target ${s.sniSpoofTarget} · Local 127.0.0.1:${s.sniSpoofListenPort} · Full timing, buffer, target & Xray chain controls in Settings.',
+              s.sniSpoofMode == 'xray'
+                  ? 'Local 127.0.0.1:${s.sniSpoofListenPort} · Chaining selected Xray config through Fake SNI · Extra timing & buffer controls in Settings.'
+                  : 'Target ${s.sniSpoofTarget} · Local 127.0.0.1:${s.sniSpoofListenPort} · Full timing, buffer, target & Xray chain controls in Settings.',
             ),
           ],
           if (s.towixOnly) ...[
@@ -1126,66 +1149,11 @@ class _RouteAndMode extends StatelessWidget {
               onChanged: (v) => c.updateSettings((x) => x.noize = v),
             ),
             const SizedBox(height: 16),
-            Text('Quick Core Tuning', style: Ox.body(15, weight: FontWeight.w500)),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _QuickTogglePill(
-                  icon: Icons.cut_rounded,
-                  label: s.fragment ? 'TLS Fragment: ON (${s.fragmentSize})' : 'TLS Fragment: OFF',
-                  active: s.fragment,
-                  onTap: () => c.updateSettings((x) => x.fragment = !x.fragment),
-                ),
-                _QuickTogglePill(
-                  icon: Icons.enhanced_encryption_outlined,
-                  label: s.echMode == 'off' ? 'ECH: OFF' : 'ECH: ${Choices.echModes[s.echMode] ?? s.echMode}',
-                  active: s.echMode != 'off',
-                  onTap: () => c.updateSettings((x) => x.echMode = x.echMode == 'off' ? 'auto' : 'off'),
-                ),
-                _QuickTogglePill(
-                  icon: Icons.verified_outlined,
-                  label: s.dataCheck ? 'Data Check: ON' : 'Data Check: OFF',
-                  active: s.dataCheck,
-                  onTap: () => c.updateSettings((x) => x.dataCheck = !x.dataCheck),
-                ),
-                _QuickTogglePill(
-                  icon: Icons.flash_on_rounded,
-                  label: s.quickReconnect ? 'Quick Reconnect: ON' : 'Quick Reconnect: OFF',
-                  active: s.quickReconnect,
-                  onTap: () => c.updateSettings((x) => x.quickReconnect = !x.quickReconnect),
-                ),
-                _QuickTogglePill(
-                  icon: Icons.public_rounded,
-                  label: 'IP: ${Choices.ips[s.ip] ?? 'IPv4'}',
-                  active: s.ip != 'v4',
-                  onTap: () => c.updateSettings((x) {
-                    x.ip = switch (x.ip) {
-                      'v4' => 'v6',
-                      'v6' => 'both',
-                      _ => 'v4',
-                    };
-                  }),
-                ),
-                if (usesMasqueCarrier(s.protocol) || s.protocol == 'auto')
-                  _QuickTogglePill(
-                    icon: Icons.dns_outlined,
-                    label: s.masqueSni.trim().toLowerCase() == 'auto'
-                        ? 'SNI: Auto (Mirror)'
-                        : 'SNI: ${s.masqueSni.trim()}',
-                    active: s.masqueSni.trim().toLowerCase() != 'auto',
-                    onTap: () {
-                      if (s.masqueSni.trim().toLowerCase() != 'auto') {
-                        c.updateSettings((x) => x.masqueSni = 'auto');
-                        OxToast.show(context, 'MASQUE SNI set to Auto (Mirror Pool).');
-                      } else {
-                        OxToast.show(context, 'Using dynamic Mirror SNI pool. Customize in Settings → Tunnel.');
-                      }
-                    },
-                  ),
-              ],
-            ),
+            _QuickCoreTuningCard(controller: c),
+          ],
+          if (s.astralOnly) ...[
+            const SizedBox(height: 14),
+            _QuickCoreTuningCard(controller: c, astralMode: true),
           ],
         ],
       ),
@@ -1638,6 +1606,390 @@ class _QuickTogglePill extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+/// Compact top-of-page connection switcher bar so users can switch protocols immediately without scrolling.
+class _TopConnectionsBar extends StatelessWidget {
+  const _TopConnectionsBar({required this.controller});
+
+  final CoreController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = controller.settings;
+    return OxTile(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.hub_rounded, size: 16, color: Ox.blue),
+              const SizedBox(width: 7),
+              Text('Quick Connections', style: Ox.body(13.5, weight: FontWeight.w700)),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Ox.blueWash,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Ox.blue.withValues(alpha: 0.35)),
+                ),
+                child: Text(
+                  Choices.protocols[s.protocol] ?? s.protocol,
+                  style: Ox.body(11.5, weight: FontWeight.w600, color: Ox.link),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final entry in Choices.protocols.entries) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Pressable(
+                      onTap: () => controller.updateSettings((x) => x.protocol = entry.key),
+                      semanticLabel: entry.value,
+                      borderRadius: BorderRadius.circular(11),
+                      child: AnimatedContainer(
+                        duration: context.reduceMotion ? Duration.zero : Ox.fast,
+                        curve: Ox.easeOut,
+                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: s.protocol == entry.key ? Ox.blue : Ox.field,
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: s.protocol == entry.key
+                                ? Ox.blue
+                                : (Ox.darkMode ? const Color(0xFF243558) : Ox.hairlineSoft),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (protocolIcons[entry.key] != null) ...[
+                              SvgPicture.asset(protocolIcons[entry.key]!, package: 'oryvex_shared', width: 16, height: 16),
+                              const SizedBox(width: 6),
+                            ],
+                            Text(
+                              entry.value,
+                              style: Ox.body(
+                                12.5,
+                                weight: FontWeight.w600,
+                                color: s.protocol == entry.key ? Colors.white : Ox.text,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Interactive Quick Core Tuning card: edit TLS Fragment size/delay, MASQUE SNI, ECH, IP stack, and reconnect live.
+class _QuickCoreTuningCard extends StatelessWidget {
+  const _QuickCoreTuningCard({required this.controller, this.astralMode = false});
+
+  final CoreController controller;
+  final bool astralMode;
+
+  Future<void> _editFragmentDialog(BuildContext context) async {
+    final s = controller.settings;
+    final sizeCtrl = TextEditingController(
+      text: astralMode
+          ? (s.astralFragmentSize.trim().isEmpty ? '8-16' : s.astralFragmentSize.trim())
+          : (s.fragmentSize.trim().isEmpty ? '8-16' : s.fragmentSize.trim()),
+    );
+    final delayCtrl = TextEditingController(
+      text: astralMode
+          ? (s.astralFragmentDelay.trim().isEmpty ? '2-10' : s.astralFragmentDelay.trim())
+          : (s.fragmentDelay.trim().isEmpty ? '2-10' : s.fragmentDelay.trim()),
+    );
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Ox.card,
+        title: Text('TLS Fragment Parameters', style: Ox.body(16, weight: FontWeight.w700)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: sizeCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Chunk Size (bytes, e.g. 8-16)',
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: delayCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Delay (ms, e.g. 2-10)',
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      final sz = sizeCtrl.text.trim();
+      final dl = delayCtrl.text.trim();
+      await controller.updateSettings((x) {
+        if (astralMode) {
+          if (sz.isNotEmpty) x.astralFragmentSize = sz;
+          if (dl.isNotEmpty) x.astralFragmentDelay = dl;
+          x.astralFragment = true;
+          if (x.astralTransport != 'h2') x.astralTransport = 'h2';
+        } else {
+          if (sz.isNotEmpty) x.fragmentSize = sz;
+          if (dl.isNotEmpty) x.fragmentDelay = dl;
+          x.fragment = true;
+        }
+      });
+      if (context.mounted) OxToast.show(context, 'TLS Fragment updated ($sz B, $dl ms).');
+    }
+    sizeCtrl.dispose();
+    delayCtrl.dispose();
+  }
+
+  Future<void> _editSniDialog(BuildContext context) async {
+    final s = controller.settings;
+    final current = astralMode ? s.astralMasqueSni.trim() : s.masqueSni.trim();
+    final ctrl = TextEditingController(text: current.toLowerCase() == 'auto' ? '' : current);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Ox.card,
+        title: Text('Custom MASQUE SNI', style: Ox.body(16, weight: FontWeight.w700)),
+        content: TextField(
+          controller: ctrl,
+          decoration: const InputDecoration(
+            labelText: 'Hostname (leave empty for Auto)',
+            hintText: 'e.g. chatgpt.com or www.cloudflare.com',
+            isDense: true,
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Apply')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      final v = ctrl.text.trim();
+      await controller.updateSettings((x) {
+        if (astralMode) {
+          x.astralMasqueSni = v.isEmpty ? 'chatgpt.com' : v;
+        } else {
+          x.masqueSni = v.isEmpty ? 'auto' : v;
+        }
+      });
+      if (context.mounted) {
+        OxToast.show(context, v.isEmpty ? 'MASQUE SNI reset to Auto.' : 'MASQUE SNI set to $v.');
+      }
+    }
+    ctrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final s = c.settings;
+    final fragOn = astralMode ? s.astralFragment : s.fragment;
+    final fragSize = astralMode
+        ? (s.astralFragmentSize.trim().isEmpty ? '8-16' : s.astralFragmentSize.trim())
+        : (s.fragmentSize.trim().isEmpty ? '8-16' : s.fragmentSize.trim());
+    final fragDelay = astralMode
+        ? (s.astralFragmentDelay.trim().isEmpty ? '2-10' : s.astralFragmentDelay.trim())
+        : (s.fragmentDelay.trim().isEmpty ? '2-10' : s.fragmentDelay.trim());
+    final curIp = astralMode ? s.astralIp : s.ip;
+    final curSni = astralMode ? s.astralMasqueSni.trim() : s.masqueSni.trim();
+    final showSni = astralMode || usesMasqueCarrier(s.protocol) || s.protocol == 'auto';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Ox.field,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Ox.darkMode ? const Color(0xFF243558) : Ox.hairlineSoft),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.tune_rounded, size: 16, color: Ox.blue),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  astralMode ? 'Quick Astral Tuning' : 'Quick Core Tuning',
+                  style: Ox.body(14, weight: FontWeight.w700),
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  c.updateSettings((x) {
+                    if (astralMode) {
+                      x.astralFragment = false;
+                      x.astralFragmentSize = '8-16';
+                      x.astralFragmentDelay = '2-10';
+                      x.astralMasqueSni = 'chatgpt.com';
+                      x.astralIp = 'v4';
+                    } else {
+                      x.fragment = false;
+                      x.fragmentSize = '8-16';
+                      x.fragmentDelay = '2-10';
+                      x.echMode = 'auto';
+                      x.dataCheck = true;
+                      x.quickReconnect = true;
+                      x.ip = 'v4';
+                      x.masqueSni = 'auto';
+                    }
+                  });
+                  OxToast.show(context, 'Quick tuning reset to defaults.');
+                },
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text('Reset', style: Ox.body(12, weight: FontWeight.w600, color: Ox.link)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _QuickTogglePill(
+                icon: Icons.cut_rounded,
+                label: fragOn ? 'TLS Fragment: ON ($fragSize · ${fragDelay}ms)' : 'TLS Fragment: OFF',
+                active: fragOn,
+                onTap: () => c.updateSettings((x) {
+                  if (astralMode) {
+                    x.astralFragment = !x.astralFragment;
+                    if (x.astralFragment && x.astralTransport != 'h2') x.astralTransport = 'h2';
+                  } else {
+                    x.fragment = !x.fragment;
+                    if (x.fragment && usesMasqueCarrier(x.protocol)) x.transport = 'h2';
+                  }
+                }),
+              ),
+              if (fragOn)
+                _QuickTogglePill(
+                  icon: Icons.edit_rounded,
+                  label: 'Edit Fragment',
+                  active: true,
+                  onTap: () => unawaited(_editFragmentDialog(context)),
+                ),
+              if (!astralMode)
+                _QuickTogglePill(
+                  icon: Icons.enhanced_encryption_outlined,
+                  label: 'ECH: ${Choices.echModes[s.echMode] ?? s.echMode}',
+                  active: s.echMode != 'off',
+                  onTap: () => c.updateSettings((x) {
+                    final keys = Choices.echModes.keys.toList();
+                    final idx = keys.indexOf(x.echMode);
+                    x.echMode = keys[(idx + 1) % keys.length];
+                  }),
+                ),
+              if (!astralMode)
+                _QuickTogglePill(
+                  icon: Icons.verified_outlined,
+                  label: s.dataCheck ? 'Data Check: ON' : 'Data Check: OFF',
+                  active: s.dataCheck,
+                  onTap: () => c.updateSettings((x) => x.dataCheck = !x.dataCheck),
+                ),
+              if (!astralMode)
+                _QuickTogglePill(
+                  icon: Icons.flash_on_rounded,
+                  label: s.quickReconnect ? 'Quick Reconnect: ON' : 'Quick Reconnect: OFF',
+                  active: s.quickReconnect,
+                  onTap: () => c.updateSettings((x) => x.quickReconnect = !x.quickReconnect),
+                ),
+              _QuickTogglePill(
+                icon: Icons.public_rounded,
+                label: 'IP: ${Choices.ips[curIp] ?? 'IPv4'}',
+                active: curIp != 'v4',
+                onTap: () => c.updateSettings((x) {
+                  final next = switch (curIp) {
+                    'v4' => 'v6',
+                    'v6' => 'both',
+                    _ => 'v4',
+                  };
+                  if (astralMode) {
+                    x.astralIp = next;
+                  } else {
+                    x.ip = next;
+                  }
+                }),
+              ),
+              if (showSni)
+                _QuickTogglePill(
+                  icon: Icons.dns_outlined,
+                  label: curSni.isEmpty || curSni.toLowerCase() == 'auto'
+                      ? 'SNI: Auto (Mirror)'
+                      : 'SNI: $curSni',
+                  active: curSni.isNotEmpty && curSni.toLowerCase() != 'auto',
+                  onTap: () => unawaited(_editSniDialog(context)),
+                ),
+            ],
+          ),
+          if (fragOn) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Fragment Presets (auto-switches MASQUE to HTTP/2 TCP)',
+              style: Ox.body(11.5, color: Ox.secondary),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final preset in const <(String, String, String)>[
+                  ('Fast (8-16 / 2-10ms)', '8-16', '2-10'),
+                  ('Strict (4-8 / 1-5ms)', '4-8', '1-5'),
+                  ('Balanced (10-30 / 5-15ms)', '10-30', '5-15'),
+                ])
+                  _QuickTogglePill(
+                    icon: Icons.tune_rounded,
+                    label: preset.$1,
+                    active: fragSize == preset.$2 && fragDelay == preset.$3,
+                    onTap: () => c.updateSettings((x) {
+                      if (astralMode) {
+                        x.astralFragmentSize = preset.$2;
+                        x.astralFragmentDelay = preset.$3;
+                      } else {
+                        x.fragmentSize = preset.$2;
+                        x.fragmentDelay = preset.$3;
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }

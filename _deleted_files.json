@@ -1,0 +1,5 @@
+[
+  "apps/android-src/android/app/oryvex-default.jks",
+  "apps/android-src/android/app/src/main/kotlin/com/oryvex/oryvexcore/OryvexBootReceiver.kt",
+  "apps/android-src/android/app/src/main/res/xml/file_paths.xml"
+]
