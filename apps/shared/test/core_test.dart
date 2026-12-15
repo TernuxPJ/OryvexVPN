@@ -13,6 +13,7 @@ import 'package:oryvex_shared/src/core/network_config_service.dart';
 import 'package:oryvex_shared/src/core/repo_fetch.dart';
 import 'package:oryvex_shared/src/core/route_about.dart';
 import 'package:oryvex_shared/src/core/settings.dart';
+import 'package:oryvex_shared/src/core/shard_engine.dart';
 import 'package:oryvex_shared/src/core/update_service.dart';
 import 'package:oryvex_shared/src/core/tor_exits.dart';
 import 'package:oryvex_shared/src/core/version.dart';
@@ -170,6 +171,69 @@ void main() {
     expect(domains.any((d) => d.startsWith('regexp:') && d.contains('google')), isTrue);
     expect(domains.any((d) => d.startsWith('regexp:') && d.contains('bank')), isTrue);
     expect((ipRule['ip'] as List).cast<String>(), contains('10.20.0.0/16'));
+  });
+
+  test('all 13 connection engines are registered and SHARD applies wildcard whitelist in Full & Split modes', () {
+    const all13 = <String>[
+      'auto',
+      'wg',
+      'masque',
+      'mim',
+      'gool',
+      'bypass',
+      'veylo',
+      'fox',
+      'towix',
+      'xray',
+      'shard',
+      'astral',
+      'snispoof',
+    ];
+    for (final proto in all13) {
+      expect(Choices.protocols.containsKey(proto), isTrue, reason: 'Missing $proto in Choices.protocols');
+      expect(routeAbout.containsKey(proto), isTrue, reason: 'Missing $proto in routeAbout');
+    }
+
+    const sampleNode = ShardNode(
+      protocol: 'vless',
+      credential: '11111111-1111-1111-1111-111111111111',
+      address: '104.16.51.111',
+      port: 443,
+      network: 'ws',
+      security: 'tls',
+      path: '/',
+      host: 'example.com',
+      serverName: 'example.com',
+    );
+    final s = CoreSettings()
+      ..protocol = 'shard'
+      ..routeIranDirect = true
+      ..routeDirectList = '*.digikala.com, api-*.bank.ir'
+      ..routeBlockList = '*.ads.example.com';
+
+    // Full Tunnel mode
+    s.shardSmartSplit = false;
+    final fullCfg = jsonDecode(ShardEngine.buildLiveConfig(sampleNode, s, android: false)) as Map<String, dynamic>;
+    final fullOutbounds = (fullCfg['outbounds'] as List).cast<Map<String, dynamic>>();
+    expect(fullOutbounds.any((o) => o['tag'] == 'direct-plain'), isTrue);
+    final fullRules = ((fullCfg['routing'] as Map<String, dynamic>)['rules'] as List).cast<Map<String, dynamic>>();
+    expect(
+      fullRules.any((r) => r['outboundTag'] == 'direct-plain' && ((r['domain'] as List?)?.contains('domain:digikala.com') ?? false)),
+      isTrue,
+    );
+    expect(
+      fullRules.any((r) => r['outboundTag'] == 'blackhole' && ((r['domain'] as List?)?.contains('domain:ads.example.com') ?? false)),
+      isTrue,
+    );
+
+    // Smart Split mode
+    s.shardSmartSplit = true;
+    final splitCfg = jsonDecode(ShardEngine.buildLiveConfig(sampleNode, s, android: true)) as Map<String, dynamic>;
+    final splitRules = ((splitCfg['routing'] as Map<String, dynamic>)['rules'] as List).cast<Map<String, dynamic>>();
+    expect(
+      splitRules.any((r) => r['outboundTag'] == 'direct-plain' && ((r['domain'] as List?)?.contains('domain:digikala.com') ?? false)),
+      isTrue,
+    );
   });
 
   test('Bypass asks for no tunnel, no scan and no WARP identity', () {

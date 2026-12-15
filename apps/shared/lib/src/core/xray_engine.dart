@@ -706,7 +706,7 @@ class XrayEngine {
     final ips = <String>[];
     final ipLike = RegExp(r'^[0-9a-fA-F:.]+(/[0-9]+)?$');
     for (final raw in entries) {
-      var e = raw.trim();
+      final e = raw.trim();
       if (e.isEmpty) continue;
       final lower = e.toLowerCase();
       if (lower == 'private' || lower == 'geoip:private') {
