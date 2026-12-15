@@ -1,9 +1,11 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../core/controller.dart';
+import '../../core/flag_codes.dart';
 import '../theme.dart';
 import 'motion.dart';
 
@@ -220,6 +222,7 @@ class ConnectOrb extends StatefulWidget {
     required this.state,
     required this.progress,
     this.connectedAt,
+    this.countryCode,
     this.size = 220,
     this.onTap,
   });
@@ -227,6 +230,7 @@ class ConnectOrb extends StatefulWidget {
   final CoreState state;
   final double progress;
   final DateTime? connectedAt;
+  final String? countryCode;
   final double size;
   final VoidCallback? onTap;
 
@@ -383,11 +387,55 @@ class _ConnectOrbState extends State<ConnectOrb>
                 child: SizedBox(
                   width: btnSize + pad * 2,
                   height: btnSize + pad * 2,
-                  child: CustomPaint(
-                    painter: _SquircleCoreButtonPainter(
-                      btnSize: btnSize,
-                      frame: _frame,
-                    ),
+                  child: Builder(
+                    builder: (context) {
+                      final cc = widget.countryCode?.trim();
+                      final bool showFlag =
+                          cc != null && cc.isNotEmpty && hasFlagAsset(cc) && _frame.onT > 0.01;
+                      final double discDiameter = btnSize * _frame.scale * 0.82;
+                      return Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Positioned.fill(
+                            child: CustomPaint(
+                              painter: _CircularGlassBasePainter(
+                                btnSize: btnSize,
+                                frame: _frame,
+                              ),
+                            ),
+                          ),
+                          if (showFlag)
+                            SizedBox(
+                              width: discDiameter,
+                              height: discDiameter,
+                              child: ClipOval(
+                                child: Opacity(
+                                  opacity: (_frame.onT * 0.86).clamp(0.0, 0.86),
+                                  child: ImageFiltered(
+                                    imageFilter: ui.ImageFilter.blur(sigmaX: 2.8, sigmaY: 2.8),
+                                    child: Image.asset(
+                                      flagAsset(cc),
+                                      package: 'oryvex_shared',
+                                      fit: BoxFit.cover,
+                                      filterQuality: FilterQuality.medium,
+                                      errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Positioned.fill(
+                            child: CustomPaint(
+                              painter: _CircularGlassOverlayPainter(
+                                btnSize: btnSize,
+                                frame: _frame,
+                                hasFlag: showFlag,
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),
@@ -449,7 +497,7 @@ class _ConnectOrbState extends State<ConnectOrb>
     }
 
     final (String label, Color color) = switch (widget.state) {
-      CoreState.connected => ('Connected', _kOnBlue),
+      CoreState.connected => ('Connected', const Color(0xFF10E89E)),
       CoreState.stopping => ('Disconnecting…', Ox.secondary),
       _ => ('Disconnected', const Color(0xFFA1A1AA)),
     };
@@ -551,8 +599,11 @@ class _RollingDigit extends StatelessWidget {
   }
 }
 
-class _SquircleCoreButtonPainter extends CustomPainter {
-  const _SquircleCoreButtonPainter({
+const Color _kEmeraldGlow = Color(0xFF10E89E);
+const Color _kCyanGlow = Color(0xFF00D4FF);
+
+class _CircularGlassBasePainter extends CustomPainter {
+  const _CircularGlassBasePainter({
     required this.btnSize,
     required this.frame,
   });
@@ -564,124 +615,149 @@ class _SquircleCoreButtonPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final Offset c = Offset(size.width / 2.0, size.height / 2.0);
     final double s = btnSize * frame.scale;
-    final double rOuter = s * 0.265;
-    final Rect outerRect = Rect.fromCenter(center: c, width: s, height: s);
-    final RRect outerRR = RRect.fromRectAndRadius(outerRect, Radius.circular(rOuter));
+    final double rTrack = s * 0.50;
+    final double rDisc = s * 0.41;
+    final Rect discRect = Rect.fromCircle(center: c, radius: rDisc);
 
-    // 1) Subtle breathing ambient aura behind the squircle when connecting/connected
+    // 1) Soft breathing ambient aura behind the circular orb
     if (frame.glow > 0.01) {
-      final double auraAlpha = (frame.glow * 0.18).clamp(0.0, 0.24);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          outerRect.inflate(s * 0.03),
-          Radius.circular(rOuter + s * 0.03),
-        ),
+      final Color auraColor = Color.lerp(Ox.accent, _kEmeraldGlow, frame.onT * 0.65)!;
+      final double auraAlpha = (frame.glow * 0.24).clamp(0.0, 0.30);
+      canvas.drawCircle(
+        c,
+        rTrack * 1.04,
         Paint()
-          ..color = Ox.accent.withValues(alpha: auraAlpha)
+          ..color = auraColor.withValues(alpha: auraAlpha)
           ..style = PaintingStyle.fill
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * 0.14),
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * 0.16),
       );
     }
 
-    // 2) Crisp one-shot expanding squircle ripple on connect lock-in
+    // 2) Crisp one-shot expanding circular ripple on connect lock-in
     if (frame.ripple < 1.0) {
       final double t = _easeOutQuad4(frame.ripple);
-      final double expand = s * 0.22 * t;
-      final RRect rippleRR = RRect.fromRectAndRadius(
-        outerRect.inflate(expand),
-        Radius.circular(rOuter + expand * 0.85),
-      );
-      canvas.drawRRect(
-        rippleRR,
+      final double expand = s * 0.24 * t;
+      canvas.drawCircle(
+        c,
+        rTrack + expand,
         Paint()
-          ..color = Ox.accentHi.withValues(alpha: (0.68 * (1.0 - t)).clamp(0.0, 1.0))
+          ..color = _kEmeraldGlow.withValues(alpha: (0.65 * (1.0 - t)).clamp(0.0, 1.0))
           ..style = PaintingStyle.stroke
-          ..strokeWidth = s * 0.022 * (1.0 - t) + 0.9,
+          ..strokeWidth = s * 0.02 * (1.0 - t) + 0.9,
       );
     }
 
-    // 3) Machined anodized obsidian outer chassis
-    canvas.drawRRect(
-      outerRR,
+    // 3) Outer orbital glass bezel ring (subtle dark ring track + crisp outer hairline border)
+    canvas.drawCircle(
+      c,
+      rTrack,
       Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[
-            Color(0xFF282830),
-            Color(0xFF141419),
-            Color(0xFF1E1E25),
-          ],
-          stops: <double>[0.0, 0.55, 1.0],
-        ).createShader(outerRect)
+        ..color = const Color(0xFF0A1120).withValues(alpha: 0.72)
         ..style = PaintingStyle.fill,
     );
-
-    // Outer precision chamfer hairline
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(outerRect.deflate(0.75), Radius.circular(rOuter - 0.75)),
+    canvas.drawCircle(
+      c,
+      rTrack,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: <Color>[
-            Color.lerp(const Color(0xFF42424E), Ox.accentHi.withValues(alpha: 0.55), frame.onT)!,
-            const Color(0xFF22222A),
-            const Color(0xFF32323D),
+            const Color(0xFF475569).withValues(alpha: 0.65),
+            const Color(0xFF1E293B).withValues(alpha: 0.52),
+            const Color(0xFF334155).withValues(alpha: 0.60),
           ],
-        ).createShader(outerRect)
+        ).createShader(Rect.fromCircle(center: c, radius: rTrack))
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.3,
+        ..strokeWidth = 1.4,
     );
 
-    // 4) Recessed obsidian inner face
-    final double inset = s * 0.048;
-    final Rect faceRect = outerRect.deflate(inset);
-    final double rFace = math.max(8.0, rOuter - inset * 0.92);
-    final RRect faceRR = RRect.fromRectAndRadius(faceRect, Radius.circular(rFace));
-
-    canvas.drawRRect(
-      faceRR,
+    // 4) Recessed circular obsidian liquid-glass inner disc base
+    canvas.drawCircle(
+      c,
+      rDisc,
       Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+        ..shader = const RadialGradient(
+          center: Alignment(-0.25, -0.30),
+          radius: 1.05,
           colors: <Color>[
-            Color(0xFF16161C),
-            Color(0xFF0E0E13),
-            Color(0xFF121218),
+            Color(0xFF1C263B),
+            Color(0xFF101726),
+            Color(0xFF0A0F1A),
           ],
-          stops: <double>[0.0, 0.6, 1.0],
-        ).createShader(faceRect)
+          stops: <double>[0.0, 0.58, 1.0],
+        ).createShader(discRect)
         ..style = PaintingStyle.fill,
     );
+  }
 
-    // 4b) Clipped diagonal glass sheen + subtle deep-blue core tint when connected
+  @override
+  bool shouldRepaint(covariant _CircularGlassBasePainter old) =>
+      old.btnSize != btnSize || old.frame != frame;
+}
+
+class _CircularGlassOverlayPainter extends CustomPainter {
+  const _CircularGlassOverlayPainter({
+    required this.btnSize,
+    required this.frame,
+    required this.hasFlag,
+  });
+
+  final double btnSize;
+  final _ButtonFrame frame;
+  final bool hasFlag;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset c = Offset(size.width / 2.0, size.height / 2.0);
+    final double s = btnSize * frame.scale;
+    final double rTrack = s * 0.50;
+    final double rDisc = s * 0.41;
+    final Rect trackRect = Rect.fromCircle(center: c, radius: rTrack);
+    final Rect discRect = Rect.fromCircle(center: c, radius: rDisc);
+
+    // 1) Inside the circular glass disc: vignette, glow tint, and diagonal liquid-glass sheen
     canvas.save();
-    canvas.clipRRect(faceRR);
+    canvas.clipPath(Path()..addOval(discRect));
 
-    if (frame.onT > 0.01) {
+    if (hasFlag && frame.onT > 0.01) {
       canvas.drawCircle(
         c,
-        s * 0.44,
+        rDisc,
         Paint()
           ..shader = RadialGradient(
             colors: <Color>[
-              Ox.accent.withValues(alpha: 0.24 * frame.onT),
-              Ox.accentDeep.withValues(alpha: 0.10 * frame.onT),
+              const Color(0xFF060B17).withValues(alpha: 0.28 * frame.onT),
+              const Color(0xFF060B17).withValues(alpha: 0.14 * frame.onT),
+              const Color(0xFF040812).withValues(alpha: 0.58 * frame.onT),
+            ],
+            stops: const <double>[0.0, 0.52, 1.0],
+          ).createShader(discRect),
+      );
+    } else if (frame.connectingT > 0.01 || frame.onT > 0.01) {
+      final double activeT = math.max(frame.connectingT * 0.85, frame.onT);
+      final Color coreColor = Color.lerp(Ox.accent, _kEmeraldGlow, frame.onT * 0.5)!;
+      canvas.drawCircle(
+        c,
+        rDisc * 0.95,
+        Paint()
+          ..shader = RadialGradient(
+            colors: <Color>[
+              coreColor.withValues(alpha: 0.26 * activeT),
+              Ox.accentDeep.withValues(alpha: 0.10 * activeT),
               Colors.transparent,
             ],
             stops: const <double>[0.0, 0.55, 1.0],
-          ).createShader(faceRect),
+          ).createShader(discRect),
       );
     }
 
-    // Subtle Apple-style diagonal glass reflection across top-left half
+    // Crisp Apple-style diagonal glass reflection across top-left half
     final Path sheenPath = Path()
-      ..moveTo(faceRect.left, faceRect.top)
-      ..lineTo(faceRect.left + faceRect.width * 0.64, faceRect.top)
-      ..lineTo(faceRect.left + faceRect.width * 0.24, faceRect.bottom)
-      ..lineTo(faceRect.left, faceRect.bottom)
+      ..moveTo(discRect.left, discRect.top)
+      ..lineTo(discRect.left + discRect.width * 0.68, discRect.top)
+      ..lineTo(discRect.left + discRect.width * 0.22, discRect.bottom)
+      ..lineTo(discRect.left, discRect.bottom)
       ..close();
     canvas.drawPath(
       sheenPath,
@@ -690,31 +766,39 @@ class _SquircleCoreButtonPainter extends CustomPainter {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: <Color>[
-            Colors.white.withValues(alpha: 0.085),
-            Colors.white.withValues(alpha: 0.025),
+            Colors.white.withValues(alpha: hasFlag ? 0.16 : 0.11),
+            Colors.white.withValues(alpha: hasFlag ? 0.05 : 0.03),
             Colors.transparent,
           ],
-          stops: const <double>[0.0, 0.55, 1.0],
-        ).createShader(faceRect),
+          stops: const <double>[0.0, 0.52, 1.0],
+        ).createShader(discRect),
     );
     canvas.restore();
 
-    // 5) Inner orbital light rim channel (unlit metallic -> sweeping comet -> full electric blue)
-    final double rimInset = s * 0.072;
-    final Rect rimRect = outerRect.deflate(rimInset);
-    final double rRim = math.max(6.0, rOuter - rimInset * 0.92);
-    final RRect rimRR = RRect.fromRectAndRadius(rimRect, Radius.circular(rRim));
-
-    // Base recessed metallic groove
-    canvas.drawRRect(
-      rimRR,
+    // 2) Refined inner liquid-glass disc border
+    canvas.drawCircle(
+      c,
+      rDisc,
       Paint()
-        ..color = const Color(0xFF2C2C36)
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            Colors.white.withValues(alpha: 0.30 + 0.14 * frame.onT),
+            Color.lerp(
+              const Color(0xFF475569).withValues(alpha: 0.38),
+              _kCyanGlow.withValues(alpha: 0.34),
+              math.max(frame.onT, frame.connectingT),
+            )!,
+            Colors.white.withValues(alpha: 0.12 + 0.08 * frame.onT),
+          ],
+          stops: const <double>[0.0, 0.5, 1.0],
+        ).createShader(discRect)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0,
+        ..strokeWidth = 1.5,
     );
 
-    // 5a) Connecting comet sweep along the squircle inner rim
+    // 3a) Connecting: smooth glowing cyan-to-electric-blue sweeping orbital arc
     if (frame.connectingT > 0.01) {
       final double a = frame.connectingT;
       final Shader sweepShader = SweepGradient(
@@ -724,94 +808,119 @@ class _SquircleCoreButtonPainter extends CustomPainter {
         colors: <Color>[
           Colors.transparent,
           Colors.transparent,
-          Ox.accentDeep.withValues(alpha: 0.45 * a),
+          Ox.accentDeep.withValues(alpha: 0.40 * a),
           Ox.accent.withValues(alpha: 0.92 * a),
-          Ox.accentHi.withValues(alpha: 1.0 * a),
-          Colors.white.withValues(alpha: 0.92 * a),
+          _kCyanGlow.withValues(alpha: 1.0 * a),
+          Colors.white.withValues(alpha: 0.95 * a),
           Colors.transparent,
         ],
-        stops: const <double>[0.0, 0.34, 0.52, 0.72, 0.88, 0.96, 1.0],
+        stops: const <double>[0.0, 0.26, 0.46, 0.70, 0.88, 0.96, 1.0],
         transform: GradientRotation(frame.sweepRot),
-      ).createShader(rimRect);
+      ).createShader(trackRect);
 
-      // Soft bloom pass
-      canvas.drawRRect(
-        rimRR,
+      canvas.drawCircle(
+        c,
+        rTrack,
         Paint()
           ..shader = sweepShader
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 6.5
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.0),
+          ..strokeWidth = 7.0
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6.0),
       );
-      // Crisp bright core rim pass
-      canvas.drawRRect(
-        rimRR,
+      canvas.drawCircle(
+        c,
+        rTrack,
         Paint()
           ..shader = sweepShader
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.2,
+          ..strokeWidth = 2.8,
       );
     }
 
-    // 5b) Connected full continuous illuminated royal-blue inner rim
+    // 3b) Connected: continuous luminous emerald-to-electric-blue glowing border ring
     if (frame.onT > 0.01) {
       final double a = frame.onT;
-      final double pulse = 0.84 + 0.16 * frame.glow;
-      // Soft outer glow on the rim
-      canvas.drawRRect(
-        rimRR,
+      final double pulse = 0.86 + 0.14 * frame.glow;
+      final Shader connectedRingShader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: <Color>[
+          _kEmeraldGlow.withValues(alpha: 0.98 * a),
+          _kCyanGlow.withValues(alpha: 0.96 * a),
+          Ox.accent.withValues(alpha: 0.98 * a),
+        ],
+        stops: const <double>[0.0, 0.5, 1.0],
+      ).createShader(trackRect);
+
+      canvas.drawCircle(
+        c,
+        rTrack,
         Paint()
-          ..color = Ox.accent.withValues(alpha: 0.62 * a * pulse)
+          ..shader = connectedRingShader
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 6.2
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.5),
+          ..strokeWidth = 7.2
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6.5),
       );
-      // Mid royal-blue luminous stroke
-      canvas.drawRRect(
-        rimRR,
+      canvas.drawCircle(
+        c,
+        rTrack,
         Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: <Color>[
-              Ox.accentHi.withValues(alpha: 0.98 * a),
-              Ox.accent.withValues(alpha: 0.96 * a),
-              Ox.accentHi.withValues(alpha: 0.95 * a),
-            ],
-          ).createShader(rimRect)
+          ..shader = connectedRingShader
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.4,
+          ..strokeWidth = 2.6,
       );
-      // Razor-thin specular highlight along the inner blue filament
-      canvas.drawRRect(
-        rimRR,
+      canvas.drawCircle(
+        c,
+        rTrack,
         Paint()
-          ..color = Colors.white.withValues(alpha: 0.42 * a * pulse)
+          ..color = Colors.white.withValues(alpha: 0.36 * a * pulse)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 0.85,
       );
     }
 
-    // 6) Centered Oryvex Emblem (open ring + floating dot -> sealed ring + locked center dot)
+    // 4) Centered Oryvex Emblem (open ring + floating dot -> sealed ring + locked center dot)
     Offset polar(double ang, double dist) =>
         c + Offset(math.cos(ang) * dist, math.sin(ang) * dist);
 
     final Color ink = const Color(0xFFF8FAFC).withValues(alpha: frame.ringAlpha.clamp(0.0, 1.0));
-    final double r = s * 0.195 * frame.ringScale;
-    final double sw = s * 0.056;
+    final double r = s * 0.178 * frame.ringScale;
+    final double sw = s * 0.052;
     const double gapCenter = -math.pi / 4.0;
     final double half = frame.gap * (38.0 * math.pi / 180.0);
 
-    // Subtle luminous blue halo behind emblem when connected
-    if (frame.onT > 0.05) {
+    final Paint shadowPaint = Paint()
+      ..color = Colors.black.withValues(alpha: hasFlag ? 0.52 : 0.32)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = sw * 1.15
+      ..strokeCap = StrokeCap.round
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.5);
+
+    if (frame.gap < 0.01) {
+      canvas.drawCircle(c + const Offset(0, 1.5), r, shadowPaint);
+    } else {
+      final double startAngle = gapCenter + half + frame.rot;
+      final double sweepAngle = (math.pi * 2.0) - (2.0 * half);
+      canvas.drawArc(
+        Rect.fromCircle(center: c + const Offset(0, 1.5), radius: r),
+        startAngle,
+        sweepAngle,
+        false,
+        shadowPaint,
+      );
+    }
+
+    final double emblemGlow = math.max(frame.connectingT * 0.7, frame.onT * 0.55);
+    if (emblemGlow > 0.05) {
       canvas.drawCircle(
         c,
         r,
         Paint()
-          ..color = Ox.accentHi.withValues(alpha: 0.34 * frame.onT)
+          ..color = Color.lerp(_kCyanGlow, Colors.white, frame.onT * 0.5)!
+              .withValues(alpha: 0.30 * emblemGlow)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = sw * 1.9
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6.0),
+          ..strokeWidth = sw * 1.75
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.5),
       );
     }
 
@@ -835,10 +944,18 @@ class _SquircleCoreButtonPainter extends CustomPainter {
       );
     }
 
-    final double dotR = s * (0.042 + 0.010 * (1.0 - frame.dotDist));
+    final double dotR = s * (0.040 + 0.010 * (1.0 - frame.dotDist));
     final double dotOffset = frame.dotDist * r * 1.32 / frame.ringScale;
+    final Offset dotPos = polar(gapCenter + frame.rot, dotOffset);
     canvas.drawCircle(
-      polar(gapCenter + frame.rot, dotOffset),
+      dotPos + const Offset(0, 1.5),
+      dotR * 1.12,
+      Paint()
+        ..color = Colors.black.withValues(alpha: hasFlag ? 0.52 : 0.28)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5),
+    );
+    canvas.drawCircle(
+      dotPos,
       dotR,
       Paint()
         ..color = ink
@@ -847,6 +964,6 @@ class _SquircleCoreButtonPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SquircleCoreButtonPainter old) =>
-      old.btnSize != btnSize || old.frame != frame;
+  bool shouldRepaint(covariant _CircularGlassOverlayPainter old) =>
+      old.btnSize != btnSize || old.frame != frame || old.hasFlag != hasFlag;
 }

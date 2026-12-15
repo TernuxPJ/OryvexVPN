@@ -159,7 +159,7 @@ class HomePage extends StatelessWidget {
                   );
 
             return SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(side, pad.top + 16, side, pad.bottom + 28),
+              padding: EdgeInsets.fromLTRB(box.maxWidth < 380 ? 12.0 : side, pad.top + 16, box.maxWidth < 380 ? 12.0 : side, pad.bottom + 34),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: maxContent),
@@ -475,6 +475,7 @@ class _Hero extends StatelessWidget {
           state: c.state,
           progress: c.plan.progress,
           connectedAt: c.connectedAt,
+          countryCode: countryCode,
           size: orbSize,
           onTap: c.canToggle ? () => unawaited(handleConnectTap(context, c)) : null,
         ),
@@ -632,9 +633,21 @@ class _ConnectedCountryBadge extends StatelessWidget {
           ? const EdgeInsets.fromLTRB(7, 4, 8, 4)
           : const EdgeInsets.fromLTRB(10, 6, 12, 6),
       decoration: BoxDecoration(
-        color: Ox.blueWash,
+        color: Ox.darkMode ? const Color(0xCC111C33) : Ox.blueWash,
         borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: Ox.blue.withValues(alpha: 0.32)),
+        border: Border.all(
+          color: Ox.darkMode ? Ox.blue.withValues(alpha: 0.42) : Ox.blue.withValues(alpha: 0.32),
+          width: 1.1,
+        ),
+        boxShadow: Ox.darkMode
+            ? [
+                BoxShadow(
+                  color: Ox.blue.withValues(alpha: 0.12),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -735,7 +748,19 @@ class _CtaState extends State<_Cta> {
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: borderColor, width: 1.2),
+              border: Border.all(color: borderColor, width: 1.25),
+              boxShadow: [
+                BoxShadow(
+                  color: (stopped
+                          ? Ox.accent
+                          : connected
+                              ? Ox.danger
+                              : Ox.accent)
+                      .withValues(alpha: _hovered ? 0.28 : 0.16),
+                  blurRadius: _hovered ? 20 : 14,
+                  offset: const Offset(0, 5),
+                ),
+              ],
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1086,9 +1111,27 @@ class _RouteAndMode extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Connections', style: Ox.headline(22, weight: FontWeight.w600)),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Connections', style: Ox.headline(22, weight: FontWeight.w600)),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Ox.blueWash,
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(color: Ox.blue.withValues(alpha: 0.38)),
+                ),
+                child: Text(
+                  '${Choices.protocols.length} Routes',
+                  style: Ox.body(11.5, weight: FontWeight.w600, color: Ox.link),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 14),
-          ChoicePills(
+          _ProtocolCardsGrid(
             options: Choices.protocols,
             icons: protocolIcons,
             value: s.protocol,
@@ -1688,6 +1731,218 @@ class _QuickTogglePill extends StatelessWidget {
 
 
 /// Compact top-of-page connection switcher bar so users can switch protocols immediately without scrolling.
+const Map<String, String> _kProtocolSubtitles = <String, String>{
+  'auto': 'Smart Failover',
+  'wg': 'Fast Direct',
+  'masque': 'HTTP/3 Stealth',
+  'mim': 'Double Hop',
+  'gool': 'WARP-in-WARP',
+  'bypass': 'DPI Evasion',
+  'veylo': 'Stealth Relay',
+  'fox': 'Psiphon Tunnel',
+  'towix': 'Tor Network',
+  'xray': 'VLESS / Reality',
+  'astral': 'Multi-Carrier',
+  'snispoof': 'Fake SNI Tunnel',
+};
+
+class _ProtocolCardsGrid extends StatelessWidget {
+  const _ProtocolCardsGrid({
+    required this.options,
+    required this.icons,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final Map<String, String> options;
+  final Map<String, String> icons;
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = options.entries.toList(growable: false);
+    final dark = Ox.darkMode;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = box.maxWidth.isFinite ? box.maxWidth : 340.0;
+        final cols = w < 300 ? 1 : (w >= 660 ? 3 : 2);
+        const gap = 10.0;
+        final tileW = ((w - (cols - 1) * gap) / cols).floorToDouble();
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final entry in entries)
+              SizedBox(
+                width: tileW,
+                child: _ProtocolGlassCard(
+                  label: entry.value,
+                  subtitle: _kProtocolSubtitles[entry.key] ?? 'Secure Route',
+                  iconAsset: icons[entry.key],
+                  selected: entry.key == value,
+                  dark: dark,
+                  onTap: () => onChanged(entry.key),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ProtocolGlassCard extends StatelessWidget {
+  const _ProtocolGlassCard({
+    required this.label,
+    required this.subtitle,
+    required this.iconAsset,
+    required this.selected,
+    required this.dark,
+    required this.onTap,
+  });
+
+  final String label;
+  final String subtitle;
+  final String? iconAsset;
+  final bool selected;
+  final bool dark;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final borderColor = selected
+        ? Ox.blue.withValues(alpha: 0.92)
+        : (dark ? const Color(0xFF22314F) : Ox.hairlineSoft);
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$label, $subtitle',
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: Pressable(
+          onTap: onTap,
+          scale: 0.97,
+          semanticLabel: label,
+          borderRadius: BorderRadius.circular(16),
+          child: AnimatedContainer(
+            duration: context.reduceMotion ? Duration.zero : Ox.fast,
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.fromLTRB(10, 10, 11, 10),
+            decoration: BoxDecoration(
+              color: dark ? null : (selected ? Ox.blueWash : Ox.field),
+              gradient: dark
+                  ? LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: selected
+                          ? [
+                              Ox.blue.withValues(alpha: 0.24),
+                              const Color(0xFF0E1B36),
+                            ]
+                          : const [
+                              Color(0xFF131D32),
+                              Color(0xFF0D1424),
+                            ],
+                    )
+                  : null,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: borderColor, width: selected ? 1.35 : 1.0),
+              boxShadow: selected
+                  ? [
+                      BoxShadow(
+                        color: Ox.blue.withValues(alpha: dark ? 0.24 : 0.14),
+                        blurRadius: 14,
+                        offset: const Offset(0, 4),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? Ox.blue.withValues(alpha: 0.26)
+                        : (dark ? const Color(0xFF1A2742) : Ox.tile),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: selected
+                          ? Ox.blue.withValues(alpha: 0.65)
+                          : (dark ? const Color(0xFF2C3E63) : Ox.hairlineSoft),
+                    ),
+                  ),
+                  child: iconAsset != null
+                      ? SvgPicture.asset(iconAsset!, package: 'oryvex_shared', width: 20, height: 20)
+                      : Icon(Icons.shield_rounded, size: 18, color: selected ? Colors.white : Ox.link),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Ox.body(
+                                13.5,
+                                weight: selected ? FontWeight.w700 : FontWeight.w600,
+                                color: selected && dark ? Colors.white : Ox.text,
+                              ),
+                            ),
+                          ),
+                          if (selected)
+                            Container(
+                              width: 7,
+                              height: 7,
+                              margin: const EdgeInsets.only(left: 4),
+                              decoration: BoxDecoration(
+                                color: Ox.blue,
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Ox.blue.withValues(alpha: 0.75),
+                                    blurRadius: 6,
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 1.5),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Ox.body(
+                          11,
+                          weight: FontWeight.w500,
+                          color: selected
+                              ? (dark ? const Color(0xFF93C5FD) : Ox.blue)
+                              : Ox.secondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _TopConnectionsBar extends StatelessWidget {
   const _TopConnectionsBar({required this.controller});
 
@@ -1696,34 +1951,77 @@ class _TopConnectionsBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = controller.settings;
+    final dark = Ox.darkMode;
+    final activeName = Choices.protocols[s.protocol] ?? s.protocol;
+    final activeSub = _kProtocolSubtitles[s.protocol] ?? 'Active Route';
     return OxTile(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.hub_rounded, size: 16, color: Ox.blue),
-              const SizedBox(width: 7),
-              Text('Quick Connections', style: Ox.body(13.5, weight: FontWeight.w700)),
-              const Spacer(),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                width: 26,
+                height: 26,
                 decoration: BoxDecoration(
                   color: Ox.blueWash,
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: Ox.blue.withValues(alpha: 0.35)),
                 ),
-                child: Text(
-                  Choices.protocols[s.protocol] ?? s.protocol,
-                  style: Ox.body(11.5, weight: FontWeight.w600, color: Ox.link),
+                child: Icon(Icons.hub_rounded, size: 15, color: Ox.link),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Quick Connections', style: Ox.body(13.5, weight: FontWeight.w700)),
+                    Text(
+                      activeSub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Ox.body(11, color: Ox.secondary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Ox.blueWash,
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(color: Ox.blue.withValues(alpha: 0.45)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: controller.state == CoreState.connected
+                            ? const Color(0xFF10E89E)
+                            : Ox.blue,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      activeName,
+                      style: Ox.body(11.5, weight: FontWeight.w700, color: Ox.link),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 11),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
             child: Row(
               children: [
                 for (final entry in Choices.protocols.entries) ...[
@@ -1732,26 +2030,64 @@ class _TopConnectionsBar extends StatelessWidget {
                     child: Pressable(
                       onTap: () => controller.updateSettings((x) => x.protocol = entry.key),
                       semanticLabel: entry.value,
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: BorderRadius.circular(13),
                       child: AnimatedContainer(
                         duration: context.reduceMotion ? Duration.zero : Ox.fast,
                         curve: Ox.easeOut,
-                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                        padding: const EdgeInsets.fromLTRB(8, 7, 12, 7),
                         decoration: BoxDecoration(
-                          color: s.protocol == entry.key ? Ox.blue : Ox.field,
-                          borderRadius: BorderRadius.circular(11),
+                          color: s.protocol == entry.key
+                              ? (dark ? null : Ox.blue)
+                              : (dark ? const Color(0xFF121C30) : Ox.field),
+                          gradient: s.protocol == entry.key && dark
+                              ? LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    Ox.blue,
+                                    Ox.accentDeep,
+                                  ],
+                                )
+                              : null,
+                          borderRadius: BorderRadius.circular(13),
                           border: Border.all(
                             color: s.protocol == entry.key
-                                ? Ox.blue
-                                : (Ox.darkMode ? const Color(0xFF243558) : Ox.hairlineSoft),
+                                ? Ox.accentHi.withValues(alpha: 0.75)
+                                : (dark ? const Color(0xFF243558) : Ox.hairlineSoft),
+                            width: s.protocol == entry.key ? 1.2 : 1.0,
                           ),
+                          boxShadow: s.protocol == entry.key
+                              ? [
+                                  BoxShadow(
+                                    color: Ox.blue.withValues(alpha: 0.28),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ]
+                              : null,
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (protocolIcons[entry.key] != null) ...[
-                              SvgPicture.asset(protocolIcons[entry.key]!, package: 'oryvex_shared', width: 16, height: 16),
-                              const SizedBox(width: 6),
+                              Container(
+                                width: 22,
+                                height: 22,
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: s.protocol == entry.key
+                                      ? Colors.white.withValues(alpha: 0.18)
+                                      : (dark ? const Color(0xFF1A2844) : Ox.tile),
+                                  borderRadius: BorderRadius.circular(7),
+                                ),
+                                child: SvgPicture.asset(
+                                  protocolIcons[entry.key]!,
+                                  package: 'oryvex_shared',
+                                  width: 15,
+                                  height: 15,
+                                ),
+                              ),
+                              const SizedBox(width: 7),
                             ],
                             Text(
                               entry.value,

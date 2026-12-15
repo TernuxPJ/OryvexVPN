@@ -58,8 +58,8 @@ class _OxTileState extends State<OxTile> {
     final isDefault = tileColor == Ox.tile;
     final dark = Ox.darkMode;
     final borderColor = dark
-        ? (_hovered ? const Color(0xFF334C78) : Ox.hairline)
-        : (_hovered ? const Color(0xFFB7C2D9) : Ox.hairline);
+        ? (_hovered ? const Color(0xFF3F5F96) : const Color(0xFF233252))
+        : (_hovered ? const Color(0xFFB0BDD8) : Ox.hairline);
 
     return RepaintBoundary(
       child: MouseRegion(
@@ -76,12 +76,21 @@ class _OxTileState extends State<OxTile> {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: _hovered
-                        ? const [Color(0xFF10192D), Color(0xFF0B1120)]
-                        : const [Color(0xFF0D1424), Color(0xFF090E1A)],
+                        ? const [Color(0xFF131F36), Color(0xFF0B1222)]
+                        : const [Color(0xFF10192C), Color(0xFF090E1B)],
                   )
                 : null,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: borderColor, width: 1.0),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: borderColor, width: 1.1),
+            boxShadow: dark
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: _hovered ? 0.34 : 0.24),
+                      blurRadius: _hovered ? 22 : 16,
+                      offset: const Offset(0, 8),
+                    ),
+                  ]
+                : Ox.tileShadow,
           ),
           child: widget.child,
         ),
@@ -126,9 +135,13 @@ class OxSection extends StatelessWidget {
               children: [
                 if (icon != null) ...[
                   Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(color: Ox.blueWash, borderRadius: BorderRadius.circular(9)),
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: Ox.blueWash,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Ox.blue.withValues(alpha: 0.32)),
+                    ),
                     child: Icon(icon, size: 17, color: Ox.link),
                   ),
                   const SizedBox(width: 10),
@@ -141,12 +154,20 @@ class OxSection extends StatelessWidget {
           RepaintBoundary(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Ox.darkMode ? const Color(0xFF2A3352) : Ox.hairline, width: 1.0),
-                boxShadow: Ox.tileShadow,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: Ox.darkMode ? const Color(0xFF263657) : Ox.hairline, width: 1.1),
+                boxShadow: Ox.darkMode
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.26),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
+                        ),
+                      ]
+                    : Ox.tileShadow,
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(19),
+                borderRadius: BorderRadius.circular(21),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: Ox.darkMode ? null : Ox.tile,
@@ -154,7 +175,7 @@ class OxSection extends StatelessWidget {
                         ? const LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
-                            colors: [Color(0xF0171C30), Color(0xF0111524)],
+                            colors: [Color(0xF5121C31), Color(0xF50B1120)],
                           )
                         : null,
                   ),

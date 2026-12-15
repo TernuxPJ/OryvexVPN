@@ -147,7 +147,7 @@ class _LogsPageState extends State<LogsPage> {
     final hPad = compact ? 14.0 : 22.0;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(hPad, pad.top + 8, hPad, pad.bottom + 14),
+      padding: EdgeInsets.fromLTRB(hPad, pad.top + 8, hPad, pad.bottom + 24),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1240),

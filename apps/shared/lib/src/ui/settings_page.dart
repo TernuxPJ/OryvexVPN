@@ -1751,9 +1751,9 @@ class _SettingsPageState extends State<SettingsPage> {
               slivers: [
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
-                    wide ? 32 : 16,
+                    wide ? 32 : (box.maxWidth < 380 ? 12 : 16),
                     pad.top + 16,
-                    wide ? 32 : 16,
+                    wide ? 32 : (box.maxWidth < 380 ? 12 : 16),
                     12,
                   ),
                   sliver: SliverToBoxAdapter(
@@ -1777,10 +1777,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
-                    wide ? 32 : 16,
+                    wide ? 32 : (box.maxWidth < 380 ? 12 : 16),
                     4,
-                    wide ? 32 : 16,
-                    pad.bottom + 36,
+                    wide ? 32 : (box.maxWidth < 380 ? 12 : 16),
+                    pad.bottom + 42,
                   ),
                   sliver: SliverToBoxAdapter(
                     child: Center(

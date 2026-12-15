@@ -956,7 +956,7 @@ class _ShellState extends State<Shell> {
         final pageData = mq.copyWith(
           padding: mq.padding.copyWith(
             top: hasTopBar || banner != null ? 0 : mq.padding.top,
-            bottom: style == _NavStyle.bottom ? mq.padding.bottom + Ox.tabBarHeight + 20 : mq.padding.bottom,
+            bottom: style == _NavStyle.bottom ? mq.padding.bottom + Ox.tabBarHeight + 30 : mq.padding.bottom,
           ),
         );
         final Widget content = ColoredBox(
@@ -3030,9 +3030,23 @@ class _TabBar extends StatelessWidget {
               height: Ox.tabBarHeight,
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: Ox.darkMode ? const Color(0xF50C111D) : const Color(0xFAFFFFFF),
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: Ox.darkMode ? const Color(0xFF1E283B) : Ox.hairline, width: 1.1),
+                color: Ox.darkMode ? null : const Color(0xFAFFFFFF),
+                gradient: Ox.darkMode
+                    ? const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xF5111B30), Color(0xF5090F1D)],
+                      )
+                    : null,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: Ox.darkMode ? const Color(0xFF2A3C61) : Ox.hairline, width: 1.15),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: Ox.darkMode ? 0.45 : 0.12),
+                    blurRadius: 24,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
               ),
               child: LayoutBuilder(
                 builder: (context, box) {

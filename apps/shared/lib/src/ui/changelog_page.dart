@@ -62,9 +62,9 @@ class _ChangelogPageState extends State<ChangelogPage> {
     final pad = MediaQuery.paddingOf(context);
     return LayoutBuilder(
       builder: (context, box) {
-        final side = box.maxWidth < 600 ? 16.0 : 24.0;
+        final side = box.maxWidth < 380 ? 12.0 : (box.maxWidth < 600 ? 16.0 : 24.0);
         return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(side, pad.top + 20, side, pad.bottom + 28),
+          padding: EdgeInsets.fromLTRB(side, pad.top + 20, side, pad.bottom + 36),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: Ox.contentMax),
@@ -88,8 +88,8 @@ class _ChangelogPageState extends State<ChangelogPage> {
                           padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
                           decoration: BoxDecoration(
                             color: Ox.card,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: Ox.hairlineSoft),
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(color: Ox.darkMode ? const Color(0xFF233252) : Ox.hairline, width: 1.1),
                           ),
                           child: Center(
                             child: Column(
@@ -114,8 +114,8 @@ class _ChangelogPageState extends State<ChangelogPage> {
                           padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 24),
                           decoration: BoxDecoration(
                             color: Ox.card,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: Ox.hairlineSoft),
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(color: Ox.darkMode ? const Color(0xFF233252) : Ox.hairline, width: 1.1),
                           ),
                           child: Center(
                             child: Column(
@@ -145,8 +145,8 @@ class _ChangelogPageState extends State<ChangelogPage> {
                           padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 24),
                           decoration: BoxDecoration(
                             color: Ox.card,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: Ox.hairlineSoft),
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(color: Ox.darkMode ? const Color(0xFF233252) : Ox.hairline, width: 1.1),
                           ),
                           child: Center(
                             child: Text(
