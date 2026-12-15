@@ -89,22 +89,27 @@ class RepoFetch {
     final rawSuffix = bust > 0 ? '?_t=$bust' : '';
     final sources = <(String, String)>[
       if (isLiveControlFile) ...[
-        // Live notice & maintenance files: prefer primary oryvex.top and jsDelivr mirror
-        // before GitHub raw mirror fallback (which is often throttled or blocked).
+        // Live notice & maintenance files: primary oryvex.top, then jsDelivr CDNs before GitHub raw.
         if (forcePrimary || !PrimarySiteHealth.isDegraded) (_siteHost, primaryPath),
         ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/$clean'),
+        ('fastly.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/$clean'),
         ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/mirror/$clean'),
+        ('fastly.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/mirror/$clean'),
         ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/$clean$rawSuffix'),
         ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/mirror/$clean$rawSuffix'),
       ] else ...[
-        // 1. Official primary API ALWAYS first
-        if (forcePrimary || !PrimarySiteHealth.isDegraded) (_siteHost, primaryPath),
-        // 2. Mirror fallbacks (mirror/ directory first, matching TernuxPJ/OryvexVirtualVP layout)
+        // 1. jsDelivr CDN mirror FIRST (works reliably on restricted ISPs where GitHub raw is blocked)
         if (!clean.startsWith('mirror/'))
           ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/mirror/$clean'),
+        ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/$clean'),
+        if (!clean.startsWith('mirror/'))
+          ('fastly.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/mirror/$clean'),
+        ('fastly.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/$clean'),
+        // 2. Official primary API
+        if (forcePrimary || !PrimarySiteHealth.isDegraded) (_siteHost, primaryPath),
+        // 3. GitHub Raw last-resort fallback
         if (!clean.startsWith('mirror/'))
           ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/mirror/$clean$rawSuffix'),
-        ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/$clean'),
         ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/$clean$rawSuffix'),
       ],
     ];

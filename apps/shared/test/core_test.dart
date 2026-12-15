@@ -612,7 +612,7 @@ void main() {
 
   test('Veylo serverless route builds args, encrypted DNS, blocklists, and live monitor events', () {
     expect(Choices.protocols['veylo'], 'Veylo');
-    expect(Choices.protocols.containsKey('mitm'), isFalse);
+    expect(Choices.protocols['mitm'], 'MITM');
 
     final s = CoreSettings()
       ..protocol = 'veylo'
