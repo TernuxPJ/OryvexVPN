@@ -1,6 +1,6 @@
 {
   "schema": 4,
-  "updated_at": "2026-12-15T21:55:00Z",
+  "updated_at": "2026-12-16T07:00:00Z",
   "ttl_hours": 6,
   "wireguard": {
     "cidrs_v4": [
@@ -742,15 +742,15 @@
     ]
   },
   "scan_tuning": {
-    "cached_verify_timeout_ms": 2500,
+    "cached_verify_timeout_ms": 5000,
     "cached_verify_parallel": true,
     "concurrency_cap_low": 12,
     "concurrency_cap_medium": 28,
     "turbo_concurrency": 28,
-    "turbo_per_probe_ms": 3200,
-    "turbo_deadline_secs": 30,
+    "turbo_per_probe_ms": 5500,
+    "turbo_deadline_secs": 35,
     "balanced_concurrency": 28,
-    "balanced_per_probe_ms": 3200,
+    "balanced_per_probe_ms": 6500,
     "balanced_deadline_secs": 45,
     "balanced_target_successes": 3,
     "balanced_quiet_after_first_secs": 2,
@@ -844,14 +844,25 @@
     "udp_opener": "stun",
     "auto_test_sni": true,
     "sni_candidates": [
-      "chatgpt.com",
       "www.cloudflare.com",
+      "chatgpt.com",
+      "one.one.one.one",
       "cdnjs.cloudflare.com",
       "imagedelivery.net",
       "developers.cloudflare.com",
-      "speed.cloudflare.com",
-      "one.one.one.one",
       "discord.com"
     ]
+  },
+  "real_ping": {
+    "test_url": "https://www.gstatic.com/generate_204",
+    "fallback_urls": [
+      "https://www.google.com/generate_204",
+      "https://cp.cloudflare.com/generate_204",
+      "https://connectivitycheck.gstatic.com/generate_204"
+    ],
+    "attempts": 2,
+    "inter_pass_delay_ms": 100,
+    "timeout_ms": 12000,
+    "tls_handshake_timeout_ms": 6000
   }
 }

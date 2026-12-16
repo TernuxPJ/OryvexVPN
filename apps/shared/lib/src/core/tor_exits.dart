@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'country_names.dart';
@@ -362,6 +363,24 @@ class TorExitDirectory {
       } finally {
         client?.close(force: true);
       }
+    }
+    return loadBuiltin();
+  }
+
+  /// Loads the build-time bundled `assets/builtin/tor-exits-cities.json` offline snapshot.
+  static Future<TorExitDirectory?> loadBuiltin() async {
+    for (final path in const <String>[
+      'packages/oryvex_shared/assets/builtin/tor-exits-cities.json',
+      'assets/builtin/tor-exits-cities.json',
+    ]) {
+      try {
+        final raw = await rootBundle.loadString(path);
+        if (raw.trim().isEmpty) continue;
+        final parsed = decode(raw);
+        if (parsed != null && parsed.countries.isNotEmpty) {
+          return parsed;
+        }
+      } catch (_) {}
     }
     return null;
   }

@@ -92,9 +92,11 @@ jobs:
           set -euo pipefail
           mkdir -p apps/shared/assets/builtin
           cp -f mirror/network-config.json apps/shared/assets/builtin/network-config.json
+          mkdir -p site/gh-pages-src/public/mirror
+          cp -f mirror/network-config.json site/gh-pages-src/public/mirror/network-config.json
           git config user.name "oryvexofficial"
           git config user.email "oryvex_official@proton.me"
-          git add apps/shared/assets/builtin/network-config.json
+          git add apps/shared/assets/builtin/network-config.json site/gh-pages-src/public/mirror/network-config.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(mirror): sync built-in network-config.json snapshot [skip ci]"
             for attempt in 1 2 3 4; do

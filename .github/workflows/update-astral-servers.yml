@@ -149,7 +149,11 @@ jobs:
           set -euo pipefail
           git config user.name "oryvexofficial"
           git config user.email "oryvex_official@proton.me"
-          git add mirror/astral-servers.dat mirror/astral-countries.json
+          mkdir -p apps/shared/assets/builtin site/gh-pages-src/public/mirror
+          cp -f mirror/astral-countries.json apps/shared/assets/builtin/astral-countries.json
+          cp -f mirror/astral-countries.json site/gh-pages-src/public/mirror/astral-countries.json
+          cp -f mirror/astral-servers.dat site/gh-pages-src/public/mirror/astral-servers.dat
+          git add mirror/astral-servers.dat mirror/astral-countries.json apps/shared/assets/builtin/astral-countries.json site/gh-pages-src/public/mirror/astral-countries.json site/gh-pages-src/public/mirror/astral-servers.dat
           if ! git diff --cached --quiet; then
             git commit -m "chore(astral): update Astral Core server list & country directory [skip ci]"
             for i in 1 2 3; do

@@ -122,7 +122,7 @@ jobs:
               "108.162.198.1",
           ]
 
-          CDN_PORTS = {80, 8080, 8880, 2052, 2082, 2086, 2095, 443, 2053, 2083, 2087, 2096, 8443}
+          CDN_PORTS = {443, 2053, 2083, 2087, 2096, 8443}
           VALID_NETWORKS = {"ws", "httpupgrade", "xhttp", "splithttp", "grpc", "h2", "http", "tcp"}
           MAX_NODES = 5000
           MIN_HEALTHY_NODES = 300
@@ -202,6 +202,11 @@ jobs:
               host = params.get("host", [""])[0]
               path = params.get("path", ["/"])[0] or "/"
               sec = (params.get("security", ["none"])[0] or "none").lower()
+              enc = (params.get("encryption", ["none"])[0] or "none").lower()
+              if scheme == "vless" and sec not in ("tls", "reality") and enc in ("", "none"):
+                  return None
+              if scheme == "trojan" and sec not in ("tls", "reality", ""):
+                  return None
               key = f"{scheme}|{cred}|{addr}|{port}|{net}|{sec}|{host}|{path}"
               is_cdn = bool(host) and (port in CDN_PORTS)
               return (key, line, is_cdn)
@@ -389,6 +394,10 @@ jobs:
           builtin_dir.mkdir(parents=True, exist_ok=True)
           shutil.copyfile(nodes_path, builtin_dir / "shard-nodes.txt")
           shutil.copyfile(policy_path, builtin_dir / "shard-policy.json")
+          site_mirror_dir = Path("site/gh-pages-src/public/mirror")
+          site_mirror_dir.mkdir(parents=True, exist_ok=True)
+          shutil.copyfile(nodes_path, site_mirror_dir / "shard-nodes.txt")
+          shutil.copyfile(policy_path, site_mirror_dir / "shard-policy.json")
           if Path("mirror/network-config.json").exists():
               shutil.copyfile("mirror/network-config.json", builtin_dir / "network-config.json")
 
@@ -414,7 +423,9 @@ jobs:
           git add mirror/shard-nodes.txt mirror/shard-policy.json \
             apps/shared/assets/builtin/shard-nodes.txt \
             apps/shared/assets/builtin/shard-policy.json \
-            apps/shared/assets/builtin/network-config.json
+            apps/shared/assets/builtin/network-config.json \
+            site/gh-pages-src/public/mirror/shard-nodes.txt \
+            site/gh-pages-src/public/mirror/shard-policy.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(shard): update mirrored SHARD pool, 50 edges & built-in snapshot [skip ci]"
             for attempt in 1 2 3 4; do

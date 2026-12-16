@@ -36,6 +36,8 @@ jobs:
             --verify
           mkdir -p site/gh-pages-src/public/mirror
           cp mirror/tor-exits-cities.json site/gh-pages-src/public/mirror/tor-exits-cities.json
+          mkdir -p apps/shared/assets/builtin
+          cp mirror/tor-exits-cities.json apps/shared/assets/builtin/tor-exits-cities.json
 
       - name: Commit & push Towix exits to OryvexVPN main
         run: |
@@ -43,7 +45,8 @@ jobs:
           git config user.name "oryvexofficial"
           git config user.email "oryvex_official@proton.me"
           git add mirror/tor-exits-cities.json \
-            site/gh-pages-src/public/mirror/tor-exits-cities.json
+            site/gh-pages-src/public/mirror/tor-exits-cities.json \
+            apps/shared/assets/builtin/tor-exits-cities.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(towix): update Towix exit directory & city map [skip ci]"
             for i in 1 2 3; do

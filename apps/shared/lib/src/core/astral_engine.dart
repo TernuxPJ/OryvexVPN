@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'country_names.dart';
@@ -137,7 +138,33 @@ class AstralCatalog {
         }
       }
     } catch (_) {}
+    final builtin = await _loadBuiltinCountries();
+    if (builtin.isNotEmpty) return builtin;
     return fallbackCountries;
+  }
+
+  /// Loads build-time bundled `assets/builtin/astral-countries.json` when offline.
+  static Future<List<AstralCountry>> _loadBuiltinCountries() async {
+    for (final path in const <String>[
+      'packages/oryvex_shared/assets/builtin/astral-countries.json',
+      'assets/builtin/astral-countries.json',
+    ]) {
+      try {
+        final raw = await rootBundle.loadString(path);
+        if (raw.trim().isEmpty) continue;
+        final decoded = jsonDecode(raw);
+        final list = decoded is Map ? decoded['countries'] : decoded;
+        if (list is List) {
+          final parsed = list
+              .whereType<Map>()
+              .map((m) => AstralCountry.fromJson(Map<String, dynamic>.from(m)))
+              .where((c) => c.code.length == 2)
+              .toList();
+          if (parsed.isNotEmpty) return parsed;
+        }
+      } catch (_) {}
+    }
+    return const <AstralCountry>[];
   }
 
   /// Fetches the live Astral Core country directory from the OryvexVPN mirror (GitHub + jsDelivr).

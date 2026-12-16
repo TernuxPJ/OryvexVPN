@@ -107,7 +107,7 @@ jobs:
           data["updatedAt"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           payload = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
-          for out_path in ("mirror/mitm-config.json", "apps/shared/assets/builtin/mitm-config.json"):
+          for out_path in ("mirror/mitm-config.json", "apps/shared/assets/builtin/mitm-config.json", "site/gh-pages-src/public/mirror/mitm-config.json"):
               os.makedirs(os.path.dirname(out_path), exist_ok=True)
               with open(out_path, "w", encoding="utf-8") as f:
                   f.write(payload)
@@ -118,7 +118,7 @@ jobs:
         run: |
           git config user.name "oryvexofficial"
           git config user.email "oryvex_official@proton.me"
-          git add mirror/mitm-config.json apps/shared/assets/builtin/mitm-config.json
+          git add mirror/mitm-config.json apps/shared/assets/builtin/mitm-config.json site/gh-pages-src/public/mirror/mitm-config.json
           if git diff --cached --quiet; then
             echo "No MITM config changes to commit."
           else

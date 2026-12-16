@@ -130,6 +130,13 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
           detail: 'Testing primary & mirror failover…',
         ),
         _MirrorProbeItem(
+          id: 'mitm_config',
+          title: 'MITM Fronting & DoH Config',
+          target: 'mirror/mitm-config.json',
+          state: _ProbeState.pending,
+          detail: 'Testing primary & mirror failover…',
+        ),
+        _MirrorProbeItem(
           id: 'notices',
           title: 'Live Notices',
           target: 'notice/info.txt',
@@ -186,6 +193,13 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
         id: 'shard_policy',
         title: 'SHARD Cloudflare Edges',
         path: 'mirror/shard-policy.json',
+        socksPort: socks,
+        expectJson: true,
+      ),
+      _probeRepoFile(
+        id: 'mitm_config',
+        title: 'MITM Fronting & DoH Config',
+        path: 'mirror/mitm-config.json',
         socksPort: socks,
         expectJson: true,
       ),

@@ -1065,6 +1065,13 @@ class MitmCertService {
     );
   }
 
+  /// Ensures the local MITM Root CA keypair exists without overwriting an existing one.
+  static Future<String?> ensureCaReady({
+    required String dataDir,
+    String? xrayBin,
+  }) =>
+      generateCa(dataDir: dataDir, xrayBin: xrayBin, forceRegenerate: false);
+
   /// Generates a 10-year Root CA (`mycert.crt` + `mycert.key`) using Xray's built-in `tls cert -ca`.
   static Future<String?> generateCa({
     required String dataDir,
