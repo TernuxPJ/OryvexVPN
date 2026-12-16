@@ -777,59 +777,7 @@ jobs:
           python -c "import zipfile, pathlib; z=zipfile.ZipFile('wintun.zip'); [pathlib.Path('../stage/core/wintun.dll').write_bytes(z.read(n)) for n in z.namelist() if n.lower().endswith('amd64/wintun.dll')]"
           rm -f wintun.zip
           test -s ../stage/core/sing-box.exe && test -s ../stage/core/wintun.dll
-          echo "=== Real Full-Tunnel (sing-box + Wintun) CI Verification ==="
-          ../stage/core/sing-box.exe version
-          python - << 'PYEOF'
-import json, struct, subprocess, tempfile, pathlib
-dll = pathlib.Path('../stage/core/wintun.dll').read_bytes()
-pe_off = struct.unpack_from('<I', dll, 0x3C)[0]
-assert dll[pe_off:pe_off+4] == b'PE\x00\x00', 'Invalid PE header in wintun.dll'
-machine = struct.unpack_from('<H', dll, pe_off+4)[0]
-assert machine == 0x8664, f'Expected AMD64 wintun.dll (0x8664), got {hex(machine)}'
-cfg = {
-    "log": {"level": "warn", "timestamp": True},
-    "dns": {
-        "servers": [
-            {"tag": "dns-proxy", "type": "tcp", "server": "1.1.1.1", "detour": "proxy"},
-            {"tag": "dns-direct", "type": "local"},
-        ],
-        "final": "dns-proxy",
-        "strategy": "ipv4_only",
-    },
-    "inbounds": [{
-        "type": "tun",
-        "tag": "tun-in",
-        "interface_name": "OryvexTUN",
-        "address": ["172.19.0.1/30"],
-        "mtu": 9000,
-        "auto_route": True,
-        "strict_route": True,
-        "stack": "mixed",
-    }],
-    "outbounds": [
-        {"type": "socks", "tag": "proxy", "server": "127.0.0.1", "server_port": 1819, "version": "5", "udp_over_tcp": False},
-        {"type": "direct", "tag": "direct"},
-    ],
-    "route": {
-        "auto_detect_interface": True,
-        "default_domain_resolver": "dns-direct",
-        "final": "proxy",
-        "rules": [
-            {"action": "sniff"},
-            {"protocol": "dns", "action": "hijack-dns"},
-            {"ip_is_private": True, "action": "route", "outbound": "direct"},
-            {"process_name": ["OryvexVPN.exe", "oryvexcore.exe", "xray.exe", "sing-box.exe"], "action": "route", "outbound": "direct"},
-        ],
-    },
-}
-with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as tf:
-    json.dump(cfg, tf)
-    cfg_path = tf.name
-res = subprocess.run(['../stage/core/sing-box.exe', 'check', '-c', cfg_path], capture_output=True, text=True)
-pathlib.Path(cfg_path).unlink(missing_ok=True)
-assert res.returncode == 0, f'sing-box.exe check failed: {res.stdout} {res.stderr}'
-print('[+] Real Full Tunnel CI check PASSED (sing-box.exe check + AMD64 wintun.dll verified)')
-PYEOF
+          python ../tools/tests/verify_windows_tun.py ../stage/core
           cp -R pt LICENSES ../stage/core/
 
       - name: Setup Go 1.24.3 for Astral Core (Windows)
