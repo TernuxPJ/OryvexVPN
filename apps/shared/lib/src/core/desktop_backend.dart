@@ -17,6 +17,7 @@ import 'settings.dart';
 import 'tor_exits.dart';
 import 'win_dns_backup.dart';
 import 'win_proxy.dart';
+import 'win_tun.dart';
 
 @visibleForTesting
 typedef FoxProcessStarterForTesting = Future<Process> Function(
@@ -30,17 +31,28 @@ typedef FoxProcessStarterForTesting = Future<Process> Function(
 /// old run can never touch the state of the next one (the bug behind "connect, disconnect,
 /// connect again fails until the app is restarted").
 class _Session {
-  _Session(this.run, this.proc, {this.companionProc, this.systemProxyHostPort, this.proxyOverrides = const <String>[]});
+  _Session(
+    this.run,
+    this.proc, {
+    this.companionProc,
+    this.systemProxyHostPort,
+    this.proxyOverrides = const <String>[],
+    this.tunSocksPort,
+    this.tunSettings,
+  });
 
   final int run;
   final Process proc;
   final Process? companionProc;
   final String? systemProxyHostPort;
   final List<String> proxyOverrides;
+  final int? tunSocksPort;
+  final CoreSettings? tunSettings;
   final exited = Completer<int?>();
   final subs = <StreamSubscription<String>>[];
   int openStreams = 2;
   bool proxyApplied = false;
+  bool tunApplied = false;
   bool stopRequested = false;
   bool restoreWarningEmitted = false;
   Timer? pipeHangGuard;
@@ -110,6 +122,7 @@ class DesktopBackend implements CoreBackend {
   }
 
   final _events = StreamController<BackendEvent>.broadcast();
+  final WinTun _winTun = WinTun();
   final _recent = <String>[];
   _Session? _current;
   int _dnsRun = 0;
@@ -152,6 +165,9 @@ class DesktopBackend implements CoreBackend {
 
   @override
   bool get supportsSystemProxy => Platform.isWindows;
+
+  @override
+  bool get supportsWinTun => Platform.isWindows;
 
   @override
   String get platformLabel => switch (Platform.operatingSystem) {
@@ -202,8 +218,18 @@ class DesktopBackend implements CoreBackend {
     // Wait until the HTTP listener is actually bound before pointing Windows at it. Applying
     // WinINet's proxy as soon as the child process starts creates a short dead-proxy window and
     // can leave browsers broken if core startup fails.
+    final useWinTun = Platform.isWindows && (s.tunSettings?.winTunMode ?? false) && s.tunSocksPort != null;
+    if (useWinTun &&
+        !s.tunApplied &&
+        !s.stopRequested &&
+        line.contains('socks5 server listening on 127.0.0.1:${s.tunSocksPort}')) {
+      s.tunApplied = true;
+      unawaited(_startWindowsTunForSession(s));
+    }
+
     final hostPort = s.systemProxyHostPort;
     if (hostPort != null &&
+        !useWinTun &&
         !s.proxyApplied &&
         !s.stopRequested &&
         line.contains('http proxy listening on $hostPort')) {
@@ -346,7 +372,7 @@ class DesktopBackend implements CoreBackend {
     final proxyHostPort = Platform.isWindows && (settings.systemProxy || settings.directOnly)
         ? '127.0.0.1:${settings.httpPort}'
         : null;
-    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort, proxyOverrides: settings.windowsProxyOverrides);
+    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort, proxyOverrides: settings.windowsProxyOverrides, tunSocksPort: settings.socksPort, tunSettings: settings);
     _current = s;
     _recent.clear();
     // Nothing is ever typed into the core: a closed stdin keeps it from waiting on a question.
@@ -412,10 +438,51 @@ class DesktopBackend implements CoreBackend {
     } catch (_) {}
   }
 
+  Future<void> _startWindowsTunForSession(_Session s) async {
+    final settings = s.tunSettings;
+    final port = s.tunSocksPort;
+    if (settings == null || port == null || s.stopRequested || !identical(_current, s)) return;
+    final ok = await _winTun.start(
+      run: s.run,
+      coreDir: coreDir,
+      dataDir: dataDir,
+      socksPort: port,
+      settings: settings,
+      log: (line) => _emit(s, line),
+    );
+    if (!identical(_current, s) || s.stopRequested) {
+      await _winTun.stop();
+      return;
+    }
+    _events.add(VpnEvent(s.run, ok, ok ? null : 'Full Tunnel (TUN) could not start. Check logs or Administrator permission.'));
+  }
+
+  Future<void> _startWindowsTunForFox(int run, CoreSettings settings) async {
+    if (_foxRun != run) return;
+    final ok = await _winTun.start(
+      run: run,
+      coreDir: coreDir,
+      dataDir: dataDir,
+      socksPort: settings.socksPort,
+      settings: settings,
+      log: (line) => _emitFox(run, line),
+    );
+    if (_foxRun != run) {
+      await _winTun.stop();
+      return;
+    }
+    _events.add(VpnEvent(run, ok, ok ? null : 'Full Tunnel (TUN) could not start. Check logs or Administrator permission.'));
+  }
+
   void _finish(_Session s, int? code) {
     if (!s.alive) return;
     s.pipeHangGuard?.cancel();
     s.pipeHangGuard = null;
+    if (s.tunApplied) {
+      s.tunApplied = false;
+      unawaited(_winTun.stop());
+      _events.add(VpnEvent(s.run, false));
+    }
     _restoreProxy(s);
     s.exited.complete(code);
     _events.add(ExitEvent(s.run, code));
@@ -437,6 +504,11 @@ class DesktopBackend implements CoreBackend {
   Future<void> _stopSession(_Session s) async {
     if (!s.alive) return;
     s.stopRequested = true;
+    if (s.tunApplied || _winTun.isRunning) {
+      s.tunApplied = false;
+      await _winTun.stop();
+      _events.add(VpnEvent(s.run, false));
+    }
     _restoreProxy(s);
     final comp = s.companionProc;
     if (comp != null) {
@@ -506,6 +578,7 @@ class DesktopBackend implements CoreBackend {
       }
     } finally {
       if (Platform.isWindows) {
+        await _winTun.stop();
         WinProxy.restore();
       }
     }
@@ -580,16 +653,12 @@ class DesktopBackend implements CoreBackend {
   @override
   Future<bool> requestElevatedOrRoot() async {
     if (!Platform.isWindows) return false;
-    try {
-      final exe = Platform.resolvedExecutable.replaceAll("'", "''");
-      final r = await Process.run(
-        'powershell',
-        <String>['-NoProfile', '-Command', "Start-Process -FilePath '$exe' -Verb RunAs"],
-      );
-      return r.exitCode == 0;
-    } catch (_) {
-      return false;
+    if (WinTun.isAdmin()) return true;
+    final launched = WinTun.relaunchAsAdmin();
+    if (launched) {
+      unawaited(shutdown().timeout(const Duration(seconds: 2), onTimeout: () {}).whenComplete(() => exit(0)));
     }
+    return launched;
   }
 
   @override
@@ -597,6 +666,7 @@ class DesktopBackend implements CoreBackend {
     await stop();
     await _stopFoxDaemon();
     if (Platform.isWindows) {
+      await _winTun.stop();
       if (WinProxy.hasBackup) WinProxy.restore();
       if (WinDnsBackup.hasBackup) await WinDnsBackup.restore();
     }
@@ -636,6 +706,7 @@ class DesktopBackend implements CoreBackend {
       'obfs4proxy.exe',
       'snowflake-client.exe',
       'webtunnel-client.exe',
+      'sing-box.exe',
       'lyrebird.exe',
     ];
     for (final img in staleImages) {
@@ -850,6 +921,8 @@ class DesktopBackend implements CoreBackend {
       proc,
       systemProxyHostPort: proxyHostPort,
       proxyOverrides: settings.windowsProxyOverrides,
+      tunSocksPort: settings.socksPort,
+      tunSettings: settings,
     );
     _current = s;
     _recent.clear();
@@ -1106,6 +1179,8 @@ class DesktopBackend implements CoreBackend {
         companionProc: spoofProc,
         systemProxyHostPort: proxyHostPort,
         proxyOverrides: settings.windowsProxyOverrides,
+        tunSocksPort: settings.socksPort,
+        tunSettings: settings,
       );
       _current = s;
       _recent.clear();
@@ -1384,6 +1459,8 @@ class DesktopBackend implements CoreBackend {
       companionProc: carrierProc,
       systemProxyHostPort: proxyHostPort,
       proxyOverrides: settings.windowsProxyOverrides,
+      tunSocksPort: settings.socksPort,
+      tunSettings: settings,
     );
     _current = s;
     _recent.clear();
@@ -1517,7 +1594,7 @@ class DesktopBackend implements CoreBackend {
     final proxyHostPort = Platform.isWindows && settings.systemProxy
         ? '127.0.0.1:${settings.httpPort}'
         : null;
-    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort, proxyOverrides: settings.windowsProxyOverrides);
+    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort, proxyOverrides: settings.windowsProxyOverrides, tunSocksPort: settings.socksPort, tunSettings: settings);
     _current = s;
     _recent.clear();
     unawaited(proc.stdin.close().catchError((_) {}));
@@ -1686,7 +1763,7 @@ class DesktopBackend implements CoreBackend {
     final proxyHostPort = Platform.isWindows && settings.systemProxy
         ? '127.0.0.1:${settings.httpPort}'
         : null;
-    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort, proxyOverrides: settings.windowsProxyOverrides);
+    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort, proxyOverrides: settings.windowsProxyOverrides, tunSocksPort: settings.socksPort, tunSettings: settings);
     _current = s;
     _recent.clear();
     unawaited(proc.stdin.close().catchError((_) {}));
@@ -1812,7 +1889,7 @@ class DesktopBackend implements CoreBackend {
     final proxyHostPort = Platform.isWindows && settings.systemProxy
         ? '127.0.0.1:${settings.httpPort}'
         : null;
-    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort, proxyOverrides: settings.windowsProxyOverrides);
+    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort, proxyOverrides: settings.windowsProxyOverrides, tunSocksPort: settings.socksPort, tunSettings: settings);
     _current = s;
     _recent.clear();
     unawaited(proc.stdin.close().catchError((_) {}));
@@ -2348,8 +2425,9 @@ class DesktopBackend implements CoreBackend {
       _foxProcess = null;
       _foxProcessExited = null;
       _foxOpenStreams = 0;
-      if (Platform.isWindows && _foxProxyApplied) {
-        if (WinProxy.restore()) _foxProxyApplied = false;
+      if (Platform.isWindows) {
+        if (_winTun.isRunning) unawaited(_winTun.stop());
+        if (_foxProxyApplied && WinProxy.restore()) _foxProxyApplied = false;
       }
       _foxToken = null;
       _foxRun = 0;
@@ -2410,7 +2488,9 @@ class DesktopBackend implements CoreBackend {
           _foxReadySent = true;
           _foxStartedAt = DateTime.now();
           _emitFox(run, '[+] socks5 server listening on 127.0.0.1:${settings.socksPort}');
-          if (Platform.isWindows && settings.systemProxy && !_foxProxyApplied) {
+          if (Platform.isWindows && settings.winTunMode) {
+            unawaited(_startWindowsTunForFox(run, settings));
+          } else if (Platform.isWindows && settings.systemProxy && !_foxProxyApplied) {
             final hostPort = '127.0.0.1:${settings.socksPort}';
             _foxProxyApplied = WinProxy.enable(hostPort, extraOverrides: settings.windowsProxyOverrides);
             _emitFox(
@@ -2489,6 +2569,10 @@ class DesktopBackend implements CoreBackend {
     try {
       await _foxApi('POST', '/api/power', const <String, Object?>{'on': false});
     } catch (_) {}
+    if (Platform.isWindows && _winTun.isRunning) {
+      await _winTun.stop();
+      _events.add(VpnEvent(run, false));
+    }
     if (Platform.isWindows && _foxProxyApplied) {
       if (WinProxy.restore()) {
         _foxProxyApplied = false;

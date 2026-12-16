@@ -10,6 +10,7 @@ import '../core/args.dart';
 import '../core/controller.dart';
 import '../core/network_config_service.dart';
 import '../core/settings.dart';
+import '../core/win_tun.dart';
 import 'theme.dart';
 import 'widgets/brand.dart';
 import 'widgets/bypass_controls.dart';
@@ -1303,6 +1304,23 @@ class _RouteAndMode extends StatelessWidget {
               value: s.vpnMode,
               onChanged: (v) => c.updateSettings((x) => x.vpnMode = v),
             ),
+          if (c.backend.supportsWinTun && !s.dnsOnly)
+            SwitchRow(
+              title: 'Full Tunnel (TUN)',
+              subtitle: s.winTunMode
+                  ? 'All Windows apps & DNS are routed through $kAppName (sing-box Wintun).'
+                  : 'Route every Windows app (games, Discord, terminals) via sing-box TUN (Admin).',
+              value: s.winTunMode,
+              onChanged: (v) async {
+                await c.updateSettings((x) => x.winTunMode = v);
+                if (v && !WinTun.isAdmin()) {
+                  if (context.mounted) {
+                    OxToast.show(context, 'Administrator permission required — requesting UAC...');
+                  }
+                  await c.backend.requestElevatedOrRoot();
+                }
+              },
+            ),
           if (!s.foxOnly && !s.dnsOnly)
             SwitchRow(
               title: 'Local HTTP proxy',
@@ -1601,7 +1619,7 @@ class _DashboardRightExtras extends StatelessWidget {
                 children: [
                   _MiniInfoChip(label: 'SOCKS5', value: '127.0.0.1:${s.socksPort}'),
                   _MiniInfoChip(label: 'HTTP', value: '127.0.0.1:${s.httpPort}'),
-                  _MiniInfoChip(label: 'Mode', value: s.systemProxy ? 'System Proxy' : 'Local Only'),
+                  _MiniInfoChip(label: 'Mode', value: s.winTunMode ? 'Full Tunnel (TUN)' : (s.systemProxy ? 'System Proxy' : 'Local Only')),
                 ],
               ),
             ],

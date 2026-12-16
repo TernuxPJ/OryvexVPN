@@ -564,7 +564,7 @@ class OryvexVpnService : VpnService() {
             return
         }
         val isBypass = req.protocol == "bypass" || req.protocol == "veylo"
-        val isTcpOnly = req.protocol == "astral" || req.protocol == "fox" || req.protocol == "tor"
+        val isTcpOnly = req.protocol == "astral" || req.protocol == "fox" || req.protocol == "tor" || req.protocol == "mitm"
         val useFakeDns = req.fakeDns || isBypass || isTcpOnly
         val mtu = if (isBypass || isTcpOnly) 1500 else 8500
         val builder = Builder()
@@ -622,7 +622,7 @@ class OryvexVpnService : VpnService() {
 
     private fun hevConfig(req: StartRequest): String = buildString {
         val isBypass = req.protocol == "bypass" || req.protocol == "veylo"
-        val isTcpOnly = req.protocol == "astral" || req.protocol == "fox" || req.protocol == "tor"
+        val isTcpOnly = req.protocol == "astral" || req.protocol == "fox" || req.protocol == "tor" || req.protocol == "mitm"
         val useFakeDns = req.fakeDns || isBypass || isTcpOnly
         val mtu = if (isBypass || isTcpOnly) 1500 else 8500
         appendLine("tunnel:")

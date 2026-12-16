@@ -96,7 +96,20 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   // One OryvexVPN at a time: a second one would fight over the proxy ports.
+  const bool is_relaunch_elevated =
+      (command_line != nullptr) &&
+      (wcsstr(command_line, L"--relaunch-elevated") != nullptr);
   HANDLE single = ::CreateMutexW(nullptr, TRUE, L"Local\\OryvexVPN.SingleInstance");
+  if (is_relaunch_elevated && single != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
+    for (int attempt = 0; attempt < 30; ++attempt) {
+      ::CloseHandle(single);
+      ::Sleep(100);
+      single = ::CreateMutexW(nullptr, TRUE, L"Local\\OryvexVPN.SingleInstance");
+      if (single != nullptr && ::GetLastError() != ERROR_ALREADY_EXISTS) {
+        break;
+      }
+    }
+  }
   if (single != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
     HWND existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"OryvexVPN");
     if (existing != nullptr) {

@@ -667,6 +667,21 @@ class CoreSettings {
   /// Bypass enables this automatically, even when this preference is off.
   bool systemProxy = false;
 
+  /// Windows: Full-System TUN mode powered by sing-box + Wintun (exact v2rayN TUN engine).
+  bool winTunMode = false;
+
+  /// Windows TUN stack: mixed | system | gvisor (v2rayN default: mixed).
+  String winTunStack = 'mixed';
+
+  /// Windows TUN MTU (v2rayN/sing-box default: 9000; 1500 for conservative networks).
+  int winTunMtu = 9000;
+
+  /// Windows TUN strict_route: enforces WFP rules to prevent Windows multihomed DNS leaks.
+  bool winTunStrictRoute = true;
+
+  /// Windows TUN IPv6 address support.
+  bool winTunIpv6 = false;
+
   bool verbose = false;
   String extraArgs = '';
 
@@ -1079,6 +1094,11 @@ class CoreSettings {
         'fakeDns': fakeDns,
         'vpnIpv6': vpnIpv6,
         'systemProxy': systemProxy,
+        'winTunMode': winTunMode,
+        'winTunStack': winTunStack,
+        'winTunMtu': winTunMtu,
+        'winTunStrictRoute': winTunStrictRoute,
+        'winTunIpv6': winTunIpv6,
         'verbose': verbose,
         'extraArgs': extraArgs,
         'autoConnect': autoConnect,
@@ -1404,6 +1424,11 @@ class CoreSettings {
     s.fakeDns = flag('fakeDns', s.fakeDns);
     s.vpnIpv6 = flag('vpnIpv6', s.vpnIpv6);
     s.systemProxy = flag('systemProxy', s.systemProxy);
+    s.winTunMode = flag('winTunMode', s.winTunMode);
+    s.winTunStack = str('winTunStack', s.winTunStack);
+    s.winTunMtu = boundedInt('winTunMtu', s.winTunMtu, 1280, 65535);
+    s.winTunStrictRoute = flag('winTunStrictRoute', s.winTunStrictRoute);
+    s.winTunIpv6 = flag('winTunIpv6', s.winTunIpv6);
     s.verbose = flag('verbose', s.verbose);
     s.extraArgs = str('extraArgs', s.extraArgs);
     s.autoConnect = flag('autoConnect', s.autoConnect);

@@ -14,6 +14,7 @@ import '../core/astral_engine.dart';
 import '../core/network_config_service.dart';
 import '../core/platform_links.dart';
 import '../core/settings.dart';
+import '../core/win_tun.dart';
 import '../core/update_check.dart';
 import '../core/update_service.dart';
 import 'theme.dart';
@@ -1337,6 +1338,68 @@ class _SettingsPageState extends State<SettingsPage> {
               )
             : null;
 
+        final winTunSection = c.backend.supportsWinTun
+            ? OxSection(
+                title: 'Full Tunnel (TUN · Windows)',
+                icon: Icons.shield_rounded,
+                children: [
+                  SwitchRow(
+                    title: 'Enable Full Tunnel (TUN)',
+                    subtitle: s.winTunMode
+                        ? 'Routes ALL Windows apps, games, and DNS through OryvexTUN (sing-box Wintun · Admin).'
+                        : 'Works with every connection (MASQUE, MIM, GOOL, Xray, SHARD, MITM, Astral, Tor, Fox, Bypass).',
+                    value: s.winTunMode,
+                    enabled: !s.dnsOnly,
+                    onChanged: (v) async {
+                      set((x) => x.winTunMode = v);
+                      if (v && !WinTun.isAdmin()) {
+                        OxToast.show(context, 'Administrator permission required — requesting UAC...');
+                        await c.backend.requestElevatedOrRoot();
+                      }
+                    },
+                  ),
+                  ChoiceRow(
+                    label: 'TUN stack',
+                    segmented: true,
+                    options: const <String, String>{
+                      'mixed': 'Mixed',
+                      'system': 'System',
+                      'gvisor': 'gVisor',
+                    },
+                    value: s.winTunStack,
+                    hint: 'Mixed (v2rayN default): kernel-speed TCP with stable gVisor UDP.',
+                    onChanged: (v) => set((x) => x.winTunStack = v),
+                  ),
+                  ChoiceRow(
+                    label: 'TUN MTU',
+                    segmented: true,
+                    options: const <String, String>{
+                      '9000': '9000',
+                      '1500': '1500',
+                      '1400': '1400',
+                    },
+                    value: '${s.winTunMtu == 1400 || s.winTunMtu == 1500 || s.winTunMtu == 9000 ? s.winTunMtu : 9000}',
+                    hint: '9000 matches v2rayN default; lower to 1500 or 1400 if a network drops large frames.',
+                    onChanged: (v) => set((x) => x.winTunMtu = int.tryParse(v) ?? 9000),
+                  ),
+                  SwitchRow(
+                    title: 'Strict route (anti-DNS leak)',
+                    subtitle: 'Enforce Windows Filtering Platform rules so DNS never leaks to your ISP adapter.',
+                    value: s.winTunStrictRoute,
+                    enabled: s.winTunMode && !s.dnsOnly,
+                    onChanged: (v) => set((x) => x.winTunStrictRoute = v),
+                  ),
+                  SwitchRow(
+                    title: 'Tunnel IPv6',
+                    subtitle: 'Assign an IPv6 address to OryvexTUN so IPv6 traffic also goes through the tunnel.',
+                    value: s.winTunIpv6,
+                    enabled: s.winTunMode && !s.dnsOnly,
+                    onChanged: (v) => set((x) => x.winTunIpv6 = v),
+                  ),
+                ],
+              )
+            : null;
+
         final localProxySection = OxSection(
           title: 'Local proxy',
           icon: Icons.lan_rounded,
@@ -1838,6 +1901,7 @@ class _SettingsPageState extends State<SettingsPage> {
           if (show(_SettingsCategory.proxyVpn)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.proxyVpn),
             if (androidVpnSection != null) androidVpnSection,
+            if (winTunSection != null) winTunSection,
             localProxySection,
           ],
           if (show(_SettingsCategory.advanced)) ...[
