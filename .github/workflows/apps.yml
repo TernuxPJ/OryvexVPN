@@ -842,7 +842,7 @@ jobs:
         uses: msys2/setup-msys2@cc11e9188b693c2b100158c3322424c4cc1dadea # v2
         with:
           msystem: MINGW64
-          update: false
+          update: true
           install: mingw-w64-x86_64-gcc
 
       - name: Configure GNU linker & build oryvex-snispoof.exe
