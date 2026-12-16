@@ -1138,10 +1138,11 @@ jobs:
             Write-Host "[OK] $($item.Name): $([math]::Round((Get-Item $dst).Length / 1MB, 2)) MB"
           }
 
-      - name: Build Windows 10/11 x64 installer + Portable ZIP
+      - name: Build Windows 10/11 x64 installers (Full + Lite without runtimes) + Portable ZIP
         shell: pwsh
         run: |
           ../../installer/windows/build-installer.ps1 -Source build/windows/x64/runner/Release -OutDir ../../dist
+          ../../installer/windows/build-installer.ps1 -Source build/windows/x64/runner/Release -OutDir ../../dist -NoRuntimes
           Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "../../dist/OryvexVPN-windows-x64.zip" -Force
           Get-ChildItem ../../dist
 

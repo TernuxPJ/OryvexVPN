@@ -744,7 +744,7 @@ class MitmEngine {
             'serverName': googleSni,
             'alpn': <String>['h2', 'http/1.1'],
             'fingerprint': 'chrome',
-            'verifyPeerCertByName': <String>['fromMitM', googleSni, '*.google.com', '*.googlevideo.com'],
+            'verifyPeerCertByName': <String>['fromMitM', googleSni, '*.google.com', '*.googlevideo.com'].join(','),
           },
         },
       },
@@ -762,7 +762,7 @@ class MitmEngine {
             'serverName': fastlySni,
             'alpn': <String>['h2', 'http/1.1'],
             'fingerprint': 'chrome',
-            'verifyPeerCertByName': <String>['fromMitM', fastlySni],
+            'verifyPeerCertByName': <String>['fromMitM', fastlySni].join(','),
           },
         },
       },
@@ -785,7 +785,7 @@ class MitmEngine {
             'serverName': metaSni,
             'alpn': <String>['h2', 'http/1.1'],
             'fingerprint': 'chrome',
-            'verifyPeerCertByName': <String>['fromMitM', metaSni],
+            'verifyPeerCertByName': <String>['fromMitM', metaSni].join(','),
           },
         },
       },
@@ -803,9 +803,10 @@ class MitmEngine {
             'serverName': dnsSni,
             'alpn': <String>['h2', 'http/1.1'],
             'fingerprint': 'chrome',
-            'verifyPeerCertByName': doh.verifyPeers.isNotEmpty
-                ? doh.verifyPeers
-                : <String>['fromMitM', dnsSni],
+            'verifyPeerCertByName': (doh.verifyPeers.isNotEmpty
+                    ? doh.verifyPeers
+                    : <String>['fromMitM', dnsSni])
+                .join(','),
           },
         },
       },

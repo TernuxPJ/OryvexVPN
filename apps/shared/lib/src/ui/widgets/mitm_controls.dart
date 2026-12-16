@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/controller.dart';
 import '../../core/mitm_engine.dart';
 import '../theme.dart';
+import 'mitm_cert_modal.dart';
 import 'ox_toast.dart';
 
 /// Home screen control card for the MITM Domain Fronting connection.
@@ -19,6 +20,7 @@ class MitmHomeCard extends StatefulWidget {
 }
 
 class _MitmHomeCardState extends State<MitmHomeCard> {
+  static bool _autoPromptedCertThisSession = false;
   MitmCertStatus? _certStatus;
   bool _busyCert = false;
   bool _scanningIps = false;
@@ -28,16 +30,28 @@ class _MitmHomeCardState extends State<MitmHomeCard> {
   @override
   void initState() {
     super.initState();
-    _refreshStatus();
+    _refreshStatus(allowAutoPrompt: true);
   }
 
   Future<String> _resolveDataDir() => MitmCertService.resolveDefaultDataDir();
 
-  Future<void> _refreshStatus() async {
+  Future<void> _refreshStatus({bool allowAutoPrompt = false}) async {
     final dir = await _resolveDataDir();
+    await MitmCertService.ensureCaReady(dataDir: dir);
     final st = await MitmCertService.inspect(dataDir: dir);
     if (!mounted) return;
     setState(() => _certStatus = st);
+    if (allowAutoPrompt && !st.readyForPlatform && !_autoPromptedCertThisSession) {
+      _autoPromptedCertThisSession = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        showMitmCertModal(
+          context,
+          initialStatus: st,
+          onStatusChanged: () => _refreshStatus(allowAutoPrompt: false),
+        );
+      });
+    }
   }
 
   Future<void> _installCert() async {
@@ -255,6 +269,17 @@ class _MitmHomeCardState extends State<MitmHomeCard> {
                       busy: _busyCert,
                       accent: !certOk,
                       onTap: _installCert,
+                    ),
+                    _MiniActionChip(
+                      icon: Icons.help_outline_rounded,
+                      label: 'How to install CA',
+                      busy: false,
+                      accent: false,
+                      onTap: () => showMitmCertModal(
+                        context,
+                        initialStatus: _certStatus,
+                        onStatusChanged: () => _refreshStatus(allowAutoPrompt: false),
+                      ),
                     ),
                     _MiniActionChip(
                       icon: Icons.download_rounded,

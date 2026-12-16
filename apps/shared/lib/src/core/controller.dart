@@ -947,6 +947,7 @@ class CoreController extends ChangeNotifier {
             'SNI=${attempt.masqueSni}, Fragment=ON');
       }
     } else if (isFourCore &&
+        connectAttempt >= 2 &&
         attempt.protocol != 'wg' &&
         netCfg.coreFallbackAutoTestSni &&
         (attempt.masqueSni.trim().isEmpty || attempt.masqueSni.trim().toLowerCase() == 'auto') &&

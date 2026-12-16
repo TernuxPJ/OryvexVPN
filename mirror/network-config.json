@@ -844,13 +844,12 @@
     "udp_opener": "stun",
     "auto_test_sni": true,
     "sni_candidates": [
-      "chatgpt.com",
       "www.cloudflare.com",
+      "chatgpt.com",
+      "one.one.one.one",
       "cdnjs.cloudflare.com",
       "imagedelivery.net",
       "developers.cloudflare.com",
-      "speed.cloudflare.com",
-      "one.one.one.one",
       "discord.com"
     ]
   },

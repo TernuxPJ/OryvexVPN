@@ -3,7 +3,8 @@ param(
   [string]$Source = (Join-Path $PSScriptRoot "..\..\apps\desktop-src\build\windows\x64\runner\Release"),
   [string]$Version = "",
   [string]$OutDir = (Join-Path $PSScriptRoot "..\..\dist"),
-  [string]$Prefix = "OryvexVPN"
+  [string]$Prefix = "OryvexVPN",
+  [switch]$NoRuntimes
 )
 $ErrorActionPreference = "Stop"
 
@@ -35,12 +36,15 @@ if (-not $iscc) {
 
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
-$outBase = "$Prefix-Setup-$Version-x64"
+$outBase = if ($NoRuntimes) { "$Prefix-Setup-Lite-$Version-x64" } else { "$Prefix-Setup-$Version-x64" }
 $out = Join-Path $OutDir "$outBase.exe"
 
 Push-Location $PSScriptRoot
 try {
-  & $iscc "/DVERSION=$Version" "/DSOURCE_DIR=$Source" "/DOUT_DIR=$OutDir" "/DOUT_BASE=$outBase" "OryvexVPN.iss"
+  $isccArgs = @("/DVERSION=$Version", "/DSOURCE_DIR=$Source", "/DOUT_DIR=$OutDir", "/DOUT_BASE=$outBase")
+  if ($NoRuntimes) { $isccArgs += "/DNO_RUNTIMES=1" }
+  $isccArgs += "OryvexVPN.iss"
+  & $iscc @isccArgs
   if ($LASTEXITCODE -ne 0) { throw "ISCC.exe failed with exit code $LASTEXITCODE" }
 } finally {
   Pop-Location

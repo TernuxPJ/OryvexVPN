@@ -83,14 +83,17 @@ jobs:
           test -s OryvexVPN-windows-x64.zip
           shopt -s nullglob
           installers=(OryvexVPN-Setup-*-x64.exe)
-          if [ "${#installers[@]}" -ne 1 ] || [ ! -s "${installers[0]}" ]; then
-            echo "::error::Expected exactly one Windows x64 installer"; exit 1
+          if [ "${#installers[@]}" -lt 1 ]; then
+            echo "::error::Expected at least one Windows x64 installer"; exit 1
           fi
+          for inst in "${installers[@]}"; do
+            test -s "$inst" || { echo "::error::Empty Windows installer: $inst"; exit 1; }
+          done
           files=(
             OryvexVPN-android-universal.apk
             OryvexVPN-android-arm64-v8a.apk
             OryvexVPN-android-armeabi-v7a.apk
-            "${installers[0]}"
+            "${installers[@]}"
             OryvexVPN-windows-x64.zip
           )
           if [ "${INCLUDE_SOURCE}" = "true" ] && [ -s OryvexVPN-source.zip ]; then
@@ -176,7 +179,7 @@ jobs:
             - **Windows Clean Installer & Updater:** Removed all PowerShell/Defender/VBS/Task Scheduler hooks in favor of a clean detached Inno Setup launch with full version metadata and zero antivirus false positives.
 
             ## Download OryvexVPN
-            - **Windows 10 / 11 (x64):** Setup Installer (`.exe`) and Portable Archive (`.zip`).
+            - **Windows 10 / 11 (x64):** Full Setup Installer with offline VC++/.NET/DirectX (`OryvexVPN-Setup-*-x64.exe`), Lite Setup Installer without runtimes (`OryvexVPN-Setup-Lite-*-x64.exe`), and Portable Archive (`.zip`).
             - **Android 7.0+ (all devices):** Universal APK, ARM64-v8a (64-bit), and ARMv7a (32-bit).
 
             `SHA256SUMS.txt` and `release-manifest.json` contain checksums and metadata for all downloads.

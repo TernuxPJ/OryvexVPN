@@ -87,10 +87,18 @@ jobs:
           if [ "$v_min" -ge 100 ] || [ "$v_pat" -ge 1000 ]; then
             echo "::error::Version component out of versionCode bounds (v_min=$v_min < 100, v_pat=$v_pat < 1000)"; exit 1
           fi
-          # 10M scale with 3-digit patch capacity (0-999) so v_pat >= 100 never collides with v_min + 1,
-          # while max(sem_code, build + 1) guarantees strict monotonicity above all existing builds.
-          sem_code=$((v_maj * 10000000 + v_min * 100000 + v_pat * 100 + 1))
+          # Read the highest build number from the latest existing tag too, so even if pubspec.yaml
+          # was ever reset to an older snapshot, Android versionCode never downgrades (INSTALL_FAILED_VERSION_DOWNGRADE).
+          tag_build=0
+          if [ -n "$local_high" ]; then
+            tb=$(git show "v$local_high:apps/android-src/pubspec.yaml" 2>/dev/null | sed -nE 's/^version:[[:space:]]*[0-9]+\.[0-9]+\.[0-9]+\+([0-9]+).*/\1/p' | head -1 || true)
+            if [[ "$tb" =~ ^[0-9]+$ ]]; then tag_build="$tb"; fi
+          fi
+          # Monotonic floor strictly above all legacy 40143xxx builds (50000 offset + v_pat*10 + 1),
+          # while max(sem_code, build + 1, tag_build + 1) guarantees strict monotonicity on every release.
+          sem_code=$((v_maj * 10000000 + v_min * 100000 + 50000 + v_pat * 10 + 1))
           next_build=$((build + 1))
+          if [ "$((tag_build + 1))" -gt "$next_build" ]; then next_build=$((tag_build + 1)); fi
           if [ "$sem_code" -gt "$next_build" ]; then next_build="$sem_code"; fi
           echo "build=$next_build" >> "$GITHUB_OUTPUT"
           echo "bumped=$bumped" >> "$GITHUB_OUTPUT"

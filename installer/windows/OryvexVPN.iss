@@ -60,25 +60,31 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &Desktop shortcut"; GroupDescription: "Additional shortcuts:"
+#ifndef NO_RUNTIMES
 Name: "install_vcredist"; Description: "Install Microsoft Visual C++ 2015-2022 Redistributable (x64) if missing"; GroupDescription: "Windows Runtimes (Offline - Recommended):"
 Name: "install_dotnet"; Description: "Install Microsoft .NET 8 Desktop Runtime (x64) if missing"; GroupDescription: "Windows Runtimes (Offline - Recommended):"
 Name: "install_directx"; Description: "Install Microsoft DirectX End-User Runtime (Offline) if missing"; GroupDescription: "Windows Runtimes (Offline - Recommended):"
+#endif
 
 [Files]
 Source: "{#SOURCE_DIR}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs restartreplace
+#ifndef NO_RUNTIMES
 Source: "{#REDIST_DIR}\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: ignoreversion deleteafterinstall skipifsourcedoesntexist; Tasks: install_vcredist; Check: NeedsVCRedist
 Source: "{#REDIST_DIR}\dotnet-desktop-8-x64.exe"; DestDir: "{tmp}"; Flags: ignoreversion deleteafterinstall skipifsourcedoesntexist; Tasks: install_dotnet; Check: NeedsDotNet8
 Source: "{#REDIST_DIR}\directx_Jun2010_redist.exe"; DestDir: "{tmp}"; Flags: ignoreversion deleteafterinstall skipifsourcedoesntexist; Tasks: install_directx; Check: NeedsDirectX
+#endif
 
 [Icons]
 Name: "{autoprograms}\OryvexVPN"; Filename: "{app}\OryvexVPN.exe"
 Name: "{autodesktop}\OryvexVPN"; Filename: "{app}\OryvexVPN.exe"; Tasks: desktopicon
 
 [Run]
+#ifndef NO_RUNTIMES
 Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "Installing Microsoft Visual C++ Redistributable (x64)..."; Flags: runhidden waituntilterminated skipifdoesntexist; Tasks: install_vcredist; Check: NeedsVCRedist
 Filename: "{tmp}\dotnet-desktop-8-x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "Installing Microsoft .NET 8 Desktop Runtime (x64)..."; Flags: runhidden waituntilterminated skipifdoesntexist; Tasks: install_dotnet; Check: NeedsDotNet8
 Filename: "{tmp}\directx_Jun2010_redist.exe"; Parameters: "/Q /T:""{tmp}\dxredist"""; StatusMsg: "Extracting Microsoft DirectX Runtime..."; Flags: runhidden waituntilterminated skipifdoesntexist; Tasks: install_directx; Check: NeedsDirectX
 Filename: "{tmp}\dxredist\DXSETUP.exe"; Parameters: "/silent"; StatusMsg: "Installing Microsoft DirectX Runtime..."; Flags: runhidden waituntilterminated skipifdoesntexist; Tasks: install_directx; Check: NeedsDirectX
+#endif
 Filename: "{app}\OryvexVPN.exe"; Description: "Launch OryvexVPN"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]

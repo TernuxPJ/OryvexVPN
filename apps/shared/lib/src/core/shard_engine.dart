@@ -542,6 +542,13 @@ class ShardEngine {
       final insecureRaw = g('allowinsecure', g('insecure', '0')).toLowerCase();
       final allowInsecure = insecureRaw == '1' || insecureRaw == 'true';
       final enc = g('encryption', 'none');
+      // Xray v26.11+ strictly forbids plaintext VLESS on public IPs (exit code 23).
+      if (scheme == 'vless' &&
+          security != 'tls' &&
+          security != 'reality' &&
+          (enc.isEmpty || enc.toLowerCase() == 'none')) {
+        return null;
+      }
 
       return ShardNode(
         protocol: scheme,
@@ -1192,7 +1199,7 @@ class ShardEngine {
       outbounds.add(<String, dynamic>{
         'tag': 'doh-resolver',
         'protocol': 'dns',
-        'settings': <String, dynamic>{'nonIPQuery': 'skip', 'userLevel': 1},
+        'settings': <String, dynamic>{'userLevel': 1},
       });
     } else {
       outbounds.add(<String, dynamic>{
@@ -1214,7 +1221,7 @@ class ShardEngine {
       outbounds.add(<String, dynamic>{
         'tag': 'dns-out',
         'protocol': 'dns',
-        'settings': <String, dynamic>{'nonIPQuery': 'drop'},
+        'settings': <String, dynamic>{},
       });
     }
 
@@ -1230,16 +1237,24 @@ class ShardEngine {
     Map<String, dynamic> dnsConfig;
     if (!isSmartSplit) {
       dnsConfig = <String, dynamic>{
+        'tag': 'dns-internal',
         'queryStrategy': 'UseIPv4',
         'servers': <dynamic>[
+          '1.1.1.1',
+          '8.8.8.8',
           'https://1.1.1.1/dns-query',
-          'https://8.8.8.8/dns-query',
+          'localhost',
         ],
       };
       rules.addAll(<Map<String, dynamic>>[
         <String, dynamic>{
           'type': 'field',
-          'inboundTag': <String>['doh-resolver', 'doh-resolver-fallback'],
+          'inboundTag': <String>['dns-internal', 'doh-resolver', 'doh-resolver-fallback'],
+          'outboundTag': 'proxy',
+        },
+        <String, dynamic>{
+          'type': 'field',
+          'ip': <String>['1.1.1.1', '1.0.0.1', '8.8.8.8', '8.8.4.4'],
           'outboundTag': 'proxy',
         },
         <String, dynamic>{
@@ -1296,10 +1311,11 @@ class ShardEngine {
         'fe80::/10',
       ];
       dnsConfig = <String, dynamic>{
+        'tag': 'dns-internal',
         'queryStrategy': 'UseIPv4',
         'servers': <dynamic>[
           <String, dynamic>{
-            'address': 'https://8.8.8.8/dns-query',
+            'address': '8.8.8.8',
             'domains': blockedDomains,
             'skipFallback': true,
           },
@@ -1308,10 +1324,22 @@ class ShardEngine {
             'domains': <String>[r'regexp:.*\.ir$', 'full:challenges.cloudflare.com'],
             'skipFallback': true,
           },
-          'https://1.1.1.1/dns-query',
+          '1.1.1.1',
+          '8.8.8.8',
+          'localhost',
         ],
       };
       rules.addAll(<Map<String, dynamic>>[
+        <String, dynamic>{
+          'type': 'field',
+          'inboundTag': <String>['dns-internal'],
+          'outboundTag': 'proxy',
+        },
+        <String, dynamic>{
+          'type': 'field',
+          'ip': <String>['1.1.1.1', '1.0.0.1', '8.8.8.8', '8.8.4.4'],
+          'outboundTag': 'proxy',
+        },
         <String, dynamic>{'type': 'field', 'port': '53', 'outboundTag': 'dns-out'},
         ...XrayEngine.buildCustomXrayRules(settings.parsedRouteBlockEntries, 'blackhole', android: android),
         ...XrayEngine.buildCustomXrayRules(settings.parsedRouteDirectEntries, 'direct-plain', android: android),
