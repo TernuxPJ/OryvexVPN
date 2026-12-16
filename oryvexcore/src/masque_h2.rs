@@ -1,6 +1,7 @@
 use std::net::IpAddr;
 use std::net::Ipv4Addr;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use boring::pkey::PKey;
@@ -134,11 +135,22 @@ fn h2_keepalive_timeout() -> Duration {
         .and_then(|v| v.parse::<u64>().ok())
         .filter(|&v| v > 0)
         .map(|v| v.min(86_400))
-        .unwrap_or(20);
+        .unwrap_or(35);
     Duration::from_secs(secs)
 }
 
+static H2_FALLBACK_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+/// Switches MASQUE transport to HTTP/2 (TCP) at runtime when an HTTP/3 (QUIC/UDP)
+/// gateway scan finds zero reachable edges on UDP-blocked networks.
+pub fn activate_h2_fallback() {
+    H2_FALLBACK_ACTIVE.store(true, Ordering::Relaxed);
+}
+
 pub fn enabled() -> bool {
+    if H2_FALLBACK_ACTIVE.load(Ordering::Relaxed) {
+        return true;
+    }
     match std::env::var("ORYVEXCORE_MASQUE_HTTP2") {
         Ok(v) => {
             let v = v.trim().to_lowercase();

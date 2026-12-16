@@ -1071,7 +1071,7 @@ class _ShellState extends State<Shell> {
                 child: Stack(
                   children: [
                     body,
-                    if (!c.settings.onboardingDone)
+                    if (!c.settings.onboardingDone || c.settings.onboardingVersion < CoreSettings.kCurrentOnboardingVersion)
                       Positioned.fill(
                         child: OnboardingWizard(
                           controller: c,
@@ -2530,8 +2530,31 @@ class _TopBar extends StatelessWidget {
           const SizedBox(width: 12),
           ListenableBuilder(
             listenable: controller,
-            builder: (context, _) =>
-                StatusPill(state: controller.state, vpnUp: controller.vpnUp, dense: true, showLabel: false),
+            builder: (context, _) {
+              final ms = controller.pingMs;
+              final connected = controller.state == CoreState.connected;
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (connected && ms != null && ms > 0 && width >= 420) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Ox.tile,
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(color: Ox.hairlineSoft, width: 0.75),
+                      ),
+                      child: Text(
+                        '${ms}ms',
+                        style: Ox.monoStyle(11, weight: FontWeight.w600, color: Ox.secondary),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  StatusPill(state: controller.state, vpnUp: controller.vpnUp, dense: true, showLabel: false),
+                ],
+              );
+            },
           ),
           if (Platform.isWindows) ...[
             const SizedBox(width: 10),
@@ -3030,18 +3053,18 @@ class _TabBar extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 420),
             child: Container(
               height: Ox.tabBarHeight,
-              padding: const EdgeInsets.all(6),
+              padding: const EdgeInsets.all(5),
               decoration: BoxDecoration(
-                color: Ox.darkMode ? null : const Color(0xFAFFFFFF),
-                gradient: Ox.darkMode
-                    ? LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [Ox.surfaceTop.withValues(alpha: 0.96), Ox.surfaceBottom.withValues(alpha: 0.96)],
-                      )
-                    : null,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Ox.darkMode ? Ox.border : Ox.hairline, width: 1.0),
+                color: Ox.darkMode ? Ox.tile.withValues(alpha: 0.96) : const Color(0xFAFFFFFF),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Ox.hairline, width: 0.85),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: Ox.darkMode ? 0.36 : 0.08),
+                    blurRadius: 20,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
               child: LayoutBuilder(
                 builder: (context, box) {
@@ -3057,9 +3080,19 @@ class _TabBar extends StatelessWidget {
                         width: seg,
                         child: Container(
                           decoration: BoxDecoration(
-                            color: Ox.blueWash,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Ox.blue.withValues(alpha: 0.55), width: 1.0),
+                            color: Ox.darkMode ? Ox.tileTop : Ox.field,
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(color: Ox.hairlineSoft, width: 0.8),
+                          ),
+                          alignment: Alignment.topCenter,
+                          child: Container(
+                            width: 18,
+                            height: 2,
+                            margin: const EdgeInsets.only(top: 1),
+                            decoration: BoxDecoration(
+                              color: Ox.blue,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
                           ),
                         ),
                       ),

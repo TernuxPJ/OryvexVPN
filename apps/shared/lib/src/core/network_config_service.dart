@@ -81,6 +81,10 @@ class NetworkConfigSnapshot {
     required this.coreFallbackUdpOpener,
     required this.coreFallbackAutoTestSni,
     required this.coreFallbackSniCandidates,
+    required this.realPingTestUrl,
+    required this.realPingFallbackUrls,
+    required this.realPingInterPassDelayMs,
+    required this.realPingTimeoutMs,
     required this.astralForceTurboWhenBalanced,
     required this.astralReadyTimeoutSec,
     required this.astralNoiseLogFilters,
@@ -137,6 +141,10 @@ class NetworkConfigSnapshot {
   final String coreFallbackUdpOpener;
   final bool coreFallbackAutoTestSni;
   final List<String> coreFallbackSniCandidates;
+  final String realPingTestUrl;
+  final List<String> realPingFallbackUrls;
+  final int realPingInterPassDelayMs;
+  final int realPingTimeoutMs;
   final bool astralForceTurboWhenBalanced;
   final int astralReadyTimeoutSec;
   final List<String> astralNoiseLogFilters;
@@ -348,6 +356,14 @@ class NetworkConfigSnapshot {
       'one.one.one.one',
       'discord.com',
     ],
+    realPingTestUrl: 'https://www.gstatic.com/generate_204',
+    realPingFallbackUrls: const <String>[
+      'https://www.google.com/generate_204',
+      'https://cp.cloudflare.com/generate_204',
+      'https://connectivitycheck.gstatic.com/generate_204',
+    ],
+    realPingInterPassDelayMs: 100,
+    realPingTimeoutMs: 12000,
     astralForceTurboWhenBalanced: true,
     astralReadyTimeoutSec: 120,
     astralNoiseLogFilters: const <String>[
@@ -472,6 +488,10 @@ class NetworkConfigSnapshot {
       String coreFallbackUdpOpener = defaults.coreFallbackUdpOpener;
       bool coreFallbackAutoTestSni = defaults.coreFallbackAutoTestSni;
       List<String> coreFallbackSniCandidates = defaults.coreFallbackSniCandidates;
+      String realPingTestUrl = defaults.realPingTestUrl;
+      List<String> realPingFallbackUrls = defaults.realPingFallbackUrls;
+      int realPingInterPassDelayMs = defaults.realPingInterPassDelayMs;
+      int realPingTimeoutMs = defaults.realPingTimeoutMs;
       bool astralForceTurboWhenBalanced = defaults.astralForceTurboWhenBalanced;
       int astralReadyTimeoutSec = defaults.astralReadyTimeoutSec;
       List<String> astralNoiseLogFilters = defaults.astralNoiseLogFilters;
@@ -676,6 +696,26 @@ class NetworkConfigSnapshot {
         if (parsedFbSnis.isNotEmpty) coreFallbackSniCandidates = parsedFbSnis;
       }
 
+      final realPingCfg = decoded['real_ping'];
+      if (realPingCfg is Map<String, dynamic>) {
+        final rawRpUrl = realPingCfg['test_url'];
+        if (rawRpUrl is String && rawRpUrl.trim().startsWith('https://')) {
+          realPingTestUrl = rawRpUrl.trim();
+        }
+        final parsedRpFallbacks = _parseStrings(realPingCfg['fallback_urls'])
+            .where((u) => u.startsWith('https://'))
+            .toList();
+        if (parsedRpFallbacks.isNotEmpty) realPingFallbackUrls = parsedRpFallbacks;
+        final rawRpDelay = realPingCfg['inter_pass_delay_ms'];
+        if (rawRpDelay is int && rawRpDelay >= 0 && rawRpDelay <= 1000) {
+          realPingInterPassDelayMs = rawRpDelay;
+        }
+        final rawRpTimeout = realPingCfg['timeout_ms'];
+        if (rawRpTimeout is int && rawRpTimeout >= 3000 && rawRpTimeout <= 25000) {
+          realPingTimeoutMs = rawRpTimeout;
+        }
+      }
+
       if (routing is Map<String, dynamic>) {
         final parsedAuto = _parseFilteredStrings(routing['auto_order'], _validAutoProtocols);
         if (parsedAuto.isNotEmpty) autoOrder = parsedAuto;
@@ -727,6 +767,10 @@ class NetworkConfigSnapshot {
         coreFallbackUdpOpener: coreFallbackUdpOpener,
         coreFallbackAutoTestSni: coreFallbackAutoTestSni,
         coreFallbackSniCandidates: coreFallbackSniCandidates,
+        realPingTestUrl: realPingTestUrl,
+        realPingFallbackUrls: realPingFallbackUrls,
+        realPingInterPassDelayMs: realPingInterPassDelayMs,
+        realPingTimeoutMs: realPingTimeoutMs,
         astralForceTurboWhenBalanced: astralForceTurboWhenBalanced,
         astralReadyTimeoutSec: astralReadyTimeoutSec,
         astralNoiseLogFilters: astralNoiseLogFilters,
@@ -1019,11 +1063,74 @@ class NetworkConfigService {
     return false;
   }
 
+  static Map<String, dynamic> _deepMergeJson(
+    Map<String, dynamic> base,
+    Map<String, dynamic> overlay,
+  ) {
+    final merged = Map<String, dynamic>.from(base);
+    overlay.forEach((key, value) {
+      final existing = merged[key];
+      if (existing is Map<String, dynamic> && value is Map<String, dynamic>) {
+        merged[key] = _deepMergeJson(existing, value);
+      } else {
+        merged[key] = value;
+      }
+    });
+    return merged;
+  }
+
+  static Future<String?> _readBundledBuiltinRaw() async {
+    for (final assetPath in const <String>[
+      'packages/oryvex_shared/assets/builtin/network-config.json',
+      'assets/builtin/network-config.json',
+    ]) {
+      try {
+        final raw = await rootBundle.loadString(assetPath);
+        if (raw.trim().isNotEmpty) return raw;
+      } on Object {
+        // Asset unavailable in headless unit tests; try next path.
+      }
+    }
+    return null;
+  }
+
   static Future<bool> _tryLoadDiskCache(String cachePath) async {
     try {
       final f = File(cachePath);
       if (!await f.exists()) return false;
-      final raw = await f.readAsString();
+      var raw = await f.readAsString();
+
+      // Auto-merge with the app's bundled built-in network-config.json so upgrading
+      // from an older install never leaves stale scan_tuning or missing sections on disk.
+      final builtinRaw = await _readBundledBuiltinRaw();
+      if (builtinRaw != null) {
+        try {
+          final diskDec = jsonDecode(raw);
+          final builtinDec = jsonDecode(builtinRaw);
+          if (diskDec is Map<String, dynamic> && builtinDec is Map<String, dynamic>) {
+            final diskTs = DateTime.tryParse('${diskDec['updated_at'] ?? ''}');
+            final builtinTs = DateTime.tryParse('${builtinDec['updated_at'] ?? ''}');
+            final diskSchema = diskDec['schema'] is num ? (diskDec['schema'] as num).toInt() : 0;
+            final builtinSchema = builtinDec['schema'] is num ? (builtinDec['schema'] as num).toInt() : 0;
+            final builtinIsNewer = builtinSchema > diskSchema ||
+                (builtinTs != null && (diskTs == null || builtinTs.isAfter(diskTs)));
+            final missingTopKeys = builtinDec.keys.any((k) => !diskDec.containsKey(k));
+            if (builtinIsNewer || missingTopKeys) {
+              // If bundled builtin is newer (app upgrade), overlay builtin onto disk;
+              // otherwise keep newer mirror values on disk and backfill missing keys from builtin.
+              final mergedMap = builtinIsNewer
+                  ? _deepMergeJson(diskDec, builtinDec)
+                  : _deepMergeJson(builtinDec, diskDec);
+              final mergedRaw = const JsonEncoder.withIndent('  ').convert(mergedMap);
+              raw = mergedRaw;
+              try {
+                await f.writeAsString(mergedRaw, flush: true);
+              } catch (_) {}
+            }
+          }
+        } catch (_) {}
+      }
+
       final parsed = NetworkConfigSnapshot.tryParse(raw, cachedFilePath: cachePath);
       if (parsed == null) return false;
       _current = parsed;

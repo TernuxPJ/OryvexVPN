@@ -568,7 +568,91 @@ class CoreSettings {
   /// Dark appearance is the first-launch default.
   bool darkTheme = true;
   String accentTheme = 'royal_blue';
+  static const int kCurrentOnboardingVersion = 2;
   bool onboardingDone = false;
+  int onboardingVersion = 0;
+
+  /// Active smart connection profile selected in Onboarding or Settings:
+  /// `smart_auto`, `astral_pro`, `shatel_fiber`, `mobile_h2`, `dpi_stealth`, `default_clean`.
+  String connectionProfile = 'smart_auto';
+
+  /// Applies one of the curated ISP/network presets to this settings object.
+  void applyConnectionProfile(String profileId) {
+    connectionProfile = profileId;
+    switch (profileId) {
+      case 'astral_pro':
+        protocol = 'astral';
+        astralCarrier = 'gool';
+        astralTransport = 'h2';
+        astralMasqueSni = 'chatgpt.com';
+        astralFragment = false;
+        astralIp = 'both';
+        astralScan = 'turbo';
+        break;
+      case 'shatel_fiber':
+        protocol = 'auto';
+        transport = 'h3';
+        masqueOpener = 'stun';
+        masqueSni = 'auto';
+        fragment = false;
+        scan = 'balanced';
+        break;
+      case 'mobile_h2':
+        protocol = 'auto';
+        transport = 'h2';
+        masqueOpener = 'auto';
+        masqueSni = 'auto';
+        fragment = false;
+        scan = 'balanced';
+        break;
+      case 'dpi_stealth':
+        protocol = 'auto';
+        transport = 'h2';
+        masqueOpener = 'stun';
+        masqueSni = 'auto';
+        fragment = true;
+        noize = 'aggressive';
+        scan = 'balanced';
+        break;
+      case 'shard_edge':
+        protocol = 'shard';
+        break;
+      case 'mitm_front':
+        protocol = 'mitm';
+        break;
+      case 'towix_auto':
+        protocol = 'towix';
+        break;
+      case 'snispoof_clean':
+        protocol = 'snispoof';
+        break;
+      case 'default_clean':
+        protocol = 'auto';
+        transport = 'h2';
+        masqueOpener = 'auto';
+        masqueSni = 'auto';
+        fragment = false;
+        noize = 'auto';
+        scan = 'balanced';
+        break;
+      case 'smart_auto':
+      default:
+        connectionProfile = 'smart_auto';
+        protocol = 'auto';
+        transport = 'h2';
+        masqueOpener = 'auto';
+        masqueSni = 'auto';
+        fragment = false;
+        noize = 'auto';
+        scan = 'balanced';
+        astralCarrier = 'gool';
+        astralTransport = 'h2';
+        astralMasqueSni = 'chatgpt.com';
+        astralFragment = false;
+        astralIp = 'both';
+        break;
+    }
+  }
 
   /// Android: route the whole phone through the core with a VpnService.
   bool vpnMode = true;
@@ -989,6 +1073,8 @@ class CoreSettings {
         'darkTheme': darkTheme,
         'accentTheme': accentTheme,
         'onboardingDone': onboardingDone,
+        'onboardingVersion': onboardingVersion,
+        'connectionProfile': connectionProfile,
         'vpnMode': vpnMode,
         'fakeDns': fakeDns,
         'vpnIpv6': vpnIpv6,
@@ -1312,6 +1398,8 @@ class CoreSettings {
     s.darkTheme = flag('darkTheme', s.darkTheme);
     s.accentTheme = str('accentTheme', s.accentTheme);
     s.onboardingDone = flag('onboardingDone', s.onboardingDone);
+    s.onboardingVersion = boundedInt('onboardingVersion', s.onboardingVersion, 0, 999);
+    s.connectionProfile = str('connectionProfile', s.connectionProfile);
     s.vpnMode = flag('vpnMode', s.vpnMode);
     s.fakeDns = flag('fakeDns', s.fakeDns);
     s.vpnIpv6 = flag('vpnIpv6', s.vpnIpv6);
@@ -1609,10 +1697,10 @@ class Choices {
   /// sweep whole ranges, so they get twice as long.
   static int autoTimeout(String protocol, String scan) {
     final base = switch (protocol) {
-      'wg' => 45,
-      'masque' => 45,
-      'mim' => 55,
-      _ => 60,
+      'wg' => 55,
+      'masque' => 65,
+      'mim' => 75,
+      _ => 75,
     };
     final deep = scan == 'thorough' || scan == 'ironclad';
     return deep ? base * 2 : base;

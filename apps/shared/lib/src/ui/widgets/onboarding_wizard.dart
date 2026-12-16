@@ -3,15 +3,113 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/controller.dart';
+import '../../core/settings.dart';
 import '../theme.dart';
 import 'brand.dart';
 import 'motion.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
-/// Instant, responsive, full IN & OUT animated Setup Wizard:
-/// - Smooth fadeIn + scaleIn + slideInUp on open
-/// - Directional horizontal slide + fade + scale IN & OUT between steps
-/// - Smooth fadeOut + scaleOut + slideOutUp when clicking "Start OryvexVPN" or "Skip"
+class _OnboardingProfile {
+  const _OnboardingProfile({
+    required this.id,
+    required this.title,
+    required this.tag,
+    required this.subtitle,
+    required this.specs,
+    required this.icon,
+  });
+
+  final String id;
+  final String title;
+  final String tag;
+  final String subtitle;
+  final List<String> specs;
+  final IconData icon;
+}
+
+const _kProfiles = <_OnboardingProfile>[
+  _OnboardingProfile(
+    id: 'smart_auto',
+    title: 'Smart Auto Cascade',
+    tag: 'Recommended',
+    subtitle: 'Tests Default, Shatel/Fiber H3+STUN+SNI, HTTP/2 TCP & Anti-DPI in sequence across all 4 core routes.',
+    specs: ['Auto-Test All 4 Cores', 'H3 → HTTP/2 Fallback', 'Auto SNI'],
+    icon: Icons.alt_route_rounded,
+  ),
+  _OnboardingProfile(
+    id: 'astral_pro',
+    title: 'Astral Recommended',
+    tag: 'Astral',
+    subtitle: 'Stable high-speed Astral Core preset with Gool over HTTP/2 and dual-stack routing.',
+    specs: ['Gool', 'HTTP/2', 'chatgpt.com', 'Fragment OFF', 'IP: Both'],
+    icon: Icons.public_rounded,
+  ),
+  _OnboardingProfile(
+    id: 'shatel_fiber',
+    title: 'Shatel & Mokhaberat Fiber',
+    tag: 'ADSL / FTTH',
+    subtitle: 'Highest success rate on Shatel, Mokhaberat Fiber & home broadband using HTTP/3 + STUN + live SNI.',
+    specs: ['WG · MASQUE · M² · Gool', 'HTTP/3 + STUN', 'Auto SNI'],
+    icon: Icons.router_rounded,
+  ),
+  _OnboardingProfile(
+    id: 'mobile_h2',
+    title: 'Mobile & UDP-Blocked',
+    tag: 'MCI / Irancell',
+    subtitle: 'Bypasses UDP/QUIC throttling on mobile carriers by routing all 4 cores directly over TCP HTTP/2.',
+    specs: ['WG · MASQUE · M² · Gool', 'HTTP/2 TCP', 'Auto SNI'],
+    icon: Icons.signal_cellular_alt_rounded,
+  ),
+  _OnboardingProfile(
+    id: 'dpi_stealth',
+    title: 'Anti-DPI Max Stealth',
+    tag: 'Heavy DPI',
+    subtitle: 'Enables TLS ClientHello fragmentation and aggressive packet noize across all 4 core protocols.',
+    specs: ['All 4 Cores (H2)', 'TLS Fragment ON', 'Aggressive Noize'],
+    icon: Icons.shield_outlined,
+  ),
+  _OnboardingProfile(
+    id: 'shard_edge',
+    title: 'SHARD Cloudflare Edge',
+    tag: 'VLESS / Trojan',
+    subtitle: 'Zero-config VLESS/Trojan pool raced across 50 clean Cloudflare edges with Smart Split.',
+    specs: ['SHARD Engine', '22-Source Pool', 'Real-Ping Race'],
+    icon: Icons.hub_outlined,
+  ),
+  _OnboardingProfile(
+    id: 'mitm_front',
+    title: 'MITM Domain Fronting',
+    tag: 'Serverless',
+    subtitle: 'Local Xray v26 fronting for Google, YouTube, Meta & Fastly with zero remote VPN server.',
+    specs: ['MITM Local', 'Xray v26', 'No VPN Server'],
+    icon: Icons.layers_outlined,
+  ),
+  _OnboardingProfile(
+    id: 'towix_auto',
+    title: 'Towix Core',
+    tag: 'HTTPS Stealth',
+    subtitle: 'Disguises traffic as standard HTTPS with warm-cache resume and 30 exit countries.',
+    specs: ['Towix Core', 'HTTPS Disguise', '30 Countries'],
+    icon: Icons.language_rounded,
+  ),
+  _OnboardingProfile(
+    id: 'snispoof_clean',
+    title: 'SNI Spoofing Direct',
+    tag: 'Packet-Level',
+    subtitle: 'Rewrites TLS ClientHello SNI using the live mirror clean-SNI pool.',
+    specs: ['SNI Spoof', 'Mirror SNI Pool', 'Low Overhead'],
+    icon: Icons.swap_horiz_rounded,
+  ),
+  _OnboardingProfile(
+    id: 'default_clean',
+    title: 'Clean Default',
+    tag: 'Standard',
+    subtitle: 'Unmodified baseline settings across WireGuard, MASQUE, MASQUE² and Gool.',
+    specs: ['Auto Protocol', 'Balanced Scan', 'Default'],
+    icon: Icons.tune_rounded,
+  ),
+];
+
+/// Clean, native 3-step Setup Wizard with 10 curated ISP/network profiles.
 class OnboardingWizard extends StatefulWidget {
   const OnboardingWizard({
     super.key,
@@ -30,15 +128,13 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     with TickerProviderStateMixin {
   int _step = 0;
   int _prevStep = 0;
-  int _introPhase = 2;
   bool _isClosing = false;
-  Timer? _t1;
-  Timer? _t2;
+  late String _selectedProfile;
 
   late final AnimationController _overlayCtrl = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 180),
-    reverseDuration: const Duration(milliseconds: 180),
+    duration: const Duration(milliseconds: 200),
+    reverseDuration: const Duration(milliseconds: 160),
   );
 
   late final Animation<double> _overlayFade = CurvedAnimation(
@@ -47,51 +143,33 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     reverseCurve: Curves.easeInCubic,
   );
 
-  late final Animation<double> _overlayScale = Tween<double>(
-    begin: 0.94,
-    end: 1.0,
-  ).animate(CurvedAnimation(
-    parent: _overlayCtrl,
-    curve: Curves.easeOutCubic,
-    reverseCurve: Curves.easeInCubic,
-  ));
-
-  late final Animation<Offset> _overlaySlide = Tween<Offset>(
-    begin: const Offset(0, 0.035),
-    end: Offset.zero,
-  ).animate(CurvedAnimation(
-    parent: _overlayCtrl,
-    curve: Curves.easeOutCubic,
-    reverseCurve: Curves.easeInCubic,
-  ));
-
   @override
   void initState() {
     super.initState();
+    _selectedProfile = widget.controller.settings.connectionProfile;
+    if (!_kProfiles.any((p) => p.id == _selectedProfile)) {
+      _selectedProfile = 'smart_auto';
+    }
     _overlayCtrl.forward();
-    // Snappy intro sequence (button clickable immediately after 280ms)
-    _t1 = Timer(const Duration(milliseconds: 280), () {
-      if (mounted) setState(() => _introPhase = 1);
-    });
-    _t2 = Timer(const Duration(milliseconds: 520), () {
-      if (mounted) setState(() => _introPhase = 2);
-    });
   }
 
   @override
   void dispose() {
-    _t1?.cancel();
-    _t2?.cancel();
     _overlayCtrl.dispose();
     super.dispose();
   }
 
   void _goToStep(int next) {
-    if (_isClosing || next == _step) return;
+    if (_isClosing || next == _step || next < 0 || next > 2) return;
     setState(() {
       _prevStep = _step;
       _step = next;
     });
+  }
+
+  void _selectProfile(String id) {
+    setState(() => _selectedProfile = id);
+    widget.controller.updateSettings((x) => x.applyConnectionProfile(id));
   }
 
   void _pickTheme(String id) {
@@ -100,450 +178,586 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     setState(() {});
   }
 
-  Future<void> _finish() async {
+  Future<void> _finish({bool connectImmediately = false}) async {
     if (_isClosing) return;
     _isClosing = true;
-    // Play full smooth OUT animation (fadeOut + scaleOut + slideOut) before unmounting
+    await widget.controller.updateSettings((x) {
+      x.applyConnectionProfile(_selectedProfile);
+      x.onboardingDone = true;
+      x.onboardingVersion = CoreSettings.kCurrentOnboardingVersion;
+    });
     if (!context.reduceMotion) {
       await _overlayCtrl.reverse();
     }
     if (!mounted) return;
-    widget.controller.updateSettings((x) => x.onboardingDone = true);
     widget.onComplete();
+    if (connectImmediately && widget.controller.canToggle) {
+      unawaited(widget.controller.connect());
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final s = widget.controller.settings;
-    final activePreset = Ox.presetById(s.accentTheme);
     final goingForward = _step >= _prevStep;
 
     return FadeTransition(
       opacity: _overlayFade,
-      child: SlideTransition(
-        position: _overlaySlide,
-        child: ScaleTransition(
-          scale: _overlayScale,
-          child: Material(
-            color: Ox.canvas,
-            child: SafeArea(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final compact = constraints.maxWidth < 560;
-                  final padH = compact ? 16.0 : 28.0;
-                  return Stack(
-                    children: [
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: RadialGradient(
-                                center: const Alignment(0, -0.75),
-                                radius: 1.15,
-                                colors: [
-                                  activePreset.primary.withValues(alpha: 0.14),
-                                  Ox.canvas,
-                                ],
+      child: Material(
+        color: Ox.canvas,
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 600;
+              final maxContentW = compact ? constraints.maxWidth : 700.0;
+              return Column(
+                children: [
+                  // Restrained native header bar
+                  Container(
+                    padding: EdgeInsets.fromLTRB(compact ? 16 : 24, 10, compact ? 10 : 18, 10),
+                    decoration: BoxDecoration(
+                      color: Ox.canvas,
+                      border: Border(bottom: BorderSide(color: Ox.hairlineSoft, width: 0.75)),
+                    ),
+                    child: Row(
+                      children: [
+                        const BrandMark(size: 24),
+                        const SizedBox(width: 9),
+                        Text('OryvexVPN', style: Ox.displayStyle(15, weight: FontWeight.w700)),
+                        const SizedBox(width: 10),
+                        Text(
+                          'Step ${_step + 1} of 3',
+                          style: Ox.monoStyle(11.5, color: Ox.tertiary),
+                        ),
+                        const Spacer(),
+                        _StepBar(active: _step, total: 3, onTap: _goToStep),
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: () => _finish(),
+                          child: Text(
+                            'Skip',
+                            style: Ox.body(13, weight: FontWeight.w500, color: Ox.secondary),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxContentW),
+                        child: AnimatedSwitcher(
+                          duration: context.reduceMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 200),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, anim) {
+                            final dx = goingForward ? 0.04 : -0.04;
+                            return FadeTransition(
+                              opacity: anim,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: Offset(dx, 0),
+                                  end: Offset.zero,
+                                ).animate(anim),
+                                child: child,
                               ),
+                            );
+                          },
+                          child: KeyedSubtree(
+                            key: ValueKey<int>(_step),
+                            child: SingleChildScrollView(
+                              physics: const BouncingScrollPhysics(
+                                parent: AlwaysScrollableScrollPhysics(),
+                              ),
+                              padding: EdgeInsets.fromLTRB(
+                                compact ? 16 : 24,
+                                20,
+                                compact ? 16 : 24,
+                                20,
+                              ),
+                              child: switch (_step) {
+                                0 => _buildWelcomeStep(compact),
+                                1 => _buildProfilesStep(compact),
+                                _ => _buildReadyStep(compact, s),
+                              },
                             ),
                           ),
                         ),
                       ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(padH, 6, 8, 0),
-                            child: Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton(
-                                onPressed: _finish,
-                                child: Text('Skip', style: Ox.body(13.5, color: Ox.secondary, weight: FontWeight.w500)),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: LayoutBuilder(
-                              builder: (context, bodyBox) {
-                                final padV = compact ? 10.0 : 18.0;
-                                return SingleChildScrollView(
-                                  padding: EdgeInsets.symmetric(horizontal: padH, vertical: padV),
-                                  child: ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      minHeight: (bodyBox.maxHeight - padV * 2).clamp(200.0, 2000.0),
-                                    ),
-                                    child: Center(
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(maxWidth: 680),
-                                        child: AnimatedSwitcher(
-                                          duration: const Duration(milliseconds: 180),
-                                          reverseDuration: const Duration(milliseconds: 220),
-                                          switchInCurve: Curves.easeOutCubic,
-                                          switchOutCurve: Curves.easeInCubic,
-                                          transitionBuilder: (child, anim) {
-                                            final isEntering = child.key == ValueKey<String>(_stepKey(_step));
-                                            final dx = isEntering
-                                                ? (goingForward ? 0.06 : -0.06)
-                                                : (goingForward ? -0.06 : 0.06);
-                                            return FadeTransition(
-                                              opacity: anim,
-                                              child: SlideTransition(
-                                                position: Tween<Offset>(
-                                                  begin: Offset(dx, 0),
-                                                  end: Offset.zero,
-                                                ).animate(anim),
-                                                child: ScaleTransition(
-                                                  scale: Tween<double>(begin: 0.97, end: 1.0).animate(anim),
-                                                  child: child,
-                                                ),
-                                              ),
-                                            );
-                                          },
-                                          child: switch (_step) {
-                                            0 => _buildIntroStep(activePreset, compact),
-                                            1 => _buildThemeStep(activePreset, compact),
-                                            _ => _buildConnectionStep(activePreset, s.protocol, compact),
-                                          },
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(0, 10, 0, 16),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                for (var i = 0; i < 3; i++)
-                                  AnimatedContainer(
-                                    duration: const Duration(milliseconds: 240),
-                                    curve: Curves.easeOutCubic,
-                                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                                    width: _step == i ? 24 : 7,
-                                    height: 7,
-                                    decoration: BoxDecoration(
-                                      color: _step == i ? activePreset.primary : Ox.hairlineSoft,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
+                    ),
+                  ),
+                  _buildFooter(compact, maxContentW),
+                ],
+              );
+            },
           ),
         ),
       ),
     );
   }
 
-  String _stepKey(int s) => switch (s) {
-        0 => 'intro-step',
-        1 => 'theme-step',
-        _ => 'conn-step',
-      };
-
-  Widget _buildIntroStep(OxAccentPreset preset, bool compact) {
-    final onAcc = Ox.onAccent;
+  Widget _buildWelcomeStep(bool compact) {
     return Column(
-      key: const ValueKey<String>('intro-step'),
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        BrandMark(size: compact ? 54 : 64),
-        SizedBox(height: compact ? 20 : 26),
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 180),
-          reverseDuration: const Duration(milliseconds: 200),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, anim) => FadeTransition(
-            opacity: anim,
-            child: SlideTransition(
-              position: Tween<Offset>(begin: const Offset(0, 0.08), end: Offset.zero).animate(anim),
-              child: child,
-            ),
-          ),
-          child: _introPhase == 0
-              ? Text(
-                  'Hello.',
-                  key: const ValueKey<String>('hello'),
-                  textAlign: TextAlign.center,
-                  style: Ox.headline(compact ? 36 : 44, weight: FontWeight.w700, color: Ox.text),
-                )
-              : Column(
-                  key: const ValueKey<String>('welcome'),
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Welcome to OryvexVPN',
-                      textAlign: TextAlign.center,
-                      style: Ox.headline(compact ? 26 : 34, weight: FontWeight.w700, color: Ox.text),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      '12 Anti-Censorship Connections · Private, Fast & Zero-Compromise',
-                      textAlign: TextAlign.center,
-                      style: Ox.body(compact ? 13.5 : 14.5, color: Ox.secondary, height: 1.45),
-                    ),
-                  ],
-                ),
+        const BrandMark(size: 46),
+        const SizedBox(height: 18),
+        Text(
+          'Set up OryvexVPN for your network',
+          style: Ox.displayStyle(compact ? 24 : 30, weight: FontWeight.w700),
         ),
-        SizedBox(height: compact ? 24 : 32),
-        AnimatedScale(
-          scale: _introPhase >= 1 ? 1.0 : 0.92,
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeOutCubic,
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 280),
-            opacity: _introPhase >= 1 ? 1.0 : 0.0,
-            child: Pressable(
-              onTap: () => _goToStep(1),
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                padding: EdgeInsets.symmetric(horizontal: compact ? 24 : 28, vertical: 14),
-                decoration: BoxDecoration(
-                  color: preset.primary,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('Get Started', style: Ox.body(15, weight: FontWeight.w600, color: onAcc)),
-                    const SizedBox(width: 8),
-                    Icon(Icons.arrow_forward_rounded, size: 18, color: onAcc),
-                  ],
-                ),
+        const SizedBox(height: 8),
+        Text(
+          'Choose a preset tuned for your ISP or let Smart Auto Cascade test WireGuard, MASQUE, MASQUE², and Gool automatically until real internet traffic is verified.',
+          style: Ox.body(14, color: Ox.secondary),
+        ),
+        const SizedBox(height: 22),
+        Container(
+          decoration: BoxDecoration(
+            color: Ox.tile,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Ox.hairlineSoft),
+          ),
+          child: Column(
+            children: const [
+              _CapabilityRow(
+                icon: Icons.alt_route_rounded,
+                title: '3-stage automatic failover',
+                detail: 'Default → H3 + STUN + Auto-SNI → HTTP/2 TCP + Fragment',
               ),
-            ),
+              Divider(height: 1),
+              _CapabilityRow(
+                icon: Icons.speed_rounded,
+                title: 'Real-connection verification',
+                detail: 'Parallel 2-pass Keep-Alive 200/204 check before showing Connected',
+              ),
+              Divider(height: 1),
+              _CapabilityRow(
+                icon: Icons.cloud_outlined,
+                title: 'jsDelivr-first mirrors & offline built-ins',
+                detail: 'Fast config updates without relying on direct GitHub access',
+              ),
+              Divider(height: 1),
+              _CapabilityRow(
+                icon: Icons.sync_rounded,
+                title: 'Safe upgrade auto-merge',
+                detail: 'New scan tuning merges cleanly without erasing your saved profiles',
+              ),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _buildThemeStep(OxAccentPreset preset, bool compact) {
-    final onAcc = Ox.onAccent;
+  Widget _buildProfilesStep(bool compact) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Select a Network Profile',
+          style: Ox.displayStyle(compact ? 21 : 25, weight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Pick the preset that best matches your connection. You can switch profiles or edit individual parameters anytime.',
+          style: Ox.body(13.5, color: Ox.secondary),
+        ),
+        const SizedBox(height: 14),
+        for (final p in _kProfiles) ...[
+          _ProfileCard(
+            profile: p,
+            selected: _selectedProfile == p.id,
+            onTap: () => _selectProfile(p.id),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
 
-    return Container(
-      key: const ValueKey<String>('theme-step'),
-      padding: EdgeInsets.all(compact ? 14 : 24),
-      decoration: BoxDecoration(
-        color: Ox.card,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: preset.primary.withValues(alpha: 0.45)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Choose your Dark Theme', style: Ox.headline(compact ? 19 : 24, weight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          Text(
-            'Always sleek Obsidian Dark — pick your favorite accent (${preset.name}).',
-            style: Ox.body(compact ? 12.5 : 13, color: Ox.secondary),
+  Widget _buildReadyStep(bool compact, CoreSettings s) {
+    final chosen = _kProfiles.firstWhere(
+      (p) => p.id == _selectedProfile,
+      orElse: () => _kProfiles.first,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Review & Finish',
+          style: Ox.displayStyle(compact ? 21 : 25, weight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Confirm your active profile, routing preferences, and accent color.',
+          style: Ox.body(13.5, color: Ox.secondary),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Ox.tile,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Ox.blue.withValues(alpha: 0.45)),
           ),
-          const SizedBox(height: 14),
-          LayoutBuilder(
-            builder: (context, gridBox) {
-              final w = gridBox.maxWidth;
-              final cols = w >= 520 ? 4 : (w >= 380 ? 3 : 2);
-              return GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: Ox.accentPresets.length,
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: cols,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                  mainAxisExtent: compact ? 42 : 40,
-                ),
-                itemBuilder: (context, idx) {
-                  final p = Ox.accentPresets[idx];
-                  final selected = preset.id == p.id;
-                  return Pressable(
-                    onTap: () => _pickTheme(p.id),
-                    borderRadius: BorderRadius.circular(12),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment.centerLeft,
-                      padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 10),
-                      decoration: BoxDecoration(
-                        color: selected ? p.primary.withValues(alpha: 0.16) : Ox.field,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: selected ? p.primary : Ox.hairlineSoft,
-                          width: selected ? 1.5 : 1.0,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 18,
-                            height: 18,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: LinearGradient(colors: [p.hi, p.primary]),
-                              border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
-                            ),
-                            child: selected
-                                ? const Icon(Icons.check_rounded, size: 12, color: Colors.white)
-                                : null,
-                          ),
-                          const SizedBox(width: 7),
-                          Expanded(
-                            child: Text(
-                              p.name.replaceAll(' & Black', ''),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Ox.body(compact ? 11.5 : 12, weight: FontWeight.w600, color: Ox.text),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              );
-            },
-          ),
-          const SizedBox(height: 18),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Row(
             children: [
-              TextButton(
-                onPressed: () => _goToStep(0),
-                child: Text('Back', style: Ox.body(13.5, color: Ox.secondary)),
-              ),
-              Pressable(
-                onTap: () => _goToStep(2),
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 11),
-                  decoration: BoxDecoration(
-                    color: preset.primary,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text('Next', style: Ox.body(14, weight: FontWeight.w600, color: onAcc)),
+              Icon(chosen.icon, color: Ox.blue, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(chosen.title, style: Ox.body(14, weight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Text(
+                      chosen.specs.join(' · '),
+                      style: Ox.monoStyle(11.5, color: Ox.secondary),
+                    ),
+                  ],
                 ),
+              ),
+              TextButton(
+                onPressed: () => _goToStep(1),
+                child: Text('Change', style: Ox.body(12.5, weight: FontWeight.w600, color: Ox.link)),
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        _QuickToggleRow(
+          icon: Icons.verified_user_outlined,
+          title: 'Verify real internet before connecting',
+          subtitle: 'Rejects dead tunnels and ISP redirect pages',
+          value: s.verifyRealConnection,
+          onChanged: (v) {
+            widget.controller.updateSettings((x) => x.verifyRealConnection = v);
+            setState(() {});
+          },
+        ),
+        const SizedBox(height: 8),
+        _QuickToggleRow(
+          icon: Icons.call_split_rounded,
+          title: 'Direct routing for local (.ir) & LAN',
+          subtitle: 'Keeps domestic sites and banking fast outside the tunnel',
+          value: s.routeIranDirect,
+          onChanged: (v) {
+            widget.controller.updateSettings((x) => x.routeIranDirect = v);
+            setState(() {});
+          },
+        ),
+        const SizedBox(height: 18),
+        Text('Accent Color', style: Ox.body(13, weight: FontWeight.w600, color: Ox.secondary)),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final preset in Ox.accentPresets.take(10))
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => _pickTheme(preset.id),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: s.accentTheme == preset.id ? Ox.tileTop : Ox.tile,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: s.accentTheme == preset.id ? preset.primary : Ox.hairlineSoft,
+                      width: s.accentTheme == preset.id ? 1.4 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(color: preset.primary, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 7),
+                      Text(preset.name, style: Ox.body(12, weight: FontWeight.w500)),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFooter(bool compact, double maxContentW) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Ox.canvas,
+        border: Border(top: BorderSide(color: Ox.hairlineSoft, width: 0.75)),
+      ),
+      padding: EdgeInsets.fromLTRB(compact ? 16 : 24, 12, compact ? 16 : 24, 14),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxContentW),
+          child: Row(
+            children: [
+              if (_step > 0)
+                OutlinedButton(
+                  onPressed: () => _goToStep(_step - 1),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Ox.text,
+                    side: BorderSide(color: Ox.hairline),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: const Text('Back'),
+                )
+              else
+                const SizedBox.shrink(),
+              const Spacer(),
+              if (_step < 2)
+                FilledButton(
+                  onPressed: () => _goToStep(_step + 1),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Ox.blueCta,
+                    foregroundColor: Ox.onAccent,
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _step == 0 ? 'Select Profile' : 'Continue',
+                        style: Ox.body(13.5, weight: FontWeight.w600, color: Ox.onAccent),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.arrow_forward_rounded, size: 16),
+                    ],
+                  ),
+                )
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => _finish(connectImmediately: false),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Ox.text,
+                        side: BorderSide(color: Ox.hairline),
+                        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: const Text('Done'),
+                    ),
+                    FilledButton(
+                      onPressed: () => _finish(connectImmediately: true),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Ox.blueCta,
+                        foregroundColor: Ox.onAccent,
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: Text(
+                        'Save & Connect',
+                        style: Ox.body(13.5, weight: FontWeight.w600, color: Ox.onAccent),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StepBar extends StatelessWidget {
+  const _StepBar({required this.active, required this.total, required this.onTap});
+
+  final int active;
+  final int total;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: List.generate(total, (i) {
+        final on = i == active;
+        final done = i < active;
+        return GestureDetector(
+          onTap: () => onTap(i),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            width: on ? 22 : 10,
+            height: 4,
+            decoration: BoxDecoration(
+              color: on ? Ox.blue : (done ? Ox.blue.withValues(alpha: 0.45) : Ox.hairline),
+              borderRadius: BorderRadius.circular(99),
+            ),
+          ),
+        );
+      }),
+    );
+  }
+}
+
+class _CapabilityRow extends StatelessWidget {
+  const _CapabilityRow({required this.icon, required this.title, required this.detail});
+
+  final IconData icon;
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: Ox.secondary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Ox.body(13.5, weight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(detail, style: Ox.body(12, color: Ox.secondary)),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildConnectionStep(OxAccentPreset preset, String currentProto, bool compact) {
-    final onAcc = Ox.onAccent;
-    const starterRoutes = <(String, String, String)>[
-      ('auto', 'Auto (Smart)', 'Races WireGuard, MASQUE & Gool automatically'),
-      ('towix', 'Towix', '52 countries & 200+ cities with real city/node IP matching'),
-      ('xray', 'Xray', 'VLESS, VMess, Trojan, SS & subscription configs'),
-      ('astral', 'Astral', 'Gool · MIM · WireGuard · MASQUE + Astral Core 25+ countries'),
-    ];
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard({
+    required this.profile,
+    required this.selected,
+    required this.onTap,
+  });
 
-    return Container(
-      key: const ValueKey<String>('conn-step'),
-      padding: EdgeInsets.all(compact ? 16 : 24),
-      decoration: BoxDecoration(
-        color: Ox.card,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: preset.primary.withValues(alpha: 0.45)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Pick your Starting Engine', style: Ox.headline(compact ? 20 : 24, weight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          Text(
-            'Switch between all 12 connections anytime from the Connect screen.',
-            style: Ox.body(13, color: Ox.secondary),
+  final _OnboardingProfile profile;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          color: selected ? Ox.tileTop : Ox.tile,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? Ox.blue : Ox.hairlineSoft,
+            width: selected ? 1.4 : 1,
           ),
-          const SizedBox(height: 14),
-          for (final (id, title, sub) in starterRoutes)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Pressable(
-                onTap: () {
-                  widget.controller.updateSettings((x) => x.protocol = id);
-                  setState(() {});
-                },
-                borderRadius: BorderRadius.circular(12),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOutCubic,
-                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: currentProto == id ? preset.primary.withValues(alpha: 0.14) : Ox.field,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: currentProto == id ? preset.primary : Ox.hairlineSoft,
-                    ),
-                  ),
-                  child: Row(
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: selected ? Ox.blueWash : Ox.field,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: selected ? Ox.blue.withValues(alpha: 0.35) : Ox.hairlineSoft),
+              ),
+              child: Icon(profile.icon, color: selected ? Ox.blue : Ox.secondary, size: 18),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: SvgPicture.asset(
-                          'assets/protocols/$id.svg',
-                          package: 'oryvex_shared',
-                          width: 38,
-                          height: 38,
-                        ),
+                      Flexible(
+                        child: Text(profile.title, style: Ox.body(14, weight: FontWeight.w600)),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(title, style: Ox.body(13.5, weight: FontWeight.w600)),
-                            Text(sub, style: Ox.body(11.5, color: Ox.secondary)),
-                          ],
-                        ),
-                      ),
-                      AnimatedScale(
-                        scale: currentProto == id ? 1.0 : 0.0,
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOutBack,
-                        child: Icon(Icons.check_circle_rounded, size: 18, color: preset.primary),
+                      const SizedBox(width: 8),
+                      Text(
+                        profile.tag,
+                        style: Ox.monoStyle(10.5, color: selected ? Ox.link : Ox.tertiary),
                       ),
                     ],
                   ),
-                ),
+                  const SizedBox(height: 3),
+                  Text(profile.subtitle, style: Ox.body(12.2, color: Ox.secondary)),
+                  const SizedBox(height: 7),
+                  Text(
+                    profile.specs.join(' · '),
+                    style: Ox.monoStyle(11, color: Ox.tertiary),
+                  ),
+                ],
               ),
             ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              TextButton(
-                onPressed: () => _goToStep(1),
-                child: Text('Back', style: Ox.body(13.5, color: Ox.secondary)),
-              ),
-              Pressable(
-                onTap: _finish,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: preset.primary,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text('Start OryvexVPN', style: Ox.body(14, weight: FontWeight.w600, color: onAcc)),
-                ),
-              ),
-            ],
+            const SizedBox(width: 8),
+            Icon(
+              selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+              color: selected ? Ox.blue : Ox.hairline,
+              size: 18,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickToggleRow extends StatelessWidget {
+  const _QuickToggleRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Ox.tile,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Ox.hairlineSoft),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: value ? Ox.blue : Ox.secondary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Ox.body(13.5, weight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(subtitle, style: Ox.body(11.5, color: Ox.secondary)),
+              ],
+            ),
           ),
+          Switch(value: value, onChanged: onChanged),
         ],
       ),
     );

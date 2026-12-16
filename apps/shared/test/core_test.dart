@@ -260,6 +260,10 @@ void main() {
     expect(snap.coreFallbackUdpOpener, 'stun');
     expect(snap.coreFallbackAutoTestSni, isTrue);
     expect(snap.coreFallbackProtocols, containsAll(<String>['wg', 'gool', 'masque', 'mim']));
+    expect(snap.realPingTestUrl, 'https://www.gstatic.com/generate_204');
+    expect(snap.realPingTimeoutMs, 12000);
+    expect(snap.realPingInterPassDelayMs, 100);
+    expect(snap.realPingFallbackUrls, isNotEmpty);
   });
 
   test('MITM engine builds Xray v26 Domain Fronting config with DoH, Google IP & wildcard whitelist', () {

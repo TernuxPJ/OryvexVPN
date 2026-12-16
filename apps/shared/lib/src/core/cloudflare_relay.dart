@@ -367,23 +367,26 @@ class CloudflareRelayClient {
   }
 
   static const List<String> _foxWorkerSourceUrls = <String>[
-    'https://oryvex.top/api/relay/fox-worker.js',
-    'https://oryvex.top/mirror/fox-relay-worker.js',
     'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/fox-relay-worker.js',
+    'https://fastly.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/fox-relay-worker.js',
+    'https://oryvex.top/mirror/fox-relay-worker.js',
+    'https://oryvex.top/api/relay/fox-worker.js',
     'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror/fox-relay-worker.js',
   ];
 
   static const List<String> _towixWorkerSourceUrls = <String>[
-    'https://oryvex.top/api/relay/towix-worker.js',
-    'https://oryvex.top/mirror/towix-relay-worker.js',
     'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/towix-relay-worker.js',
+    'https://fastly.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/towix-relay-worker.js',
+    'https://oryvex.top/mirror/towix-relay-worker.js',
+    'https://oryvex.top/api/relay/towix-worker.js',
     'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror/towix-relay-worker.js',
   ];
 
   static const List<String> _astralWorkerSourceUrls = <String>[
-    'https://oryvex.top/api/relay/astral-worker.js',
-    'https://oryvex.top/mirror/astral-relay-worker.js',
     'https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/astral-relay-worker.js',
+    'https://fastly.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/astral-relay-worker.js',
+    'https://oryvex.top/mirror/astral-relay-worker.js',
+    'https://oryvex.top/api/relay/astral-worker.js',
     'https://raw.githubusercontent.com/TernuxPJ/OryvexVirtualVP/main/mirror/astral-relay-worker.js',
   ];
 

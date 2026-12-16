@@ -143,8 +143,9 @@ class AstralCatalog {
   /// Fetches the live Astral Core country directory from the OryvexVPN mirror (GitHub + jsDelivr).
   static Future<List<AstralCountry>> fetchLiveCountries({int? socksPort}) async {
     const urls = <(String, String)>[
-      ('oryvex.top', '/mirror/astral-countries.json'),
       ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/mirror/astral-countries.json'),
+      ('fastly.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/mirror/astral-countries.json'),
+      ('oryvex.top', '/mirror/astral-countries.json'),
       ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/mirror/astral-countries.json'),
     ];
     for (final target in urls) {

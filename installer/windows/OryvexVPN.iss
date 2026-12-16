@@ -5,6 +5,9 @@
 #ifndef SOURCE_DIR
   #define SOURCE_DIR "..\..\apps\desktop-src\build\windows\x64\runner\Release"
 #endif
+#ifndef REDIST_DIR
+  #define REDIST_DIR "redist"
+#endif
 #ifndef OUT_DIR
   #define OUT_DIR "..\..\dist"
 #endif
@@ -57,15 +60,25 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &Desktop shortcut"; GroupDescription: "Additional shortcuts:"
+Name: "install_vcredist"; Description: "Install Microsoft Visual C++ 2015-2022 Redistributable (x64) if missing"; GroupDescription: "Windows Runtimes (Offline - Recommended):"
+Name: "install_dotnet"; Description: "Install Microsoft .NET 8 Desktop Runtime (x64) if missing"; GroupDescription: "Windows Runtimes (Offline - Recommended):"
+Name: "install_directx"; Description: "Install Microsoft DirectX End-User Runtime (Offline) if missing"; GroupDescription: "Windows Runtimes (Offline - Recommended):"
 
 [Files]
 Source: "{#SOURCE_DIR}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs restartreplace
+Source: "{#REDIST_DIR}\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: ignoreversion deleteafterinstall skipifsourcedoesntexist; Tasks: install_vcredist; Check: NeedsVCRedist
+Source: "{#REDIST_DIR}\dotnet-desktop-8-x64.exe"; DestDir: "{tmp}"; Flags: ignoreversion deleteafterinstall skipifsourcedoesntexist; Tasks: install_dotnet; Check: NeedsDotNet8
+Source: "{#REDIST_DIR}\directx_Jun2010_redist.exe"; DestDir: "{tmp}"; Flags: ignoreversion deleteafterinstall skipifsourcedoesntexist; Tasks: install_directx; Check: NeedsDirectX
 
 [Icons]
 Name: "{autoprograms}\OryvexVPN"; Filename: "{app}\OryvexVPN.exe"
 Name: "{autodesktop}\OryvexVPN"; Filename: "{app}\OryvexVPN.exe"; Tasks: desktopicon
 
 [Run]
+Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "Installing Microsoft Visual C++ Redistributable (x64)..."; Flags: runhidden waituntilterminated skipifdoesntexist; Tasks: install_vcredist; Check: NeedsVCRedist
+Filename: "{tmp}\dotnet-desktop-8-x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "Installing Microsoft .NET 8 Desktop Runtime (x64)..."; Flags: runhidden waituntilterminated skipifdoesntexist; Tasks: install_dotnet; Check: NeedsDotNet8
+Filename: "{tmp}\directx_Jun2010_redist.exe"; Parameters: "/Q /T:""{tmp}\dxredist"""; StatusMsg: "Extracting Microsoft DirectX Runtime..."; Flags: runhidden waituntilterminated skipifdoesntexist; Tasks: install_directx; Check: NeedsDirectX
+Filename: "{tmp}\dxredist\DXSETUP.exe"; Parameters: "/silent"; StatusMsg: "Installing Microsoft DirectX Runtime..."; Flags: runhidden waituntilterminated skipifdoesntexist; Tasks: install_directx; Check: NeedsDirectX
 Filename: "{app}\OryvexVPN.exe"; Description: "Launch OryvexVPN"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]
@@ -79,6 +92,56 @@ var
   ResultCode: Integer;
 begin
   Exec(Exe, Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+function NeedsVCRedist: Boolean;
+var
+  Installed, Minor: Cardinal;
+begin
+  Result := True;
+  if RegQueryDWordValue(HKLM, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64', 'Installed', Installed) then
+  begin
+    if Installed = 1 then
+    begin
+      if RegQueryDWordValue(HKLM, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64', 'Minor', Minor) then
+      begin
+        if Minor >= 30 then
+          Result := False;
+      end;
+    end;
+  end;
+end;
+
+function NeedsDotNet8: Boolean;
+var
+  FindRec: TFindRec;
+  BaseDir: String;
+begin
+  Result := True;
+  BaseDir := ExpandConstant('{pf64}\dotnet\shared\Microsoft.WindowsDesktop.App');
+  if DirExists(BaseDir) then
+  begin
+    if FindFirst(BaseDir + '\8.*', FindRec) then
+    begin
+      try
+        repeat
+          if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+          begin
+            Result := False;
+            Break;
+          end;
+        until not FindNext(FindRec);
+      finally
+        FindClose(FindRec);
+      end;
+    end;
+  end;
+end;
+
+function NeedsDirectX: Boolean;
+begin
+  Result := (not FileExists(ExpandConstant('{sys}\d3dx9_43.dll'))) or
+            (not FileExists(ExpandConstant('{sys}\d3dcompiler_43.dll')));
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

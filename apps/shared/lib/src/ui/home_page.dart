@@ -497,46 +497,122 @@ class _Hero extends StatelessWidget {
           onTap: c.canToggle ? () => unawaited(handleConnectTap(context, c)) : null,
         ),
         const SizedBox(height: 10),
-        InkWell(
-          borderRadius: BorderRadius.circular(99),
-          onTap: () => unawaited(
-            c.updateSettings((x) => x.verifyRealConnection = !x.verifyRealConnection),
-          ),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: s.verifyRealConnection ? Ox.blueWash : Ox.field,
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            InkWell(
               borderRadius: BorderRadius.circular(99),
-              border: Border.all(
-                color: s.verifyRealConnection
-                    ? Ox.blue.withValues(alpha: 0.45)
-                    : Ox.hairlineSoft,
+              onTap: () => unawaited(
+                c.updateSettings((x) => x.verifyRealConnection = !x.verifyRealConnection),
               ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  s.verifyRealConnection
-                      ? Icons.verified_user_rounded
-                      : Icons.verified_user_outlined,
-                  size: 15,
-                  color: s.verifyRealConnection ? Ox.blue : Ox.secondary,
-                ),
-                const SizedBox(width: 7),
-                Text(
-                  s.verifyRealConnection
-                      ? 'Test Real Connection: ON'
-                      : 'Test Real Connection: OFF',
-                  style: Ox.body(
-                    12.5,
-                    weight: FontWeight.w600,
-                    color: s.verifyRealConnection ? Ox.link : Ox.secondary,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  color: s.verifyRealConnection ? Ox.blueWash : Ox.field,
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(
+                    color: s.verifyRealConnection
+                        ? Ox.blue.withValues(alpha: 0.45)
+                        : Ox.hairlineSoft,
                   ),
                 ),
-              ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      s.verifyRealConnection
+                          ? Icons.verified_user_rounded
+                          : Icons.verified_user_outlined,
+                      size: 15,
+                      color: s.verifyRealConnection ? Ox.blue : Ox.secondary,
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      s.verifyRealConnection
+                          ? 'Auto Real Test: ON'
+                          : 'Auto Real Test: OFF',
+                      style: Ox.body(
+                        12.5,
+                        weight: FontWeight.w600,
+                        color: s.verifyRealConnection ? Ox.link : Ox.secondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
+            if (c.state == CoreState.connected)
+              InkWell(
+                borderRadius: BorderRadius.circular(99),
+                onTap: c.testingRealConnection
+                    ? null
+                    : () => unawaited(c.runManualRealConnectionTest()),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: c.lastRealTestPassed == true
+                        ? const Color(0xFF34D399).withValues(alpha: 0.14)
+                        : c.lastRealTestPassed == false
+                            ? const Color(0xFFF87171).withValues(alpha: 0.14)
+                            : Ox.blueWash,
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(
+                      color: c.lastRealTestPassed == true
+                          ? const Color(0xFF34D399).withValues(alpha: 0.48)
+                          : c.lastRealTestPassed == false
+                              ? const Color(0xFFF87171).withValues(alpha: 0.48)
+                              : Ox.blue.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (c.testingRealConnection)
+                        const SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      else
+                        Icon(
+                          c.lastRealTestPassed == true
+                              ? Icons.check_circle_rounded
+                              : c.lastRealTestPassed == false
+                                  ? Icons.error_outline_rounded
+                                  : Icons.speed_rounded,
+                          size: 15,
+                          color: c.lastRealTestPassed == true
+                              ? const Color(0xFF34D399)
+                              : c.lastRealTestPassed == false
+                                  ? const Color(0xFFF87171)
+                                  : Ox.blue,
+                        ),
+                      const SizedBox(width: 7),
+                      Text(
+                        c.testingRealConnection
+                            ? 'Testing Real Connection…'
+                            : c.lastRealTestPassed == true && c.lastRealTestMs != null
+                                ? 'Real Connection: ${c.lastRealTestMs} ms'
+                                : c.lastRealTestPassed == false
+                                    ? 'No Internet · Retry Test'
+                                    : 'Test Real Connection',
+                        style: Ox.body(
+                          12.5,
+                          weight: FontWeight.w600,
+                          color: c.lastRealTestPassed == true
+                              ? const Color(0xFF34D399)
+                              : c.lastRealTestPassed == false
+                                  ? const Color(0xFFF87171)
+                                  : Ox.link,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         ),
         const SizedBox(height: 8),
         if (onOpenActivity != null) ...[

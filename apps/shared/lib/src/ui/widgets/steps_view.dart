@@ -48,22 +48,84 @@ class StepsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final steps = plan.steps;
     final pct = (plan.progress * 100).round();
+    final doneCount = steps.where((s) => s.status == StepStatus.done).length;
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
-      decoration: BoxDecoration(color: Ox.tile, borderRadius: BorderRadius.circular(Ox.radiusTile)),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+      decoration: BoxDecoration(
+        color: Ox.tile,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Ox.hairlineSoft, width: 0.85),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Expanded(child: Text('Building your secure connection', style: Ox.headline(19, weight: FontWeight.w600))),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      plan.current?.label ?? 'Establishing tunnel',
+                      style: Ox.headline(16.5, weight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Ticking(
+                      enabled: stageSince != null,
+                      builder: (context) {
+                        final secs = stageSince == null ? 0 : DateTime.now().difference(stageSince!).inSeconds;
+                        final mm = (secs ~/ 60).toString().padLeft(2, '0');
+                        final ss = (secs % 60).toString().padLeft(2, '0');
+                        return Text(
+                          'STAGE ${math.min(doneCount + 1, steps.length)}/${steps.length} · $mm:$ss',
+                          style: Ox.code(11, color: Ox.tertiary, weight: FontWeight.w500),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
               TweenAnimationBuilder<double>(
                 tween: Tween<double>(end: pct.toDouble()),
                 duration: Ox.slow,
                 curve: Ox.easeOut,
-                builder: (context, v, _) =>
-                    Text('${v.round()}%', style: Ox.code(14, color: Ox.secondary, weight: FontWeight.w500)),
+                builder: (context, v, _) => Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Ox.field,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Ox.hairlineSoft, width: 0.75),
+                  ),
+                  child: Text(
+                    '${v.round()}%',
+                    style: Ox.code(12.5, color: Ox.text, weight: FontWeight.w600),
+                  ),
+                ),
               ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Segmented live pipeline bar: one tactile track per connection stage
+          Row(
+            children: [
+              for (var i = 0; i < steps.length; i++) ...[
+                Expanded(
+                  child: AnimatedContainer(
+                    duration: Ox.medium,
+                    curve: Ox.easeOut,
+                    height: 3.5,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(99),
+                      color: switch (steps[i].status) {
+                        StepStatus.done => Ox.blue,
+                        StepStatus.active || StepStatus.retrying => Ox.blue.withValues(alpha: 0.55),
+                        StepStatus.pending => Ox.hairlineSoft,
+                      },
+                    ),
+                  ),
+                ),
+                if (i + 1 < steps.length) const SizedBox(width: 4),
+              ],
             ],
           ),
           const SizedBox(height: 14),

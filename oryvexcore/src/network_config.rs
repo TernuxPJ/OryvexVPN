@@ -245,7 +245,7 @@ pub fn cached_verify_timeout_ms() -> u64 {
     get()
         .and_then(|c| c.scan_tuning.cached_verify_timeout_ms)
         .map(|v| v.clamp(1000, 15_000))
-        .unwrap_or(2500)
+        .unwrap_or(5000)
 }
 
 pub fn cached_verify_parallel() -> bool {
@@ -278,15 +278,15 @@ pub fn turbo_concurrency() -> usize {
 pub fn turbo_per_probe_ms() -> u64 {
     get()
         .and_then(|c| c.scan_tuning.turbo_per_probe_ms)
-        .map(|v| v.clamp(1200, 12_000))
-        .unwrap_or(3200)
+        .map(|v| v.clamp(1200, 15_000))
+        .unwrap_or(5500)
 }
 
 pub fn turbo_deadline_secs() -> u64 {
     get()
         .and_then(|c| c.scan_tuning.turbo_deadline_secs)
         .map(|v| v.clamp(10, 120))
-        .unwrap_or(30)
+        .unwrap_or(35)
 }
 
 pub fn balanced_concurrency() -> usize {
@@ -299,8 +299,8 @@ pub fn balanced_concurrency() -> usize {
 pub fn balanced_per_probe_ms() -> u64 {
     get()
         .and_then(|c| c.scan_tuning.balanced_per_probe_ms)
-        .map(|v| v.clamp(1200, 12_000))
-        .unwrap_or(3200)
+        .map(|v| v.clamp(1200, 15_000))
+        .unwrap_or(6500)
 }
 
 pub fn balanced_deadline_secs() -> u64 {

@@ -75,22 +75,46 @@ class HttpsGet {
   /// (equivalent to v2rayN's `GetRealPingTime` with `ResponseHeadersRead` and
   /// `for (i = 0; i < 2; i++)` keeping the faster valid delay).
   /// Returns latency in milliseconds, or `null` on failure/timeout.
+  /// v2rayN / v2rayNG-identical Real Delay measurement from a full HTTPS URL.
+  /// Runs 2 sequential HTTP/1.1 keep-alive GET requests (Pass 1 warms TCP+TLS,
+  /// Pass 2 measures pure 1-RTT delay after [interPassDelay]) and returns
+  /// `min(pass1, pass2)` in milliseconds, strictly accepting HTTP 200 or 204 only.
+  static Future<int?> measureRealPingUrl(
+    String url, {
+    int? socksPort,
+    Duration timeout = const Duration(seconds: 12),
+    Duration interPassDelay = const Duration(milliseconds: 100),
+  }) async {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || uri.host.isEmpty) return null;
+    final path = uri.path.isEmpty ? '/generate_204' : (uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path);
+    return measureRealPing(
+      uri.host,
+      path,
+      socksPort: socksPort,
+      timeout: timeout,
+      interPassDelay: interPassDelay,
+    );
+  }
+
   static Future<int?> measureRealPing(
     String host,
     String path, {
     int? socksPort,
-    Duration timeout = const Duration(seconds: 5),
+    Duration timeout = const Duration(seconds: 12),
+    Duration interPassDelay = const Duration(milliseconds: 100),
   }) async {
     if (socksPort == null) {
-      return _measureRealPingDirect(host, path, timeout: timeout);
+      return _measureRealPingDirect(host, path, timeout: timeout, interPassDelay: interPassDelay);
     }
-    return _measureRealPingViaSocks(host, path, socksPort: socksPort, timeout: timeout);
+    return _measureRealPingViaSocks(host, path, socksPort: socksPort, timeout: timeout, interPassDelay: interPassDelay);
   }
 
   static Future<int?> _measureRealPingDirect(
     String host,
     String path, {
     required Duration timeout,
+    Duration interPassDelay = const Duration(milliseconds: 100),
   }) async {
     final client = HttpClient()
       ..connectionTimeout = timeout
@@ -113,12 +137,16 @@ class HttpsGet {
           req.headers.set(HttpHeaders.userAgentHeader, 'OryvexVPN/2.0');
           final res = await req.close().timeout(timeout);
           sw.stop();
-          final ok = res.statusCode >= 200 && res.statusCode < 400;
+          // v2rayNG / v2rayN strict check: accept ONLY 200 OK or 204 No Content (reject 3xx ISP hijack).
+          final ok = res.statusCode == HttpStatus.ok || res.statusCode == HttpStatus.noContent;
           // Drain body immediately so HttpClient keeps the TLS socket pooled for Pass 2.
           await res.drain<void>().timeout(const Duration(seconds: 2));
           if (ok) {
             final ms = sw.elapsedMilliseconds.clamp(1, 9999);
             if (bestMs == null || ms < bestMs) bestMs = ms;
+            if (pass == 0 && interPassDelay > Duration.zero) {
+              await Future<void>.delayed(interPassDelay);
+            }
           } else {
             break;
           }
@@ -138,6 +166,7 @@ class HttpsGet {
     String path, {
     required int socksPort,
     required Duration timeout,
+    Duration interPassDelay = const Duration(milliseconds: 100),
   }) async {
     RawSocket? raw;
     RawSecureSocket? tls;
@@ -191,6 +220,7 @@ class HttpsGet {
         reqBytes,
         pass1WarmupSw: handshakeSw,
         perPassTimeout: timeout,
+        interPassDelay: interPassDelay,
       );
     } catch (_) {
       return null;
@@ -206,6 +236,7 @@ class HttpsGet {
     List<int> reqBytes, {
     required Stopwatch pass1WarmupSw,
     required Duration perPassTimeout,
+    Duration interPassDelay = const Duration(milliseconds: 100),
   }) {
     final completer = Completer<int?>();
     final buf = <int>[];
@@ -291,7 +322,8 @@ class HttpsGet {
           }
 
           final status = parseStatusCode(buf, hdrEnd);
-          final ok = status >= 200 && status < 400;
+          // v2rayNG / v2rayN strict check: accept ONLY 200 OK or 204 No Content (reject 3xx ISP hijack).
+          final ok = status == 200 || status == 204;
           if (!ok) {
             done(pass1Ms);
             return;
@@ -311,13 +343,22 @@ class HttpsGet {
               return;
             }
 
-            // Start Pass 2 immediately on the warmed keep-alive TLS socket!
+            // Start Pass 2 on the warmed keep-alive TLS socket after v2rayN's 100ms spacing.
             buf.clear();
             pass = 1;
             writeOffset = 0;
-            armPassTimer();
-            pass2Sw.start();
-            pumpWrite();
+            void firePass2() {
+              if (completer.isCompleted) return;
+              armPassTimer();
+              pass2Sw.start();
+              pumpWrite();
+            }
+            if (interPassDelay > Duration.zero) {
+              passTimer?.cancel();
+              passTimer = Timer(interPassDelay, firePass2);
+            } else {
+              firePass2();
+            }
           } else {
             // Pass 2: stop timer as soon as HTTP response headers arrive (ResponseHeadersRead)!
             pass2Sw.stop();

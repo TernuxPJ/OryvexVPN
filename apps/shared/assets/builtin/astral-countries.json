@@ -1,0 +1,131 @@
+{
+  "updated_at": "2026-12-12T16:45:00Z",
+  "total_servers": 583,
+  "countries": [
+    {
+      "code": "US",
+      "name": "United States",
+      "servers": 84
+    },
+    {
+      "code": "DE",
+      "name": "Germany",
+      "servers": 56
+    },
+    {
+      "code": "NL",
+      "name": "Netherlands",
+      "servers": 48
+    },
+    {
+      "code": "GB",
+      "name": "United Kingdom",
+      "servers": 42
+    },
+    {
+      "code": "CA",
+      "name": "Canada",
+      "servers": 36
+    },
+    {
+      "code": "FR",
+      "name": "France",
+      "servers": 32
+    },
+    {
+      "code": "SG",
+      "name": "Singapore",
+      "servers": 28
+    },
+    {
+      "code": "JP",
+      "name": "Japan",
+      "servers": 26
+    },
+    {
+      "code": "CH",
+      "name": "Switzerland",
+      "servers": 22
+    },
+    {
+      "code": "SE",
+      "name": "Sweden",
+      "servers": 20
+    },
+    {
+      "code": "PL",
+      "name": "Poland",
+      "servers": 18
+    },
+    {
+      "code": "AT",
+      "name": "Austria",
+      "servers": 16
+    },
+    {
+      "code": "BE",
+      "name": "Belgium",
+      "servers": 15
+    },
+    {
+      "code": "ES",
+      "name": "Spain",
+      "servers": 15
+    },
+    {
+      "code": "IT",
+      "name": "Italy",
+      "servers": 14
+    },
+    {
+      "code": "NO",
+      "name": "Norway",
+      "servers": 13
+    },
+    {
+      "code": "DK",
+      "name": "Denmark",
+      "servers": 12
+    },
+    {
+      "code": "FI",
+      "name": "Finland",
+      "servers": 12
+    },
+    {
+      "code": "AU",
+      "name": "Australia",
+      "servers": 12
+    },
+    {
+      "code": "CZ",
+      "name": "Czechia",
+      "servers": 11
+    },
+    {
+      "code": "RO",
+      "name": "Romania",
+      "servers": 11
+    },
+    {
+      "code": "IN",
+      "name": "India",
+      "servers": 11
+    },
+    {
+      "code": "IE",
+      "name": "Ireland",
+      "servers": 10
+    },
+    {
+      "code": "ID",
+      "name": "Indonesia",
+      "servers": 10
+    },
+    {
+      "code": "RS",
+      "name": "Serbia",
+      "servers": 9
+    }
+  ]
+}

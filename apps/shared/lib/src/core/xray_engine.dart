@@ -1180,12 +1180,16 @@ class XrayEngine {
           req.headers.set(HttpHeaders.acceptHeader, '*/*');
           final res = await req.close().timeout(timeout);
           sw.stop();
-          final ok = res.statusCode >= 200 && res.statusCode < 400;
+          // v2rayNG / v2rayN strict check: only HTTP 200 or 204 counts as a valid Real Ping.
+          final ok = res.statusCode == HttpStatus.ok || res.statusCode == HttpStatus.noContent;
           // Drain body completely so Dart's HttpClient pools the keep-alive TLS socket for Pass 2.
           await res.drain<void>().timeout(const Duration(seconds: 2));
           if (ok) {
             final ms = sw.elapsedMilliseconds.clamp(1, 99999);
             if (bestMs == null || ms < bestMs) bestMs = ms;
+            if (pass == 0) {
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+            }
           } else {
             break;
           }

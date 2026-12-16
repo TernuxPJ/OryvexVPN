@@ -1236,7 +1236,11 @@ async fn select_peer(identity: &account::Identity, protocol: Protocol) -> Result
                 key_pem: std::sync::Arc::from(identity.key_pem.clone()),
                 ech_config_list: None,
                 noize: noize_config(),
-                ports: prober::masque_ports().to_vec(),
+                ports: if masque_h2::enabled() {
+            vec![443, 8443, 4443]
+        } else {
+            prober::masque_ports().to_vec()
+        },
                 ip,
                 local_ipv4: parse_local_v4(&identity.ipv4),
             };
@@ -1652,6 +1656,13 @@ async fn run_masque(
                     {
                         Ok(peer) => peer,
                         Err(e) => {
+                            if !masque_h2::enabled() {
+                                log::warn!(
+                                    "[-] no usable H3/QUIC MASQUE gateway found: {e}; falling back to HTTP/2 (TCP)"
+                                );
+                                masque_h2::activate_h2_fallback();
+                                continue;
+                            }
                             log::warn!(
                                 "[-] no usable MASQUE gateway found: {e}; rescanning shortly"
                             );
@@ -2308,6 +2319,13 @@ async fn run_mim(
                 match hunt_masque_peer(&primary, &mode_str, ip, &HashSet::new()).await {
                     Ok(peer) => peer,
                     Err(e) => {
+                        if !masque_h2::enabled() {
+                            log::warn!(
+                                "[-] no usable H3/QUIC MASQUE gateway found: {e}; falling back to HTTP/2 (TCP)"
+                            );
+                            masque_h2::activate_h2_fallback();
+                            continue;
+                        }
                         log::warn!("[-] no usable MASQUE gateway found: {e}; rescanning shortly");
                         tokio::time::sleep(masque_reconnect_delay()).await;
                         continue;

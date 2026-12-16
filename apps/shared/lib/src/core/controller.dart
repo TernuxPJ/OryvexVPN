@@ -265,6 +265,7 @@ class CoreController extends ChangeNotifier {
 
   /// Which entry of [_autoOrderForRun] Auto is on.
   int autoIndex = 0;
+  int _autoCascadeStage = 0;
   List<String> _autoOrderForRun = Choices.autoOrder;
   Timer? _attemptTimer;
   bool _switching = false;
@@ -769,6 +770,7 @@ class CoreController extends ChangeNotifier {
     upRate.clear();
     rateTick++;
     autoIndex = 0;
+      _autoCascadeStage = 0;
     connectAttempt = 1;
     activeAstralCarrier = null;
     _cachedFallbackSni = null;
@@ -905,14 +907,22 @@ class CoreController extends ChangeNotifier {
       attempt.astralIp = netCfg.astralDefaultIp;
       activeAstralCarrier = attempt.astralCarrier;
     }
-    if (!isAuto &&
-        connectAttempt >= 2 &&
-        netCfg.coreFallbackEnabled &&
-        netCfg.coreFallbackProtocols.contains(attempt.protocol)) {
-      attempt.transport = netCfg.coreFallbackTransport;
-      attempt.masqueOpener = netCfg.coreFallbackUdpOpener;
-      if (netCfg.coreFallbackAutoTestSni &&
-          (attempt.masqueSni.trim().isEmpty || attempt.masqueSni.trim().toLowerCase() == 'auto' || connectAttempt >= 2)) {
+    // Apply Smart Cascade stage across ALL 4 core protocols (wg, masque, mim, gool)
+    // in Auto mode, plus live auto-SNI ping selection whenever SNI is auto/empty
+    // (covering wg, masque, mim, gool, and astral).
+    final isFourCore = attempt.protocol == 'wg' ||
+        attempt.protocol == 'masque' ||
+        attempt.protocol == 'mim' ||
+        attempt.protocol == 'gool';
+    if (isAuto && isFourCore && _autoCascadeStage > 0 && netCfg.coreFallbackEnabled) {
+      if (attempt.protocol == 'wg') {
+        attempt.masqueOpener = netCfg.coreFallbackUdpOpener;
+        attempt.noize = _autoCascadeStage == 1 ? 'firewall' : 'aggressive';
+        _gui('[gui] auto cascade stage ${_autoCascadeStage + 1} (WireGuard): '
+            'Noize=${attempt.noize}, Opener=${attempt.masqueOpener.toUpperCase()}');
+      } else if (_autoCascadeStage == 1) {
+        attempt.transport = netCfg.coreFallbackTransport; // h3
+        attempt.masqueOpener = netCfg.coreFallbackUdpOpener; // stun
         final candidates = netCfg.coreFallbackSniCandidates.isNotEmpty
             ? netCfg.coreFallbackSniCandidates
             : netCfg.masqueSniList;
@@ -920,9 +930,93 @@ class CoreController extends ChangeNotifier {
         if (picked != null && picked.isNotEmpty) {
           attempt.masqueSni = picked;
         }
+        _gui('[gui] auto cascade stage 2 (Shatel/Fiber): Carrier=${attempt.transport.toUpperCase()}, '
+            'Opener=${attempt.masqueOpener.toUpperCase()}, SNI=${attempt.masqueSni}');
+      } else {
+        attempt.transport = 'h2';
+        attempt.masqueOpener = netCfg.coreFallbackUdpOpener;
+        attempt.fragment = true;
+        final candidates = netCfg.coreFallbackSniCandidates.isNotEmpty
+            ? netCfg.coreFallbackSniCandidates
+            : netCfg.masqueSniList;
+        final picked = await _pickFastestPingingSni(candidates);
+        if (picked != null && picked.isNotEmpty) {
+          attempt.masqueSni = picked;
+        }
+        _gui('[gui] auto cascade stage 3 (TCP H2 + Fragment): Carrier=H2, '
+            'SNI=${attempt.masqueSni}, Fragment=ON');
       }
-      _gui('[gui] fallback profile (State 2): Carrier=${attempt.transport.toUpperCase()}, '
-          'UDP Opener=${attempt.masqueOpener.toUpperCase()}, SNI=${attempt.masqueSni}');
+    } else if (isFourCore &&
+        attempt.protocol != 'wg' &&
+        netCfg.coreFallbackAutoTestSni &&
+        (attempt.masqueSni.trim().isEmpty || attempt.masqueSni.trim().toLowerCase() == 'auto') &&
+        (settings.connectionProfile == 'shatel_fiber' ||
+            settings.connectionProfile == 'smart_auto' ||
+            settings.connectionProfile == 'mobile_h2' ||
+            settings.connectionProfile == 'dpi_stealth')) {
+      final candidates = netCfg.coreFallbackSniCandidates.isNotEmpty
+          ? netCfg.coreFallbackSniCandidates
+          : netCfg.masqueSniList;
+      final picked = await _pickFastestPingingSni(candidates);
+      if (picked != null && picked.isNotEmpty) {
+        attempt.masqueSni = picked;
+        _gui('[gui] auto-selected fastest pinging SNI: $picked');
+      }
+    } else if (attempt.astralOnly && connectAttempt >= 2 && netCfg.coreFallbackAutoTestSni) {
+      // Astral retry escalation: test fastest SNI & alternate H3/H2 if Attempt 1 failed
+      if (connectAttempt == 2) {
+        attempt.astralTransport = 'h3';
+      } else if (connectAttempt >= 3) {
+        attempt.astralTransport = 'h2';
+        attempt.astralFragment = true;
+      }
+      final candidates = netCfg.coreFallbackSniCandidates.isNotEmpty
+          ? netCfg.coreFallbackSniCandidates
+          : netCfg.masqueSniList;
+      final picked = await _pickFastestPingingSni(candidates);
+      if (picked != null && picked.isNotEmpty) {
+        attempt.astralMasqueSni = picked;
+      }
+      _gui('[gui] Astral fallback (Attempt $connectAttempt): Carrier=${attempt.astralCarrier}, '
+          'Transport=${attempt.astralTransport.toUpperCase()}, SNI=${attempt.astralMasqueSni}'
+          '${attempt.astralFragment ? ', Fragment=ON' : ''}');
+    }
+    if (!isAuto &&
+        connectAttempt >= 2 &&
+        netCfg.coreFallbackEnabled &&
+        netCfg.coreFallbackProtocols.contains(attempt.protocol)) {
+      if (attempt.protocol == 'wg') {
+        attempt.masqueOpener = netCfg.coreFallbackUdpOpener;
+        if (connectAttempt == 3) {
+          attempt.noize = 'firewall';
+        } else if (connectAttempt >= 4) {
+          attempt.noize = 'aggressive';
+        }
+        _gui('[gui] WireGuard fallback (Attempt $connectAttempt): '
+            'Noize=${attempt.noize}, Opener=${attempt.masqueOpener.toUpperCase()}');
+      } else {
+        // Attempt 2: Mirror State 2 (H3 + STUN + fastest pinging SNI).
+        // Attempt 3+: Auto-escalate to HTTP/2 (TCP) + fastest SNI (+ TLS fragment on Attempt 4+)
+        // so MASQUE, MASQUE², and Gool connect reliably even when UDP/QUIC is blocked.
+        attempt.transport = connectAttempt == 2 ? netCfg.coreFallbackTransport : 'h2';
+        attempt.masqueOpener = netCfg.coreFallbackUdpOpener;
+        if (connectAttempt >= 4) {
+          attempt.fragment = true;
+        }
+        if (netCfg.coreFallbackAutoTestSni) {
+          final candidates = netCfg.coreFallbackSniCandidates.isNotEmpty
+              ? netCfg.coreFallbackSniCandidates
+              : netCfg.masqueSniList;
+          final picked = await _pickFastestPingingSni(candidates);
+          if (picked != null && picked.isNotEmpty) {
+            attempt.masqueSni = picked;
+          }
+        }
+        final stageLabel = connectAttempt == 2 ? 'State 2' : 'State 3 (TCP H2)';
+        _gui('[gui] fallback profile ($stageLabel): Carrier=${attempt.transport.toUpperCase()}, '
+            'Opener=${attempt.masqueOpener.toUpperCase()}, SNI=${attempt.masqueSni}'
+            '${attempt.fragment ? ', Fragment=ON' : ''}');
+      }
     }
     activeProtocol = attempt.protocol;
     edge = null;
@@ -1062,7 +1156,10 @@ class CoreController extends ChangeNotifier {
     _attemptTimer = Timer(Duration(seconds: secs), () {
       _attemptTimer = null;
       if (_run != run) return;
-      if (state == CoreState.connecting) {
+      // Never abort a tunnel that already came up and is currently running
+      // end-to-end internet verification (_verifyAndMarkConnected has its own
+      // bounded timeout and fails over if verification fails).
+      if (state == CoreState.connecting && !_verifying) {
         unawaited(_failover(run, 'nothing after $secs s'));
       }
     });
@@ -1080,7 +1177,13 @@ class CoreController extends ChangeNotifier {
       unawaited(NetworkMemory.recordFailure(protocol: failedProto));
     }
     final from = Choices.protocolLong(failedProto);
-    final last = autoIndex + 1 >= _autoOrderForRun.length;
+    final endOfPass = autoIndex + 1 >= _autoOrderForRun.length;
+    final canCascadeStage = endOfPass &&
+        backend.platformLabel != 'test' &&
+        settings.connectionProfile != 'default_clean' &&
+        NetworkConfigService.current.coreFallbackEnabled &&
+        _autoCascadeStage < 2;
+    final last = endOfPass && !canCascadeStage;
     // Whatever the dropped session still says no longer counts.
     _run = run + 1;
     state = last ? CoreState.stopping : CoreState.starting;
@@ -1092,11 +1195,19 @@ class CoreController extends ChangeNotifier {
 
     if (last) {
       _markStopped();
-      lastError = 'Auto tried WireGuard, MASQUE, MASQUE² and Gool, and none of them connected. '
-          'Try the Thorough scan, HTTP/2, or Towix Core.';
+      lastError = 'Auto tried WireGuard, MASQUE, MASQUE² and Gool across all fallback profiles, and none connected. '
+          'Try Astral, SHARD, MITM, or Towix Core.';
       _gui('[gui] auto: $from did not connect either ($why); giving up');
       _notify();
       return;
+    }
+    if (canCascadeStage) {
+      _autoCascadeStage++;
+      autoIndex = -1; // incremented to 0 right below
+      final stageName = _autoCascadeStage == 1
+          ? 'Stage 2 (H3 + STUN + Auto-SNI)'
+          : 'Stage 3 (HTTP/2 TCP + Auto-SNI + Fragment)';
+      _gui('[gui] auto: Pass $_autoCascadeStage finished — escalating all 4 protocols to $stageName');
     }
     if (_cancelRequested) {
       _cancelRequested = false;
@@ -2040,6 +2151,8 @@ class CoreController extends ChangeNotifier {
       return false;
     }
     _verifying = true;
+    _attemptTimer?.cancel();
+    _attemptTimer = null;
     int? verifiedMs;
 
     try {
@@ -2258,43 +2371,75 @@ class CoreController extends ChangeNotifier {
     _notify();
     try {
       final usesTor = activeProtocol == 'tor' || settings.torOnly || settings.towixOnly;
-      final port = (settings.bypassOnly || settings.veyloOnly) ? null : settings.socksPort;
+      final directMode = settings.bypassOnly || settings.veyloOnly || settings.mitmOnly;
+      final port = directMode ? null : settings.socksPort;
       final netCfg = NetworkConfigService.current;
-      final probes = usesTor ? netCfg.torTunnelProbes : netCfg.tunnelProbes;
-      final maxOkStatus = usesTor ? 400 : 300;
-      final timeout = (usesTor || settings.astralOnly)
-          ? const Duration(seconds: 12)
-          : const Duration(seconds: 8);
+      final timeout = Duration(
+        milliseconds: (usesTor || settings.astralOnly)
+            ? math.max(netCfg.realPingTimeoutMs, 12000)
+            : math.min(netCfg.realPingTimeoutMs, 9000),
+      );
+      final interPass = Duration(milliseconds: netCfg.realPingInterPassDelayMs);
+      final urls = <String>[
+        netCfg.realPingTestUrl,
+        ...netCfg.realPingFallbackUrls,
+      ].where((u) => u.startsWith('https://')).toSet().toList();
 
+      // Race all real-ping endpoints in parallel (v2rayN/NG 2-pass Keep-Alive 200/204 check)
+      // so the fastest verified endpoint resolves immediately instead of waiting sequentially.
       final winner = Completer<(int, String)?>();
-      var remaining = probes.length;
-      for (final target in probes) {
-        unawaited(() async {
-          final sw = Stopwatch()..start();
-          try {
-            final reply = await HttpsGet.fetch(
-              target.$1,
-              target.$2,
-              socksPort: port,
-              timeout: timeout,
-            );
-            sw.stop();
-            if (reply.statusCode >= 200 && reply.statusCode < maxOkStatus) {
-              if (!winner.isCompleted) {
-                winner.complete((sw.elapsedMilliseconds.clamp(1, 9999), target.$1));
-              }
-              return;
-            }
-          } catch (_) {
-            sw.stop();
-          } finally {
-            remaining--;
-            if (remaining == 0 && !winner.isCompleted) winner.complete(null);
+      var pending = 0;
+
+      void launchProbe(Future<(int, String)?> Function() fn) {
+        pending++;
+        unawaited(fn().then((val) {
+          if (val != null && !winner.isCompleted) {
+            winner.complete(val);
           }
-        }());
+        }).catchError((_) {}).whenComplete(() {
+          pending--;
+          if (pending == 0 && !winner.isCompleted) {
+            winner.complete(null);
+          }
+        }));
       }
 
-      final res = await winner.future;
+      if (settings.astralOnly) {
+        final httpProxyPort = backend.platformLabel == 'android'
+            ? (settings.socksPort + 1)
+            : settings.httpPort;
+        for (final url in urls.take(3)) {
+          final httpUrl = url.replaceFirst('https://', 'http://');
+          launchProbe(() async {
+            final ms = await HttpsGet.probeViaHttpProxy(
+              httpUrl,
+              proxyPort: httpProxyPort,
+              timeout: timeout,
+            );
+            if (ms != null && ms > 0) {
+              return (ms, Uri.tryParse(url)?.host ?? url);
+            }
+            return null;
+          });
+        }
+      }
+
+      for (final url in urls) {
+        launchProbe(() async {
+          final ms = await HttpsGet.measureRealPingUrl(
+            url,
+            socksPort: port,
+            timeout: timeout,
+            interPassDelay: interPass,
+          );
+          if (ms != null && ms > 0) {
+            return (ms, Uri.tryParse(url)?.host ?? url);
+          }
+          return null;
+        });
+      }
+
+      final res = pending == 0 ? null : await winner.future;
       if (_run != run || state != CoreState.connected) return false;
       if (res != null) {
         lastRealTestPassed = true;
@@ -2589,17 +2734,30 @@ class CoreController extends ChangeNotifier {
     try {
       final useReal = settings.xrayRealPing;
       if (useReal) {
-        final batchSize = settings.xrayPingConcurrency.clamp(4, 12);
-        for (var i = 0; i < profiles.length; i += batchSize) {
-          final chunk = profiles.sublist(i, math.min(i + batchSize, profiles.length));
-          await XrayEngine.realPingBatch(
-            chunk,
-            settings,
-            onResult: (id, ms) {
-              xrayPings[id] = ms ?? -1;
-              _notify();
-            },
-          );
+        var batchSize = settings.xrayPingConcurrency.clamp(4, 12);
+        var pending = List<XrayProfile>.of(profiles);
+        // v2rayN adaptive batching: test in batches, then halve batch size and retry failed nodes once
+        // so transient concurrency saturation never produces false -1 real-delay results.
+        for (var round = 0; round < 2 && pending.isNotEmpty; round++) {
+          final failed = <XrayProfile>[];
+          for (var i = 0; i < pending.length; i += batchSize) {
+            final chunk = pending.sublist(i, math.min(i + batchSize, pending.length));
+            final batchRes = await XrayEngine.realPingBatch(
+              chunk,
+              settings,
+              onResult: (id, ms) {
+                xrayPings[id] = ms ?? -1;
+                _notify();
+              },
+            );
+            for (final p in chunk) {
+              final ms = batchRes[p.id];
+              if (ms == null || ms <= 0) failed.add(p);
+            }
+          }
+          if (failed.isEmpty || batchSize <= 2) break;
+          pending = failed;
+          batchSize = math.max(2, batchSize ~/ 2);
         }
       } else {
         const batchSize = 8;
@@ -2667,48 +2825,46 @@ class CoreController extends ChangeNotifier {
     _notify();
     try {
       final int? port = (settings.bypassOnly || settings.veyloOnly || settings.dnsOnly) ? null : settings.socksPort;
-      final mirrorPingProbes = NetworkConfigService.current.tunnelProbes;
-      final probes = mirrorPingProbes.isNotEmpty
-          ? mirrorPingProbes
-          : const <(String, String)>[
-              ('www.gstatic.com', '/generate_204'),
-              ('cp.cloudflare.com', '/generate_204'),
-              ('connectivitycheck.gstatic.com', '/generate_204'),
-              ('www.google.com', '/generate_204'),
-            ];
+      final netCfg = NetworkConfigService.current;
+      final rpTimeout = Duration(milliseconds: netCfg.realPingTimeoutMs);
+      final rpDelay = Duration(milliseconds: netCfg.realPingInterPassDelayMs);
+      final rpUrls = <String>[
+        netCfg.realPingTestUrl,
+        ...netCfg.realPingFallbackUrls,
+      ].where((u) => u.startsWith('https://')).toSet().toList();
 
       int? measured;
-      (String, String)? winningProbe;
+      String? winningUrl;
 
-      for (final probe in probes) {
+      for (final url in rpUrls) {
         if (_run != run || state != CoreState.connected) return;
-        final ms = await HttpsGet.measureRealPing(
-          probe.$1,
-          probe.$2,
+        final ms = await HttpsGet.measureRealPingUrl(
+          url,
           socksPort: port,
-          timeout: const Duration(seconds: 5),
+          timeout: rpTimeout,
+          interPassDelay: rpDelay,
         );
         if (ms != null && ms > 0) {
           measured = ms;
-          winningProbe = probe;
+          winningUrl = url;
           break;
         }
       }
 
       // Outlier spike guard: if a single sample jumps > 2.2x recent median (and > 350ms),
-      // run one instant confirmation probe on the same host and keep the lower value.
-      if (measured != null && winningProbe != null && pingSamples.length >= 2 && _run == run && state == CoreState.connected) {
+      // run one instant confirmation probe on the same URL and keep the lower value.
+      if (measured != null && winningUrl != null && pingSamples.length >= 2 && _run == run && state == CoreState.connected) {
         final recent = pingSamples.length > 5
             ? pingSamples.sublist(pingSamples.length - 5)
             : List<int>.of(pingSamples);
         recent.sort();
         final median = recent[recent.length ~/ 2];
         if (measured > 350 && measured > (median * 2.2).round()) {
-          final confirm = await HttpsGet.measureRealPing(
-            winningProbe.$1,
-            winningProbe.$2,
+          final confirm = await HttpsGet.measureRealPingUrl(
+            winningUrl,
             socksPort: port,
-            timeout: const Duration(seconds: 5),
+            timeout: rpTimeout,
+            interPassDelay: rpDelay,
           );
           if (confirm != null && confirm > 0 && confirm < measured) {
             measured = confirm;
@@ -2726,8 +2882,8 @@ class CoreController extends ChangeNotifier {
           if (pingSamples.length > 16) pingSamples.removeAt(0);
         } else {
           _consecutivePingFails++;
-          if (_consecutivePingFails >= 3) {
-            _gui('[gui] warning: 3 consecutive ping checks failed — connection may be stalled');
+          if (_consecutivePingFails >= 5) {
+            _gui('[gui] warning: 5 consecutive ping checks failed — connection may be stalled');
             pingMs = null;
             lastRealTestPassed = null;
             lastRealTestMs = null;

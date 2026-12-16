@@ -601,8 +601,8 @@ impl ScanMode {
                 sample_per_cidr: 0,
             },
             ScanMode::Verified => Strategy {
-                concurrency: 16,
-                per_probe_timeout: Duration::from_millis(5000),
+                concurrency: 20,
+                per_probe_timeout: Duration::from_millis(7500),
                 overall_deadline: Duration::from_secs(60),
                 quiet_after_first: Duration::from_secs(2),
                 target_successes: 4,
@@ -611,7 +611,7 @@ impl ScanMode {
                 sample_per_cidr: 48,
             },
             ScanMode::Ironclad => Strategy {
-                concurrency: 4,
+                concurrency: 8,
                 per_probe_timeout: Duration::from_millis(15000),
                 overall_deadline: Duration::from_secs(180),
                 quiet_after_first: Duration::from_secs(3),
@@ -624,7 +624,7 @@ impl ScanMode {
     }
 }
 
-const IRONCLAD_TCPING_TIMEOUT: Duration = Duration::from_secs(10);
+const IRONCLAD_TCPING_TIMEOUT: Duration = Duration::from_secs(12);
 
 struct Strategy {
     concurrency: usize,
@@ -670,6 +670,17 @@ pub async fn hunt_best_gateway_avoiding(
     avoid: &HashSet<IpAddr>,
 ) -> Result<ProbeResult> {
     let mut st = mode.strategy();
+    if !crate::masque_h2::enabled() {
+        // Fail fast on UDP-443/QUIC-blocked ISPs across ALL 5 scan modes so lib.rs
+        // immediately flips to HTTP/2 (TCP) where the full scan budget applies.
+        let h3_cap = match mode {
+            ScanMode::Turbo => Duration::from_secs(15),
+            ScanMode::Balanced => Duration::from_secs(18),
+            ScanMode::Verified => Duration::from_secs(22),
+            ScanMode::Thorough | ScanMode::Ironclad => Duration::from_secs(25),
+        };
+        st.overall_deadline = st.overall_deadline.min(h3_cap);
+    }
     st.concurrency = crate::sysprofile::cap_concurrency(st.concurrency);
     let timeout = st.per_probe_timeout;
     let mut effective_ip = probe.ip;

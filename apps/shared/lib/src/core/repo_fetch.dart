@@ -89,12 +89,12 @@ class RepoFetch {
     final rawSuffix = bust > 0 ? '?_t=$bust' : '';
     final sources = <(String, String)>[
       if (isLiveControlFile) ...[
-        // Live notice & maintenance files: primary oryvex.top, then jsDelivr CDNs before GitHub raw.
-        if (forcePrimary || !PrimarySiteHealth.isDegraded) (_siteHost, primaryPath),
+        // Live notice & maintenance files: jsDelivr CDNs first, then oryvex.top, then GitHub raw.
         ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/$clean'),
         ('fastly.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/$clean'),
         ('cdn.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/mirror/$clean'),
         ('fastly.jsdelivr.net', '/gh/TernuxPJ/OryvexVirtualVP@main/mirror/$clean'),
+        if (forcePrimary || !PrimarySiteHealth.isDegraded) (_siteHost, primaryPath),
         ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/$clean$rawSuffix'),
         ('raw.githubusercontent.com', '/TernuxPJ/OryvexVirtualVP/main/mirror/$clean$rawSuffix'),
       ] else ...[

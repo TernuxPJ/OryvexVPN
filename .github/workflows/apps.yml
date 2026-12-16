@@ -481,14 +481,14 @@ jobs:
           }
           EOF
 
-      - name: Sync built-in mirror snapshot into Flutter assets
+      - name: Sync & validate all built-in mirror snapshots into Flutter assets
         run: |
           set -euo pipefail
           mkdir -p ../shared/assets/builtin
-          cp -f ../../mirror/shard-nodes.txt ../shared/assets/builtin/shard-nodes.txt
-          cp -f ../../mirror/shard-policy.json ../shared/assets/builtin/shard-policy.json
-          cp -f ../../mirror/mitm-config.json ../shared/assets/builtin/mitm-config.json
-          cp -f ../../mirror/network-config.json ../shared/assets/builtin/network-config.json
+          for f in shard-nodes.txt shard-policy.json mitm-config.json network-config.json astral-countries.json tor-exits-cities.json; do
+            cp -f "../../mirror/$f" "../shared/assets/builtin/$f"
+          done
+          python3 -c "import json, pathlib; [json.loads(p.read_text('utf-8')) for p in pathlib.Path('../shared/assets/builtin').glob('*.json')]; print('All Android built-in JSON assets validated OK')"
 
       - name: Unit tests
         run: |
@@ -1022,14 +1022,15 @@ jobs:
       - name: WebChannel fixture checks
         run: node ../../tools/tests/test_fox_webchannel.js
 
-      - name: Sync built-in mirror snapshot into Flutter assets (Windows)
+      - name: Sync & validate all built-in mirror snapshots into Flutter assets (Windows)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force "../shared/assets/builtin" | Out-Null
-          Copy-Item -Force "../../mirror/shard-nodes.txt" "../shared/assets/builtin/shard-nodes.txt"
-          Copy-Item -Force "../../mirror/shard-policy.json" "../shared/assets/builtin/shard-policy.json"
-          Copy-Item -Force "../../mirror/mitm-config.json" "../shared/assets/builtin/mitm-config.json"
-          Copy-Item -Force "../../mirror/network-config.json" "../shared/assets/builtin/network-config.json"
+          foreach ($f in @("shard-nodes.txt", "shard-policy.json", "mitm-config.json", "network-config.json", "astral-countries.json", "tor-exits-cities.json")) {
+            Copy-Item -Force "../../mirror/$f" "../shared/assets/builtin/$f"
+          }
+          Get-ChildItem "../shared/assets/builtin/*.json" | ForEach-Object { $null = Get-Content $_.FullName -Raw | ConvertFrom-Json }
+          Write-Host "All Windows built-in JSON assets validated OK"
 
       - name: Shared Flutter tests
         shell: pwsh
@@ -1052,8 +1053,10 @@ jobs:
           Copy-Item -Recurse -Force core-bundle/* "$rel/core/"
           # Flutter's engine links the MSVC runtime dynamically: ship it beside the exe so a
           # fresh Windows without the Visual C++ Redistributable still starts the app.
-          foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
-            Copy-Item -Force "$env:WINDIR/System32/$dll" "$rel/"
+          foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "d3dcompiler_47.dll") {
+            if (Test-Path "$env:WINDIR/System32/$dll") {
+              Copy-Item -Force "$env:WINDIR/System32/$dll" "$rel/"
+            }
           }
           Copy-Item ../../LICENSE "$rel/LICENSE.txt"
           New-Item -ItemType Directory -Force ../../dist | Out-Null
@@ -1104,6 +1107,36 @@ jobs:
           WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
           WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
         run: ../../installer/windows/sign-release.ps1 -Stage payload -Path build/windows/x64/runner/Release
+
+      - name: Bundle offline Windows runtimes (VC++, .NET 8 Desktop, DirectX)
+        shell: pwsh
+        run: |
+          $redist = "../../installer/windows/redist"
+          New-Item -ItemType Directory -Force $redist | Out-Null
+          $downloads = @(
+            @{ Name = "vc_redist.x64.exe";          Url = "https://aka.ms/vs/17/release/vc_redist.x64.exe" },
+            @{ Name = "dotnet-desktop-8-x64.exe";   Url = "https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe" },
+            @{ Name = "directx_Jun2010_redist.exe"; Url = "https://download.microsoft.com/download/8/4/A/84A35BF1-DAFE-4AE8-82AF-AD2AE20B6B14/directx_Jun2010_redist.exe" }
+          )
+          foreach ($item in $downloads) {
+            $dst = Join-Path $redist $item.Name
+            $ok = $false
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              try {
+                Write-Host "Downloading $($item.Name) (attempt $attempt/3)..."
+                curl.exe -fsSL --retry 3 --retry-delay 3 -o $dst $item.Url
+                if ((Test-Path $dst) -and ((Get-Item $dst).Length -gt 1048576)) {
+                  $ok = $true
+                  break
+                }
+              } catch {
+                Write-Warning "Attempt $attempt failed for $($item.Name): $_"
+              }
+              Start-Sleep -Seconds 3
+            }
+            if (-not $ok) { throw "Failed to download required runtime: $($item.Name)" }
+            Write-Host "[OK] $($item.Name): $([math]::Round((Get-Item $dst).Length / 1MB, 2)) MB"
+          }
 
       - name: Build Windows 10/11 x64 installer + Portable ZIP
         shell: pwsh

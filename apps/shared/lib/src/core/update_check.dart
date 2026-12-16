@@ -38,17 +38,22 @@ Future<UpdateInfo?> checkForUpdate(String currentVersion, {int? socksPort, bool 
   }
   final endpoints = <(String, String, Map<String, String>)>[
     (
-      'api.github.com', // OryvexVirtualVP public mirror
-      '/repos/TernuxPJ/OryvexVirtualVP/releases/latest',
-      const {'Accept': 'application/vnd.github+json', 'User-Agent': 'OryvexVPN-update-check'},
-    ),
-    (
-      'cdn.jsdelivr.net', // OryvexVirtualVP public mirror
+      'cdn.jsdelivr.net', // OryvexVirtualVP public mirror (jsDelivr primary)
       '/gh/TernuxPJ/OryvexVirtualVP@main/mirror/latest-release.json',
       const {'Accept': 'application/json', 'User-Agent': 'OryvexVPN-update-check'},
     ),
     (
-      'raw.githubusercontent.com', // OryvexVirtualVP public mirror
+      'fastly.jsdelivr.net', // OryvexVirtualVP public mirror (jsDelivr Fastly)
+      '/gh/TernuxPJ/OryvexVirtualVP@main/mirror/latest-release.json',
+      const {'Accept': 'application/json', 'User-Agent': 'OryvexVPN-update-check'},
+    ),
+    (
+      'api.github.com', // OryvexVirtualVP live GitHub API fallback
+      '/repos/TernuxPJ/OryvexVirtualVP/releases/latest',
+      const {'Accept': 'application/vnd.github+json', 'User-Agent': 'OryvexVPN-update-check'},
+    ),
+    (
+      'raw.githubusercontent.com', // OryvexVirtualVP raw fallback
       '/TernuxPJ/OryvexVirtualVP/main/mirror/latest-release.json',
       const {'Accept': 'application/json', 'User-Agent': 'OryvexVPN-update-check'},
     ),
