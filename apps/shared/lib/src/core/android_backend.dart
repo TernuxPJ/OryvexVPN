@@ -72,6 +72,9 @@ class AndroidBackend implements CoreBackend {
   bool get supportsSystemProxy => false;
 
   @override
+  bool get supportsWinTun => false;
+
+  @override
   String get platformLabel => 'Android';
 
   static int _int(Object? v) => v is int ? v : (v is num ? v.toInt() : 0);

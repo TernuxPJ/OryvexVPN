@@ -160,6 +160,9 @@ class _FoxBackend implements CoreBackend {
   String systemProxyMode = 'clear';
 
   @override
+  bool get supportsWinTun => false;
+
+  @override
   Stream<BackendEvent> get events => const Stream<BackendEvent>.empty();
 
   @override
