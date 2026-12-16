@@ -700,7 +700,6 @@ class MitmEngine {
         'tag': 'direct',
         'protocol': 'freedom',
         'settings': <String, dynamic>{
-          'domainStrategy': 'UseIPv4',
           if (settings.mitmFragmentEnabled)
             'fragment': <String, dynamic>{
               'packets': 'tlshello',
@@ -708,28 +707,28 @@ class MitmEngine {
               'interval': '10-20',
             },
         },
+        'streamSettings': <String, dynamic>{
+          'sockopt': <String, dynamic>{'domainStrategy': 'UseIPv4'},
+        },
       },
       <String, dynamic>{
         'tag': 'mitm-h11',
-        'protocol': 'tunnel',
+        'protocol': 'freedom',
         'settings': <String, dynamic>{
-          'address': '127.0.0.1',
-          'port': 11666,
+          'redirect': '127.0.0.1:11666',
         },
       },
       <String, dynamic>{
         'tag': 'mitm-h211',
-        'protocol': 'tunnel',
+        'protocol': 'freedom',
         'settings': <String, dynamic>{
-          'address': '127.0.0.1',
-          'port': 11777,
+          'redirect': '127.0.0.1:11777',
         },
       },
       <String, dynamic>{
         'tag': 'tls-repack-google',
         'protocol': 'freedom',
         'settings': <String, dynamic>{
-          'domainStrategy': 'UseIPv4',
           if (settings.mitmFragmentEnabled)
             'fragment': <String, dynamic>{
               'packets': 'tlshello',
@@ -740,6 +739,7 @@ class MitmEngine {
         'streamSettings': <String, dynamic>{
           'network': 'raw',
           'security': 'tls',
+          'sockopt': <String, dynamic>{'domainStrategy': 'UseIPv4'},
           'tlsSettings': <String, dynamic>{
             'serverName': googleSni,
             'alpn': <String>['h2', 'http/1.1'],
@@ -753,11 +753,11 @@ class MitmEngine {
         'protocol': 'freedom',
         'settings': <String, dynamic>{
           'redirect': '$fastlySni:443',
-          'domainStrategy': 'UseIPv4',
         },
         'streamSettings': <String, dynamic>{
           'network': 'raw',
           'security': 'tls',
+          'sockopt': <String, dynamic>{'domainStrategy': 'UseIPv4'},
           'tlsSettings': <String, dynamic>{
             'serverName': fastlySni,
             'alpn': <String>['h2', 'http/1.1'],
@@ -770,7 +770,6 @@ class MitmEngine {
         'tag': 'tls-repack-meta',
         'protocol': 'freedom',
         'settings': <String, dynamic>{
-          'domainStrategy': 'UseIPv4',
           if (settings.mitmFragmentEnabled)
             'fragment': <String, dynamic>{
               'packets': 'tlshello',
@@ -781,6 +780,7 @@ class MitmEngine {
         'streamSettings': <String, dynamic>{
           'network': 'raw',
           'security': 'tls',
+          'sockopt': <String, dynamic>{'domainStrategy': 'UseIPv4'},
           'tlsSettings': <String, dynamic>{
             'serverName': metaSni,
             'alpn': <String>['h2', 'http/1.1'],
@@ -794,11 +794,11 @@ class MitmEngine {
         'protocol': 'freedom',
         'settings': <String, dynamic>{
           'redirect': '${doh.ip}:443',
-          'domainStrategy': 'UseIPv4',
         },
         'streamSettings': <String, dynamic>{
           'network': 'raw',
           'security': 'tls',
+          'sockopt': <String, dynamic>{'domainStrategy': 'UseIPv4'},
           'tlsSettings': <String, dynamic>{
             'serverName': dnsSni,
             'alpn': <String>['h2', 'http/1.1'],

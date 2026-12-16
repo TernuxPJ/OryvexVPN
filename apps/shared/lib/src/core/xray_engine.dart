@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'https_client.dart';
 import 'settings.dart';
 
 /// Supported Xray outbound proxy protocols.
@@ -1092,8 +1093,8 @@ class XrayEngine {
         'tag': inTag,
         'listen': '127.0.0.1',
         'port': port,
-        'protocol': 'http',
-        'settings': <String, dynamic>{'allowTransparent': false},
+        'protocol': 'socks',
+        'settings': <String, dynamic>{'auth': 'noauth', 'udp': false},
       });
       final outbound = _buildProxyOutbound(profile, settings);
       outbound['tag'] = outTag;
@@ -1151,60 +1152,21 @@ class XrayEngine {
     return ports;
   }
 
-  /// Probes [targetUri] through an ephemeral local HTTP proxy on `127.0.0.1:[proxyPort]`,
-  /// implementing exact v2rayN `GetRealPingTime` 2-pass Keep-Alive Real Delay:
-  /// Pass 1 warms up the Xray outbound + remote TLS socket; Pass 2 reuses the warmed
-  /// keep-alive tunnel and measures true 1-RTT HTTP `/generate_204` response headers.
-  /// Returns the faster valid latency in ms, or null on failure/timeout.
-  static Future<int?> _httpProxyDelayProbe({
+  /// Probes [targetUri] through an ephemeral local SOCKS5 proxy on `127.0.0.1:[proxyPort]`
+  /// using raw TLS Keep-Alive 2-pass Real Delay (exact v2rayN / v2rayNG `GetRealPingTime`):
+  /// Pass 1 warms up the Xray outbound + remote TLS socket; Pass 2 sends a second HTTP/1.1
+  /// `/generate_204` on that exact same warmed TLS socket and measures pure 1-RTT header arrival.
+  static Future<int?> _socksRealPingProbe({
     required int proxyPort,
     required Uri targetUri,
     required Duration timeout,
-  }) async {
-    final client = HttpClient()
-      ..connectionTimeout = timeout
-      ..idleTimeout = const Duration(seconds: 6)
-      ..maxConnectionsPerHost = 1
-      ..autoUncompress = false;
-    client.badCertificateCallback = (_, __, ___) => true;
-    client.findProxy = (_) => 'PROXY 127.0.0.1:$proxyPort';
-    try {
-      int? bestMs;
-      for (var pass = 0; pass < 2; pass++) {
-        final sw = Stopwatch()..start();
-        try {
-          final req = await client.getUrl(targetUri).timeout(timeout);
-          req.persistentConnection = true;
-          req.followRedirects = false;
-          req.headers.set(HttpHeaders.userAgentHeader, 'OryvexVPN/2.0');
-          req.headers.set(HttpHeaders.acceptHeader, '*/*');
-          final res = await req.close().timeout(timeout);
-          sw.stop();
-          // v2rayNG / v2rayN strict check: only HTTP 200 or 204 counts as a valid Real Ping.
-          final ok = res.statusCode == HttpStatus.ok || res.statusCode == HttpStatus.noContent;
-          // Drain body completely so Dart's HttpClient pools the keep-alive TLS socket for Pass 2.
-          await res.drain<void>().timeout(const Duration(seconds: 2));
-          if (ok) {
-            final ms = sw.elapsedMilliseconds.clamp(1, 99999);
-            if (bestMs == null || ms < bestMs) bestMs = ms;
-            if (pass == 0) {
-              await Future<void>.delayed(const Duration(milliseconds: 100));
-            }
-          } else {
-            break;
-          }
-        } catch (_) {
-          sw.stop();
-          if (pass == 0) return null;
-        }
-      }
-      return bestMs;
-    } catch (_) {
-      return null;
-    } finally {
-      client.close(force: true);
-    }
-  }
+  }) =>
+      HttpsGet.measureRealPingUrl(
+        targetUri.toString(),
+        socksPort: proxyPort,
+        timeout: timeout,
+        interPassDelay: const Duration(milliseconds: 100),
+      );
 
   /// Tests a batch of [profiles] in a single lightweight temporary Xray instance (v2rayN style).
   /// Calls [onResult] live as each server finishes. Falls back to TCP ping if Xray binary is absent.
@@ -1304,15 +1266,21 @@ class XrayEngine {
         return results;
       }
 
-      await Future.wait(pairs.map((entry) async {
-        final (port, profile) = entry;
-        final ms = await _httpProxyDelayProbe(
-          proxyPort: port,
-          targetUri: targetUri,
-          timeout: effectiveTimeout,
-        );
-        results[profile.id] = ms;
-        onResult?.call(profile.id, ms);
+      var nextIdx = 0;
+      final workerCount = math.min(6, pairs.length);
+      await Future.wait(List<Future<void>>.generate(workerCount, (_) async {
+        while (true) {
+          final idx = nextIdx++;
+          if (idx >= pairs.length) break;
+          final (port, profile) = pairs[idx];
+          final ms = await _socksRealPingProbe(
+            proxyPort: port,
+            targetUri: targetUri,
+            timeout: effectiveTimeout,
+          );
+          results[profile.id] = ms;
+          onResult?.call(profile.id, ms);
+        }
       }));
       return results;
     } catch (_) {
