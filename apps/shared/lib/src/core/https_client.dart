@@ -37,6 +37,37 @@ class HttpsGet {
 
   static const _maxBody = 4 * 1024 * 1024;
 
+  /// Probes a plain HTTP URL through a local HTTP proxy (e.g. Astral's local
+  /// HTTP proxy listener) and returns round-trip latency in milliseconds, or
+  /// null on failure.
+  static Future<int?> probeViaHttpProxy(
+    String url, {
+    required int proxyPort,
+    Duration timeout = const Duration(seconds: 6),
+  }) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || proxyPort <= 0) return null;
+    final client = HttpClient();
+    client.connectionTimeout = timeout;
+    client.findProxy = (_) => 'PROXY 127.0.0.1:$proxyPort';
+    try {
+      final sw = Stopwatch()..start();
+      final req = await client.getUrl(uri).timeout(timeout);
+      req.headers.set(HttpHeaders.connectionHeader, 'close');
+      final resp = await req.close().timeout(timeout);
+      await resp.drain<void>().timeout(timeout);
+      sw.stop();
+      if (resp.statusCode >= 200 && resp.statusCode < 400) {
+        return sw.elapsedMilliseconds.clamp(1, 60000);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   static Future<HttpsReply> fetch(
     String host,
     String path, {

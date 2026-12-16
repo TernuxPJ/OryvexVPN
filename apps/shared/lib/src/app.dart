@@ -2546,7 +2546,7 @@ class _TopBar extends StatelessWidget {
                       ),
                       child: Text(
                         '${ms}ms',
-                        style: Ox.monoStyle(11, weight: FontWeight.w600, color: Ox.secondary),
+                        style: Ox.code(11, weight: FontWeight.w600, color: Ox.secondary),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -3058,13 +3058,6 @@ class _TabBar extends StatelessWidget {
                 color: Ox.darkMode ? Ox.tile.withValues(alpha: 0.96) : const Color(0xFAFFFFFF),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: Ox.hairline, width: 0.85),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: Ox.darkMode ? 0.36 : 0.08),
-                    blurRadius: 20,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
               ),
               child: LayoutBuilder(
                 builder: (context, box) {

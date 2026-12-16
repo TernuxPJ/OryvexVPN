@@ -66,7 +66,7 @@ class StepsView extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      plan.current?.label ?? 'Establishing tunnel',
+                      plan.current?.title ?? 'Establishing tunnel',
                       style: Ox.headline(16.5, weight: FontWeight.w600),
                     ),
                     const SizedBox(height: 2),

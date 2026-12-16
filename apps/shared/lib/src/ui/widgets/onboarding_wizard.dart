@@ -6,7 +6,6 @@ import '../../core/controller.dart';
 import '../../core/settings.dart';
 import '../theme.dart';
 import 'brand.dart';
-import 'motion.dart';
 
 class _OnboardingProfile {
   const _OnboardingProfile({
@@ -181,18 +180,19 @@ class _OnboardingWizardState extends State<OnboardingWizard>
   Future<void> _finish({bool connectImmediately = false}) async {
     if (_isClosing) return;
     _isClosing = true;
+    final reduceMotion = context.reduceMotion;
     await widget.controller.updateSettings((x) {
       x.applyConnectionProfile(_selectedProfile);
       x.onboardingDone = true;
       x.onboardingVersion = CoreSettings.kCurrentOnboardingVersion;
     });
-    if (!context.reduceMotion) {
+    if (!reduceMotion && mounted) {
       await _overlayCtrl.reverse();
     }
     if (!mounted) return;
     widget.onComplete();
     if (connectImmediately && widget.controller.canToggle) {
-      unawaited(widget.controller.connect());
+      unawaited(widget.controller.start());
     }
   }
 
@@ -223,11 +223,11 @@ class _OnboardingWizardState extends State<OnboardingWizard>
                       children: [
                         const BrandMark(size: 24),
                         const SizedBox(width: 9),
-                        Text('OryvexVPN', style: Ox.displayStyle(15, weight: FontWeight.w700)),
+                        Text('OryvexVPN', style: Ox.headline(15, weight: FontWeight.w700)),
                         const SizedBox(width: 10),
                         Text(
                           'Step ${_step + 1} of 3',
-                          style: Ox.monoStyle(11.5, color: Ox.tertiary),
+                          style: Ox.code(11.5, color: Ox.tertiary),
                         ),
                         const Spacer(),
                         _StepBar(active: _step, total: 3, onTap: _goToStep),
@@ -306,7 +306,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
         const SizedBox(height: 18),
         Text(
           'Set up OryvexVPN for your network',
-          style: Ox.displayStyle(compact ? 24 : 30, weight: FontWeight.w700),
+          style: Ox.headline(compact ? 24 : 30, weight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
         Text(
@@ -358,7 +358,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
       children: [
         Text(
           'Select a Network Profile',
-          style: Ox.displayStyle(compact ? 21 : 25, weight: FontWeight.w700),
+          style: Ox.headline(compact ? 21 : 25, weight: FontWeight.w700),
         ),
         const SizedBox(height: 4),
         Text(
@@ -388,7 +388,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
       children: [
         Text(
           'Review & Finish',
-          style: Ox.displayStyle(compact ? 21 : 25, weight: FontWeight.w700),
+          style: Ox.headline(compact ? 21 : 25, weight: FontWeight.w700),
         ),
         const SizedBox(height: 4),
         Text(
@@ -415,7 +415,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
                     const SizedBox(height: 2),
                     Text(
                       chosen.specs.join(' · '),
-                      style: Ox.monoStyle(11.5, color: Ox.secondary),
+                      style: Ox.code(11.5, color: Ox.secondary),
                     ),
                   ],
                 ),
@@ -692,7 +692,7 @@ class _ProfileCard extends StatelessWidget {
                       const SizedBox(width: 8),
                       Text(
                         profile.tag,
-                        style: Ox.monoStyle(10.5, color: selected ? Ox.link : Ox.tertiary),
+                        style: Ox.code(10.5, color: selected ? Ox.link : Ox.tertiary),
                       ),
                     ],
                   ),
@@ -701,7 +701,7 @@ class _ProfileCard extends StatelessWidget {
                   const SizedBox(height: 7),
                   Text(
                     profile.specs.join(' · '),
-                    style: Ox.monoStyle(11, color: Ox.tertiary),
+                    style: Ox.code(11, color: Ox.tertiary),
                   ),
                 ],
               ),
