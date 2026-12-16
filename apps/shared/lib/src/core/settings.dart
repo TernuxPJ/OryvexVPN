@@ -673,11 +673,11 @@ class CoreSettings {
   /// Windows TUN stack: mixed | system | gvisor (v2rayN default: mixed).
   String winTunStack = 'mixed';
 
-  /// Windows TUN MTU (v2rayN/sing-box default: 9000; 1500 for conservative networks).
-  int winTunMtu = 9000;
+  /// Windows TUN MTU (1500 default avoids Wintun/MASQUE/WireGuard fragmentation stalls).
+  int winTunMtu = 1500;
 
-  /// Windows TUN strict_route: enforces WFP rules to prevent Windows multihomed DNS leaks.
-  bool winTunStrictRoute = true;
+  /// Windows TUN strict_route: optional WFP rules (off by default to protect core UDP sockets).
+  bool winTunStrictRoute = false;
 
   /// Windows TUN IPv6 address support.
   bool winTunIpv6 = false;

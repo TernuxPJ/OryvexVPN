@@ -39,6 +39,7 @@ class _Session {
     this.proxyOverrides = const <String>[],
     this.tunSocksPort,
     this.tunSettings,
+    this.initialBypassIps = const <String>[],
   });
 
   final int run;
@@ -48,6 +49,8 @@ class _Session {
   final List<String> proxyOverrides;
   final int? tunSocksPort;
   final CoreSettings? tunSettings;
+  final List<String> initialBypassIps;
+  final Set<String> discoveredRemoteIps = <String>{};
   final exited = Completer<int?>();
   final subs = <StreamSubscription<String>>[];
   int openStreams = 2;
@@ -215,14 +218,23 @@ class DesktopBackend implements CoreBackend {
     if (_recent.length > 600) _recent.removeRange(0, _recent.length - 600);
     _events.add(LineEvent(s.run, line));
 
-    // Wait until the HTTP listener is actually bound before pointing Windows at it. Applying
-    // WinINet's proxy as soon as the child process starts creates a short dead-proxy window and
-    // can leave browsers broken if core startup fails.
+    // Track upstream remote server IPv4s seen in backend logs so Windows Full Tunnel
+    // can pin kernel /32 bypass routes before startup and whenever gateways rotate.
     final useWinTun = Platform.isWindows && (s.tunSettings?.winTunMode ?? false) && s.tunSocksPort != null;
+    if (useWinTun && !s.stopRequested) {
+      for (final ip in WinTun.extractRemoteIpv4sFromLine(line)) {
+        if (s.discoveredRemoteIps.add(ip) && (s.tunApplied || _winTun.isRunning)) {
+          unawaited(_winTun.addBypassHost(ip, log: (m) => _emit(s, m)));
+        }
+      }
+    }
+
+    // Wait until the listener is actually bound before starting TUN or pointing Windows at it.
     if (useWinTun &&
         !s.tunApplied &&
         !s.stopRequested &&
-        line.contains('socks5 server listening on 127.0.0.1:${s.tunSocksPort}')) {
+        (line.contains('socks5 server listening on 127.0.0.1:${s.tunSocksPort}') ||
+            line.contains('socks5 server listening on 0.0.0.0:${s.tunSocksPort}'))) {
       s.tunApplied = true;
       unawaited(_startWindowsTunForSession(s));
     }
@@ -442,6 +454,14 @@ class DesktopBackend implements CoreBackend {
     final settings = s.tunSettings;
     final port = s.tunSocksPort;
     if (settings == null || port == null || s.stopRequested || !identical(_current, s)) return;
+    final corePids = <int>[
+      s.proc.pid,
+      if (s.companionProc != null) s.companionProc!.pid,
+    ];
+    final bypassIps = <String>{
+      ...s.initialBypassIps,
+      ...s.discoveredRemoteIps,
+    }.toList();
     final ok = await _winTun.start(
       run: s.run,
       coreDir: coreDir,
@@ -449,6 +469,8 @@ class DesktopBackend implements CoreBackend {
       socksPort: port,
       settings: settings,
       log: (line) => _emit(s, line),
+      corePids: corePids,
+      initialBypassIps: bypassIps,
     );
     if (!identical(_current, s) || s.stopRequested) {
       await _winTun.stop();
@@ -457,8 +479,13 @@ class DesktopBackend implements CoreBackend {
     _events.add(VpnEvent(s.run, ok, ok ? null : 'Full Tunnel (TUN) could not start. Check logs or Administrator permission.'));
   }
 
-  Future<void> _startWindowsTunForFox(int run, CoreSettings settings) async {
+  Future<void> _startWindowsTunForFox(
+    int run,
+    CoreSettings settings, {
+    List<String> initialBypassIps = const <String>[],
+  }) async {
     if (_foxRun != run) return;
+    final foxPid = _foxProcess?.pid;
     final ok = await _winTun.start(
       run: run,
       coreDir: coreDir,
@@ -466,6 +493,8 @@ class DesktopBackend implements CoreBackend {
       socksPort: settings.socksPort,
       settings: settings,
       log: (line) => _emitFox(run, line),
+      corePids: foxPid != null ? <int>[foxPid] : const <int>[],
+      initialBypassIps: initialBypassIps,
     );
     if (_foxRun != run) {
       await _winTun.stop();
@@ -718,15 +747,61 @@ class DesktopBackend implements CoreBackend {
     await Future<void>.delayed(const Duration(milliseconds: 250));
   }
 
+  /// Returns true when a TOML identity file is empty, contains NUL bytes, is invalid UTF-8,
+  /// or has malformed top-level syntax. Properly skips multiline `"""` / `'''` strings
+  /// (used for `cert_pem` and `key_pem` in `aether-masque.toml`) so valid enrolled MASQUE
+  /// identities are never falsely deleted.
+  @visibleForTesting
+  static bool isDamagedTomlBytes(List<int> bytes) {
+    if (bytes.isEmpty || bytes.contains(0)) return true;
+    final String text;
+    try {
+      text = const Utf8Decoder(allowMalformed: false).convert(bytes);
+    } catch (_) {
+      return true;
+    }
+    String? multilineDelim;
+    var hasKeyValue = false;
+    for (final rawLine in const LineSplitter().convert(text)) {
+      final trimmed = rawLine.trim();
+      if (multilineDelim != null) {
+        if (trimmed.contains(multilineDelim)) {
+          multilineDelim = null;
+        }
+        continue;
+      }
+      if (trimmed.isEmpty || trimmed.startsWith('#') || trimmed.startsWith('[')) {
+        continue;
+      }
+      final eq = trimmed.indexOf('=');
+      if (eq <= 0) return true;
+      hasKeyValue = true;
+      final rhs = trimmed.substring(eq + 1).trim();
+      for (final delim in const <String>['"""', "'''"]) {
+        if (rhs.startsWith(delim)) {
+          final rest = rhs.substring(delim.length);
+          if (!rest.contains(delim)) {
+            multilineDelim = delim;
+          }
+          break;
+        }
+      }
+    }
+    return !hasKeyValue || multilineDelim != null;
+  }
+
   void _syncAetherCache(Directory fromDir, Directory toDir) {
     try {
       if (!fromDir.existsSync()) return;
+      if (fromDir.path == toDir.path) return;
       if (!toDir.existsSync()) toDir.createSync(recursive: true);
       for (final ent in fromDir.listSync()) {
         if (ent is! File) continue;
         final name = ent.path.split(_sep).last;
-        if ((name.startsWith('aether-') && name.endsWith('.toml')) ||
-            name.startsWith('gateway-cache')) {
+        if (name == 'aether.toml' ||
+            (name.startsWith('aether-') && name.endsWith('.toml')) ||
+            name.startsWith('gateway-cache') ||
+            name.contains('lastconn')) {
           try {
             ent.copySync('${toDir.path}$_sep$name');
           } catch (_) {}
@@ -852,22 +927,28 @@ class DesktopBackend implements CoreBackend {
     }
     args.addAll(['--stats', '--stats-secs', '2', '--log-level', 'info']);
 
+    // Keep Psiphon's datastore isolated per run in `storeDir`, while storing Astral/Aether
+    // MASQUE identity files (`aether.toml`, `aether-masque.toml`, `aether-masque-gool.toml`)
+    // directly in persistent `astralDir` (%APPDATA%\OryvexCore\astral) so the enrolled
+    // MASQUE account is reused across restarts instead of re-provisioning every time.
     final env = <String, String>{
       'AETHER_PSIPHON_BIN': psiphonBin,
       'AETHER_PSIPHON_DIR': storeDir.path,
-      'HOME': storeDir.path,
-      'XDG_DATA_HOME': storeDir.path,
-      if (Platform.isWindows) 'APPDATA': storeDir.path,
-      if (Platform.isWindows) 'LOCALAPPDATA': storeDir.path,
+      'HOME': astralDir.path,
+      'XDG_DATA_HOME': astralDir.path,
+      if (Platform.isWindows) 'APPDATA': astralDir.path,
+      if (Platform.isWindows) 'LOCALAPPDATA': astralDir.path,
+      'ORYVEXCORE_WG_CONFIG': '${astralDir.path}${_sep}aether.toml',
+      'ORYVEXCORE_MASQUE_CONFIG': '${astralDir.path}${_sep}aether-masque.toml',
       'NO_COLOR': '1',
       'RUST_LOG_STYLE': 'never',
       if (File('$dataDir${_sep}network-config.json').existsSync())
         'ORYVEX_NETWORK_CONFIG': '$dataDir${_sep}network-config.json',
     };
 
-    // Pre-flight guard: remove corrupted/NUL-padded Astral/Aether TOML files before
-    // spawning Astral Engine so a damaged aether-masque.toml never causes a startup crash.
-    for (final base in <String>{storeDir.path, dataDir}) {
+    // Pre-flight guard: remove only genuinely corrupted/NUL-padded TOML files before
+    // spawning Astral Engine (multiline PEM strings in aether-masque.toml are preserved).
+    for (final base in <String>{astralDir.path, storeDir.path, dataDir}) {
       for (final name in const <String>[
         'aether.toml',
         'aether-masque.toml',
@@ -876,22 +957,7 @@ class DesktopBackend implements CoreBackend {
         final cfg = File('$base$_sep$name');
         if (!cfg.existsSync()) continue;
         try {
-          final bytes = cfg.readAsBytesSync();
-          var damaged = bytes.isEmpty || bytes.contains(0);
-          if (!damaged) {
-            final text = const Utf8Decoder(allowMalformed: false).convert(bytes);
-            for (final rawLine in const LineSplitter().convert(text)) {
-              final trimmed = rawLine.trim();
-              if (trimmed.isEmpty || trimmed.startsWith('#') || trimmed.startsWith('[')) {
-                continue;
-              }
-              if (!trimmed.contains('=')) {
-                damaged = true;
-                break;
-              }
-            }
-          }
-          if (damaged) {
+          if (isDamagedTomlBytes(cfg.readAsBytesSync())) {
             cfg.deleteSync();
           }
         } catch (_) {
@@ -907,7 +973,7 @@ class DesktopBackend implements CoreBackend {
       proc = await Process.start(
         aetherBin,
         args,
-        workingDirectory: storeDir.path,
+        workingDirectory: astralDir.path,
         environment: env,
         mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
       );
@@ -1181,6 +1247,9 @@ class DesktopBackend implements CoreBackend {
         proxyOverrides: settings.windowsProxyOverrides,
         tunSocksPort: settings.socksPort,
         tunSettings: settings,
+        initialBypassIps: <String>[
+          if (WinTun.isBypassablePublicIpv4(xrayProfile.host)) xrayProfile.host,
+        ],
       );
       _current = s;
       _recent.clear();
@@ -1594,7 +1663,17 @@ class DesktopBackend implements CoreBackend {
     final proxyHostPort = Platform.isWindows && settings.systemProxy
         ? '127.0.0.1:${settings.httpPort}'
         : null;
-    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort, proxyOverrides: settings.windowsProxyOverrides, tunSocksPort: settings.socksPort, tunSettings: settings);
+    final s = _Session(
+      run,
+      proc,
+      systemProxyHostPort: proxyHostPort,
+      proxyOverrides: settings.windowsProxyOverrides,
+      tunSocksPort: settings.socksPort,
+      tunSettings: settings,
+      initialBypassIps: <String>[
+        if (WinTun.isBypassablePublicIpv4(activeIp)) activeIp,
+      ],
+    );
     _current = s;
     _recent.clear();
     unawaited(proc.stdin.close().catchError((_) {}));
@@ -1763,7 +1842,17 @@ class DesktopBackend implements CoreBackend {
     final proxyHostPort = Platform.isWindows && settings.systemProxy
         ? '127.0.0.1:${settings.httpPort}'
         : null;
-    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort, proxyOverrides: settings.windowsProxyOverrides, tunSocksPort: settings.socksPort, tunSettings: settings);
+    final s = _Session(
+      run,
+      proc,
+      systemProxyHostPort: proxyHostPort,
+      proxyOverrides: settings.windowsProxyOverrides,
+      tunSocksPort: settings.socksPort,
+      tunSettings: settings,
+      initialBypassIps: <String>[
+        if (WinTun.isBypassablePublicIpv4(chosen.address)) chosen.address,
+      ],
+    );
     _current = s;
     _recent.clear();
     unawaited(proc.stdin.close().catchError((_) {}));
@@ -1889,7 +1978,17 @@ class DesktopBackend implements CoreBackend {
     final proxyHostPort = Platform.isWindows && settings.systemProxy
         ? '127.0.0.1:${settings.httpPort}'
         : null;
-    final s = _Session(run, proc, systemProxyHostPort: proxyHostPort, proxyOverrides: settings.windowsProxyOverrides, tunSocksPort: settings.socksPort, tunSettings: settings);
+    final s = _Session(
+      run,
+      proc,
+      systemProxyHostPort: proxyHostPort,
+      proxyOverrides: settings.windowsProxyOverrides,
+      tunSocksPort: settings.socksPort,
+      tunSettings: settings,
+      initialBypassIps: <String>[
+        if (WinTun.isBypassablePublicIpv4(chosen.host)) chosen.host,
+      ],
+    );
     _current = s;
     _recent.clear();
     unawaited(proc.stdin.close().catchError((_) {}));
@@ -2405,6 +2504,11 @@ class DesktopBackend implements CoreBackend {
     _foxRecent.add(line);
     if (_foxRecent.length > 600) _foxRecent.removeRange(0, _foxRecent.length - 600);
     _events.add(LineEvent(run, line));
+    if (Platform.isWindows && _winTun.isRunning) {
+      for (final ip in WinTun.extractRemoteIpv4sFromLine(line)) {
+        unawaited(_winTun.addBypassHost(ip, log: (m) => _emitFox(run, m)));
+      }
+    }
   }
 
   void _foxStreamDone(Process proc, Completer<int?> processExited) {
@@ -2484,12 +2588,25 @@ class DesktopBackend implements CoreBackend {
       final state = status['state'] is Map ? Map<String, dynamic>.from(status['state'] as Map) : const <String, dynamic>{};
       final phase = state['phase'];
       if (phase == 'running' && status['proxy'] != null && status['connect_pending'] != true) {
+        final proxy = status['proxy'] is Map ? Map<String, dynamic>.from(status['proxy'] as Map) : const <String, dynamic>{};
+        final exit = status['exit'] is Map ? Map<String, dynamic>.from(status['exit'] as Map) : const <String, dynamic>{};
+        final traffic = status['traffic'] is Map ? Map<String, dynamic>.from(status['traffic'] as Map) : const <String, dynamic>{};
+
+        final ipv4 = (exit['ipv4'] as String?)?.trim() ?? '';
+        final upstream = (proxy['upstream'] as String?)?.trim() ?? '';
+        final gw = ipv4.isNotEmpty ? ipv4 : upstream;
+        final foxBypassIps = <String>{
+          if (WinTun.isBypassablePublicIpv4(ipv4)) ipv4,
+          if (WinTun.isBypassablePublicIpv4(upstream)) upstream,
+          ...WinTun.extractRemoteIpv4sFromLine(upstream),
+        }.toList();
+
         if (!_foxReadySent) {
           _foxReadySent = true;
           _foxStartedAt = DateTime.now();
           _emitFox(run, '[+] socks5 server listening on 127.0.0.1:${settings.socksPort}');
           if (Platform.isWindows && settings.winTunMode) {
-            unawaited(_startWindowsTunForFox(run, settings));
+            unawaited(_startWindowsTunForFox(run, settings, initialBypassIps: foxBypassIps));
           } else if (Platform.isWindows && settings.systemProxy && !_foxProxyApplied) {
             final hostPort = '127.0.0.1:${settings.socksPort}';
             _foxProxyApplied = WinProxy.enable(hostPort, extraOverrides: settings.windowsProxyOverrides);
@@ -2501,16 +2618,14 @@ class DesktopBackend implements CoreBackend {
             );
           }
         }
-        final proxy = status['proxy'] is Map ? Map<String, dynamic>.from(status['proxy'] as Map) : const <String, dynamic>{};
-        final exit = status['exit'] is Map ? Map<String, dynamic>.from(status['exit'] as Map) : const <String, dynamic>{};
-        final traffic = status['traffic'] is Map ? Map<String, dynamic>.from(status['traffic'] as Map) : const <String, dynamic>{};
-
-        final ipv4 = (exit['ipv4'] as String?)?.trim() ?? '';
-        final upstream = (proxy['upstream'] as String?)?.trim() ?? '';
-        final gw = ipv4.isNotEmpty ? ipv4 : upstream;
         if (gw.isNotEmpty && gw != _foxLastGateway) {
           _foxLastGateway = gw;
           _emitFox(run, '[+] using fox gateway $gw');
+          if (Platform.isWindows && _winTun.isRunning) {
+            for (final ip in foxBypassIps) {
+              unawaited(_winTun.addBypassHost(ip, log: (m) => _emitFox(run, m)));
+            }
+          }
         }
 
         final foxCandidates = <Object?>[

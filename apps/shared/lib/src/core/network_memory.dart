@@ -48,9 +48,82 @@ class NetworkMemory {
   static const _maxEntries = 32;
   static const _failureCooldownMs = 30 * 60 * 1000; // 30 minutes
 
+  static final RegExp _virtualInterfaceRe = RegExp(
+    r'(oryvextun|wintun|sing-?box|wireguard|utun|tailscale|zerotier|openvpn|nordlynx|mullvad|cloudflarewarp|vethernet|hyper-v|vmware|virtualbox|vbox|docker|wsl|loopback|teredo|isatap|npcap|(^|[\s_\-\.])(tun|tap|wg)\d*($|[\s_\-\.]))',
+    caseSensitive: false,
+  );
+
   // In-memory per-network failure tracking: networkKey -> { protocol -> (count, lastFailMs) }
   static final Map<String, Map<String, ({int count, int lastMs})>> _recentFailures =
       <String, Map<String, ({int count, int lastMs})>>{};
+
+  /// Returns true when [name] belongs to a virtual/TUN/VPN adapter that must be
+  /// ignored when detecting LAN/network switches.
+  static bool isVirtualInterfaceName(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return false;
+    return _virtualInterfaceRe.hasMatch(trimmed);
+  }
+
+  /// Returns true when [ip] belongs to a loopback, link-local, or virtual TUN subnet
+  /// (such as OryvexTUN `172.19.0.*` or FakeDNS `198.18.*`/`198.19.*`).
+  static bool isIgnoredNetworkIp(String ip) {
+    final trimmed = ip.trim();
+    if (trimmed.isEmpty) return true;
+    return trimmed.startsWith('127.') ||
+        trimmed.startsWith('169.254.') ||
+        trimmed.startsWith('172.19.0.') ||
+        trimmed.startsWith('198.18.') ||
+        trimmed.startsWith('198.19.') ||
+        trimmed.startsWith('0.');
+  }
+
+  static bool _isPrivateLanIpv4(String ip) {
+    final parts = ip.split('.');
+    if (parts.length != 4) return false;
+    final a = int.tryParse(parts[0]) ?? -1;
+    final b = int.tryParse(parts[1]) ?? -1;
+    if (a == 192 && b == 168) return true;
+    if (a == 10) return true;
+    if (a == 172 && b >= 16 && b <= 31) return true;
+    return false;
+  }
+
+  /// Selects a stable `lan:a.b.c` key from enumerated IPv4 interfaces, strictly
+  /// excluding virtual/TUN adapters and virtual subnets so bringing up `OryvexTUN`
+  /// never triggers a false network-change event.
+  static String? selectLanKeyFromInterfaces(
+    Iterable<({String name, List<String> ipv4s})> interfaces,
+  ) {
+    final lanCandidates = <String>[];
+    final otherCandidates = <String>[];
+
+    for (final iface in interfaces) {
+      if (isVirtualInterfaceName(iface.name)) continue;
+      for (final rawIp in iface.ipv4s) {
+        final ip = rawIp.trim();
+        if (isIgnoredNetworkIp(ip)) continue;
+        final parts = ip.split('.');
+        if (parts.length != 4) continue;
+        final key = 'lan:${parts[0]}.${parts[1]}.${parts[2]}';
+        if (_isPrivateLanIpv4(ip)) {
+          if (!lanCandidates.contains(key)) lanCandidates.add(key);
+        } else {
+          if (!otherCandidates.contains(key)) otherCandidates.add(key);
+        }
+      }
+    }
+
+    if (lanCandidates.isNotEmpty) {
+      lanCandidates.sort();
+      return lanCandidates.first;
+    }
+    if (otherCandidates.isNotEmpty) {
+      otherCandidates.sort();
+      return otherCandidates.first;
+    }
+    return null;
+  }
 
   /// Detects a stable identifier for the current local network (Wi-Fi SSID on Windows,
   /// or local subnet fallback) without sending any external requests.
@@ -73,22 +146,21 @@ class NetworkMemory {
       } catch (_) {}
     }
 
-    // Fallback: use the local LAN /24 subnet (e.g., "lan:192.168.1")
+    // Fallback: use the physical local LAN /24 subnet (e.g., "lan:192.168.1"),
+    // filtering out OryvexTUN and all other virtual/TUN interfaces.
     try {
       final ifaces = await NetworkInterface.list(
         type: InternetAddressType.IPv4,
         includeLoopback: false,
       );
-      for (final iface in ifaces) {
-        for (final addr in iface.addresses) {
-          final ip = addr.address;
-          if (ip.startsWith('169.254.') || ip.startsWith('127.')) continue;
-          final parts = ip.split('.');
-          if (parts.length == 4) {
-            return 'lan:${parts[0]}.${parts[1]}.${parts[2]}';
-          }
-        }
-      }
+      return selectLanKeyFromInterfaces(
+        ifaces.map(
+          (iface) => (
+            name: iface.name,
+            ipv4s: iface.addresses.map((a) => a.address).toList(),
+          ),
+        ),
+      );
     } catch (_) {}
 
     return null;
