@@ -742,7 +742,7 @@
     const downloads = valid.filter((a) => !isChecksumOrSource(a.name) && /\.(exe|msi|apk)$/i.test(a.name));
     const checksums = valid.filter((a) => /\.(sha256|sha512|sig|asc)$/i.test(a.name));
     const win = downloads.find((a) => /\.(exe|msi)$/i.test(a.name)) || null;
-    const android = downloads.find((a) => /arm64.*\.apk$/i.test(a.name)) || downloads.find((a) => /\.apk$/i.test(a.name)) || null;
+    const android = downloads.find((a) => /universal.*\.apk$/i.test(a.name)) || downloads.find((a) => /arm64.*\.apk$/i.test(a.name)) || downloads.find((a) => /\.apk$/i.test(a.name)) || null;
     return { win, android, downloads, checksums };
   }
 

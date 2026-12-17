@@ -201,6 +201,7 @@ jobs:
           mkdir -p mirror_dist
           shopt -s nullglob
           for f in dist/OryvexVPN-Setup-*-x64.exe dist/OryvexVPN-Setup-*-x64.exe.sha256 \
+                   dist/OryvexVPN-windows-x64.zip dist/OryvexVPN-windows-x64.zip.sha256 \
                    dist/OryvexVPN-android-*.apk dist/OryvexVPN-android-*.apk.sha256 \
                    dist/SHA256SUMS.txt dist/release-manifest.json; do
             cp -f "$f" mirror_dist/
@@ -275,7 +276,13 @@ jobs:
             test "$mirror_count" -ge 5
             echo "$mirror_assets" | grep -q "^SHA256SUMS\.txt$"
             echo "$mirror_assets" | grep -q "^release-manifest\.json$"
-            echo "| \`TernuxPJ/OryvexVirtualVP\` | ${mirror_count} files (Mirror verified) | PASS |" >> "$GITHUB_STEP_SUMMARY"
+            echo "$mirror_assets" | grep -q "^OryvexVPN-android-universal\.apk$"
+            echo "$mirror_assets" | grep -q "^OryvexVPN-android-arm64-v8a\.apk$"
+            echo "$mirror_assets" | grep -q "^OryvexVPN-android-armeabi-v7a\.apk$"
+            gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" -p "SHA256SUMS.txt" -O primary_sums.txt --clobber
+            GH_TOKEN="$MIRROR_TOKEN" gh release download "$RELEASE_TAG" --repo "TernuxPJ/OryvexVirtualVP" -p "SHA256SUMS.txt" -O mirror_sums.txt --clobber
+            cmp -s primary_sums.txt mirror_sums.txt || { echo "::error::SHA256SUMS.txt mismatch between primary and mirror!"; exit 1; }
+            echo "| \`TernuxPJ/OryvexVirtualVP\` | ${mirror_count} files (Mirror + SHA256SUMS byte-parity verified) | PASS |" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "| \`TernuxPJ/OryvexVirtualVP\` | skipped (no mirror token) | SKIP |" >> "$GITHUB_STEP_SUMMARY"
           fi
