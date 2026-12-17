@@ -10,6 +10,7 @@ import 'astral_engine.dart';
 import 'backend.dart';
 import 'network_config_service.dart';
 import 'country_names.dart';
+import 'discord_rpc.dart';
 import 'dns_engine.dart';
 import 'xray_engine.dart';
 import 'errors.dart';
@@ -66,6 +67,11 @@ class CoreController extends ChangeNotifier {
 
   final CoreBackend backend;
   final VeyloNetworkMonitor veyloMonitor = VeyloNetworkMonitor();
+  late final DiscordRpcService discordRpc = DiscordRpcService(
+    onStatusChanged: () {
+      if (!_disposed) notifyListeners();
+    },
+  );
 
   CoreSettings settings = CoreSettings();
   CoreState state = CoreState.stopped;
@@ -614,6 +620,7 @@ class CoreController extends ChangeNotifier {
       }
     }));
     history = await SessionHistory.load();
+    _syncDiscordRpc();
     if (Platform.isWindows) {
       if (WinProxy.hasBackup) {
         _gui(WinProxy.restore()
@@ -2103,7 +2110,28 @@ class CoreController extends ChangeNotifier {
       _stageId = id;
       stageSince = id == null ? null : DateTime.now();
     }
+    _syncDiscordRpc();
     notifyListeners();
+  }
+
+  void _syncDiscordRpc() {
+    if (_disposed) return;
+    final protoKey = activeProtocol ?? settings.protocol;
+    final protoLabel = Choices.protocols[protoKey] ?? protoKey;
+    final fullTunnel = Platform.isWindows ? settings.winTunMode : (backend.isAndroid && settings.vpnMode);
+    discordRpc.update(
+      DiscordPresenceSnapshot(
+        state: state,
+        protocolKey: protoKey,
+        protocolLabel: protoLabel,
+        settings: settings,
+        countryCode: connectedCountryCode,
+        countryLabel: connectedCountryLabel,
+        city: connectedCity,
+        connectedAt: connectedAt,
+        fullTunnel: fullTunnel,
+      ),
+    );
   }
 
   /// Current download / upload speed in bytes per second (the newest sample).
@@ -3225,6 +3253,7 @@ class CoreController extends ChangeNotifier {
     _sub?.cancel();
     _notifyTimer?.cancel();
     _pingTimer?.cancel();
+    unawaited(discordRpc.dispose());
     super.dispose();
   }
 }

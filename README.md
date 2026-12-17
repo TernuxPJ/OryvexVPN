@@ -28,6 +28,8 @@
 
 - **Zero Trackers & 3-Layer Offline-First Assets:** No third-party analytics, no ad SDKs, bundled fonts, protocol icons, and built-in offline mirror snapshots (`apps/shared/assets/builtin/`) with atomic disk cache updates and signed SHA-256 checksums.
 - **Clean Android Packaging:** Minimal permissions (`REQUEST_INSTALL_PACKAGES` removed, `android:allowBackup="false"`) for cleaner Play Protect verification and transparent device security.
+- **Windows Full Tunnel (TUN · sing-box/Wintun) & Android VpnService:** System-wide tunneling across all 14 engines with pre-flight physical NIC/gateway bypass routes, `route_exclude_address`, TCP DNS hijack, and on-demand UAC elevation.
+- **Discord Rich Presence (Windows IPC + Optional Android Gateway):** Enabled by default on Windows via official local Discord IPC (no login required), showing live connection status (`Disconnected` / `Connected`), active engine & `(TUN)` badge, exit city/country, country flag, elapsed timer, and full privacy toggles under **Settings → System**.
 - **Automated 6-Hour Mirror & Directory Sync:** A Cloudflare Cron Worker (`scheduler/worker.js`) dispatches all 6 refresh workflows every 6 hours across both `TernuxPJ/OryvexVPN` and `TernuxPJ/OryvexVirtualVP`.
 
 ---

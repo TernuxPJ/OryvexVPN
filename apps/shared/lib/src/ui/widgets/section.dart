@@ -527,6 +527,7 @@ class FieldRow extends StatefulWidget {
     this.hint,
     this.number = false,
     this.mono = false,
+    this.obscure = false,
   });
 
   final String label;
@@ -534,6 +535,7 @@ class FieldRow extends StatefulWidget {
   final String? hint;
   final bool number;
   final bool mono;
+  final bool obscure;
   final ValueChanged<String> onChanged;
 
   @override
@@ -543,6 +545,7 @@ class FieldRow extends StatefulWidget {
 class _FieldRowState extends State<FieldRow> {
   late final TextEditingController _c = TextEditingController(text: widget.value);
   late final FocusNode _focus = FocusNode();
+  bool _obscured = true;
 
   @override
   void didUpdateWidget(covariant FieldRow oldWidget) {
@@ -572,8 +575,19 @@ class _FieldRowState extends State<FieldRow> {
         keyboardType: widget.number ? TextInputType.number : TextInputType.text,
         autocorrect: false,
         enableSuggestions: false,
+        obscureText: widget.obscure && _obscured,
         style: widget.mono || widget.number ? Ox.code(15) : Ox.body(16),
-        decoration: InputDecoration(labelText: widget.label, hintText: widget.hint),
+        decoration: InputDecoration(
+          labelText: widget.label,
+          hintText: widget.hint,
+          suffixIcon: widget.obscure
+              ? IconButton(
+                  tooltip: _obscured ? 'Show' : 'Hide',
+                  icon: Icon(_obscured ? Icons.visibility_rounded : Icons.visibility_off_rounded, size: 18),
+                  onPressed: () => setState(() => _obscured = !_obscured),
+                )
+              : null,
+        ),
         onChanged: widget.onChanged,
       ),
     );

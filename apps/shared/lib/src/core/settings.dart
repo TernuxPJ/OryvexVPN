@@ -682,6 +682,15 @@ class CoreSettings {
   /// Windows TUN IPv6 address support.
   bool winTunIpv6 = false;
 
+  /// Discord Rich Presence (Windows local IPC + optional Android Gateway).
+  bool discordRpcEnabled = true;
+  bool discordRpcShowWhenDisconnected = true;
+  bool discordRpcShowProtocol = true;
+  bool discordRpcShowLocation = true;
+  bool discordRpcShowElapsed = true;
+  bool discordRpcShowButton = true;
+  String discordAndroidToken = '';
+
   bool verbose = false;
   String extraArgs = '';
 
@@ -1099,6 +1108,13 @@ class CoreSettings {
         'winTunMtu': winTunMtu,
         'winTunStrictRoute': winTunStrictRoute,
         'winTunIpv6': winTunIpv6,
+        'discordRpcEnabled': discordRpcEnabled,
+        'discordRpcShowWhenDisconnected': discordRpcShowWhenDisconnected,
+        'discordRpcShowProtocol': discordRpcShowProtocol,
+        'discordRpcShowLocation': discordRpcShowLocation,
+        'discordRpcShowElapsed': discordRpcShowElapsed,
+        'discordRpcShowButton': discordRpcShowButton,
+        'discordAndroidToken': discordAndroidToken,
         'verbose': verbose,
         'extraArgs': extraArgs,
         'autoConnect': autoConnect,
@@ -1429,6 +1445,13 @@ class CoreSettings {
     s.winTunMtu = boundedInt('winTunMtu', s.winTunMtu, 1280, 65535);
     s.winTunStrictRoute = flag('winTunStrictRoute', s.winTunStrictRoute);
     s.winTunIpv6 = flag('winTunIpv6', s.winTunIpv6);
+    s.discordRpcEnabled = flag('discordRpcEnabled', s.discordRpcEnabled);
+    s.discordRpcShowWhenDisconnected = flag('discordRpcShowWhenDisconnected', s.discordRpcShowWhenDisconnected);
+    s.discordRpcShowProtocol = flag('discordRpcShowProtocol', s.discordRpcShowProtocol);
+    s.discordRpcShowLocation = flag('discordRpcShowLocation', s.discordRpcShowLocation);
+    s.discordRpcShowElapsed = flag('discordRpcShowElapsed', s.discordRpcShowElapsed);
+    s.discordRpcShowButton = flag('discordRpcShowButton', s.discordRpcShowButton);
+    s.discordAndroidToken = str('discordAndroidToken', s.discordAndroidToken);
     s.verbose = flag('verbose', s.verbose);
     s.extraArgs = str('extraArgs', s.extraArgs);
     s.autoConnect = flag('autoConnect', s.autoConnect);

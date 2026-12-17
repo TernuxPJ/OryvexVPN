@@ -1911,6 +1911,64 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
           if (show(_SettingsCategory.system)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.system),
+            OxSection(
+              title: 'Discord Rich Presence',
+              icon: Icons.headset_mic_rounded,
+              children: [
+                SwitchRow(
+                  title: 'Enable Discord Rich Presence',
+                  subtitle: s.discordRpcEnabled
+                      ? 'Status: ${c.discordRpc.statusText}'
+                      : 'Show your live OryvexVPN connection, location, and country flag on Discord.',
+                  value: s.discordRpcEnabled,
+                  onChanged: (v) => set((x) => x.discordRpcEnabled = v),
+                ),
+                SwitchRow(
+                  title: 'Show when Disconnected',
+                  subtitle: 'Display "Disconnected · Standby" on Discord while OryvexVPN is open.',
+                  value: s.discordRpcShowWhenDisconnected,
+                  enabled: s.discordRpcEnabled,
+                  onChanged: (v) => set((x) => x.discordRpcShowWhenDisconnected = v),
+                ),
+                SwitchRow(
+                  title: 'Show active connection',
+                  subtitle: 'Show the active protocol name (Fox, Astral, MASQUE, Xray, etc.) and TUN badge.',
+                  value: s.discordRpcShowProtocol,
+                  enabled: s.discordRpcEnabled,
+                  onChanged: (v) => set((x) => x.discordRpcShowProtocol = v),
+                ),
+                SwitchRow(
+                  title: 'Show location & country flag',
+                  subtitle: 'Display exit city, country name, and country flag in the small badge.',
+                  value: s.discordRpcShowLocation,
+                  enabled: s.discordRpcEnabled,
+                  onChanged: (v) => set((x) => x.discordRpcShowLocation = v),
+                ),
+                SwitchRow(
+                  title: 'Show elapsed timer',
+                  subtitle: 'Show live connected session duration in Discord.',
+                  value: s.discordRpcShowElapsed,
+                  enabled: s.discordRpcEnabled,
+                  onChanged: (v) => set((x) => x.discordRpcShowElapsed = v),
+                ),
+                SwitchRow(
+                  title: 'Show "Download OryvexVPN" button',
+                  subtitle: 'Add a clickable button linking to oryvex.top on your Discord activity card.',
+                  value: s.discordRpcShowButton,
+                  enabled: s.discordRpcEnabled,
+                  onChanged: (v) => set((x) => x.discordRpcShowButton = v),
+                ),
+                if (c.backend.isAndroid)
+                  FieldRow(
+                    label: 'Discord User Token (Android · Optional)',
+                    hint: 'Stored locally on-device only; leave blank to disable Android Gateway RPC',
+                    value: s.discordAndroidToken,
+                    mono: true,
+                    obscure: true,
+                    onChanged: (v) => set((x) => x.discordAndroidToken = v.trim()),
+                  ),
+              ],
+            ),
             changelogsSection,
             _Updates(controller: c, updates: widget.updates),
           ],
