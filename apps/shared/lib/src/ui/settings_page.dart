@@ -1923,73 +1923,205 @@ class _SettingsPageState extends State<SettingsPage> {
                   value: s.discordRpcEnabled,
                   onChanged: (v) => set((x) => x.discordRpcEnabled = v),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 12, 14, 12),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 10,
-                        height: 10,
+                Builder(
+                  builder: (context) {
+                    final rpc = c.discordRpc;
+                    final cfg = rpc.config;
+                    final act = rpc.activeActivity;
+                    final statusColor = !s.discordRpcEnabled
+                        ? Ox.tertiary
+                        : rpc.isConnected
+                            ? Ox.success
+                            : (rpc.lastError != null ? Ox.danger : Ox.warn);
+                    final badgeLabel = !s.discordRpcEnabled
+                        ? 'OFF'
+                        : rpc.isReconnecting
+                            ? 'SYNCING'
+                            : rpc.isConnected
+                                ? 'LIVE'
+                                : (rpc.lastError != null ? 'ERROR' : 'WAITING');
+                    final pipeShort = (rpc.activePipe ?? '').split('\\').last;
+                    final detailsText = act?['details']?.toString() ?? 'Hidden while disconnected';
+                    final stateText = act?['state']?.toString() ?? 'No active card sent';
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: !s.discordRpcEnabled
-                              ? Ox.tertiary
-                              : c.discordRpc.isConnected
-                                  ? Ox.success
-                                  : (c.discordRpc.lastError != null ? Ox.danger : Ox.warn),
+                          color: Ox.field,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: rpc.isConnected && s.discordRpcEnabled
+                                ? Ox.success.withValues(alpha: 0.35)
+                                : Ox.border,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              s.discordRpcEnabled ? c.discordRpc.statusText : 'Disabled',
-                              style: Ox.body(14, weight: FontWeight.w600),
-                            ),
-                            if (s.discordRpcEnabled && c.discordRpc.lastError != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: Text(
-                                  c.discordRpc.lastError!,
-                                  style: Ox.body(12.5, color: Ox.danger),
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: statusColor.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(color: statusColor.withValues(alpha: 0.45)),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        width: 7,
+                                        height: 7,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: statusColor,
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: statusColor.withValues(alpha: 0.55),
+                                              blurRadius: 6,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        badgeLabel,
+                                        style: Ox.code(11, color: statusColor, weight: FontWeight.w700),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              )
-                            else if (s.discordRpcEnabled && c.discordRpc.activePipe != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: Text(
-                                  'Pipe: ${c.discordRpc.activePipe}',
-                                  style: Ox.code(12, color: Ox.secondary),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        s.discordRpcEnabled
+                                            ? (rpc.discordUsername != null && rpc.discordUsername!.isNotEmpty
+                                                ? 'Discord Desktop · @${rpc.discordUsername}'
+                                                : rpc.statusText)
+                                            : 'Discord Rich Presence is disabled',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Ox.body(14, weight: FontWeight.w600),
+                                      ),
+                                      if (s.discordRpcEnabled && rpc.lastError != null)
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 2),
+                                          child: Text(
+                                            rpc.lastError!,
+                                            style: Ox.body(12, color: Ox.danger),
+                                          ),
+                                        )
+                                      else if (s.discordRpcEnabled && pipeShort.isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 2),
+                                          child: Text(
+                                            'IPC: $pipeShort',
+                                            style: Ox.code(11.5, color: Ox.secondary),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                OutlinedButton.icon(
+                                  onPressed: (!s.discordRpcEnabled || rpc.isReconnecting)
+                                      ? null
+                                      : () async {
+                                          OxToast.show(context, 'Reconnecting Discord Rich Presence…');
+                                          await c.reconnectDiscordRpc();
+                                          if (!context.mounted) return;
+                                          OxToast.show(
+                                            context,
+                                            c.discordRpc.isConnected
+                                                ? 'Discord RPC live: ${c.discordRpc.statusText}'
+                                                : 'Discord RPC: ${c.discordRpc.statusText}',
+                                          );
+                                        },
+                                  icon: Icon(
+                                    rpc.isReconnecting ? Icons.hourglass_top_rounded : Icons.refresh_rounded,
+                                    size: 15,
+                                  ),
+                                  label: Text(rpc.isReconnecting ? 'Syncing…' : 'Reconnect'),
+                                ),
+                              ],
+                            ),
+                            if (s.discordRpcEnabled) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Ox.canvas.withValues(alpha: 0.65),
+                                  borderRadius: BorderRadius.circular(11),
+                                  border: Border.all(color: Ox.hairlineSoft),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 40,
+                                      height: 40,
+                                      decoration: BoxDecoration(
+                                        color: Ox.blueWash,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(color: Ox.accent.withValues(alpha: 0.35)),
+                                      ),
+                                      child: Icon(Icons.shield_rounded, size: 20, color: Ox.link),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'PLAYING ORYVEXVPN',
+                                            style: Ox.code(10.5, color: Ox.link, weight: FontWeight.w700),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            detailsText,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Ox.body(13.5, weight: FontWeight.w600),
+                                          ),
+                                          Text(
+                                            stateText,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Ox.body(12.5, color: Ox.secondary),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    'Realtime: ${cfg.retrySeconds}s retry · ${cfg.keepaliveSeconds}s keepalive · ${cfg.presenceSyncSeconds}s sync',
+                                    style: Ox.code(11.5, color: Ox.secondary),
+                                  ),
+                                  Text(
+                                    'Config: ${rpc.configSourceLabel} (mirror every ${cfg.mirrorRefreshHours}h)',
+                                    style: Ox.code(11.5, color: Ox.tertiary),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ],
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      OutlinedButton.icon(
-                        onPressed: (!s.discordRpcEnabled || c.discordRpc.isReconnecting)
-                            ? null
-                            : () async {
-                                OxToast.show(context, 'Reconnecting Discord Rich Presence…');
-                                await c.reconnectDiscordRpc();
-                                if (!context.mounted) return;
-                                OxToast.show(
-                                  context,
-                                  c.discordRpc.isConnected
-                                      ? 'Discord RPC connected: ${c.discordRpc.statusText}'
-                                      : 'Discord RPC: ${c.discordRpc.statusText}',
-                                );
-                              },
-                        icon: Icon(
-                          c.discordRpc.isReconnecting ? Icons.hourglass_top_rounded : Icons.refresh_rounded,
-                          size: 16,
-                        ),
-                        label: Text(c.discordRpc.isReconnecting ? 'Reconnecting…' : 'Reconnect RPC'),
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
                 SwitchRow(
                   title: 'Show when Disconnected',

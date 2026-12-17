@@ -199,5 +199,39 @@ void main() {
       expect(svc.statusText, 'Test mode');
       await svc.dispose();
     });
+
+    test('DiscordRpcConfig uses built-in realtime defaults and clamps mirror JSON safely', () {
+      expect(DiscordRpcConfig.builtIn.retrySeconds, 3);
+      expect(DiscordRpcConfig.builtIn.keepaliveSeconds, 4);
+      expect(DiscordRpcConfig.builtIn.presenceSyncSeconds, 5);
+      expect(DiscordRpcConfig.builtIn.mirrorRefreshHours, 2);
+      expect(DiscordRpcConfig.builtIn.fromMirror, isFalse);
+
+      final parsed = DiscordRpcConfig.fromJson(<String, dynamic>{
+        'retry_seconds': 2,
+        'keepalive_seconds': 6,
+        'presence_sync_seconds': 10,
+        'android_reconnect_seconds': 4,
+        'mirror_refresh_hours': 2,
+      });
+      expect(parsed.fromMirror, isTrue);
+      expect(parsed.retrySeconds, 2);
+      expect(parsed.keepaliveSeconds, 6);
+      expect(parsed.presenceSyncSeconds, 10);
+      expect(parsed.androidReconnectSeconds, 4);
+      expect(parsed.mirrorRefreshHours, 2);
+
+      // Out-of-range values are safely clamped
+      final clamped = DiscordRpcConfig.fromJson(<String, dynamic>{
+        'retry_seconds': 0,
+        'keepalive_seconds': 999,
+        'presence_sync_seconds': 1,
+        'mirror_refresh_hours': 99,
+      });
+      expect(clamped.retrySeconds, 2);
+      expect(clamped.keepaliveSeconds, 60);
+      expect(clamped.presenceSyncSeconds, 3);
+      expect(clamped.mirrorRefreshHours, 24);
+    });
   });
 }

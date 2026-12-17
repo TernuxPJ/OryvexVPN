@@ -5,8 +5,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'controller.dart';
+import 'repo_fetch.dart';
 import 'settings.dart';
 
 // ── Win32 Named Pipe FFI bindings (kernel32.dll) for official Discord Desktop IPC ──
@@ -85,6 +87,64 @@ typedef _GetLastErrorDart = int Function();
 
 typedef DiscordRpcLogCallback = void Function(String level, String message);
 
+/// Realtime timing configuration for Discord Rich Presence.
+///
+/// Always boots immediately with [DiscordRpcConfig.builtIn] defaults (zero startup delay),
+/// then checks `mirror/discord-rpc.json` every [mirrorRefreshHours] hours (default 2h)
+/// and hot-applies updated timings while falling back cleanly to built-in values if unreachable.
+class DiscordRpcConfig {
+  const DiscordRpcConfig({
+    this.retrySeconds = 3,
+    this.keepaliveSeconds = 4,
+    this.presenceSyncSeconds = 5,
+    this.androidReconnectSeconds = 5,
+    this.mirrorRefreshHours = 2,
+    this.fromMirror = false,
+  });
+
+  static const DiscordRpcConfig builtIn = DiscordRpcConfig();
+
+  final int retrySeconds;
+  final int keepaliveSeconds;
+  final int presenceSyncSeconds;
+  final int androidReconnectSeconds;
+  final int mirrorRefreshHours;
+  final bool fromMirror;
+
+  static int _clampInt(dynamic raw, int fallback, int minV, int maxV) {
+    final v = raw is int ? raw : int.tryParse('${raw ?? ''}');
+    if (v == null) return fallback;
+    return v.clamp(minV, maxV);
+  }
+
+  factory DiscordRpcConfig.fromJson(Map<String, dynamic> j, {bool fromMirror = true}) {
+    return DiscordRpcConfig(
+      retrySeconds: _clampInt(j['retry_seconds'], builtIn.retrySeconds, 2, 60),
+      keepaliveSeconds: _clampInt(j['keepalive_seconds'], builtIn.keepaliveSeconds, 2, 60),
+      presenceSyncSeconds: _clampInt(j['presence_sync_seconds'], builtIn.presenceSyncSeconds, 3, 120),
+      androidReconnectSeconds: _clampInt(j['android_reconnect_seconds'], builtIn.androidReconnectSeconds, 3, 60),
+      mirrorRefreshHours: _clampInt(j['mirror_refresh_hours'], builtIn.mirrorRefreshHours, 1, 24),
+      fromMirror: fromMirror,
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'version': 1,
+        'retry_seconds': retrySeconds,
+        'keepalive_seconds': keepaliveSeconds,
+        'presence_sync_seconds': presenceSyncSeconds,
+        'android_reconnect_seconds': androidReconnectSeconds,
+        'mirror_refresh_hours': mirrorRefreshHours,
+      };
+
+  bool sameTimings(DiscordRpcConfig other) =>
+      retrySeconds == other.retrySeconds &&
+      keepaliveSeconds == other.keepaliveSeconds &&
+      presenceSyncSeconds == other.presenceSyncSeconds &&
+      androidReconnectSeconds == other.androidReconnectSeconds &&
+      mirrorRefreshHours == other.mirrorRefreshHours;
+}
+
 /// Immutable snapshot of OryvexVPN state used to build a Discord Rich Presence activity.
 class DiscordPresenceSnapshot {
   const DiscordPresenceSnapshot({
@@ -137,6 +197,9 @@ class DiscordPresenceSnapshot {
 ///   verifies Discord's `SET_ACTIVITY` ACK/ERROR reply, and logs lifecycle events to Activity.
 /// - **Android:** Optional opt-in Discord Gateway WebSocket (`wss://gateway.discord.gg/?v=10&encoding=json`)
 ///   when the user provides their own token locally in Settings (since Discord Android exposes no local IPC).
+/// - **Mirror Timing Sync:** Starts immediately with built-in realtime timings (`3s` retry / `4s` keepalive /
+///   `5s` presence heartbeat), then checks `mirror/discord-rpc.json` every 2 hours in the background and
+///   falls back seamlessly to built-in values if the mirror is unreachable.
 class DiscordRpcService {
   DiscordRpcService({
     void Function()? onStatusChanged,
@@ -151,6 +214,10 @@ class DiscordRpcService {
   static const String disconnectedImageKey = 'status_disconnected';
   static const String websiteUrl = 'https://oryvex.top';
   static const String flagBaseUrl = 'https://oryvex.top/assets/flags';
+  static const String mirrorPath = 'mirror/discord-rpc.json';
+
+  static const String _prefConfigJson = 'oryvex_discord_rpc_mirror_cfg_v1';
+  static const String _prefLastCheckedMs = 'oryvex_discord_rpc_mirror_checked_v1';
 
   static const int opHandshake = 0;
   static const int opFrame = 1;
@@ -167,19 +234,28 @@ class DiscordRpcService {
   _WindowsDiscordIpc? _winIpc;
   _AndroidDiscordGateway? _androidGw;
   DiscordPresenceSnapshot? _lastSnapshot;
+  Map<String, dynamic>? _activeActivity;
   String? _lastKey;
   Timer? _retryTimer;
   Timer? _keepaliveTimer;
+  Timer? _presenceSyncTimer;
+  Timer? _mirrorTimer;
+  Timer? _initialMirrorTimer;
   bool _disposed = false;
   bool _connected = false;
   bool _reconnecting = false;
   bool _winSyncing = false;
   bool _winSyncPending = false;
   bool _loggedWaiting = false;
+  bool _mirrorStarted = false;
+  bool _mirrorFetching = false;
   String _statusText = 'Disabled';
   String? _lastError;
   String? _discordUsername;
   String? _activePipe;
+  DateTime? _lastMirrorSyncAt;
+  DateTime? _lastPresenceSentAt;
+  DiscordRpcConfig _config = DiscordRpcConfig.builtIn;
 
   bool get isConnected => _connected;
   bool get isReconnecting => _reconnecting;
@@ -187,6 +263,11 @@ class DiscordRpcService {
   String? get lastError => _lastError;
   String? get discordUsername => _discordUsername;
   String? get activePipe => _activePipe;
+  DiscordRpcConfig get config => _config;
+  String get configSourceLabel => _config.fromMirror ? 'Mirror' : 'Built-in';
+  DateTime? get lastMirrorSyncAt => _lastMirrorSyncAt;
+  DateTime? get lastPresenceSentAt => _lastPresenceSentAt;
+  Map<String, dynamic>? get activeActivity => _activeActivity;
 
   void _log(String level, String message) {
     if (_disposed) return;
@@ -237,7 +318,6 @@ class DiscordRpcService {
       final opcode = bd.getUint32(0, Endian.little);
       final len = bd.getUint32(4, Endian.little);
       if (len <= 0 || len > 1024 * 1024) {
-        // Corrupt header — clear buffer to resync cleanly.
         buffer.clear();
         break;
       }
@@ -391,6 +471,141 @@ class DiscordRpcService {
     return out;
   }
 
+  /// Starts the built-in-first + 2-hour background mirror sync lifecycle (safe no-op in tests).
+  void _ensureMirrorSyncStarted() {
+    if (_mirrorStarted || _disposed) return;
+    if (!allowInTests && Platform.environment.containsKey('FLUTTER_TEST')) return;
+    _mirrorStarted = true;
+    unawaited(_bootMirrorConfigLifecycle());
+  }
+
+  Future<void> _bootMirrorConfigLifecycle() async {
+    // 1. Always start immediately with built-in defaults (already active),
+    //    then hydrate any cached mirror config if present.
+    DateTime? lastChecked;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cachedJson = prefs.getString(_prefConfigJson);
+      final checkedMs = prefs.getInt(_prefLastCheckedMs);
+      if (checkedMs != null && checkedMs > 0) {
+        lastChecked = DateTime.fromMillisecondsSinceEpoch(checkedMs);
+        _lastMirrorSyncAt = lastChecked;
+      }
+      if (cachedJson != null && cachedJson.isNotEmpty) {
+        final decoded = jsonDecode(cachedJson);
+        if (decoded is Map<String, dynamic>) {
+          _applyConfig(DiscordRpcConfig.fromJson(decoded, fromMirror: true), quiet: true);
+        }
+      }
+    } catch (_) {
+      // Built-in defaults remain active.
+    }
+    if (_disposed) return;
+
+    // 2. Schedule the 2-hour periodic mirror check (never blocks initial connection).
+    _scheduleMirrorPeriodicTimer();
+
+    // 3. If never checked or >= mirrorRefreshHours since last check, run a non-blocking
+    //    background check shortly after startup so built-in runs first.
+    final interval = Duration(hours: _config.mirrorRefreshHours);
+    final due = lastChecked == null || DateTime.now().difference(lastChecked) >= interval;
+    if (due) {
+      _initialMirrorTimer?.cancel();
+      _initialMirrorTimer = Timer(const Duration(seconds: 8), () {
+        if (!_disposed) {
+          unawaited(refreshMirrorConfig());
+        }
+      });
+    }
+  }
+
+  void _scheduleMirrorPeriodicTimer() {
+    _mirrorTimer?.cancel();
+    if (_disposed) return;
+    _mirrorTimer = Timer.periodic(Duration(hours: _config.mirrorRefreshHours), (_) {
+      if (!_disposed) {
+        unawaited(refreshMirrorConfig());
+      }
+    });
+  }
+
+  /// Checks `mirror/discord-rpc.json` (oryvex.top → OryvexVirtualVP fallback) and updates
+  /// realtime intervals if reachable; silently keeps built-in defaults if unreachable.
+  Future<bool> refreshMirrorConfig({bool force = false}) async {
+    if (_disposed || _mirrorFetching) return false;
+    if (!allowInTests && Platform.environment.containsKey('FLUTTER_TEST')) return false;
+    _mirrorFetching = true;
+    try {
+      final reply = await RepoFetch.fetchFile(
+        mirrorPath,
+        ref: 'live',
+        bust: force ? DateTime.now().millisecondsSinceEpoch : 0,
+      );
+      if (_disposed) return false;
+      if (reply != null && reply.statusCode == 200 && reply.bytes.isNotEmpty) {
+        final decoded = jsonDecode(utf8.decode(reply.bytes));
+        if (decoded is Map<String, dynamic>) {
+          final next = DiscordRpcConfig.fromJson(decoded, fromMirror: true);
+          _lastMirrorSyncAt = DateTime.now();
+          _applyConfig(next, quiet: false);
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setString(_prefConfigJson, jsonEncode(next.toJson()));
+            await prefs.setInt(_prefLastCheckedMs, _lastMirrorSyncAt!.millisecondsSinceEpoch);
+          } catch (_) {}
+          return true;
+        }
+      }
+      _log(
+        'INFO',
+        '[*] [Discord RPC] Mirror config unavailable — keeping ${_config.fromMirror ? 'cached' : 'built-in'} timings '
+        '(retry=${_config.retrySeconds}s, keepalive=${_config.keepaliveSeconds}s, sync=${_config.presenceSyncSeconds}s)',
+      );
+      return false;
+    } catch (_) {
+      return false;
+    } finally {
+      _mirrorFetching = false;
+    }
+  }
+
+  void _applyConfig(DiscordRpcConfig next, {required bool quiet}) {
+    final changed = !_config.sameTimings(next) || _config.fromMirror != next.fromMirror;
+    final refreshChanged = _config.mirrorRefreshHours != next.mirrorRefreshHours;
+    _config = next;
+    _androidGw?.reconnectSeconds = next.androidReconnectSeconds;
+
+    if (!quiet) {
+      _log(
+        'INFO',
+        '[+] [Discord RPC] Mirror config synced: retry=${next.retrySeconds}s, '
+        'keepalive=${next.keepaliveSeconds}s, sync=${next.presenceSyncSeconds}s, refresh=${next.mirrorRefreshHours}h',
+      );
+    }
+
+    if (changed) {
+      if (_retryTimer != null) {
+        _retryTimer?.cancel();
+        _retryTimer = null;
+        _ensureWindowsRetryTimer();
+      }
+      if (_keepaliveTimer != null) {
+        _keepaliveTimer?.cancel();
+        _keepaliveTimer = null;
+        _ensureWindowsKeepaliveTimer();
+      }
+      if (_presenceSyncTimer != null) {
+        _presenceSyncTimer?.cancel();
+        _presenceSyncTimer = null;
+        _ensureWindowsPresenceSyncTimer();
+      }
+      if (refreshChanged && _mirrorTimer != null) {
+        _scheduleMirrorPeriodicTimer();
+      }
+      _onStatusChanged?.call();
+    }
+  }
+
   /// Updates Discord Rich Presence whenever connection state, location, or settings change.
   void update(DiscordPresenceSnapshot snapshot) {
     if (_disposed) return;
@@ -398,15 +613,14 @@ class DiscordRpcService {
     if (key == _lastKey) return;
     _lastKey = key;
     _lastSnapshot = snapshot;
+    _activeActivity = buildIpcActivity(snapshot);
 
     if (!snapshot.settings.discordRpcEnabled) {
-      _retryTimer?.cancel();
-      _retryTimer = null;
-      _keepaliveTimer?.cancel();
-      _keepaliveTimer = null;
+      _stopWindowsTimers();
       _loggedWaiting = false;
       _discordUsername = null;
       _activePipe = null;
+      _activeActivity = null;
       if (_connected || _statusText != 'Disabled') {
         _log('INFO', '[*] [Discord RPC] Disabled — clearing presence');
       }
@@ -419,6 +633,8 @@ class DiscordRpcService {
       _setStatus(false, 'Test mode', error: null);
       return;
     }
+
+    _ensureMirrorSyncStarted();
 
     if (Platform.isWindows) {
       _scheduleWindowsSync();
@@ -434,12 +650,10 @@ class DiscordRpcService {
     if (_disposed) return;
     if (snapshot != null) {
       _lastSnapshot = snapshot;
+      _activeActivity = buildIpcActivity(snapshot);
     }
     _log('INFO', '[*] [Discord RPC] Manual reconnect requested');
-    _retryTimer?.cancel();
-    _retryTimer = null;
-    _keepaliveTimer?.cancel();
-    _keepaliveTimer = null;
+    _stopWindowsTimers();
     _loggedWaiting = false;
     _lastKey = null;
     _reconnecting = true;
@@ -477,6 +691,15 @@ class DiscordRpcService {
     }
   }
 
+  void _stopWindowsTimers() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _keepaliveTimer?.cancel();
+    _keepaliveTimer = null;
+    _presenceSyncTimer?.cancel();
+    _presenceSyncTimer = null;
+  }
+
   void _setStatus(bool connected, String text, {String? error}) {
     if (_connected == connected && _statusText == text && _lastError == error) return;
     _connected = connected;
@@ -485,15 +708,15 @@ class DiscordRpcService {
     _onStatusChanged?.call();
   }
 
-  void _scheduleWindowsSync() {
+  void _scheduleWindowsSync({bool silent = false}) {
     if (_winSyncing) {
       _winSyncPending = true;
       return;
     }
-    unawaited(_runWindowsSyncLoop());
+    unawaited(_runWindowsSyncLoop(silent: silent));
   }
 
-  Future<void> _runWindowsSyncLoop() async {
+  Future<void> _runWindowsSyncLoop({bool silent = false}) async {
     if (_winSyncing) {
       _winSyncPending = true;
       return;
@@ -504,7 +727,8 @@ class DiscordRpcService {
         _winSyncPending = false;
         final snap = _lastSnapshot;
         if (snap == null || !snap.settings.discordRpcEnabled) break;
-        await _syncWindowsOnce(snap);
+        await _syncWindowsOnce(snap, silent: silent);
+        silent = false;
         if (!_winSyncPending) break;
       }
     } finally {
@@ -512,12 +736,14 @@ class DiscordRpcService {
     }
   }
 
-  Future<void> _syncWindowsOnce(DiscordPresenceSnapshot snapshot) async {
+  Future<void> _syncWindowsOnce(DiscordPresenceSnapshot snapshot, {bool silent = false}) async {
     _winIpc ??= _WindowsDiscordIpc(applicationId: applicationId, onLog: _log);
     final ipc = _winIpc!;
 
     if (!ipc.isReady) {
-      _setStatus(false, 'Connecting to Discord Desktop…', error: null);
+      if (!silent) {
+        _setStatus(false, 'Connecting to Discord Desktop…', error: null);
+      }
       final conn = await ipc.connect();
       if (_disposed || !snapshot.settings.discordRpcEnabled) return;
       if (!conn.ok) {
@@ -536,8 +762,8 @@ class DiscordRpcService {
             _log(
               'WARN',
               err != null
-                  ? '[!] [Discord RPC] Could not connect to Discord Desktop ($err) — retrying in 12s'
-                  : '[!] [Discord RPC] Discord Desktop not detected on discord-ipc-0..9 — retrying in 12s',
+                  ? '[!] [Discord RPC] Could not connect to Discord Desktop ($err) — retrying every ${_config.retrySeconds}s'
+                  : '[!] [Discord RPC] Discord Desktop not detected on discord-ipc-0..9 — retrying every ${_config.retrySeconds}s',
             );
             _loggedWaiting = true;
           }
@@ -554,23 +780,30 @@ class DiscordRpcService {
     }
 
     final activity = buildIpcActivity(snapshot);
+    _activeActivity = activity;
     final res = await ipc.setActivity(activity);
     if (_disposed || !snapshot.settings.discordRpcEnabled) return;
 
     if (res.ok) {
       _retryTimer?.cancel();
       _retryTimer = null;
+      _lastPresenceSentAt = DateTime.now();
       _ensureWindowsKeepaliveTimer();
+      _ensureWindowsPresenceSyncTimer();
       final userSuffix = (_discordUsername != null && _discordUsername!.isNotEmpty)
           ? ' (@$_discordUsername)'
           : '';
       if (activity == null) {
-        _log('INFO', '[*] [Discord RPC] Presence cleared (hidden while disconnected)');
+        if (!silent) {
+          _log('INFO', '[*] [Discord RPC] Presence cleared (hidden while disconnected)');
+        }
         _setStatus(true, 'Connected$userSuffix (hidden while disconnected)', error: null);
       } else {
-        final d = activity['details']?.toString() ?? '';
-        final st = activity['state']?.toString() ?? '';
-        _log('INFO', '[+] [Discord RPC] Presence active: "$d — $st"');
+        if (!silent) {
+          final d = activity['details']?.toString() ?? '';
+          final st = activity['state']?.toString() ?? '';
+          _log('INFO', '[+] [Discord RPC] Presence active: "$d — $st"');
+        }
         _setStatus(true, 'Connected to Discord Desktop$userSuffix', error: null);
       }
     } else if (res.pipeClosed) {
@@ -579,7 +812,9 @@ class DiscordRpcService {
       _activePipe = null;
       _keepaliveTimer?.cancel();
       _keepaliveTimer = null;
-      _log('WARN', '[!] [Discord RPC] IPC pipe closed (${res.error ?? 'disconnected'}) — retrying in 12s');
+      _presenceSyncTimer?.cancel();
+      _presenceSyncTimer = null;
+      _log('WARN', '[!] [Discord RPC] IPC pipe closed (${res.error ?? 'disconnected'}) — retrying every ${_config.retrySeconds}s');
       _setStatus(false, 'Waiting for Discord Desktop…', error: res.error);
       _ensureWindowsRetryTimer();
     } else {
@@ -591,13 +826,15 @@ class DiscordRpcService {
       _activePipe = null;
       _keepaliveTimer?.cancel();
       _keepaliveTimer = null;
+      _presenceSyncTimer?.cancel();
+      _presenceSyncTimer = null;
       _ensureWindowsRetryTimer();
     }
   }
 
   void _ensureWindowsRetryTimer() {
     if (_retryTimer != null || _disposed) return;
-    _retryTimer = Timer.periodic(const Duration(seconds: 12), (_) {
+    _retryTimer = Timer.periodic(Duration(seconds: _config.retrySeconds), (_) {
       final snap = _lastSnapshot;
       if (_disposed || snap == null || !snap.settings.discordRpcEnabled) {
         _retryTimer?.cancel();
@@ -610,7 +847,7 @@ class DiscordRpcService {
 
   void _ensureWindowsKeepaliveTimer() {
     if (_keepaliveTimer != null || _disposed) return;
-    _keepaliveTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+    _keepaliveTimer = Timer.periodic(Duration(seconds: _config.keepaliveSeconds), (_) {
       final ipc = _winIpc;
       final snap = _lastSnapshot;
       if (_disposed || snap == null || !snap.settings.discordRpcEnabled || ipc == null) {
@@ -622,12 +859,29 @@ class DiscordRpcService {
       if (!ipc.checkHealth()) {
         _keepaliveTimer?.cancel();
         _keepaliveTimer = null;
+        _presenceSyncTimer?.cancel();
+        _presenceSyncTimer = null;
         _discordUsername = null;
         _activePipe = null;
-        _log('WARN', '[!] [Discord RPC] Discord Desktop disconnected — auto-reconnecting');
+        _log('WARN', '[!] [Discord RPC] Discord Desktop disconnected — auto-reconnecting every ${_config.retrySeconds}s');
         _setStatus(false, 'Waiting for Discord Desktop…', error: 'Discord Desktop closed');
         _ensureWindowsRetryTimer();
       }
+    });
+  }
+
+  void _ensureWindowsPresenceSyncTimer() {
+    if (_presenceSyncTimer != null || _disposed) return;
+    _presenceSyncTimer = Timer.periodic(Duration(seconds: _config.presenceSyncSeconds), (_) {
+      final ipc = _winIpc;
+      final snap = _lastSnapshot;
+      if (_disposed || snap == null || !snap.settings.discordRpcEnabled || ipc == null || !ipc.isReady) {
+        _presenceSyncTimer?.cancel();
+        _presenceSyncTimer = null;
+        return;
+      }
+      if (_winSyncing) return;
+      _scheduleWindowsSync(silent: true);
     });
   }
 
@@ -642,9 +896,13 @@ class DiscordRpcService {
 
     _androidGw ??= _AndroidDiscordGateway(
       applicationId: applicationId,
+      reconnectSeconds: _config.androidReconnectSeconds,
       onLog: _log,
       onStatusChanged: (connected, status) {
-        if (!_disposed) _setStatus(connected, status, error: connected ? null : status);
+        if (!_disposed) {
+          if (connected) _lastPresenceSentAt = DateTime.now();
+          _setStatus(connected, status, error: connected ? null : status);
+        }
       },
     );
     unawaited(_androidGw!.sync(token: token, snapshot: snapshot));
@@ -668,10 +926,11 @@ class DiscordRpcService {
 
   Future<void> dispose() async {
     _disposed = true;
-    _retryTimer?.cancel();
-    _retryTimer = null;
-    _keepaliveTimer?.cancel();
-    _keepaliveTimer = null;
+    _stopWindowsTimers();
+    _mirrorTimer?.cancel();
+    _mirrorTimer = null;
+    _initialMirrorTimer?.cancel();
+    _initialMirrorTimer = null;
     await _clearAndDisconnect();
   }
 }
@@ -774,8 +1033,6 @@ class _WindowsDiscordIpc {
         continue;
       }
 
-      // Wait asynchronously for Discord Desktop's DISPATCH/READY handshake reply
-      // before sending SET_ACTIVITY — Discord drops commands sent before READY.
       final deadline = DateTime.now().add(const Duration(milliseconds: 3000));
       while (DateTime.now().isBefore(deadline) && isConnected) {
         final poll = _pollFrames();
@@ -835,7 +1092,6 @@ class _WindowsDiscordIpc {
       return (ok: false, error: 'IPC not ready', pipeClosed: true);
     }
 
-    // Drain any queued frames and check pipe health before writing.
     final pre = _pollFrames();
     if (pre.broken) {
       return (ok: false, error: 'Pipe broken before write (Win32 error ${pre.winErr})', pipeClosed: true);
@@ -868,8 +1124,6 @@ class _WindowsDiscordIpc {
       return (ok: false, error: 'WriteFile failed (Win32 error $winErr)', pipeClosed: true);
     }
 
-    // Wait asynchronously for Discord's SET_ACTIVITY response frame so we catch
-    // any payload/schema rejection or OP_CLOSE instead of falsely reporting Connected.
     final deadline = DateTime.now().add(const Duration(milliseconds: 2500));
     while (DateTime.now().isBefore(deadline) && isConnected) {
       final poll = _pollFrames();
@@ -1003,6 +1257,7 @@ class _WindowsDiscordIpc {
 class _AndroidDiscordGateway {
   _AndroidDiscordGateway({
     required this.applicationId,
+    required this.reconnectSeconds,
     required this.onLog,
     required this.onStatusChanged,
   });
@@ -1010,6 +1265,7 @@ class _AndroidDiscordGateway {
   static const String _gatewayUrl = 'wss://gateway.discord.gg/?v=10&encoding=json';
 
   final String applicationId;
+  int reconnectSeconds;
   final DiscordRpcLogCallback onLog;
   final void Function(bool connected, String status) onStatusChanged;
 
@@ -1249,7 +1505,7 @@ class _AndroidDiscordGateway {
     onStatusChanged(false, reason);
     unawaited(_dropSocket());
     _reconnectTimer?.cancel();
-    _reconnectTimer = Timer(const Duration(seconds: 10), () {
+    _reconnectTimer = Timer(Duration(seconds: reconnectSeconds), () {
       if (!_closedByUser && _token.isNotEmpty) {
         unawaited(_connect());
       }
