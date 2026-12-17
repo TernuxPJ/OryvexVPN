@@ -137,6 +137,27 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
           detail: 'Testing primary & mirror failover…',
         ),
         _MirrorProbeItem(
+          id: 'discord_rpc',
+          title: 'Discord RPC Realtime Config',
+          target: 'mirror/discord-rpc.json',
+          state: _ProbeState.pending,
+          detail: 'Testing primary & mirror failover…',
+        ),
+        _MirrorProbeItem(
+          id: 'astral_servers',
+          title: 'Astral Server Pool',
+          target: 'mirror/astral-servers.dat',
+          state: _ProbeState.pending,
+          detail: 'Testing primary & mirror failover…',
+        ),
+        _MirrorProbeItem(
+          id: 'maintenance',
+          title: 'Maintenance Status',
+          target: 'maintenance/maintenance.txt',
+          state: _ProbeState.pending,
+          detail: 'Testing primary & mirror failover…',
+        ),
+        _MirrorProbeItem(
           id: 'notices',
           title: 'Live Notices',
           target: 'notice/info.txt',
@@ -204,6 +225,27 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
         expectJson: true,
       ),
       _probeRepoFile(
+        id: 'discord_rpc',
+        title: 'Discord RPC Realtime Config',
+        path: 'mirror/discord-rpc.json',
+        socksPort: socks,
+        expectJson: true,
+      ),
+      _probeRepoFile(
+        id: 'astral_servers',
+        title: 'Astral Server Pool',
+        path: 'mirror/astral-servers.dat',
+        socksPort: socks,
+        expectJson: false,
+      ),
+      _probeRepoFile(
+        id: 'maintenance',
+        title: 'Maintenance Status',
+        path: 'maintenance/maintenance.txt',
+        socksPort: socks,
+        expectJson: false,
+      ),
+      _probeRepoFile(
         id: 'notices',
         title: 'Live Notices',
         path: 'notice/info.txt',
@@ -262,6 +304,12 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
             final masque = decoded['masque'];
             final sniCount = masque is Map && masque['sni_list'] is List ? (masque['sni_list'] as List).length : 0;
             extra = sniCount > 0 ? ' · schema v$schema · $sniCount SNIs' : ' · schema v$schema';
+          } else if (id == 'discord_rpc' && decoded is Map<String, dynamic>) {
+            final r = decoded['retry_seconds'] ?? 3;
+            final k = decoded['keepalive_seconds'] ?? 4;
+            final s = decoded['presence_sync_seconds'] ?? 5;
+            final h = decoded['mirror_refresh_hours'] ?? 2;
+            extra = ' · ${r}s/${k}s/${s}s · ${h}h sync';
           }
           final kb = (reply.bodyBytes.length / 1024).toStringAsFixed(1);
           return _MirrorProbeItem(
@@ -357,10 +405,14 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
     if (_syncing) return;
     setState(() => _syncing = true);
     try {
-      final ok = await NetworkConfigService.refreshInBackground(
-        socksPort: _activeSocksPort,
-        force: true,
-      );
+      final results = await Future.wait<bool>(<Future<bool>>[
+        NetworkConfigService.refreshInBackground(
+          socksPort: _activeSocksPort,
+          force: true,
+        ),
+        widget.controller.discordRpc.refreshMirrorConfig(force: true),
+      ]);
+      final ok = results[0] || results[1];
       if (!mounted) return;
       if (ok) {
         OxToast.show(

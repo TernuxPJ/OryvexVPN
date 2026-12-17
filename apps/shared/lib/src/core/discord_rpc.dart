@@ -542,8 +542,8 @@ class DiscordRpcService {
         bust: force ? DateTime.now().millisecondsSinceEpoch : 0,
       );
       if (_disposed) return false;
-      if (reply != null && reply.statusCode == 200 && reply.bytes.isNotEmpty) {
-        final decoded = jsonDecode(utf8.decode(reply.bytes));
+      if (reply != null && reply.statusCode == 200 && reply.bodyBytes.isNotEmpty) {
+        final decoded = jsonDecode(reply.body);
         if (decoded is Map<String, dynamic>) {
           final next = DiscordRpcConfig.fromJson(decoded, fromMirror: true);
           _lastMirrorSyncAt = DateTime.now();

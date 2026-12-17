@@ -1841,6 +1841,12 @@ function buildStaticApiAndRepoMirror() {
     outputs.set('api/network-config', rawNetCfg);
     outputs.set('mirror/network-config.json', rawNetCfg);
   }
+
+  // 11. Discord RPC Realtime Config Mirror (/mirror/discord-rpc.json)
+  const rawDiscordRpc = readRepoFile('mirror/discord-rpc.json', '');
+  if (rawDiscordRpc) {
+    outputs.set('mirror/discord-rpc.json', rawDiscordRpc);
+  }
 }
 
 // === 13. SITEMAP.XML & ROBOTS.TXT ===

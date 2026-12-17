@@ -485,7 +485,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ../shared/assets/builtin
-          for f in shard-nodes.txt shard-policy.json mitm-config.json network-config.json astral-countries.json tor-exits-cities.json; do
+          for f in shard-nodes.txt shard-policy.json mitm-config.json network-config.json discord-rpc.json astral-countries.json tor-exits-cities.json; do
             cp -f "../../mirror/$f" "../shared/assets/builtin/$f"
           done
           python3 -c "import json, pathlib; [json.loads(p.read_text('utf-8')) for p in pathlib.Path('../shared/assets/builtin').glob('*.json')]; print('All Android built-in JSON assets validated OK')"
@@ -769,15 +769,6 @@ jobs:
           python -c "import zipfile, pathlib; z=zipfile.ZipFile('xray-win64.zip'); [pathlib.Path('../stage/core', pathlib.Path(n).name).write_bytes(z.read(n)) for n in z.namelist() if pathlib.Path(n).name in ('xray.exe','geoip.dat','geosite.dat')]"
           rm -f xray-win64.zip
           test -s ../stage/core/xray.exe && test -s ../stage/core/geoip.dat && test -s ../stage/core/geosite.dat
-          SINGBOX_VER="1.14.9"
-          curl -fsSL "https://github.com/SagerNet/sing-box/releases/download/v${SINGBOX_VER}/sing-box-${SINGBOX_VER}-windows-amd64.zip" -o singbox-win64.zip
-          python -c "import zipfile, pathlib; z=zipfile.ZipFile('singbox-win64.zip'); [pathlib.Path('../stage/core/sing-box.exe').write_bytes(z.read(n)) for n in z.namelist() if pathlib.Path(n).name.lower() == 'sing-box.exe']"
-          rm -f singbox-win64.zip
-          curl -fsSL "https://www.wintun.net/builds/wintun-0.14.1.zip" -o wintun.zip
-          python -c "import zipfile, pathlib; z=zipfile.ZipFile('wintun.zip'); [pathlib.Path('../stage/core/wintun.dll').write_bytes(z.read(n)) for n in z.namelist() if n.lower().endswith('amd64/wintun.dll')]"
-          rm -f wintun.zip
-          test -s ../stage/core/sing-box.exe && test -s ../stage/core/wintun.dll
-          python ../tools/tests/verify_windows_tun.py ../stage/core
           cp -R pt LICENSES ../stage/core/
 
       - name: Setup Go 1.24.3 for Astral Core (Windows)
@@ -1035,7 +1026,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force "../shared/assets/builtin" | Out-Null
-          foreach ($f in @("shard-nodes.txt", "shard-policy.json", "mitm-config.json", "network-config.json", "astral-countries.json", "tor-exits-cities.json")) {
+          foreach ($f in @("shard-nodes.txt", "shard-policy.json", "mitm-config.json", "network-config.json", "discord-rpc.json", "astral-countries.json", "tor-exits-cities.json")) {
             Copy-Item -Force "../../mirror/$f" "../shared/assets/builtin/$f"
           }
           Get-ChildItem "../shared/assets/builtin/*.json" | ForEach-Object { $null = Get-Content $_.FullName -Raw | ConvertFrom-Json }

@@ -667,22 +667,11 @@ class CoreSettings {
   /// Bypass enables this automatically, even when this preference is off.
   bool systemProxy = false;
 
-  /// Windows: Full-System TUN mode powered by sing-box + Wintun (exact v2rayN TUN engine).
-  bool winTunMode = false;
-
-  /// Windows TUN stack: mixed | system | gvisor (v2rayN default: mixed).
-  String winTunStack = 'mixed';
-
-  /// Windows TUN MTU (1500 default avoids Wintun/MASQUE/WireGuard fragmentation stalls).
-  int winTunMtu = 1500;
-
-  /// Windows TUN strict_route: optional WFP rules (off by default to protect core UDP sockets).
-  bool winTunStrictRoute = false;
-
-  /// Windows TUN IPv6 address support.
-  bool winTunIpv6 = false;
 
   /// Discord Rich Presence (Windows local IPC + optional Android Gateway).
+  /// Reduces/disables UI transition animations for low-end CPUs and weak/integrated GPUs.
+  bool reduceAnimations = false;
+
   bool discordRpcEnabled = true;
   bool discordRpcShowWhenDisconnected = true;
   bool discordRpcShowProtocol = true;
@@ -1103,11 +1092,7 @@ class CoreSettings {
         'fakeDns': fakeDns,
         'vpnIpv6': vpnIpv6,
         'systemProxy': systemProxy,
-        'winTunMode': winTunMode,
-        'winTunStack': winTunStack,
-        'winTunMtu': winTunMtu,
-        'winTunStrictRoute': winTunStrictRoute,
-        'winTunIpv6': winTunIpv6,
+        'reduceAnimations': reduceAnimations,
         'discordRpcEnabled': discordRpcEnabled,
         'discordRpcShowWhenDisconnected': discordRpcShowWhenDisconnected,
         'discordRpcShowProtocol': discordRpcShowProtocol,
@@ -1440,11 +1425,7 @@ class CoreSettings {
     s.fakeDns = flag('fakeDns', s.fakeDns);
     s.vpnIpv6 = flag('vpnIpv6', s.vpnIpv6);
     s.systemProxy = flag('systemProxy', s.systemProxy);
-    s.winTunMode = flag('winTunMode', s.winTunMode);
-    s.winTunStack = str('winTunStack', s.winTunStack);
-    s.winTunMtu = boundedInt('winTunMtu', s.winTunMtu, 1280, 65535);
-    s.winTunStrictRoute = flag('winTunStrictRoute', s.winTunStrictRoute);
-    s.winTunIpv6 = flag('winTunIpv6', s.winTunIpv6);
+    s.reduceAnimations = flag('reduceAnimations', s.reduceAnimations);
     s.discordRpcEnabled = flag('discordRpcEnabled', s.discordRpcEnabled);
     s.discordRpcShowWhenDisconnected = flag('discordRpcShowWhenDisconnected', s.discordRpcShowWhenDisconnected);
     s.discordRpcShowProtocol = flag('discordRpcShowProtocol', s.discordRpcShowProtocol);

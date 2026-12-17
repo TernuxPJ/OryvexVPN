@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "retry_seconds": 3,
+  "keepalive_seconds": 4,
+  "presence_sync_seconds": 5,
+  "android_reconnect_seconds": 5,
+  "mirror_refresh_hours": 2
+}

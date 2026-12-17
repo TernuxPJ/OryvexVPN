@@ -47,10 +47,12 @@ jobs:
             "https://oryvex.top/mirror/shard-nodes.txt" \
             "https://oryvex.top/mirror/shard-policy.json" \
             "https://oryvex.top/mirror/mitm-config.json" \
+            "https://oryvex.top/mirror/discord-rpc.json" \
             "https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/network-config.json" \
             "https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/shard-nodes.txt" \
             "https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/shard-policy.json" \
-            "https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/mitm-config.json"; do
+            "https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/mitm-config.json" \
+            "https://cdn.jsdelivr.net/gh/TernuxPJ/OryvexVirtualVP@main/mirror/discord-rpc.json"; do
             out=$(curl -sS -o /dev/null -w "%{http_code} %{time_total}" --max-time 20 -L "$url" || echo "000 0")
             code=$(echo "$out" | awk '{print $1}')
             t=$(echo "$out" | awk '{print $2}')

@@ -953,8 +953,6 @@ class _TestBackend implements CoreBackend {
   @override
   bool get supportsSystemProxy => false;
 
-  @override
-  bool get supportsWinTun => false;
 
   @override
   bool get supportsVpn => false;

@@ -14,7 +14,6 @@ import '../core/astral_engine.dart';
 import '../core/network_config_service.dart';
 import '../core/platform_links.dart';
 import '../core/settings.dart';
-import '../core/win_tun.dart';
 import '../core/update_check.dart';
 import '../core/update_service.dart';
 import 'theme.dart';
@@ -121,6 +120,17 @@ class _SettingsPageState extends State<SettingsPage> {
           icon: Icons.palette_outlined,
           footer: 'Always Dark Obsidian canvas with 20 selectable accent color palettes (${activeThemePreset.name}).',
           children: [
+            SwitchRow(
+              title: 'Reduce animations (Low CPU / GPU)',
+              subtitle: s.reduceAnimations
+                  ? 'Instant page switches with zero animation overhead for older GPUs and CPUs.'
+                  : 'Lightweight 2D slide & fade transitions active; enable for instant zero-GPU mode.',
+              value: s.reduceAnimations,
+              onChanged: (v) {
+                Ox.reducedMotionOverride = v;
+                set((x) => x.reduceAnimations = v);
+              },
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
               child: LayoutBuilder(
@@ -1339,67 +1349,6 @@ class _SettingsPageState extends State<SettingsPage> {
               )
             : null;
 
-        final winTunSection = c.backend.supportsWinTun
-            ? OxSection(
-                title: 'Full Tunnel (TUN · Windows)',
-                icon: Icons.shield_rounded,
-                children: [
-                  SwitchRow(
-                    title: 'Enable Full Tunnel (TUN)',
-                    subtitle: s.winTunMode
-                        ? 'Routes ALL Windows apps, games, and DNS through OryvexTUN (sing-box Wintun · Admin).'
-                        : 'Works with every connection (MASQUE, MIM, GOOL, Xray, SHARD, MITM, Astral, Tor, Fox, Bypass).',
-                    value: s.winTunMode,
-                    enabled: !s.dnsOnly,
-                    onChanged: (v) async {
-                      set((x) => x.winTunMode = v);
-                      if (v && !WinTun.isAdmin()) {
-                        OxToast.show(context, 'Administrator permission required — requesting UAC...');
-                        await c.backend.requestElevatedOrRoot();
-                      }
-                    },
-                  ),
-                  ChoiceRow(
-                    label: 'TUN stack',
-                    segmented: true,
-                    options: const <String, String>{
-                      'mixed': 'Mixed',
-                      'system': 'System',
-                      'gvisor': 'gVisor',
-                    },
-                    value: s.winTunStack,
-                    hint: 'Mixed (v2rayN default): kernel-speed TCP with stable gVisor UDP.',
-                    onChanged: (v) => set((x) => x.winTunStack = v),
-                  ),
-                  ChoiceRow(
-                    label: 'TUN MTU',
-                    segmented: true,
-                    options: const <String, String>{
-                      '1500': '1500',
-                      '1400': '1400',
-                      '9000': '9000',
-                    },
-                    value: '${s.winTunMtu == 1400 || s.winTunMtu == 1500 || s.winTunMtu == 9000 ? s.winTunMtu : 1500}',
-                    hint: '1500 prevents Wintun/MASQUE/WireGuard fragmentation; lower to 1400 on strict networks.',
-                    onChanged: (v) => set((x) => x.winTunMtu = int.tryParse(v) ?? 1500),
-                  ),
-                  SwitchRow(
-                    title: 'Strict route (optional)',
-                    subtitle: 'Off by default so core UDP sockets and local LAN stay uninterrupted; enable to enforce strict WFP routing.',
-                    value: s.winTunStrictRoute,
-                    enabled: s.winTunMode && !s.dnsOnly,
-                    onChanged: (v) => set((x) => x.winTunStrictRoute = v),
-                  ),
-                  SwitchRow(
-                    title: 'Tunnel IPv6',
-                    subtitle: 'Assign an IPv6 address to OryvexTUN so IPv6 traffic also goes through the tunnel.',
-                    value: s.winTunIpv6,
-                    enabled: s.winTunMode && !s.dnsOnly,
-                    onChanged: (v) => set((x) => x.winTunIpv6 = v),
-                  ),
-                ],
-              )
-            : null;
 
         final localProxySection = OxSection(
           title: 'Local proxy',
@@ -1902,7 +1851,6 @@ class _SettingsPageState extends State<SettingsPage> {
           if (show(_SettingsCategory.proxyVpn)) ...[
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.proxyVpn),
             if (androidVpnSection != null) androidVpnSection,
-            if (winTunSection != null) winTunSection,
             localProxySection,
           ],
           if (show(_SettingsCategory.advanced)) ...[
@@ -1977,12 +1925,6 @@ class _SettingsPageState extends State<SettingsPage> {
                                         decoration: BoxDecoration(
                                           shape: BoxShape.circle,
                                           color: statusColor,
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: statusColor.withValues(alpha: 0.55),
-                                              blurRadius: 6,
-                                            ),
-                                          ],
                                         ),
                                       ),
                                       const SizedBox(width: 6),
@@ -2223,14 +2165,22 @@ class _SettingsPageState extends State<SettingsPage> {
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: Ox.contentMax),
                         child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
+                          duration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 160),
+                          reverseDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 95),
+                          switchInCurve: Ox.easeOut,
+                          switchOutCurve: Curves.easeOut,
+                          layoutBuilder: (currentChild, previousChildren) => Stack(
+                            alignment: Alignment.topCenter,
+                            children: [
+                              ...previousChildren,
+                              if (currentChild != null) currentChild,
+                            ],
+                          ),
                           transitionBuilder: (child, anim) => FadeTransition(
                             opacity: anim,
                             child: SlideTransition(
                               position: Tween<Offset>(
-                                begin: Offset(0.03 * _categoryDir, 0),
+                                begin: Offset(0.014 * _categoryDir, 0),
                                 end: Offset.zero,
                               ).animate(anim),
                               child: child,

@@ -963,9 +963,9 @@ jobs:
               assert sym in mitm_dart, f"Missing {sym} in mitm_engine.dart"
           assert Path("apps/shared/lib/src/ui/widgets/mitm_controls.dart").is_file(), "Missing mitm_controls.dart"
           assert "req.protocol == \"mitm\"" in Path("apps/android-src/android/app/src/main/kotlin/com/oryvex/oryvexcore/OryvexVpnService.kt").read_text(encoding="utf-8")
-          for rel in ("mirror/shard-nodes.txt", "mirror/shard-policy.json", "mirror/mitm-config.json", "mirror/network-config.json",
+          for rel in ("mirror/shard-nodes.txt", "mirror/shard-policy.json", "mirror/mitm-config.json", "mirror/network-config.json", "mirror/discord-rpc.json",
                       "apps/shared/assets/builtin/shard-nodes.txt", "apps/shared/assets/builtin/shard-policy.json",
-                      "apps/shared/assets/builtin/mitm-config.json", "apps/shared/assets/builtin/network-config.json"):
+                      "apps/shared/assets/builtin/mitm-config.json", "apps/shared/assets/builtin/network-config.json", "apps/shared/assets/builtin/discord-rpc.json"):
               fp = Path(rel)
               assert fp.is_file() and fp.stat().st_size > 20, f"Missing or empty {rel}"
               if rel.endswith(".json"):
@@ -995,22 +995,18 @@ jobs:
           # Zero BoxShadow hygiene across Flutter shared UI
           for df in Path("apps/shared/lib").rglob("*.dart"):
               assert "BoxShadow(" not in df.read_text(encoding="utf-8", errors="ignore"), f"BoxShadow found in {df}"
-          # Windows Full Tunnel (sing-box/Wintun) & Discord Rich Presence E2E static verification
+          # Discord Rich Presence E2E static verification
           rpc_dart = Path("apps/shared/lib/src/core/discord_rpc.dart").read_text(encoding="utf-8")
           for sym in ("1583062078174789664", "oryvex_logo", "status_disconnected", "https://oryvex.top/assets/flags", "discord-ipc-", "gateway.discord.gg", "buildIpcActivity", "buildGatewayActivity"):
               assert sym in rpc_dart, f"Missing {sym} in discord_rpc.dart"
           assert "discordRpcEnabled = true;" in settings_dart, "discordRpcEnabled must default to true in settings.dart"
-          assert "winTunMtu = 1500;" in settings_dart, "winTunMtu must default to 1500 in settings.dart"
-          assert "winTunStrictRoute = false;" in settings_dart, "winTunStrictRoute must default to false in settings.dart"
           assert "Discord Rich Presence" in Path("apps/shared/lib/src/ui/settings_page.dart").read_text(encoding="utf-8")
           assert Path("apps/shared/test/discord_rpc_test.dart").is_file(), "Missing discord_rpc_test.dart"
-          assert Path("apps/shared/test/win_tun_test.dart").is_file(), "Missing win_tun_test.dart"
-          assert Path("tools/tests/verify_windows_tun.py").is_file(), "Missing tools/tests/verify_windows_tun.py"
           flag_pngs = list(Path("site/gh-pages-src/public/assets/flags").glob("*.png"))
           assert len(flag_pngs) >= 250, f"Expected >=250 flag PNGs for Discord RPC, found {len(flag_pngs)}"
           for cc in ("us", "de", "nl", "gb", "fr"):
               assert Path(f"site/gh-pages-src/public/assets/flags/{cc}.png").is_file(), f"Missing {cc}.png flag"
-          print("[OK] All 14 protocol icons, MITM & SHARD engines/mirrors/builtins, wildcard whitelist, SNI Spoofing, Windows TUN, Discord RPC & Rust --route-direct verified!")
+          print("[OK] All 14 protocol icons, MITM & SHARD engines/mirrors/builtins, wildcard whitelist, SNI Spoofing, Discord RPC & Rust --route-direct verified!")
           PY
       - name: Verify live Discord Rich Presence Application & Art Assets (Real API)
         run: python3 tools/tests/verify_discord_rpc.py

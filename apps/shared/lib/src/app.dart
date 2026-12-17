@@ -937,6 +937,7 @@ class _ShellState extends State<Shell> {
                 : null;
 
         Ox.applyAccentTheme(c.settings.accentTheme);
+        Ox.reducedMotionOverride = c.settings.reduceAnimations;
         final mq = MediaQuery.of(context);
         final width = mq.size.width;
         final style = width >= 900

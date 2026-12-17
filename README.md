@@ -28,7 +28,7 @@
 
 - **Zero Trackers & 3-Layer Offline-First Assets:** No third-party analytics, no ad SDKs, bundled fonts, protocol icons, and built-in offline mirror snapshots (`apps/shared/assets/builtin/`) with atomic disk cache updates and signed SHA-256 checksums.
 - **Clean Android Packaging:** Minimal permissions (`REQUEST_INSTALL_PACKAGES` removed, `android:allowBackup="false"`) for cleaner Play Protect verification and transparent device security.
-- **Windows Full Tunnel (TUN · sing-box/Wintun) & Android VpnService:** System-wide tunneling across all 14 engines with pre-flight physical NIC/gateway bypass routes, `route_exclude_address`, TCP DNS hijack, and on-demand UAC elevation.
+- **Windows System Proxy & Android VpnService:** Local SOCKS5/HTTP system proxy on Windows and full-device Android `VpnService` with per-app split tunneling across all 14 engines.
 - **Discord Rich Presence (Windows IPC + Optional Android Gateway):** Enabled by default on Windows via official local Discord IPC (no login required), showing live connection status (`Disconnected` / `Connected`), active engine & `(TUN)` badge, exit city/country, country flag, elapsed timer, and full privacy toggles under **Settings → System**.
 - **Automated 6-Hour Mirror & Directory Sync:** A Cloudflare Cron Worker (`scheduler/worker.js`) dispatches all 6 refresh workflows every 6 hours across both `TernuxPJ/OryvexVPN` and `TernuxPJ/OryvexVirtualVP`.
 
@@ -95,7 +95,7 @@ Applied uniformly across **all 14 engines** (Rust `oryvexcore`, Xray, SHARD Full
 
 | Capability | Windows 10/11 (x64) | Android 7.0+ (APK) |
 | :--- | :--- | :--- |
-| **Tunnel Layer** | Native WinTUN interface + local SOCKS5/HTTP system proxy | Full-device Android `VpnService` with per-app split tunneling |
+| **Tunnel Layer** | Local SOCKS5/HTTP system proxy (WinINet) | Full-device Android `VpnService` with per-app split tunneling |
 | **Zero Port Conflicts** | Auto-kills stale core processes & dynamically picks OS free ports outside Hyper-V / WSL2 `excludedportrange` | Clean isolated local socket allocation per session |
 | **Pre-Connect Verification** | **Test Real Connection: ON / OFF** pill toggle directly under the Connect button | **Test Real Connection: ON / OFF** pill toggle directly under the Connect button |
 | **Wildcard Direct Routing** | Global `.ir`, LAN & custom `*.` wildcard whitelist across all 14 engines + WinINet overrides | Global `.ir`, LAN & custom `*.` wildcard whitelist + per-app include/exclude rules |
@@ -125,7 +125,7 @@ sha256sum OryvexVPN-arm64-v8a.apk
 OryvexVPN/
 ├── apps/
 │   ├── shared/              # Flutter UI (20 themes), 14-engine controller, SHARD, Astral Core & offline builtin assets
-│   ├── windows-src/         # Windows desktop runner, WinTUN & system proxy bridge
+│   ├── windows-src/         # Windows desktop runner, system proxy bridge
 │   └── android-src/         # Android VpnService, per-app split tunnel & clean manifest
 ├── oryvexcore/              # Rust multi-protocol core with wildcard --route-direct / --route-block
 ├── snispoof/                # Rust packet-level TLS/SNI spoofing engine & SNI scanner

@@ -159,8 +159,6 @@ class _FoxBackend implements CoreBackend {
   final requests = <Map<String, dynamic>>[];
   String systemProxyMode = 'clear';
 
-  @override
-  bool get supportsWinTun => false;
 
   @override
   Stream<BackendEvent> get events => const Stream<BackendEvent>.empty();

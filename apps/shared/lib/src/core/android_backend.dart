@@ -71,8 +71,6 @@ class AndroidBackend implements CoreBackend {
   @override
   bool get supportsSystemProxy => false;
 
-  @override
-  bool get supportsWinTun => false;
 
   @override
   String get platformLabel => 'Android';

@@ -1504,11 +1504,6 @@ class CoreController extends ChangeNotifier {
         s.fakeDns,
         s.vpnIpv6,
         s.systemProxy,
-        s.winTunMode,
-        s.winTunStack,
-        s.winTunMtu,
-        s.winTunStrictRoute,
-        s.winTunIpv6,
       ]);
 
   /// Clears the persisted per-network Bypass strategy cache and resets live counters.
@@ -1607,11 +1602,6 @@ class CoreController extends ChangeNotifier {
         ..fakeDns = d.fakeDns
         ..vpnIpv6 = d.vpnIpv6
         ..systemProxy = d.systemProxy
-        ..winTunMode = d.winTunMode
-        ..winTunStack = d.winTunStack
-        ..winTunMtu = d.winTunMtu
-        ..winTunStrictRoute = d.winTunStrictRoute
-        ..winTunIpv6 = d.winTunIpv6
         ..verbose = d.verbose
         ..extraArgs = d.extraArgs;
     });
@@ -1672,11 +1662,6 @@ class CoreController extends ChangeNotifier {
         s.fakeDns = next.fakeDns;
         s.vpnIpv6 = next.vpnIpv6;
         s.systemProxy = next.systemProxy;
-        s.winTunMode = next.winTunMode;
-        s.winTunStack = next.winTunStack;
-        s.winTunMtu = next.winTunMtu;
-        s.winTunStrictRoute = next.winTunStrictRoute;
-        s.winTunIpv6 = next.winTunIpv6;
         s.verbose = next.verbose;
         s.extraArgs = next.extraArgs;
         s.autoConnect = next.autoConnect;
@@ -2123,7 +2108,7 @@ class CoreController extends ChangeNotifier {
   DiscordPresenceSnapshot _buildDiscordSnapshot() {
     final protoKey = activeProtocol ?? settings.protocol;
     final protoLabel = Choices.protocols[protoKey] ?? protoKey;
-    final fullTunnel = Platform.isWindows ? settings.winTunMode : (backend.isAndroid && settings.vpnMode);
+    final fullTunnel = backend.isAndroid && settings.vpnMode;
     return DiscordPresenceSnapshot(
       state: state,
       protocolKey: protoKey,

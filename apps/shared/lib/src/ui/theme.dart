@@ -34,6 +34,7 @@ class Ox {
 
   static const black = Color(0xFF08080A);
   static bool darkMode = true;
+  static bool reducedMotionOverride = false;
 
   /// Bumped on every appearance change, for painters that cache what they drew.
   static int palette = 0;
@@ -242,11 +243,11 @@ class Ox {
   static const tabBarHeight = 64.0;
 
   // Motion. Apple's curves: a quick start that settles slowly, never a bounce on text.
-  static const fast = Duration(milliseconds: 160);
-  static const medium = Duration(milliseconds: 260);
-  static const slow = Duration(milliseconds: 440);
-  static const page = Duration(milliseconds: 240);
-  static const ease = Cubic(0.25, 0.1, 0.25, 1.0); // apple.com's default ease
+  static const fast = Duration(milliseconds: 115);
+  static const medium = Duration(milliseconds: 195);
+  static const slow = Duration(milliseconds: 310);
+  static const page = Duration(milliseconds: 165);
+  static const ease = Cubic(0.22, 1.0, 0.36, 1.0); // fluid kinetic ease-out
   static const easeOut = Cubic(0.16, 1.0, 0.3, 1.0); // expo-out: arrivals
   static const easeInOut = Cubic(0.65, 0.0, 0.35, 1.0); // state morphs
   static const easeIn = Cubic(0.4, 0.0, 1.0, 1.0); // departures
@@ -307,7 +308,7 @@ extension OxSizeOf on BuildContext {
     return OxSize.compact;
   }
 
-  bool get reduceMotion => MediaQuery.maybeDisableAnimationsOf(this) ?? false;
+  bool get reduceMotion => Ox.reducedMotionOverride || (MediaQuery.maybeDisableAnimationsOf(this) ?? false);
 }
 
 /// Route transition for anything pushed on top of the tabs (licenses, sheets): the new page

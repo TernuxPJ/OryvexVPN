@@ -81,7 +81,6 @@ abstract class CoreBackend {
   bool get isAndroid;
   bool get supportsVpn;
   bool get supportsSystemProxy;
-  bool get supportsWinTun => false;
   String get platformLabel;
 
   Future<BackendStatus> status();
