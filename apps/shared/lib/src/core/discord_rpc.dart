@@ -701,8 +701,6 @@ class _WindowsDiscordIpc {
   int _handle = _invalidHandle;
   int _nonceCounter = 0;
   bool _ready = false;
-  String? _pipeName;
-  String? _username;
 
   bool get isConnected => _handle != _invalidHandle;
   bool get isReady => _handle != _invalidHandle && _ready;
@@ -760,7 +758,6 @@ class _WindowsDiscordIpc {
       }
 
       _handle = h;
-      _pipeName = pipePath;
       _readBuffer.clear();
       _ready = false;
 
@@ -810,7 +807,6 @@ class _WindowsDiscordIpc {
               user = (data['user'] as Map)['username']?.toString();
             }
             _ready = true;
-            _username = user;
             return (ok: true, pipeName: pipePath, username: user, error: null, accessDenied: false);
           }
         }
@@ -990,8 +986,6 @@ class _WindowsDiscordIpc {
 
   void close() {
     _ready = false;
-    _pipeName = null;
-    _username = null;
     _readBuffer.clear();
     if (_handle != _invalidHandle) {
       try {
