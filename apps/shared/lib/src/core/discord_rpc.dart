@@ -131,7 +131,7 @@ class DiscordPresenceSnapshot {
 /// - **Android:** Optional opt-in Discord Gateway WebSocket (`wss://gateway.discord.gg/?v=10&encoding=json`)
 ///   when the user provides their own token locally in Settings (since Discord Android exposes no local IPC).
 class DiscordRpcService {
-  DiscordRpcService({void Function()? onStatusChanged}) : _onStatusChanged = onStatusChanged;
+  DiscordRpcService({void Function()? onStatusChanged, this.allowInTests = false}) : _onStatusChanged = onStatusChanged;
 
   static const String applicationId = '1583062078174789664';
   static const String appName = 'OryvexVPN';
@@ -149,6 +149,7 @@ class DiscordRpcService {
   static final RegExp _isoCountryRe = RegExp(r'^[a-z]{2}$');
 
   final void Function()? _onStatusChanged;
+  final bool allowInTests;
 
   _WindowsDiscordIpc? _winIpc;
   _AndroidDiscordGateway? _androidGw;
@@ -346,6 +347,11 @@ class DiscordRpcService {
       _retryTimer = null;
       _setStatus(false, 'Disabled');
       unawaited(_clearAndDisconnect());
+      return;
+    }
+
+    if (!allowInTests && Platform.environment.containsKey('FLUTTER_TEST')) {
+      _setStatus(false, 'Test mode');
       return;
     }
 

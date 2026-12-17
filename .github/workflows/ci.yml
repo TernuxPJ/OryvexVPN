@@ -1012,6 +1012,8 @@ jobs:
               assert Path(f"site/gh-pages-src/public/assets/flags/{cc}.png").is_file(), f"Missing {cc}.png flag"
           print("[OK] All 14 protocol icons, MITM & SHARD engines/mirrors/builtins, wildcard whitelist, SNI Spoofing, Windows TUN, Discord RPC & Rust --route-direct verified!")
           PY
+      - name: Verify live Discord Rich Presence Application & Art Assets (Real API)
+        run: python3 tools/tests/verify_discord_rpc.py
       - name: Verify site/gh-pages-src static site build
         working-directory: site/gh-pages-src
         run: |
