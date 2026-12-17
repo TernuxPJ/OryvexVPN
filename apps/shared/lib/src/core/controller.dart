@@ -618,6 +618,7 @@ class CoreController extends ChangeNotifier {
     plan = ConnectionPlan.of(settings, android: backend.isAndroid);
     torExits = await TorExitDirectory.load();
     unawaited(TorExitDirectory.fetchRemote().then((remote) {
+      if (_disposed) return;
       if (remote != null && remote.countries.isNotEmpty) {
         torExits = remote;
         unawaited(remote.save());
