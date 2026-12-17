@@ -71,6 +71,11 @@ class CoreController extends ChangeNotifier {
     onStatusChanged: () {
       if (!_disposed) notifyListeners();
     },
+    onLog: (level, message) {
+      if (_disposed) return;
+      final ts = DateTime.now().toUtc().toIso8601String();
+      _ingest('[$ts $level  discord_rpc] $message');
+    },
   );
 
   CoreSettings settings = CoreSettings();
@@ -2114,24 +2119,32 @@ class CoreController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _syncDiscordRpc() {
-    if (_disposed) return;
+  DiscordPresenceSnapshot _buildDiscordSnapshot() {
     final protoKey = activeProtocol ?? settings.protocol;
     final protoLabel = Choices.protocols[protoKey] ?? protoKey;
     final fullTunnel = Platform.isWindows ? settings.winTunMode : (backend.isAndroid && settings.vpnMode);
-    discordRpc.update(
-      DiscordPresenceSnapshot(
-        state: state,
-        protocolKey: protoKey,
-        protocolLabel: protoLabel,
-        settings: settings,
-        countryCode: connectedCountryCode,
-        countryLabel: connectedCountryLabel,
-        city: connectedCity,
-        connectedAt: connectedAt,
-        fullTunnel: fullTunnel,
-      ),
+    return DiscordPresenceSnapshot(
+      state: state,
+      protocolKey: protoKey,
+      protocolLabel: protoLabel,
+      settings: settings,
+      countryCode: connectedCountryCode,
+      countryLabel: connectedCountryLabel,
+      city: connectedCity,
+      connectedAt: connectedAt,
+      fullTunnel: fullTunnel,
     );
+  }
+
+  void _syncDiscordRpc() {
+    if (_disposed) return;
+    discordRpc.update(_buildDiscordSnapshot());
+  }
+
+  /// Forces a clean Discord Rich Presence reconnect and presence refresh.
+  Future<void> reconnectDiscordRpc() async {
+    if (_disposed) return;
+    await discordRpc.reconnect(snapshot: _buildDiscordSnapshot());
   }
 
   /// Current download / upload speed in bytes per second (the newest sample).

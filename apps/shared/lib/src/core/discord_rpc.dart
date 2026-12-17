@@ -80,6 +80,11 @@ typedef _PeekNamedPipeDart = int Function(
 typedef _CloseHandleNative = Int32 Function(IntPtr hObject);
 typedef _CloseHandleDart = int Function(int hObject);
 
+typedef _GetLastErrorNative = Uint32 Function();
+typedef _GetLastErrorDart = int Function();
+
+typedef DiscordRpcLogCallback = void Function(String level, String message);
+
 /// Immutable snapshot of OryvexVPN state used to build a Discord Rich Presence activity.
 class DiscordPresenceSnapshot {
   const DiscordPresenceSnapshot({
@@ -128,10 +133,17 @@ class DiscordPresenceSnapshot {
 ///
 /// - **Windows:** Uses official local Discord Desktop Named Pipe IPC (`\\.\pipe\discord-ipc-0..9`)
 ///   via native Win32 FFI (`kernel32.dll`) — zero external packages, zero login, 100% official.
+///   Waits asynchronously for Discord's `DISPATCH`/`READY` handshake before sending `SET_ACTIVITY`,
+///   verifies Discord's `SET_ACTIVITY` ACK/ERROR reply, and logs lifecycle events to Activity.
 /// - **Android:** Optional opt-in Discord Gateway WebSocket (`wss://gateway.discord.gg/?v=10&encoding=json`)
 ///   when the user provides their own token locally in Settings (since Discord Android exposes no local IPC).
 class DiscordRpcService {
-  DiscordRpcService({void Function()? onStatusChanged, this.allowInTests = false}) : _onStatusChanged = onStatusChanged;
+  DiscordRpcService({
+    void Function()? onStatusChanged,
+    DiscordRpcLogCallback? onLog,
+    this.allowInTests = false,
+  })  : _onStatusChanged = onStatusChanged,
+        _onLog = onLog;
 
   static const String applicationId = '1583062078174789664';
   static const String appName = 'OryvexVPN';
@@ -149,6 +161,7 @@ class DiscordRpcService {
   static final RegExp _isoCountryRe = RegExp(r'^[a-z]{2}$');
 
   final void Function()? _onStatusChanged;
+  final DiscordRpcLogCallback? _onLog;
   final bool allowInTests;
 
   _WindowsDiscordIpc? _winIpc;
@@ -156,12 +169,29 @@ class DiscordRpcService {
   DiscordPresenceSnapshot? _lastSnapshot;
   String? _lastKey;
   Timer? _retryTimer;
+  Timer? _keepaliveTimer;
   bool _disposed = false;
   bool _connected = false;
+  bool _reconnecting = false;
+  bool _winSyncing = false;
+  bool _winSyncPending = false;
+  bool _loggedWaiting = false;
   String _statusText = 'Disabled';
+  String? _lastError;
+  String? _discordUsername;
+  String? _activePipe;
 
   bool get isConnected => _connected;
+  bool get isReconnecting => _reconnecting;
   String get statusText => _statusText;
+  String? get lastError => _lastError;
+  String? get discordUsername => _discordUsername;
+  String? get activePipe => _activePipe;
+
+  void _log(String level, String message) {
+    if (_disposed) return;
+    _onLog?.call(level, message);
+  }
 
   /// Builds the public HTTPS PNG flag URL hosted on oryvex.top for a 2-letter ISO country code.
   static String? flagUrlForCountry(String? rawCode) {
@@ -195,6 +225,33 @@ class DiscordRpcService {
       }
     } catch (_) {}
     return null;
+  }
+
+  /// Extracts all complete Discord IPC frames from a mutable byte [buffer],
+  /// leaving any trailing partial frame bytes intact for the next read.
+  static List<({int opcode, Map<String, dynamic> payload})> drainIpcFrames(List<int> buffer) {
+    final frames = <({int opcode, Map<String, dynamic> payload})>[];
+    while (buffer.length >= 8) {
+      final header = Uint8List.fromList(buffer.sublist(0, 8));
+      final bd = ByteData.sublistView(header);
+      final opcode = bd.getUint32(0, Endian.little);
+      final len = bd.getUint32(4, Endian.little);
+      if (len <= 0 || len > 1024 * 1024) {
+        // Corrupt header — clear buffer to resync cleanly.
+        buffer.clear();
+        break;
+      }
+      if (buffer.length < 8 + len) break;
+      final bodyBytes = buffer.sublist(8, 8 + len);
+      buffer.removeRange(0, 8 + len);
+      try {
+        final decoded = jsonDecode(utf8.decode(bodyBytes));
+        if (decoded is Map<String, dynamic>) {
+          frames.add((opcode: opcode, payload: decoded));
+        }
+      } catch (_) {}
+    }
+    return frames;
   }
 
   /// Builds the Discord Rich Presence `activity` object for Windows IPC (`SET_ACTIVITY`).
@@ -345,54 +402,195 @@ class DiscordRpcService {
     if (!snapshot.settings.discordRpcEnabled) {
       _retryTimer?.cancel();
       _retryTimer = null;
-      _setStatus(false, 'Disabled');
+      _keepaliveTimer?.cancel();
+      _keepaliveTimer = null;
+      _loggedWaiting = false;
+      _discordUsername = null;
+      _activePipe = null;
+      if (_connected || _statusText != 'Disabled') {
+        _log('INFO', '[*] [Discord RPC] Disabled — clearing presence');
+      }
+      _setStatus(false, 'Disabled', error: null);
       unawaited(_clearAndDisconnect());
       return;
     }
 
     if (!allowInTests && Platform.environment.containsKey('FLUTTER_TEST')) {
-      _setStatus(false, 'Test mode');
+      _setStatus(false, 'Test mode', error: null);
       return;
     }
 
     if (Platform.isWindows) {
-      _syncWindows(snapshot);
+      _scheduleWindowsSync();
     } else if (Platform.isAndroid) {
       _syncAndroid(snapshot);
     } else {
-      _setStatus(false, 'Supported on Windows and Android');
+      _setStatus(false, 'Supported on Windows and Android', error: null);
     }
   }
 
-  void _setStatus(bool connected, String text) {
-    if (_connected == connected && _statusText == text) return;
+  /// Forces a clean disconnect, fresh handshake, and immediate presence resend.
+  Future<void> reconnect({DiscordPresenceSnapshot? snapshot}) async {
+    if (_disposed) return;
+    if (snapshot != null) {
+      _lastSnapshot = snapshot;
+    }
+    _log('INFO', '[*] [Discord RPC] Manual reconnect requested');
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _keepaliveTimer?.cancel();
+    _keepaliveTimer = null;
+    _loggedWaiting = false;
+    _lastKey = null;
+    _reconnecting = true;
+    _discordUsername = null;
+    _activePipe = null;
+    _setStatus(false, 'Reconnecting to Discord…', error: null);
+
+    await _clearAndDisconnect();
+    if (_disposed) return;
+
+    final snap = _lastSnapshot;
+    if (snap == null || !snap.settings.discordRpcEnabled) {
+      _reconnecting = false;
+      _setStatus(false, 'Disabled', error: null);
+      return;
+    }
+
+    if (!allowInTests && Platform.environment.containsKey('FLUTTER_TEST')) {
+      _reconnecting = false;
+      _setStatus(false, 'Test mode', error: null);
+      return;
+    }
+
+    _lastKey = snap.dedupeKey;
+    if (Platform.isWindows) {
+      await _runWindowsSyncLoop();
+      _reconnecting = false;
+      _onStatusChanged?.call();
+    } else if (Platform.isAndroid) {
+      _reconnecting = false;
+      _syncAndroid(snap);
+    } else {
+      _reconnecting = false;
+      _setStatus(false, 'Supported on Windows and Android', error: null);
+    }
+  }
+
+  void _setStatus(bool connected, String text, {String? error}) {
+    if (_connected == connected && _statusText == text && _lastError == error) return;
     _connected = connected;
     _statusText = text;
+    _lastError = error;
     _onStatusChanged?.call();
   }
 
-  void _syncWindows(DiscordPresenceSnapshot snapshot) {
-    _winIpc ??= _WindowsDiscordIpc(applicationId: applicationId);
+  void _scheduleWindowsSync() {
+    if (_winSyncing) {
+      _winSyncPending = true;
+      return;
+    }
+    unawaited(_runWindowsSyncLoop());
+  }
+
+  Future<void> _runWindowsSyncLoop() async {
+    if (_winSyncing) {
+      _winSyncPending = true;
+      return;
+    }
+    _winSyncing = true;
+    try {
+      while (!_disposed) {
+        _winSyncPending = false;
+        final snap = _lastSnapshot;
+        if (snap == null || !snap.settings.discordRpcEnabled) break;
+        await _syncWindowsOnce(snap);
+        if (!_winSyncPending) break;
+      }
+    } finally {
+      _winSyncing = false;
+    }
+  }
+
+  Future<void> _syncWindowsOnce(DiscordPresenceSnapshot snapshot) async {
+    _winIpc ??= _WindowsDiscordIpc(applicationId: applicationId, onLog: _log);
     final ipc = _winIpc!;
 
-    if (!ipc.isConnected) {
-      final ok = ipc.connect();
-      if (!ok) {
-        _setStatus(false, 'Waiting for Discord Desktop…');
+    if (!ipc.isReady) {
+      _setStatus(false, 'Connecting to Discord Desktop…', error: null);
+      final conn = await ipc.connect();
+      if (_disposed || !snapshot.settings.discordRpcEnabled) return;
+      if (!conn.ok) {
+        _discordUsername = null;
+        _activePipe = null;
+        if (conn.accessDenied) {
+          const msg = 'Pipe access denied (run OryvexVPN and Discord at the same privilege level)';
+          if (!_loggedWaiting) {
+            _log('WARN', '[!] [Discord RPC] $msg');
+            _loggedWaiting = true;
+          }
+          _setStatus(false, 'Permission mismatch with Discord', error: msg);
+        } else {
+          final err = conn.error;
+          if (!_loggedWaiting) {
+            _log(
+              'WARN',
+              err != null
+                  ? '[!] [Discord RPC] Could not connect to Discord Desktop ($err) — retrying in 12s'
+                  : '[!] [Discord RPC] Discord Desktop not detected on discord-ipc-0..9 — retrying in 12s',
+            );
+            _loggedWaiting = true;
+          }
+          _setStatus(false, 'Waiting for Discord Desktop…', error: err);
+        }
         _ensureWindowsRetryTimer();
         return;
       }
+      _loggedWaiting = false;
+      _activePipe = conn.pipeName;
+      _discordUsername = conn.username;
+      final who = (conn.username != null && conn.username!.isNotEmpty) ? ' (@${conn.username})' : '';
+      _log('INFO', '[+] [Discord RPC] Connected on ${conn.pipeName}$who (handshake READY)');
     }
 
     final activity = buildIpcActivity(snapshot);
-    final sent = ipc.setActivity(activity);
-    if (sent) {
+    final res = await ipc.setActivity(activity);
+    if (_disposed || !snapshot.settings.discordRpcEnabled) return;
+
+    if (res.ok) {
       _retryTimer?.cancel();
       _retryTimer = null;
-      _setStatus(true, activity == null ? 'Connected (hidden while disconnected)' : 'Connected to Discord Desktop');
-    } else {
+      _ensureWindowsKeepaliveTimer();
+      final userSuffix = (_discordUsername != null && _discordUsername!.isNotEmpty)
+          ? ' (@$_discordUsername)'
+          : '';
+      if (activity == null) {
+        _log('INFO', '[*] [Discord RPC] Presence cleared (hidden while disconnected)');
+        _setStatus(true, 'Connected$userSuffix (hidden while disconnected)', error: null);
+      } else {
+        final d = activity['details']?.toString() ?? '';
+        final st = activity['state']?.toString() ?? '';
+        _log('INFO', '[+] [Discord RPC] Presence active: "$d — $st"');
+        _setStatus(true, 'Connected to Discord Desktop$userSuffix', error: null);
+      }
+    } else if (res.pipeClosed) {
       ipc.close();
-      _setStatus(false, 'Waiting for Discord Desktop…');
+      _discordUsername = null;
+      _activePipe = null;
+      _keepaliveTimer?.cancel();
+      _keepaliveTimer = null;
+      _log('WARN', '[!] [Discord RPC] IPC pipe closed (${res.error ?? 'disconnected'}) — retrying in 12s');
+      _setStatus(false, 'Waiting for Discord Desktop…', error: res.error);
+      _ensureWindowsRetryTimer();
+    } else {
+      final err = res.error ?? 'SET_ACTIVITY rejected by Discord';
+      _log('ERROR', '[-] [Discord RPC] $err');
+      _setStatus(false, 'Discord rejected presence update', error: err);
+      ipc.close();
+      _discordUsername = null;
+      _activePipe = null;
+      _keepaliveTimer?.cancel();
+      _keepaliveTimer = null;
       _ensureWindowsRetryTimer();
     }
   }
@@ -406,14 +604,37 @@ class DiscordRpcService {
         _retryTimer = null;
         return;
       }
-      _syncWindows(snap);
+      _scheduleWindowsSync();
+    });
+  }
+
+  void _ensureWindowsKeepaliveTimer() {
+    if (_keepaliveTimer != null || _disposed) return;
+    _keepaliveTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      final ipc = _winIpc;
+      final snap = _lastSnapshot;
+      if (_disposed || snap == null || !snap.settings.discordRpcEnabled || ipc == null) {
+        _keepaliveTimer?.cancel();
+        _keepaliveTimer = null;
+        return;
+      }
+      if (_winSyncing) return;
+      if (!ipc.checkHealth()) {
+        _keepaliveTimer?.cancel();
+        _keepaliveTimer = null;
+        _discordUsername = null;
+        _activePipe = null;
+        _log('WARN', '[!] [Discord RPC] Discord Desktop disconnected — auto-reconnecting');
+        _setStatus(false, 'Waiting for Discord Desktop…', error: 'Discord Desktop closed');
+        _ensureWindowsRetryTimer();
+      }
     });
   }
 
   void _syncAndroid(DiscordPresenceSnapshot snapshot) {
     final token = snapshot.settings.discordAndroidToken.trim();
     if (token.isEmpty) {
-      _setStatus(false, 'Enter your Discord token in Settings to enable on Android');
+      _setStatus(false, 'Enter your Discord token in Settings to enable on Android', error: null);
       unawaited(_androidGw?.disconnect());
       _androidGw = null;
       return;
@@ -421,8 +642,9 @@ class DiscordRpcService {
 
     _androidGw ??= _AndroidDiscordGateway(
       applicationId: applicationId,
+      onLog: _log,
       onStatusChanged: (connected, status) {
-        if (!_disposed) _setStatus(connected, status);
+        if (!_disposed) _setStatus(connected, status, error: connected ? null : status);
       },
     );
     unawaited(_androidGw!.sync(token: token, snapshot: snapshot));
@@ -431,8 +653,8 @@ class DiscordRpcService {
   Future<void> _clearAndDisconnect() async {
     final ipc = _winIpc;
     if (ipc != null) {
-      if (ipc.isConnected) {
-        ipc.setActivity(null);
+      if (ipc.isReady) {
+        await ipc.setActivity(null);
       }
       ipc.close();
       _winIpc = null;
@@ -448,18 +670,21 @@ class DiscordRpcService {
     _disposed = true;
     _retryTimer?.cancel();
     _retryTimer = null;
+    _keepaliveTimer?.cancel();
+    _keepaliveTimer = null;
     await _clearAndDisconnect();
   }
 }
 
 /// Official Windows Named Pipe IPC client (`\\.\pipe\discord-ipc-0..9`) via `kernel32.dll`.
 class _WindowsDiscordIpc {
-  _WindowsDiscordIpc({required this.applicationId});
+  _WindowsDiscordIpc({required this.applicationId, required this.onLog});
 
   static const int _genericRead = 0x80000000;
   static const int _genericWrite = 0x40000000;
   static const int _openExisting = 3;
   static const int _invalidHandle = -1;
+  static const int _errAccessDenied = 5;
 
   static DynamicLibrary? _kernel32;
   static _CreateFileWDart? _createFileW;
@@ -467,12 +692,20 @@ class _WindowsDiscordIpc {
   static _ReadFileDart? _readFile;
   static _PeekNamedPipeDart? _peekNamedPipe;
   static _CloseHandleDart? _closeHandle;
+  static _GetLastErrorDart? _getLastError;
 
   final String applicationId;
+  final DiscordRpcLogCallback onLog;
+  final List<int> _readBuffer = <int>[];
+
   int _handle = _invalidHandle;
   int _nonceCounter = 0;
+  bool _ready = false;
+  String? _pipeName;
+  String? _username;
 
   bool get isConnected => _handle != _invalidHandle;
+  bool get isReady => _handle != _invalidHandle && _ready;
 
   static void _ensureBindings() {
     if (_kernel32 != null) return;
@@ -483,21 +716,29 @@ class _WindowsDiscordIpc {
     _readFile = lib.lookupFunction<_ReadFileNative, _ReadFileDart>('ReadFile');
     _peekNamedPipe = lib.lookupFunction<_PeekNamedPipeNative, _PeekNamedPipeDart>('PeekNamedPipe');
     _closeHandle = lib.lookupFunction<_CloseHandleNative, _CloseHandleDart>('CloseHandle');
+    _getLastError = lib.lookupFunction<_GetLastErrorNative, _GetLastErrorDart>('GetLastError');
   }
 
-  bool connect() {
-    if (!Platform.isWindows) return false;
+  Future<({bool ok, String? pipeName, String? username, String? error, bool accessDenied})> connect() async {
+    if (!Platform.isWindows) {
+      return (ok: false, pipeName: null, username: null, error: 'Not Windows', accessDenied: false);
+    }
     close();
     try {
       _ensureBindings();
-    } catch (_) {
-      return false;
+    } catch (e) {
+      return (ok: false, pipeName: null, username: null, error: 'kernel32.dll bind failed: $e', accessDenied: false);
     }
 
+    var sawAccessDenied = false;
+    String? lastErr;
+
     for (var i = 0; i < 10; i++) {
-      final pathPtr = '\\\\.\\pipe\\discord-ipc-$i'.toNativeUtf16();
+      final pipePath = '\\\\.\\pipe\\discord-ipc-$i';
+      final pathPtr = pipePath.toNativeUtf16();
+      int h = _invalidHandle;
       try {
-        final h = _createFileW!(
+        h = _createFileW!(
           pathPtr,
           _genericRead | _genericWrite,
           0,
@@ -506,42 +747,189 @@ class _WindowsDiscordIpc {
           0,
           0,
         );
-        if (h != _invalidHandle && h != 0) {
-          _handle = h;
-          final ok = _writeFrame(DiscordRpcService.opHandshake, <String, dynamic>{
-            'v': 1,
-            'client_id': applicationId,
-          });
-          if (ok) {
-            _drainIncomingNonBlocking();
-            return true;
+        if (h == _invalidHandle || h == 0) {
+          final winErr = _getLastError?.call() ?? 0;
+          if (winErr == _errAccessDenied) {
+            sawAccessDenied = true;
+            onLog('WARN', '[!] [Discord RPC] Access denied opening $pipePath (Win32 error 5)');
           }
-          close();
+          continue;
         }
       } finally {
         calloc.free(pathPtr);
       }
+
+      _handle = h;
+      _pipeName = pipePath;
+      _readBuffer.clear();
+      _ready = false;
+
+      onLog('INFO', '[*] [Discord RPC] Opened $pipePath — sending handshake (app $applicationId)…');
+      final wrote = _writeFrame(DiscordRpcService.opHandshake, <String, dynamic>{
+        'v': 1,
+        'client_id': applicationId,
+      });
+      if (!wrote) {
+        final winErr = _getLastError?.call() ?? 0;
+        lastErr = 'Handshake write failed on $pipePath (Win32 error $winErr)';
+        onLog('WARN', '[!] [Discord RPC] $lastErr');
+        close();
+        continue;
+      }
+
+      // Wait asynchronously for Discord Desktop's DISPATCH/READY handshake reply
+      // before sending SET_ACTIVITY — Discord drops commands sent before READY.
+      final deadline = DateTime.now().add(const Duration(milliseconds: 3000));
+      while (DateTime.now().isBefore(deadline) && isConnected) {
+        final poll = _pollFrames();
+        if (poll.broken) {
+          lastErr = 'Pipe $pipePath closed during handshake (Win32 error ${poll.winErr})';
+          onLog('WARN', '[!] [Discord RPC] $lastErr');
+          close();
+          break;
+        }
+        for (final frame in poll.frames) {
+          if (frame.opcode == DiscordRpcService.opClose) {
+            final code = frame.payload['code'];
+            final msg = frame.payload['message'];
+            lastErr = 'Discord rejected handshake on $pipePath (code $code: $msg)';
+            onLog('WARN', '[!] [Discord RPC] $lastErr');
+            close();
+            break;
+          }
+          if (frame.opcode == DiscordRpcService.opPing) {
+            _writeFrame(DiscordRpcService.opPong, frame.payload);
+            continue;
+          }
+          if (frame.opcode == DiscordRpcService.opFrame &&
+              frame.payload['cmd'] == 'DISPATCH' &&
+              frame.payload['evt'] == 'READY') {
+            String? user;
+            final data = frame.payload['data'];
+            if (data is Map && data['user'] is Map) {
+              user = (data['user'] as Map)['username']?.toString();
+            }
+            _ready = true;
+            _username = user;
+            return (ok: true, pipeName: pipePath, username: user, error: null, accessDenied: false);
+          }
+        }
+        if (!isConnected) break;
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+
+      if (isConnected && !_ready) {
+        lastErr = 'Timed out waiting for READY on $pipePath';
+        onLog('WARN', '[!] [Discord RPC] $lastErr');
+        close();
+      }
     }
-    return false;
+
+    return (
+      ok: false,
+      pipeName: null,
+      username: null,
+      error: lastErr,
+      accessDenied: sawAccessDenied,
+    );
   }
 
-  bool setActivity(Map<String, dynamic>? activity) {
-    if (!isConnected) return false;
-    _drainIncomingNonBlocking();
+  Future<({bool ok, String? error, bool pipeClosed})> setActivity(Map<String, dynamic>? activity) async {
+    if (!isReady) {
+      return (ok: false, error: 'IPC not ready', pipeClosed: true);
+    }
+
+    // Drain any queued frames and check pipe health before writing.
+    final pre = _pollFrames();
+    if (pre.broken) {
+      return (ok: false, error: 'Pipe broken before write (Win32 error ${pre.winErr})', pipeClosed: true);
+    }
+    for (final frame in pre.frames) {
+      if (frame.opcode == DiscordRpcService.opPing) {
+        _writeFrame(DiscordRpcService.opPong, frame.payload);
+      } else if (frame.opcode == DiscordRpcService.opClose) {
+        return (
+          ok: false,
+          error: 'OP_CLOSE code=${frame.payload['code']} ${frame.payload['message'] ?? ''}'.trim(),
+          pipeClosed: true,
+        );
+      }
+    }
+
     _nonceCounter++;
+    final nonce = 'oryvex-${DateTime.now().millisecondsSinceEpoch}-$_nonceCounter';
     final payload = <String, dynamic>{
       'cmd': 'SET_ACTIVITY',
       'args': <String, dynamic>{
         'pid': pid,
         'activity': activity,
       },
-      'nonce': 'oryvex-${DateTime.now().millisecondsSinceEpoch}-$_nonceCounter',
+      'nonce': nonce,
     };
-    final ok = _writeFrame(DiscordRpcService.opFrame, payload);
-    if (ok) {
-      _drainIncomingNonBlocking();
+
+    if (!_writeFrame(DiscordRpcService.opFrame, payload)) {
+      final winErr = _getLastError?.call() ?? 0;
+      return (ok: false, error: 'WriteFile failed (Win32 error $winErr)', pipeClosed: true);
     }
-    return ok;
+
+    // Wait asynchronously for Discord's SET_ACTIVITY response frame so we catch
+    // any payload/schema rejection or OP_CLOSE instead of falsely reporting Connected.
+    final deadline = DateTime.now().add(const Duration(milliseconds: 2500));
+    while (DateTime.now().isBefore(deadline) && isConnected) {
+      final poll = _pollFrames();
+      if (poll.broken) {
+        return (ok: false, error: 'Pipe broken waiting for ACK (Win32 error ${poll.winErr})', pipeClosed: true);
+      }
+      for (final frame in poll.frames) {
+        if (frame.opcode == DiscordRpcService.opPing) {
+          _writeFrame(DiscordRpcService.opPong, frame.payload);
+          continue;
+        }
+        if (frame.opcode == DiscordRpcService.opClose) {
+          return (
+            ok: false,
+            error: 'OP_CLOSE code=${frame.payload['code']} ${frame.payload['message'] ?? ''}'.trim(),
+            pipeClosed: true,
+          );
+        }
+        if (frame.opcode == DiscordRpcService.opFrame &&
+            (frame.payload['nonce'] == nonce || frame.payload['cmd'] == 'SET_ACTIVITY')) {
+          if (frame.payload['evt'] == 'ERROR') {
+            final data = frame.payload['data'];
+            final code = data is Map ? data['code'] : null;
+            final msg = data is Map ? data['message'] : frame.payload.toString();
+            return (
+              ok: false,
+              error: 'Discord SET_ACTIVITY error (code $code): $msg',
+              pipeClosed: false,
+            );
+          }
+          return (ok: true, error: null, pipeClosed: false);
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
+
+    return (ok: false, error: 'Timed out waiting for Discord SET_ACTIVITY ACK', pipeClosed: true);
+  }
+
+  /// Non-blocking health check for periodic keepalive; responds to OP_PING and detects OP_CLOSE.
+  bool checkHealth() {
+    if (!isReady) return false;
+    final poll = _pollFrames();
+    if (poll.broken) {
+      close();
+      return false;
+    }
+    for (final frame in poll.frames) {
+      if (frame.opcode == DiscordRpcService.opPing) {
+        _writeFrame(DiscordRpcService.opPong, frame.payload);
+      } else if (frame.opcode == DiscordRpcService.opClose) {
+        close();
+        return false;
+      }
+    }
+    return isReady;
   }
 
   bool _writeFrame(int opcode, Map<String, dynamic> payload) {
@@ -561,39 +949,50 @@ class _WindowsDiscordIpc {
     }
   }
 
-  void _drainIncomingNonBlocking() {
-    if (!isConnected) return;
+  ({List<({int opcode, Map<String, dynamic> payload})> frames, bool broken, int winErr}) _pollFrames() {
+    if (!isConnected) {
+      return (frames: const [], broken: true, winErr: 0);
+    }
     final avail = calloc<Uint32>();
     try {
-      for (var round = 0; round < 4; round++) {
+      for (var round = 0; round < 8; round++) {
         avail.value = 0;
         final peekOk = _peekNamedPipe!(_handle, nullptr, 0, nullptr, avail, nullptr);
-        if (peekOk == 0 || avail.value == 0) break;
-        final toRead = avail.value.clamp(1, 16384);
+        if (peekOk == 0) {
+          final winErr = _getLastError?.call() ?? 0;
+          return (frames: const [], broken: true, winErr: winErr);
+        }
+        if (avail.value == 0) break;
+        final toRead = avail.value.clamp(1, 32768);
         final buf = calloc<Uint8>(toRead);
         final read = calloc<Uint32>();
         try {
           final ok = _readFile!(_handle, buf, toRead, read, nullptr);
-          if (ok == 0 || read.value == 0) break;
-          final frame = DiscordRpcService.decodeIpcFrame(
-            Uint8List.fromList(buf.asTypedList(read.value)),
-          );
-          if (frame != null && frame.opcode == DiscordRpcService.opPing) {
-            _writeFrame(DiscordRpcService.opPong, frame.payload);
+          if (ok == 0) {
+            final winErr = _getLastError?.call() ?? 0;
+            return (frames: const [], broken: true, winErr: winErr);
           }
+          if (read.value == 0) break;
+          _readBuffer.addAll(buf.asTypedList(read.value));
         } finally {
           calloc.free(buf);
           calloc.free(read);
         }
       }
+      final frames = DiscordRpcService.drainIpcFrames(_readBuffer);
+      return (frames: frames, broken: false, winErr: 0);
     } catch (_) {
-      // Ignore transient read errors; next write will reconnect if pipe closed.
+      return (frames: const [], broken: true, winErr: 0);
     } finally {
       calloc.free(avail);
     }
   }
 
   void close() {
+    _ready = false;
+    _pipeName = null;
+    _username = null;
+    _readBuffer.clear();
     if (_handle != _invalidHandle) {
       try {
         _closeHandle?.call(_handle);
@@ -610,12 +1009,14 @@ class _WindowsDiscordIpc {
 class _AndroidDiscordGateway {
   _AndroidDiscordGateway({
     required this.applicationId,
+    required this.onLog,
     required this.onStatusChanged,
   });
 
   static const String _gatewayUrl = 'wss://gateway.discord.gg/?v=10&encoding=json';
 
   final String applicationId;
+  final DiscordRpcLogCallback onLog;
   final void Function(bool connected, String status) onStatusChanged;
 
   WebSocket? _ws;
@@ -659,6 +1060,7 @@ class _AndroidDiscordGateway {
     _connecting = true;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
+    onLog('INFO', '[*] [Discord RPC] Connecting to Discord Gateway (Android)…');
     onStatusChanged(false, 'Connecting to Discord Gateway…');
 
     try {
@@ -678,10 +1080,11 @@ class _AndroidDiscordGateway {
           if (!_closedByUser) {
             final code = ws.closeCode;
             if (code == 4004) {
+              onLog('ERROR', '[-] [Discord RPC] Discord Gateway rejected token (close code 4004)');
               onStatusChanged(false, 'Invalid Discord token (4004)');
               return;
             }
-            _scheduleReconnect('Discord Gateway disconnected — retrying…');
+            _scheduleReconnect('Discord Gateway disconnected (code ${code ?? 0}) — retrying…');
           }
         },
         cancelOnError: true,
@@ -724,6 +1127,7 @@ class _AndroidDiscordGateway {
       case 0: // Dispatch
         if (decoded['t'] == 'READY') {
           _identified = true;
+          onLog('INFO', '[+] [Discord RPC] Connected via Discord Gateway (READY)');
           onStatusChanged(true, 'Connected via Discord Gateway');
           final snap = _pendingSnapshot;
           if (snap != null) {
@@ -779,6 +1183,11 @@ class _AndroidDiscordGateway {
         'afk': false,
       },
     });
+    if (activity == null) {
+      onLog('INFO', '[*] [Discord RPC] Presence cleared on Android Gateway');
+    } else {
+      onLog('INFO', '[+] [Discord RPC] Gateway presence updated: "${activity['details']} — ${activity['state']}"');
+    }
   }
 
   Future<Map<String, dynamic>?> _buildResolvedGatewayActivity(DiscordPresenceSnapshot snap) async {
@@ -842,6 +1251,7 @@ class _AndroidDiscordGateway {
 
   void _scheduleReconnect(String reason) {
     if (_closedByUser) return;
+    onLog('WARN', '[!] [Discord RPC] $reason');
     onStatusChanged(false, reason);
     unawaited(_dropSocket());
     _reconnectTimer?.cancel();

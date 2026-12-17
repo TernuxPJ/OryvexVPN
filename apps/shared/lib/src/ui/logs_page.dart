@@ -134,6 +134,7 @@ class _LogsPageState extends State<LogsPage> {
       ..writeln('State: ${c.state.name}')
       ..writeln('Route: $route')
       ..writeln('Ping: ${c.pingMs != null ? "${c.pingMs} ms" : "n/a"}')
+      ..writeln('Discord RPC: ${c.discordRpc.statusText}')
       ..writeln('Errors: $_errCount | Warnings: $_warnCount')
       ..writeln('=============================');
     Clipboard.setData(ClipboardData(text: '${header.toString()}\n${c.exportLogs()}'));

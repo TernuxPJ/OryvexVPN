@@ -48,6 +48,7 @@ enum _SettingsCategory {
   mitm('MITM', 'Domain Fronting Root CA certificate, DoH, clean Google IPs & fronting SNIs', Icons.shield_rounded),
   sniSpoof('SNI Spoofing', 'Fake TLS ClientHello injection, SNI pool, timing & Xray chain', Icons.security_rounded),
   proxyVpn('Proxy & VPN', 'Local ports, Android VPN & system proxy', Icons.lan_rounded),
+  discordRpc('Discord RPC', 'Rich Presence status, reconnect & activity privacy', Icons.headset_mic_rounded),
   advanced('Advanced', 'Peer override, tunnel DNS & logs', Icons.code_rounded),
   system('System', 'Changelogs, updates & about OryvexVPN', Icons.info_outline_rounded);
 
@@ -1909,19 +1910,86 @@ class _SettingsPageState extends State<SettingsPage> {
             advancedSection,
             warpApiSection,
           ],
-          if (show(_SettingsCategory.system)) ...[
-            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.system),
+          if (show(_SettingsCategory.discordRpc)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.discordRpc),
             OxSection(
               title: 'Discord Rich Presence',
               icon: Icons.headset_mic_rounded,
+              footer: 'Detailed IPC handshake and presence updates are recorded in Activity logs. If Discord shows connected here but no card appears on your profile, check Discord Settings → Activity Privacy → "Share your detected activity with others" and avoid Invisible status.',
               children: [
                 SwitchRow(
                   title: 'Enable Discord Rich Presence',
-                  subtitle: s.discordRpcEnabled
-                      ? 'Status: ${c.discordRpc.statusText}'
-                      : 'Show your live OryvexVPN connection, location, and country flag on Discord.',
+                  subtitle: 'Show your live OryvexVPN connection, protocol, location, and country flag on Discord.',
                   value: s.discordRpcEnabled,
                   onChanged: (v) => set((x) => x.discordRpcEnabled = v),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 14, 12),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: !s.discordRpcEnabled
+                              ? Ox.tertiary
+                              : c.discordRpc.isConnected
+                                  ? Ox.success
+                                  : (c.discordRpc.lastError != null ? Ox.danger : Ox.warn),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.discordRpcEnabled ? c.discordRpc.statusText : 'Disabled',
+                              style: Ox.body(14, weight: FontWeight.w600),
+                            ),
+                            if (s.discordRpcEnabled && c.discordRpc.lastError != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  c.discordRpc.lastError!,
+                                  style: Ox.body(12.5, color: Ox.danger),
+                                ),
+                              )
+                            else if (s.discordRpcEnabled && c.discordRpc.activePipe != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  'Pipe: ${c.discordRpc.activePipe}',
+                                  style: Ox.code(12, color: Ox.secondary),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      OutlinedButton.icon(
+                        onPressed: (!s.discordRpcEnabled || c.discordRpc.isReconnecting)
+                            ? null
+                            : () async {
+                                OxToast.show(context, 'Reconnecting Discord Rich Presence…');
+                                await c.reconnectDiscordRpc();
+                                if (!context.mounted) return;
+                                OxToast.show(
+                                  context,
+                                  c.discordRpc.isConnected
+                                      ? 'Discord RPC connected: ${c.discordRpc.statusText}'
+                                      : 'Discord RPC: ${c.discordRpc.statusText}',
+                                );
+                              },
+                        icon: Icon(
+                          c.discordRpc.isReconnecting ? Icons.hourglass_top_rounded : Icons.refresh_rounded,
+                          size: 16,
+                        ),
+                        label: Text(c.discordRpc.isReconnecting ? 'Reconnecting…' : 'Reconnect RPC'),
+                      ),
+                    ],
+                  ),
                 ),
                 SwitchRow(
                   title: 'Show when Disconnected',
@@ -1969,6 +2037,9 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
               ],
             ),
+          ],
+          if (show(_SettingsCategory.system)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.system),
             changelogsSection,
             _Updates(controller: c, updates: widget.updates),
           ],

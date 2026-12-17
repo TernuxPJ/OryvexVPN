@@ -150,5 +150,54 @@ void main() {
       expect(restored.discordRpcShowButton, isFalse);
       expect(restored.discordAndroidToken, 'sample-local-value');
     });
+
+    test('drainIpcFrames extracts coalesced frames and preserves trailing partial bytes', () {
+      final f1 = DiscordRpcService.encodeIpcFrame(DiscordRpcService.opFrame, <String, dynamic>{
+        'cmd': 'DISPATCH',
+        'evt': 'READY',
+        'data': <String, dynamic>{
+          'user': <String, dynamic>{'username': 'oryvex_tester'},
+        },
+      });
+      final f2 = DiscordRpcService.encodeIpcFrame(DiscordRpcService.opFrame, <String, dynamic>{
+        'cmd': 'SET_ACTIVITY',
+        'nonce': 'oryvex-1',
+        'evt': null,
+      });
+      final partial = DiscordRpcService.encodeIpcFrame(DiscordRpcService.opClose, <String, dynamic>{
+        'code': 4000,
+        'message': 'Invalid Client ID',
+      });
+      final buf = <int>[...f1, ...f2, ...partial.sublist(0, 12)];
+      final frames = DiscordRpcService.drainIpcFrames(buf);
+      expect(frames.length, 2);
+      expect(frames[0].payload['evt'], 'READY');
+      expect(frames[1].payload['cmd'], 'SET_ACTIVITY');
+      expect(buf.length, 12);
+
+      buf.addAll(partial.sublist(12));
+      final rest = DiscordRpcService.drainIpcFrames(buf);
+      expect(rest.length, 1);
+      expect(rest[0].opcode, DiscordRpcService.opClose);
+      expect(rest[0].payload['code'], 4000);
+      expect(buf, isEmpty);
+    });
+
+    test('reconnect logs to onLog callback cleanly in test mode', () async {
+      final logged = <String>[];
+      final svc = DiscordRpcService(
+        onLog: (level, msg) => logged.add('$level:$msg'),
+      );
+      final snap = DiscordPresenceSnapshot(
+        state: CoreState.stopped,
+        protocolKey: 'auto',
+        protocolLabel: 'Auto',
+        settings: CoreSettings(),
+      );
+      await svc.reconnect(snapshot: snap);
+      expect(logged.any((l) => l.contains('Manual reconnect requested')), isTrue);
+      expect(svc.statusText, 'Test mode');
+      await svc.dispose();
+    });
   });
 }
