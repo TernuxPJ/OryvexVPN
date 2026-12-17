@@ -204,17 +204,21 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
 
   late final Animation<double> _enterOpacity = CurvedAnimation(
     parent: _c,
-    curve: const Interval(0.04, 1.0, curve: Ox.easeOut),
+    curve: const Interval(0.05, 0.90, curve: Curves.easeOutCubic),
   );
   late final Animation<double> _enterMove = CurvedAnimation(
     parent: _c,
-    curve: Ox.easeOut,
+    curve: Curves.easeOutQuart,
   );
   late final Animation<double> _exitOpacity = Tween<double>(begin: 1.0, end: 0.0).animate(
     CurvedAnimation(
       parent: _c,
-      curve: const Interval(0.0, 0.38, curve: Curves.easeOut),
+      curve: const Interval(0.0, 0.55, curve: Curves.easeOutCubic),
     ),
+  );
+  late final Animation<double> _exitMove = CurvedAnimation(
+    parent: _c,
+    curve: const Interval(0.0, 0.65, curve: Curves.easeOutCubic),
   );
 
   @override
@@ -246,7 +250,12 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
         _c.value = 1;
       } else {
         _animating = true;
-        _c.forward(from: 0);
+        _c.value = 0;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _animating) {
+            _c.forward(from: 0);
+          }
+        });
       }
     }
   }
@@ -261,11 +270,19 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final dir = _to >= _from ? 1.0 : -1.0;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        for (var i = 0; i < widget.children.length; i++) _layer(i, dir),
-      ],
+    final order = <int>[
+      for (var i = 0; i < widget.children.length; i++)
+        if (i != _from && i != _to) i,
+      if (_animating && _from >= 0 && _from < widget.children.length && _from != _to) _from,
+      if (_to >= 0 && _to < widget.children.length) _to,
+    ];
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          for (final i in order) _layer(i, dir),
+        ],
+      ),
     );
   }
 
@@ -275,23 +292,26 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
     final visible = isTo || isFrom;
 
     Widget content = RepaintBoundary(
-      key: ValueKey<int>(i),
       child: widget.children[i],
     );
 
     if (isFrom) {
-      // Lightweight single-pass fade-out (no full-screen scale resampling for weak GPUs/CPUs).
       content = FadeTransition(
         opacity: _exitOpacity,
-        child: content,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: Offset.zero,
+            end: Offset(-0.035 * dir, 0),
+          ).animate(_exitMove),
+          child: content,
+        ),
       );
     } else if (_animating && isTo) {
-      // Pure 2D translate + alpha blit: runs smoothly at 60-240Hz even on integrated/old GPUs.
       content = FadeTransition(
         opacity: _enterOpacity,
         child: SlideTransition(
           position: Tween<Offset>(
-            begin: Offset(0.016 * dir, 0),
+            begin: Offset(0.055 * dir, 0),
             end: Offset.zero,
           ).animate(_enterMove),
           child: content,
@@ -299,13 +319,16 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
       );
     }
 
-    return Offstage(
-      offstage: !visible,
-      child: TickerMode(
-        enabled: isTo,
-        child: IgnorePointer(
-          ignoring: !isTo,
-          child: content,
+    return KeyedSubtree(
+      key: ValueKey<int>(i),
+      child: Offstage(
+        offstage: !visible,
+        child: TickerMode(
+          enabled: isTo,
+          child: IgnorePointer(
+            ignoring: !isTo,
+            child: content,
+          ),
         ),
       ),
     );

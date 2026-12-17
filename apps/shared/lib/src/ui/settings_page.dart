@@ -2165,8 +2165,8 @@ class _SettingsPageState extends State<SettingsPage> {
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: Ox.contentMax),
                         child: AnimatedSwitcher(
-                          duration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 160),
-                          reverseDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 95),
+                          duration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
+                          reverseDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 130),
                           switchInCurve: Ox.easeOut,
                           switchOutCurve: Curves.easeOut,
                           layoutBuilder: (currentChild, previousChildren) => Stack(
@@ -2180,7 +2180,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             opacity: anim,
                             child: SlideTransition(
                               position: Tween<Offset>(
-                                begin: Offset(0.014 * _categoryDir, 0),
+                                begin: Offset(0.038 * _categoryDir, 0),
                                 end: Offset.zero,
                               ).animate(anim),
                               child: child,

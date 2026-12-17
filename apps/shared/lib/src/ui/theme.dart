@@ -246,7 +246,7 @@ class Ox {
   static const fast = Duration(milliseconds: 115);
   static const medium = Duration(milliseconds: 195);
   static const slow = Duration(milliseconds: 310);
-  static const page = Duration(milliseconds: 165);
+  static const page = Duration(milliseconds: 240);
   static const ease = Cubic(0.22, 1.0, 0.36, 1.0); // fluid kinetic ease-out
   static const easeOut = Cubic(0.16, 1.0, 0.3, 1.0); // expo-out: arrivals
   static const easeInOut = Cubic(0.65, 0.0, 0.35, 1.0); // state morphs
