@@ -973,7 +973,7 @@ void main() {
       host: '1.2.3.4',
       port: 443,
       rawUri: 'vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443?security=reality&pbk=test&sni=example.com#Reality',
-      uuid: '11111111-1111-1111-1111-111111111111',
+      credential: '11111111-1111-1111-1111-111111111111',
       security: 'reality',
       sni: 'example.com',
       realityPublicKey: 'test',
