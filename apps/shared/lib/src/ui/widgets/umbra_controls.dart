@@ -49,7 +49,7 @@ class _UmbraControlsState extends State<UmbraControls> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Ox.surfaceAlt,
+        color: Ox.field,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Ox.accent.withValues(alpha: 0.28)),
       ),
@@ -58,7 +58,7 @@ class _UmbraControlsState extends State<UmbraControls> {
         children: [
           Row(
             children: [
-              const Icon(Icons.blur_circular_rounded, size: 18, color: Ox.accent),
+              Icon(Icons.blur_circular_rounded, size: 18, color: Ox.accent),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

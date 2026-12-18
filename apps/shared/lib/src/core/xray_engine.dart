@@ -1409,10 +1409,19 @@ class XrayEngine {
     return list;
   }
 
-  static List<Uri> _resolveSpeedtestUris() => <Uri>[
-        Uri.parse('https://speed.cloudflare.com/__down?bytes=15000000'),
-        Uri.parse('https://cachefly.cachefly.net/10mb.test'),
-      ];
+  static List<Uri> _resolveSpeedtestUris(CoreSettings settings) {
+    final list = <Uri>[];
+    void addIfValid(String u) {
+      final parsed = Uri.tryParse(u.trim());
+      if (parsed != null && parsed.host.isNotEmpty && !list.any((e) => e.toString() == parsed.toString())) {
+        list.add(parsed);
+      }
+    }
+    if (settings.xraySpeedtestUrl.trim().isNotEmpty) addIfValid(settings.xraySpeedtestUrl);
+    addIfValid('https://speed.cloudflare.com/__down?bytes=15000000');
+    addIfValid('https://cachefly.cachefly.net/10mb.test');
+    return list;
+  }
 
   /// Tests a batch of [profiles] using the v2rayN multi-inbound/multi-outbound engine with:
   /// - 1000ms startup warm-up, clean proxy env, 2-shot Real Ping
@@ -1577,7 +1586,8 @@ class XrayEngine {
       await runWithFallback(failedBatches, nextSize);
     }
 
-    final initialPageSize = sequential ? math.min(valid.length, 32) : math.min(valid.length, 64);
+    final configuredPage = settings.xraySpeedtestPageSize.clamp(8, 500);
+    final initialPageSize = math.min(valid.length, configuredPage);
     await runWithFallback(valid, math.max(1, initialPageSize));
     return results;
   }
@@ -1609,10 +1619,10 @@ class XrayEngine {
     }
 
     final pTimeout = pingTimeout ?? Duration(milliseconds: settings.xrayPingTimeoutMs.clamp(3000, 10000));
-    final dTimeout = downloadTimeout ?? const Duration(seconds: 10);
+    final dTimeout = downloadTimeout ?? Duration(seconds: settings.xraySpeedtestTimeoutSecs.clamp(4, 30));
     final pingUris = _resolvePingUris(settings, null);
-    final downloadUris = _resolveSpeedtestUris();
-    final concurrency = mixed ? mixedConcurrency.clamp(2, 6) : 1;
+    final downloadUris = _resolveSpeedtestUris(settings);
+    final concurrency = mixed ? (mixedConcurrency > 0 ? mixedConcurrency : settings.xrayMixedConcurrency).clamp(2, 6) : 1;
 
     var nextIdx = 0;
     await Future.wait(List<Future<void>>.generate(math.min(concurrency, profiles.length), (_) async {

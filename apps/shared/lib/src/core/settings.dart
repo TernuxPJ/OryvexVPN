@@ -231,6 +231,11 @@ class CoreSettings {
   int xrayPingTimeoutMs = 4500;
   /// Number of concurrent Xray real-ping workers.
   int xrayPingConcurrency = 4;
+  String xraySpeedtestUrl = 'https://speed.cloudflare.com/__down?bytes=15000000';
+  int xraySpeedtestTimeoutSecs = 10;
+  int xrayMixedConcurrency = 4;
+  int xraySpeedtestPageSize = 64;
+  bool xrayPingSequential = true;
 
   /// Where Tor leaves from, for the Tor route and for "Tor via tunnel": auto (Tor picks by
   /// bandwidth), fastest (the core measures the best-served countries) or a lowercase country
@@ -1013,6 +1018,11 @@ class CoreSettings {
         'xrayPingUrl': xrayPingUrl,
         'xrayPingTimeoutMs': xrayPingTimeoutMs,
         'xrayPingConcurrency': xrayPingConcurrency,
+        'xraySpeedtestUrl': xraySpeedtestUrl,
+        'xraySpeedtestTimeoutSecs': xraySpeedtestTimeoutSecs,
+        'xrayMixedConcurrency': xrayMixedConcurrency,
+        'xraySpeedtestPageSize': xraySpeedtestPageSize,
+        'xrayPingSequential': xrayPingSequential,
         'torExit': torExit,
         'torExitCity': torExitCity,
         'torExitNode': torExitNode,

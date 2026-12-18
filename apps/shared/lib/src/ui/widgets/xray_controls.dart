@@ -34,7 +34,7 @@ class _XrayControlsState extends State<XrayControls> {
   _XraySort _sort = _XraySort.fastest;
   // 'all' = all servers, 'manual' = manually imported, otherwise a subscriptionId.
   String _selectedGroup = 'all';
-  bool _sequentialPing = true;
+
 
   @override
   void dispose() {
@@ -483,17 +483,16 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
     filtered.sort((a, b) {
       switch (_sort) {
         case _XraySort.speed:
-        filtered.sort((a, b) {
           final sa = c.xraySpeeds[a.id] ?? -1.0;
           final sb = c.xraySpeeds[b.id] ?? -1.0;
           if (sa != sb) return sb.compareTo(sa);
-          final pa = c.xrayPings[a.id] ?? 99999;
-          final pb = c.xrayPings[b.id] ?? 99999;
-          final aValid = pa > 0 ? pa : 99998;
-          final bValid = pb > 0 ? pb : 99998;
-          return aValid.compareTo(bValid);
-        });
-      case _XraySort.fastest:
+          final pa = c.xrayPings[a.id];
+          final pb = c.xrayPings[b.id];
+          final va = (pa != null && pa > 0) ? pa : 999999;
+          final vb = (pb != null && pb > 0) ? pb : 999999;
+          final cmp = va.compareTo(vb);
+          return cmp != 0 ? cmp : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        case _XraySort.fastest:
           final pa = c.xrayPings[a.id];
           final pb = c.xrayPings[b.id];
           final va = (pa != null && pa > 0) ? pa : 999999;
@@ -686,7 +685,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                       ? null
                       : () => unawaited(c.pingAllXrayProfiles(
                             subset: groupProfiles,
-                            sequential: _sequentialPing,
+                            sequential: s.xrayPingSequential,
                           )),
                 ),
                 _SmallActionPill(
@@ -711,11 +710,11 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                 ),
               ],
               _SmallActionPill(
-                icon: _sequentialPing ? Icons.format_list_numbered_rounded : Icons.layers_rounded,
-                label: _sequentialPing ? 'Order: 1-by-1' : 'Order: Batch',
+                icon: s.xrayPingSequential ? Icons.format_list_numbered_rounded : Icons.layers_rounded,
+                label: s.xrayPingSequential ? 'Order: 1-by-1' : 'Order: Batch',
                 onTap: c.xrayPinging
                     ? null
-                    : () => setState(() => _sequentialPing = !_sequentialPing),
+                    : () => c.updateSettings((x) => x.xrayPingSequential = !x.xrayPingSequential),
               ),
               _SmallActionPill(
                 icon: Icons.sort_rounded,
@@ -772,7 +771,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                           switch (c.xrayTestMode) {
                             XrayTestMode.speedtest => 'SpeedTest (1-by-1) · ${c.xrayTestDone} / ${c.xrayTestTotal}',
                             XrayTestMode.mixedtest => 'MixedTest (Ping + Speed) · ${c.xrayTestDone} / ${c.xrayTestTotal}',
-                            _ => '${_sequentialPing ? 'Ordered Real Ping' : 'Batch Real Ping'} · ${c.xrayTestDone} / ${c.xrayTestTotal}',
+                            _ => '${s.xrayPingSequential ? 'Ordered Real Ping' : 'Batch Real Ping'} · ${c.xrayTestDone} / ${c.xrayTestTotal}',
                           },
                           style: Ox.body(11.5, weight: FontWeight.w600, color: Ox.accentHi),
                         ),
@@ -790,7 +789,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                       value: (c.xrayTestDone / c.xrayTestTotal).clamp(0.0, 1.0),
                       minHeight: 4,
                       backgroundColor: Ox.field,
-                      valueColor: const AlwaysStoppedAnimation<Color>(Ox.accent),
+                      valueColor: AlwaysStoppedAnimation<Color>(Ox.accent),
                     ),
                   ),
                 ],

@@ -1282,7 +1282,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               ChoiceRow(
                 label: 'Parallel Ping Workers',
-                hint: 'How many Xray configs to test at the same time.',
+                hint: 'How many Xray configs to test at the same time in Batch mode.',
                 value: s.xrayPingConcurrency.toString(),
                 options: const <String, String>{
                   '2': '2',
@@ -1292,7 +1292,97 @@ class _SettingsPageState extends State<SettingsPage> {
                 },
                 onChanged: (v) => set((x) => x.xrayPingConcurrency = int.tryParse(v) ?? 4),
               ),
+              SwitchRow(
+                label: 'Ordered 1-by-1 Ping by Default',
+                hint: 'Test Xray servers strictly one after another (v2rayN sequential order) instead of parallel batches.',
+                value: s.xrayPingSequential,
+                onChanged: (v) => set((x) => x.xrayPingSequential = v),
+              ),
+              ChoiceRow(
+                label: 'Batch Page Size',
+                hint: 'Max configs packed into a single temporary Xray test process (auto-halves on broken configs).',
+                value: s.xraySpeedtestPageSize.toString(),
+                options: const <String, String>{
+                  '16': '16',
+                  '32': '32',
+                  '64': '64',
+                  '128': '128',
+                  '256': '256',
+                },
+                onChanged: (v) => set((x) => x.xraySpeedtestPageSize = int.tryParse(v) ?? 64),
+              ),
             ],
+            FieldRow(
+              label: 'SpeedTest Download URL',
+              hint: 'https://speed.cloudflare.com/__down?bytes=15000000',
+              value: s.xraySpeedtestUrl,
+              mono: true,
+              onChanged: (v) => set((x) => x.xraySpeedtestUrl = v.trim().isEmpty
+                  ? 'https://speed.cloudflare.com/__down?bytes=15000000'
+                  : v.trim()),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final preset in const <(String, String)>[
+                    ('Cloudflare 15 MB', 'https://speed.cloudflare.com/__down?bytes=15000000'),
+                    ('Cloudflare 50 MB', 'https://speed.cloudflare.com/__down?bytes=50000000'),
+                    ('CacheFly 10 MB', 'https://cachefly.cachefly.net/10mb.test'),
+                    ('CacheFly 50 MB', 'https://cachefly.cachefly.net/50mb.test'),
+                  ])
+                    Pressable(
+                      onTap: () => set((x) => x.xraySpeedtestUrl = preset.$2),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: s.xraySpeedtestUrl == preset.$2
+                              ? Ox.accent.withValues(alpha: 0.20)
+                              : Ox.field,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: s.xraySpeedtestUrl == preset.$2 ? Ox.accent : Ox.hairline,
+                          ),
+                        ),
+                        child: Text(
+                          preset.$1,
+                          style: Ox.body(
+                            11.5,
+                            weight: FontWeight.w600,
+                            color: s.xraySpeedtestUrl == preset.$2 ? Colors.white : Ox.secondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            ChoiceRow(
+              label: 'SpeedTest Timeout',
+              hint: 'Maximum streaming download duration per server.',
+              value: s.xraySpeedtestTimeoutSecs.toString(),
+              options: const <String, String>{
+                '5': '5s',
+                '10': '10s',
+                '15': '15s',
+                '20': '20s',
+              },
+              onChanged: (v) => set((x) => x.xraySpeedtestTimeoutSecs = int.tryParse(v) ?? 10),
+            ),
+            ChoiceRow(
+              label: 'MixedTest Concurrency',
+              hint: 'Parallel servers tested during MixedTest (Real Ping + Download Speed).',
+              value: s.xrayMixedConcurrency.toString(),
+              options: const <String, String>{
+                '2': '2',
+                '4': '4',
+                '6': '6',
+              },
+              onChanged: (v) => set((x) => x.xrayMixedConcurrency = int.tryParse(v) ?? 4),
+            ),
             NavRow(
               title: 'Reset Xray settings',
               value: 'Keep saved servers',

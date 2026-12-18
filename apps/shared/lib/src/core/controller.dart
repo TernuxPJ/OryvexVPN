@@ -895,8 +895,8 @@ class CoreController extends ChangeNotifier {
     if (isAuto) s.protocol = _autoOrderForRun[autoIndex % _autoOrderForRun.length];
     if (s.umbraOnly && s.umbraCarrier == 'auto') {
       const order = <String>['masque', 'gool', 'wg', 'mim'];
-      final pick = order[(connectAttempt - 1) % order.length];
-      attempt.umbraCarrier = pick;
+      final idx = (connectAttempt > 0 ? connectAttempt - 1 : 0) % order.length;
+      s.umbraCarrier = order[idx];
     }
     if (s.astralOnly && s.astralCarrier == 'auto') {
       final remoteCarriers = NetworkConfigService.current.astralCarrierOrder;
@@ -2803,8 +2803,8 @@ class CoreController extends ChangeNotifier {
     if (failedIds.isEmpty) return 0;
     await updateSettings((s) {
       s.xrayProfiles.removeWhere((p) => failedIds.contains(p.id));
-      if (failedIds.contains(s.xraySelectedProfileId)) {
-        s.xraySelectedProfileId = XrayEngine.autoProfileId;
+      if (failedIds.contains(s.xraySelectedId)) {
+        s.xraySelectedId = XrayEngine.autoProfileId;
       }
     });
     for (final id in failedIds) {
@@ -2893,6 +2893,7 @@ class CoreController extends ChangeNotifier {
         profiles,
         settings,
         mixed: mixed,
+        mixedConcurrency: settings.xrayMixedConcurrency,
         cancelToken: token,
         onPing: (id, ms) {
           if (token.isCancelled) return;

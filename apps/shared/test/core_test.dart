@@ -934,64 +934,6 @@ class _StreamTestBackend extends _TestBackend {
   void emit(BackendEvent e) => _controller.add(e);
 
   Future<void> close() => _controller.close();
-}
-
-
-class _TestBackend implements CoreBackend {
-  @override
-  Future<List<Map<Object?, Object?>>> listInstalledApps() async => const <Map<Object?, Object?>>[];
-
-  @override
-  Future<void> showNotification({required int id, required String title, required String body, String? url}) async {}
-
-  @override
-  Stream<BackendEvent> get events => const Stream<BackendEvent>.empty();
-
-  @override
-  bool get isAndroid => false;
-
-  @override
-  bool get supportsSystemProxy => false;
-
-
-  @override
-  bool get supportsVpn => false;
-
-  @override
-  String get platformLabel => 'test';
-
-  @override
-  Future<BackendStatus> status() async => const BackendStatus(running: false);
-
-  @override
-  Future<void> start(CoreSettings settings, int run) async {}
-
-  @override
-  Future<void> stop() async {}
-
-  @override
-  Future<Map<String, dynamic>> foxRequest(String method, String path, [Map<String, dynamic>? body]) async => <String, dynamic>{};
-
-  @override
-  Future<int> resetWarpIdentity() async => 0;
-
-  @override
-  Future<AppPermissionsStatus> checkPermissions() async => const AppPermissionsStatus(platform: 'test', vpnGranted: true, notificationsGranted: true);
-
-  @override
-  Future<bool> requestVpnPermission() async => true;
-
-  @override
-  Future<bool> requestNotificationPermission() async => true;
-
-  @override
-  Future<bool> openBatteryOptimizationSettings() async => true;
-
-  @override
-  Future<bool> requestElevatedOrRoot() async => false;
-
-  @override
-  Future<void> shutdown() async {}
 
 
   test('Umbra (WARP + Tor) builds chain, reverse, and direct Tor arguments', () {
@@ -1060,4 +1002,65 @@ class _TestBackend implements CoreBackend {
     final fragOut = outbounds.cast<Map<String, dynamic>>().firstWhere((o) => o['tag'] == 'fragment-out');
     expect((fragOut['settings'] as Map<String, dynamic>)['fragment']['packets'], '1-3');
   });
+}
+
+
+
+class _TestBackend implements CoreBackend {
+  @override
+  Future<List<Map<Object?, Object?>>> listInstalledApps() async => const <Map<Object?, Object?>>[];
+
+  @override
+  Future<void> showNotification({required int id, required String title, required String body, String? url}) async {}
+
+  @override
+  Stream<BackendEvent> get events => const Stream<BackendEvent>.empty();
+
+  @override
+  bool get isAndroid => false;
+
+  @override
+  bool get supportsSystemProxy => false;
+
+
+  @override
+  bool get supportsVpn => false;
+
+  @override
+  String get platformLabel => 'test';
+
+  @override
+  Future<BackendStatus> status() async => const BackendStatus(running: false);
+
+  @override
+  Future<void> start(CoreSettings settings, int run) async {}
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  Future<Map<String, dynamic>> foxRequest(String method, String path, [Map<String, dynamic>? body]) async => <String, dynamic>{};
+
+  @override
+  Future<int> resetWarpIdentity() async => 0;
+
+  @override
+  Future<AppPermissionsStatus> checkPermissions() async => const AppPermissionsStatus(platform: 'test', vpnGranted: true, notificationsGranted: true);
+
+  @override
+  Future<bool> requestVpnPermission() async => true;
+
+  @override
+  Future<bool> requestNotificationPermission() async => true;
+
+  @override
+  Future<bool> openBatteryOptimizationSettings() async => true;
+
+  @override
+  Future<bool> requestElevatedOrRoot() async => false;
+
+  @override
+  Future<void> shutdown() async {}
+
+
 }
