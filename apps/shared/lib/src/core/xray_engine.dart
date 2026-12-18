@@ -1140,15 +1140,15 @@ class XrayEngine {
 
     for (var i = 0; i < entries.length; i++) {
       final (port, profile) = entries[i];
-      final inTag = 'mixed$port';
+      final inTag = 'http$port';
       final outTag = 'proxy$port';
-      // v2rayN architecture: mixed inbound speaks both SOCKS5 and HTTP CONNECT on 127.0.0.1:<port>.
+      // Xray-core native HTTP/HTTPS CONNECT proxy inbound (Xray-core does NOT support sing-box's 'mixed' inbound).
       inbounds.add(<String, dynamic>{
         'tag': inTag,
         'listen': '127.0.0.1',
         'port': port,
-        'protocol': 'mixed',
-        'settings': <String, dynamic>{'auth': 'noauth', 'udp': true},
+        'protocol': 'http',
+        'settings': <String, dynamic>{'allowTransparent': false},
       });
       final outbound = _buildProxyOutbound(profile, settings);
       outbound['tag'] = outTag;
@@ -1242,6 +1242,7 @@ class XrayEngine {
         ..idleTimeout = const Duration(seconds: 6)
         ..maxConnectionsPerHost = 1
         ..autoUncompress = false
+        ..badCertificateCallback = (_, __, ___) => true
         ..findProxy = (_) => 'PROXY 127.0.0.1:$proxyPort';
       cancelToken?.attachClient(client);
       try {
@@ -1257,10 +1258,7 @@ class XrayEngine {
             req.headers.set(HttpHeaders.userAgentHeader, 'OryvexVPN/2.0');
             final res = await req.close().timeout(timeout);
             sw.stop();
-            final ok = res.statusCode == HttpStatus.ok ||
-                res.statusCode == HttpStatus.noContent ||
-                res.statusCode == HttpStatus.movedTemporarily ||
-                res.statusCode == HttpStatus.found;
+            final ok = res.statusCode >= 200 && res.statusCode < 400;
             try {
               await res.drain<void>().timeout(const Duration(seconds: 2));
             } catch (_) {}
@@ -1403,9 +1401,10 @@ class XrayEngine {
       }
     }
     if (raw.isNotEmpty) addIfValid(raw);
-    addIfValid('https://www.google.com/generate_204');
     addIfValid('https://www.gstatic.com/generate_204');
     addIfValid('https://cp.cloudflare.com/generate_204');
+    addIfValid('https://www.google.com/generate_204');
+    addIfValid('http://www.gstatic.com/generate_204');
     return list;
   }
 
@@ -1496,13 +1495,15 @@ class XrayEngine {
           environment: _cleanXrayEnv(assetDir),
         );
         cancelToken?.attachProcess(proc);
+        var procExited = false;
+        unawaited(proc.exitCode.then((_) => procExited = true).catchError((_) => procExited = true));
         unawaited(proc.stdout.drain<void>().catchError((_) {}));
         unawaited(proc.stderr.drain<void>().catchError((_) {}));
 
-        // Wait up to 2.5s for first mixed inbound to open, then 350ms settle warm-up.
+        // Wait up to 2.5s for first HTTP inbound to open, breaking immediately if xray exits.
         final readyDeadline = DateTime.now().add(const Duration(milliseconds: 2500));
         var ready = false;
-        while (DateTime.now().isBefore(readyDeadline) && !(cancelToken?.isCancelled ?? false)) {
+        while (DateTime.now().isBefore(readyDeadline) && !procExited && !(cancelToken?.isCancelled ?? false)) {
           try {
             final probe = await Socket.connect(
               InternetAddress.loopbackIPv4,

@@ -151,7 +151,7 @@ class ConnectionPlan {
       steps.add(ConnStep('tor', 'Open Tor onion circuit',
           starts: const ['bootstrapping', 'tor over', 'seeded pre-bootstrapped', 'building circuit', 'socks5 server listening'],
           finishes: const ['tor is ready'],
-          idle: 'Building encrypted Tor circuit inside Umbra…'));
+          idle: 'Building encrypted Umbra shadow circuit…'));
       steps.add(_exitStep(s));
     } else if (s.astralOnly) {
       if (s.astralCoreMode.trim().toLowerCase() != 'only') {

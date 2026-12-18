@@ -195,8 +195,8 @@ class PageSwitcher extends StatefulWidget {
 class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: Ox.page,
-    value: 1,
+    duration: const Duration(milliseconds: 260),
+    value: 1.0,
   );
   late int _to = widget.index;
   int _from = -1;
@@ -204,7 +204,7 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
 
   late final Animation<double> _enterOpacity = CurvedAnimation(
     parent: _c,
-    curve: const Interval(0.05, 0.90, curve: Curves.easeOutCubic),
+    curve: const Interval(0.0, 0.88, curve: Curves.easeOutCubic),
   );
   late final Animation<double> _enterMove = CurvedAnimation(
     parent: _c,
@@ -218,7 +218,7 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
   );
   late final Animation<double> _exitMove = CurvedAnimation(
     parent: _c,
-    curve: const Interval(0.0, 0.65, curve: Curves.easeOutCubic),
+    curve: const Interval(0.0, 0.70, curve: Curves.easeOutCubic),
   );
 
   @override
@@ -247,15 +247,10 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
       if (context.reduceMotion) {
         _animating = false;
         _from = -1;
-        _c.value = 1;
+        _c.value = 1.0;
       } else {
         _animating = true;
-        _c.value = 0;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _animating) {
-            _c.forward(from: 0);
-          }
-        });
+        _c.forward(from: 0.0);
       }
     }
   }
@@ -270,18 +265,11 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final dir = _to >= _from ? 1.0 : -1.0;
-    // Keep stable element identity via ValueKey while painting incoming page on top of outgoing.
-    final order = <int>[
-      for (var i = 0; i < widget.children.length; i++)
-        if (i != _from && i != _to) i,
-      if (_animating && _from >= 0 && _from < widget.children.length && _from != _to) _from,
-      if (_to >= 0 && _to < widget.children.length) _to,
-    ];
     return ClipRect(
       child: Stack(
         fit: StackFit.expand,
         children: [
-          for (final i in order) _layer(i, dir),
+          for (var i = 0; i < widget.children.length; i++) _layer(i, dir),
         ],
       ),
     );
@@ -289,46 +277,48 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
 
   Widget _layer(int i, double dir) {
     final isTo = i == _to;
-    final isFrom = _animating && i == _from;
+    final isFrom = _animating && i == _from && _from != _to;
     final visible = isTo || isFrom;
-
-    Widget content = RepaintBoundary(
-      child: widget.children[i],
-    );
-
-    if (isFrom) {
-      content = FadeTransition(
-        opacity: _exitOpacity,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: Offset.zero,
-            end: Offset(-0.035 * dir, 0),
-          ).animate(_exitMove),
-          child: content,
-        ),
-      );
-    } else if (_animating && isTo) {
-      content = FadeTransition(
-        opacity: _enterOpacity,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: Offset(0.055 * dir, 0),
-            end: Offset.zero,
-          ).animate(_enterMove),
-          child: content,
-        ),
-      );
-    }
 
     return KeyedSubtree(
       key: ValueKey<int>(i),
       child: Offstage(
         offstage: !visible,
         child: TickerMode(
-          enabled: isTo,
+          enabled: visible,
           child: IgnorePointer(
             ignoring: !isTo,
-            child: content,
+            child: AnimatedBuilder(
+              animation: _c,
+              child: RepaintBoundary(child: widget.children[i]),
+              builder: (context, child) {
+                double opacity = 1.0;
+                double dx = 0.0;
+                double scale = 1.0;
+                if (isFrom) {
+                  opacity = _exitOpacity.value.clamp(0.0, 1.0);
+                  dx = -22.0 * dir * _exitMove.value;
+                } else if (_animating && isTo) {
+                  opacity = _enterOpacity.value.clamp(0.0, 1.0);
+                  final t = 1.0 - _enterMove.value;
+                  dx = 28.0 * dir * t;
+                  scale = 0.985 + 0.015 * _enterMove.value;
+                }
+                return Opacity(
+                  opacity: opacity,
+                  child: Transform.translate(
+                    offset: Offset(dx, 0),
+                    child: scale == 1.0
+                        ? child
+                        : Transform.scale(
+                            scale: scale,
+                            alignment: Alignment.center,
+                            child: child,
+                          ),
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -350,7 +340,7 @@ Future<T?> showOxDialog<T>({
     barrierDismissible: barrierDismissible,
     barrierLabel: barrierLabel,
     barrierColor: Colors.black.withValues(alpha: 0.74),
-    transitionDuration: reduce ? Duration.zero : const Duration(milliseconds: 195),
+    transitionDuration: reduce ? Duration.zero : const Duration(milliseconds: 230),
     pageBuilder: (ctx, _, __) => builder(ctx),
     transitionBuilder: (ctx, animation, secondaryAnimation, child) {
       if (reduce) return child;
@@ -360,10 +350,10 @@ Future<T?> showOxDialog<T>({
         reverseCurve: Curves.easeInCubic,
       );
       final slide = Tween<Offset>(
-        begin: const Offset(0, 0.022),
+        begin: const Offset(0, 0.036),
         end: Offset.zero,
       ).animate(curved);
-      final scale = Tween<double>(begin: 0.96, end: 1.0).animate(curved);
+      final scale = Tween<double>(begin: 0.955, end: 1.0).animate(curved);
       return FadeTransition(
         opacity: curved,
         child: SlideTransition(
@@ -410,5 +400,103 @@ class _TickingState extends State<Ticking> {
     final ticks = _ticks;
     if (ticks == null) return widget.builder(context);
     return StreamBuilder<int>(stream: ticks, builder: (context, _) => widget.builder(context));
+  }
+}
+
+
+/// Smooth slide-open + fade + height expansion for collapsible sections and advanced panels.
+class OxExpand extends StatelessWidget {
+  const OxExpand({
+    super.key,
+    required this.expanded,
+    required this.child,
+    this.duration = const Duration(milliseconds: 240),
+  });
+
+  final bool expanded;
+  final Widget child;
+  final Duration duration;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = context.reduceMotion;
+    final dur = reduce ? Duration.zero : duration;
+    return ClipRect(
+      child: AnimatedSize(
+        duration: dur,
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: AnimatedSwitcher(
+          duration: dur,
+          reverseDuration: reduce ? Duration.zero : const Duration(milliseconds: 160),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (c, anim) {
+            if (reduce) return c;
+            return FadeTransition(
+              opacity: anim,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, -0.04),
+                  end: Offset.zero,
+                ).animate(anim),
+                child: c,
+              ),
+            );
+          },
+          child: expanded
+              ? KeyedSubtree(key: const ValueKey<bool>(true), child: child)
+              : const SizedBox.shrink(key: ValueKey<bool>(false)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Smooth opposing directional slide + fade switcher for inner tabs, sub-views, and tool pages.
+class OxSlideSwitcher extends StatelessWidget {
+  const OxSlideSwitcher({
+    super.key,
+    required this.child,
+    this.direction = 1.0,
+    this.duration = const Duration(milliseconds: 240),
+  });
+
+  final Widget child;
+  final double direction;
+  final Duration duration;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = context.reduceMotion;
+    if (reduce) return child;
+    final targetKey = child.key;
+    return ClipRect(
+      child: AnimatedSwitcher(
+        duration: duration,
+        reverseDuration: const Duration(milliseconds: 160),
+        switchInCurve: Curves.easeOutQuart,
+        switchOutCurve: Curves.easeOutCubic,
+        layoutBuilder: (currentChild, previousChildren) => Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            ...previousChildren,
+            if (currentChild != null) currentChild,
+          ],
+        ),
+        transitionBuilder: (c, anim) {
+          final isEntering = c.key == targetKey;
+          final begin = isEntering ? Offset(0.045 * direction, 0) : Offset(-0.03 * direction, 0);
+          return FadeTransition(
+            opacity: CurvedAnimation(parent: anim, curve: const Interval(0.0, 0.92, curve: Curves.easeOut)),
+            child: SlideTransition(
+              position: Tween<Offset>(begin: begin, end: Offset.zero).animate(anim),
+              child: c,
+            ),
+          );
+        },
+        child: child,
+      ),
+    );
   }
 }

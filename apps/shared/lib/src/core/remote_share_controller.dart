@@ -714,7 +714,7 @@ class RemoteShareController extends ChangeNotifier {
   Future<Process> _startProcess(String exe, List<String> args) => Process.start(
         exe,
         args,
-        mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
+        mode: ProcessStartMode.normal,
       );
 
   void _killProcess(Process? p) {

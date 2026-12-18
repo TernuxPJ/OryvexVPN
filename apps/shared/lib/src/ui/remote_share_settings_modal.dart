@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/remote_share_controller.dart';
 import '../core/remote_share_settings.dart';
 import 'theme.dart';
+import 'widgets/motion.dart';
 import 'widgets/ox_toast.dart';
 import 'widgets/section.dart';
 
@@ -13,13 +14,11 @@ Future<void> showRemoteShareSettingsModal(
   BuildContext context,
   RemoteShareController controller,
 ) {
-  return showGeneralDialog<void>(
+  return showOxDialog<void>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Remote Share Settings',
-    barrierColor: Colors.black.withValues(alpha: 0.72),
-    transitionDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
-    pageBuilder: (dialogCtx, _, __) => _RemoteShareSettingsDialog(controller: controller),
+    builder: (dialogCtx) => _RemoteShareSettingsDialog(controller: controller),
   );
 }
 
@@ -268,28 +267,29 @@ class _RemoteShareSettingsDialogState extends State<_RemoteShareSettingsDialog> 
               ),
               const SizedBox(height: 8),
               Slider(
-                value: (h.autoStopMinutes <= 0 ? 0 : h.autoStopMinutes.clamp(5, 705)).toDouble(),
-                min: 0,
+                value: RemoteShareHostSettings.normalizeAutoStopMinutes(h.autoStopMinutes).toDouble(),
+                min: 5,
                 max: 705,
-                divisions: 141,
+                divisions: 140,
                 label: RemoteShareHostSettings.formatAutoStopDuration(h.autoStopMinutes),
                 onChanged: (v) {
-                  final rounded = (v / 5).round() * 5;
+                  final rounded = ((v / 5).round() * 5).clamp(5, 705);
                   setState(() => _draft = _draft.copyWith(host: h.copyWith(autoStopMinutes: rounded)));
                 },
               ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Off (0) · Min 5m · Max 11h 45m', style: Ox.body(11, color: Ox.muted)),
+                  Text('Min 5m · Max 11h 45m', style: Ox.body(11, color: Ox.muted)),
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       OutlinedButton(
-                        onPressed: h.autoStopMinutes <= 0
+                        onPressed: RemoteShareHostSettings.normalizeAutoStopMinutes(h.autoStopMinutes) <= 5
                             ? null
                             : () {
-                                final next = h.autoStopMinutes <= 5 ? 0 : (h.autoStopMinutes - 5);
+                                final cur = RemoteShareHostSettings.normalizeAutoStopMinutes(h.autoStopMinutes);
+                                final next = (cur - 5).clamp(5, 705);
                                 setState(() => _draft = _draft.copyWith(host: h.copyWith(autoStopMinutes: next)));
                               },
                         style: OutlinedButton.styleFrom(
@@ -301,10 +301,11 @@ class _RemoteShareSettingsDialogState extends State<_RemoteShareSettingsDialog> 
                       ),
                       const SizedBox(width: 6),
                       OutlinedButton(
-                        onPressed: h.autoStopMinutes >= 705
+                        onPressed: RemoteShareHostSettings.normalizeAutoStopMinutes(h.autoStopMinutes) >= 705
                             ? null
                             : () {
-                                final next = h.autoStopMinutes == 0 ? 5 : (h.autoStopMinutes + 5).clamp(5, 705);
+                                final cur = RemoteShareHostSettings.normalizeAutoStopMinutes(h.autoStopMinutes);
+                                final next = (cur + 5).clamp(5, 705);
                                 setState(() => _draft = _draft.copyWith(host: h.copyWith(autoStopMinutes: next)));
                               },
                         style: OutlinedButton.styleFrom(

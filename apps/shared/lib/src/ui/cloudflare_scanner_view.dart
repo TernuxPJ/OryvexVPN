@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../core/cloudflare_ip_ranges.dart';
 import '../core/cloudflare_scanner.dart';
 import 'theme.dart';
+import 'widgets/motion.dart';
 import 'widgets/ox_toast.dart';
 import 'widgets/section.dart';
 
@@ -78,12 +79,11 @@ class _CloudflareScannerViewState extends State<CloudflareScannerView> {
 
   Future<void> _showImportDialog() async {
     final ctrl = TextEditingController();
-    await showGeneralDialog<void>(
+    await showOxDialog<void>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Import IPs / CIDRs',
-      barrierColor: Colors.black.withValues(alpha: 0.72),
-      pageBuilder: (dialogCtx, _, __) => Center(
+      builder: (dialogCtx) => Center(
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: ConstrainedBox(

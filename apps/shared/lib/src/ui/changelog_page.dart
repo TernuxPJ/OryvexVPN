@@ -231,18 +231,18 @@ class _ChangeItemRow extends StatelessWidget {
 
   final ChangelogItem item;
 
-  (String, Color) _badge(bool rtl) => switch (item.kind) {
-        ChangelogItemKind.added => (rtl ? 'جدید' : 'New', Ox.success),
-        ChangelogItemKind.improved => (rtl ? 'بهبود' : 'Improved', Ox.blue),
-        ChangelogItemKind.fixed => (rtl ? 'رفع خطا' : 'Fixed', Ox.warn),
-        ChangelogItemKind.note => (rtl ? 'نکته' : 'Note', Ox.tertiary),
+  (String, Color) _badge() => switch (item.kind) {
+        ChangelogItemKind.added => ('New', Ox.success),
+        ChangelogItemKind.improved => ('Improved', Ox.blue),
+        ChangelogItemKind.fixed => ('Fixed', Ox.warn),
+        ChangelogItemKind.note => ('Note', Ox.tertiary),
       };
 
   @override
   Widget build(BuildContext context) {
     final rtl = isRtlText(item.text);
     final dir = rtl ? TextDirection.rtl : TextDirection.ltr;
-    final (label, color) = _badge(rtl);
+    final (label, color) = _badge();
     return Directionality(
       textDirection: dir,
       child: Row(

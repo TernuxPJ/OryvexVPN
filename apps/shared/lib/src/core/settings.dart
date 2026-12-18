@@ -1823,7 +1823,7 @@ class Choices {
     'shard': 'Mirror-synced VLESS/Trojan pool expanded across clean Cloudflare edges with 24-way parallel Xray speed racing and Smart Split TLS fragmentation.',
     'mitm': 'Serverless local MITM Domain Fronting powered by Xray v26: repacks Google, YouTube, Meta, and Fastly HTTPS traffic with clean SNI & DoH without external VPN servers.',
     'astral': 'Astral Core multi-carrier engine: pair Gool, MIM, WireGuard, or MASQUE with 25+ Astral Core exit countries, TLS fragmentation, and CDN fronting.',
-    'umbra': 'WARP + Tor onion tunnel: hide Tor inside MASQUE, Gool, WireGuard, or MIM with custom SNI, TLS fragmentation, and 74+ Tor exit countries.',
+    'umbra': 'Multi-hop shadow tunnel: encapsulate an encrypted relay inside MASQUE, Gool, WireGuard, or MIM with custom SNI, TLS fragmentation, and 74+ exit countries.',
     'snispoof': 'Packet-level TLS ClientHello SNI spoofing engine with Mirror/Built-in clean SNI pool and optional Xray (VLESS/VMess/Trojan) chaining.',
   };
 
@@ -1842,7 +1842,7 @@ class Choices {
     'shard': 'Auto Xray + Cloudflare Edge 24-way race · Smart Split & TLS Fragment',
     'mitm': 'Serverless TLS-Repack Domain Fronting · Clean Google IPs & DoH · Local CA',
     'astral': 'Gool · MIM · WireGuard · MASQUE + Astral Core 25+ countries',
-    'umbra': 'MASQUE · Gool · WireGuard · MIM + embedded Tor onion exit',
+    'umbra': 'MASQUE · Gool · WireGuard · MIM + multi-hop shadow exit',
     'snispoof': 'Fake TLS ClientHello SNI injection · Mirror/Built-in SNI pool + Xray chain',
   };
 
@@ -1965,7 +1965,7 @@ class Choices {
         'xray' => 'Xray',
         'shard' => 'SHARD (Auto Xray + CF)',
         'astral' => 'Astral Core',
-    'umbra' => 'Umbra (WARP + Tor)',
+    'umbra' => 'Umbra',
         'veylo' => 'Veylo',
         'snispoof' => 'SNI Spoofing',
         _ => p,

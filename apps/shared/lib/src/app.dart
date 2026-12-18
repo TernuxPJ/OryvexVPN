@@ -981,7 +981,7 @@ class _ShellState extends State<Shell> {
             },
           ),
           LogsPage(controller: c),
-          SettingsPage(controller: c, updates: updates),
+          SettingsPage(controller: c, updates: updates, remoteShare: _remoteShare),
           ChangelogPage(controller: c),
         ];
 

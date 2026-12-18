@@ -197,15 +197,15 @@ const routeAbout = <String, RouteAbout>{
     platforms: 'Windows 10/11 (x64) and Android 7.0+ (ARM64 and ARMv7).',
   ),
   'umbra': RouteAbout(
-    title: 'Umbra (WARP + Tor)',
-    summary: 'Hides an embedded Tor onion circuit inside your choice of MASQUE, Gool, WireGuard, or MIM carrier — combining WARP censorship bypass with Tor anonymity and 74+ exit countries.',
+    title: 'Umbra',
+    summary: 'Hides an encrypted multi-hop shadow circuit inside your choice of MASQUE, Gool, WireGuard, or MIM carrier — combining resilient censorship bypass with deep multi-layer privacy and 74+ exit countries.',
     how: <String>[
-      'Your chosen WARP carrier (MASQUE, Gool, WireGuard, or MIM) establishes the outer encrypted tunnel first so ISPs never see Tor traffic.',
-      'Embedded Tor (Arti) boots rapidly from the bundled pre-bootstrapped consensus cache directly inside the WARP tunnel — no slow bridges needed.',
-      'Traffic exits from your chosen Tor exit country (Auto, Fastest, or any of 74+ countries with flags).',
+      'Your chosen outer carrier (MASQUE, Gool, WireGuard, or MIM) establishes an encrypted tunnel first so network filters only see standard outer transport traffic.',
+      'The inner Umbra shadow relay boots rapidly from the bundled warm directory cache directly inside the outer tunnel.',
+      'Traffic exits from your chosen country (Auto, Fastest, or any of 74+ countries with flags).',
     ],
     good: <String>[
-      'True multi-layer anonymity (WARP + Tor) without exposing Tor handshakes to your ISP.',
+      'True multi-layer privacy (Outer Carrier + Shadow Relay) without exposing inner relay handshakes.',
       'Full carrier customization: MASQUE H2/H3, custom SNI, TLS fragmentation, obfuscation, and scan tuning.',
     ],
     limits: <String>[

@@ -49,7 +49,7 @@ class MaintenanceScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(99),
                     ),
                     child: Text(
-                      rtl ? 'در حال تعمیر' : 'Maintenance',
+                      'Maintenance',
                       style: Ox.body(11.5, weight: FontWeight.w600, color: Ox.warn),
                     ),
                   ),
@@ -80,9 +80,7 @@ class MaintenanceScreen extends StatelessWidget {
                           )
                         : Icon(Icons.refresh_rounded, size: 18),
                     label: Text(
-                      checking
-                          ? (rtl ? 'در حال بررسی…' : 'Checking…')
-                          : (rtl ? 'بررسی مجدد' : 'Check again'),
+                      checking ? 'Checking…' : 'Check again',
                     ),
                     style: FilledButton.styleFrom(
                       backgroundColor: Ox.blueCta,

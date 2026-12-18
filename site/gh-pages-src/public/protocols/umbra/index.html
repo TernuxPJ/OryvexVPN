@@ -6,23 +6,23 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="ox-build" content="a4f0905ca0">
+  <meta name="ox-build" content="3cb7554a69">
   <title>Umbra Protocol — OryvexVPN</title>
-  <meta name="description" content="MASQUE · Gool · WireGuard · MIM + embedded Tor onion exit. Hide embedded Tor (Arti) inside your choice of WARP carrier (MASQUE, Gool, WireGuard, or MIM) with ">
+  <meta name="description" content="MASQUE · Gool · WireGuard · MIM + encrypted shadow exit. Encapsulate an encrypted multi-hop shadow relay inside your choice of WARP carrier (MASQUE, Gool, Wir">
   <link rel="canonical" href="https://oryvex.top/protocols/umbra/">
   <meta name="theme-color" content="#08080a" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#f4f5f9" media="(prefers-color-scheme: light)">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="OryvexVPN">
   <meta property="og:title" content="Umbra Protocol — OryvexVPN">
-  <meta property="og:description" content="MASQUE · Gool · WireGuard · MIM + embedded Tor onion exit. Hide embedded Tor (Arti) inside your choice of WARP carrier (MASQUE, Gool, WireGuard, or MIM) with ">
+  <meta property="og:description" content="MASQUE · Gool · WireGuard · MIM + encrypted shadow exit. Encapsulate an encrypted multi-hop shadow relay inside your choice of WARP carrier (MASQUE, Gool, Wir">
   <meta property="og:url" content="https://oryvex.top/protocols/umbra/">
   <meta property="og:image" content="https://oryvex.top/assets/icons/og-default.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Umbra Protocol — OryvexVPN">
-  <meta name="twitter:description" content="MASQUE · Gool · WireGuard · MIM + embedded Tor onion exit. Hide embedded Tor (Arti) inside your choice of WARP carrier (MASQUE, Gool, WireGuard, or MIM) with ">
+  <meta name="twitter:description" content="MASQUE · Gool · WireGuard · MIM + encrypted shadow exit. Encapsulate an encrypted multi-hop shadow relay inside your choice of WARP carrier (MASQUE, Gool, Wir">
   <meta name="twitter:image" content="https://oryvex.top/assets/icons/og-default.png">
   <link rel="manifest" href="/site.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png">
@@ -118,11 +118,11 @@
             <div class="proto-head">
               <img class="proto-icon" src="/assets/protocols/umbra.svg" alt="" width="44" height="44">
               <div>
-                <span class="t-cap">WARP + Tor · WARP Carrier + Tor Onion</span>
+                <span class="t-cap">Multi-Hop Shadow · WARP Carrier + Shadow Relay</span>
                 <h1 class="t-h1">Umbra</h1>
               </div>
             </div>
-            <p class="t-lead">MASQUE · Gool · WireGuard · MIM + embedded Tor onion exit</p>
+            <p class="t-lead">MASQUE · Gool · WireGuard · MIM + encrypted shadow exit</p>
             <div class="flex flex-wrap items-center gap-2.5 pt-1">
               <span class="pill">Speed: Medium-High</span>
               <span class="pill pill-brand">Detection resistance: Maximum</span>
@@ -134,11 +134,11 @@
           <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
             <article class="card">
               <h2 class="t-h3">What it is</h2>
-              <p class="text-sm sm:text-base leading-relaxed text-ink-2">Hide embedded Tor (Arti) inside your choice of WARP carrier (MASQUE, Gool, WireGuard, or MIM) with custom MASQUE SNI, TLS ClientHello fragmentation, obfuscation, warm consensus cache, and 74+ Tor exit countries.</p>
+              <p class="text-sm sm:text-base leading-relaxed text-ink-2">Encapsulate an encrypted multi-hop shadow relay inside your choice of WARP carrier (MASQUE, Gool, WireGuard, or MIM) with custom MASQUE SNI, TLS ClientHello fragmentation, obfuscation, warm cache, and 74+ exit countries.</p>
             </article>
             <article class="card">
               <h2 class="t-h3">Settings in the app</h2>
-              <ul class="prose-list"><li>Tunnel mode (WARP -&gt; Tor, Tor -&gt; WARP, or Direct Tor)</li><li>WARP carrier switcher (Auto, MASQUE, Gool, WireGuard, MIM)</li><li>74+ Tor exit countries with flags, MASQUE SNI, TLS fragment, scan &amp; Noize</li></ul>
+              <ul class="prose-list"><li>Tunnel mode (WARP -&gt; Shadow, Shadow -&gt; WARP, or Direct Shadow)</li><li>WARP carrier switcher (Auto, MASQUE, Gool, WireGuard, MIM)</li><li>74+ exit countries with flags, MASQUE SNI, TLS fragment, scan &amp; Noize</li></ul>
             </article>
           </div>
         </div>
@@ -147,7 +147,7 @@
       <section class="py-10">
         <div class="wrap">
           <div class="mb-5 flex flex-col gap-1.5"><span class="t-cap">Packet Path</span><h2 class="t-h2">How Umbra routes traffic</h2></div>
-          <div class="flow-diagram" role="img" aria-label="Traffic flow: Device to WARP Carrier (MASQUE / WG / Gool / MIM) to Tor Onion Network to Exit Country (74+)"><div class="flow-track"><div class="flow-node"><span class="flow-node-label">Device</span></div><span class="flow-arrow" aria-hidden="true"><svg class="h-4 w-4 rotate-90 md:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span><div class="flow-node"><span class="flow-node-label">WARP Carrier (MASQUE / WG / Gool / MIM)</span></div><span class="flow-arrow" aria-hidden="true"><svg class="h-4 w-4 rotate-90 md:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span><div class="flow-node"><span class="flow-node-label">Tor Onion Network</span></div><span class="flow-arrow" aria-hidden="true"><svg class="h-4 w-4 rotate-90 md:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span><div class="flow-node"><span class="flow-node-label">Exit Country (74+)</span></div></div></div>
+          <div class="flow-diagram" role="img" aria-label="Traffic flow: Device to WARP Carrier (MASQUE / WG / Gool / MIM) to Umbra Shadow Relay to Exit Country (74+)"><div class="flow-track"><div class="flow-node"><span class="flow-node-label">Device</span></div><span class="flow-arrow" aria-hidden="true"><svg class="h-4 w-4 rotate-90 md:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span><div class="flow-node"><span class="flow-node-label">WARP Carrier (MASQUE / WG / Gool / MIM)</span></div><span class="flow-arrow" aria-hidden="true"><svg class="h-4 w-4 rotate-90 md:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span><div class="flow-node"><span class="flow-node-label">Umbra Shadow Relay</span></div><span class="flow-arrow" aria-hidden="true"><svg class="h-4 w-4 rotate-90 md:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span><div class="flow-node"><span class="flow-node-label">Exit Country (74+)</span></div></div></div>
         </div>
       </section>
 
@@ -155,7 +155,7 @@
         <div class="wrap grid grid-cols-1 gap-6 md:grid-cols-2">
           <article class="card">
             <h2 class="t-h3 text-ok-ink">Best for</h2>
-            <ul class="prose-list"><li>Maximum privacy with Tor exit country control without exposing Tor traffic to your ISP</li><li>Fast Tor connections over strict networks using MASQUE/Gool/WireGuard instead of slow bridges</li></ul>
+            <ul class="prose-list"><li>Maximum multi-layer privacy with exit country control without exposing inner relay handshakes</li><li>Resilient multi-hop connections over strict networks using MASQUE/Gool/WireGuard outer carriers</li></ul>
           </article>
           <article class="card">
             <h2 class="t-h3 text-warn-ink">Not ideal for</h2>
@@ -164,7 +164,7 @@
         </div>
       </section>
 
-      <section class="py-10"><div class="wrap"><div class="mb-6"><h2 class="t-h2">Umbra FAQ</h2></div><div class="faq-list"><details class="faq-item"><summary>How is Umbra different from Astral and Towix?</summary><div class="faq-body"><p>Astral pairs WARP with Psiphon exits for speed, Towix runs standalone Tor with obfuscated bridges, and Umbra hides embedded Tor directly inside your WARP carrier (MASQUE, Gool, WireGuard, or MIM) so ISPs never see Tor handshakes while you get 74+ Tor exit countries.</p></div></details></div></div></section>
+      <section class="py-10"><div class="wrap"><div class="mb-6"><h2 class="t-h2">Umbra FAQ</h2></div><div class="faq-list"><details class="faq-item"><summary>How is Umbra different from Astral and Towix?</summary><div class="faq-body"><p>Astral pairs WARP with Psiphon exits for speed, Towix runs standalone multi-hop obfuscated relays, and Umbra encapsulates an encrypted shadow relay directly inside your WARP carrier (MASQUE, Gool, WireGuard, or MIM) for stealthy multi-layer privacy across 74+ exit countries.</p></div></details></div></div></section>
 
       <section class="py-10 sm:py-14">
         <div class="wrap">
@@ -222,6 +222,6 @@
   </footer>
   <div id="ox-live" class="sr-only" aria-live="polite"></div>
   <div id="ox-toast" class="ox-toast" role="status" aria-live="polite"></div>
-  <script defer src="/assets/js/site.js?v=55f2584d37"></script>
+  <script defer src="/assets/js/site.js?v=0d60a06a48"></script>
 </body>
 </html>

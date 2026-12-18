@@ -20,7 +20,7 @@
     "nav": "product",
     "label": "Protocols",
     "title": "Protocols — 15 Adaptive Routing Engines · OryvexVPN",
-    "description": "Explore all 15 OryvexVPN engines: Auto, WireGuard, MASQUE, MASQUE², Gool, DPI Bypass v2, Veylo, Fox, Towix Core, Xray, SHARD, Astral Core, Umbra (WARP + Tor), SNI Spoofing, and MITM Domain Fronting."
+    "description": "Explore all 15 OryvexVPN engines: Auto, WireGuard, MASQUE, MASQUE², Gool, DPI Bypass v2, Veylo, Fox, Towix Core, Xray, SHARD, Astral Core, Umbra, SNI Spoofing, and MITM Domain Fronting."
   },
   {
     "id": "locations",

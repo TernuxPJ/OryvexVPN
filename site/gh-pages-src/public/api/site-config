@@ -5,7 +5,7 @@
     "brand_name": "OryvexVPN",
     "hero_title": "High-speed VPN built for",
     "hero_accent": "privacy and freedom.",
-    "hero_subtitle": "Protect your connection and bypass network restrictions on Windows and Android with fifteen built-in connection engines—including Auto, WireGuard, HTTP/3 MASQUE, MASQUE², Gool, Bypass, Veylo, Fox, Towix Core, Xray, SHARD, MITM Domain Fronting, Astral Core, Umbra (WARP + Tor), and SNI Spoofing.",
+    "hero_subtitle": "Protect your connection and bypass network restrictions on Windows and Android with fifteen built-in connection engines—including Auto, WireGuard, HTTP/3 MASQUE, MASQUE², Gool, Bypass, Veylo, Fox, Towix Core, Xray, SHARD, MITM Domain Fronting, Astral Core, Umbra, and SNI Spoofing.",
     "trust_1": "Strict no-logs policy",
     "trust_2": "15 built-in engines",
     "trust_3": "Direct edge downloads",
@@ -17,7 +17,7 @@
     "about_card2_title": "Privacy-First Architecture",
     "about_card2_desc": "Zero user accounts required for core routes, zero analytics SDKs, and strictly local configuration across Windows and Android.",
     "about_card3_title": "Continuous Protocol Evolution",
-    "about_card3_desc": "From WireGuard, HTTP/3 MASQUE, and double-hop MASQUE² to Gool, Bypass, Veylo, Fox, Towix Core, Xray, SHARD, MITM Domain Fronting, Astral Core, Umbra (WARP + Tor), and SNI Spoofing—designed to adapt as network filters change.",
+    "about_card3_desc": "From WireGuard, HTTP/3 MASQUE, and double-hop MASQUE² to Gool, Bypass, Veylo, Fox, Towix Core, Xray, SHARD, MITM Domain Fronting, Astral Core, Umbra, and SNI Spoofing—designed to adapt as network filters change.",
     "creator_name": "Muvixo",
     "creator_badge": "Creator & Lead Developer",
     "creator_bio": "Creator of OryvexVPN—crafting resilient multi-route networking, clean matte interfaces, and edge-accelerated privacy tools for Windows and Android.",
@@ -39,7 +39,7 @@
     {
       "id": 1,
       "question": "Why does OryvexVPN include 15 routing engines instead of just one?",
-      "answer": "Different ISPs and firewalls block different protocols. By bundling Auto, WireGuard, MASQUE (HTTP/3), MASQUE² (MIM), Gool, Astral Core, Towix Core, DPI Bypass v2, Veylo, Fox, Xray, SHARD, MITM Domain Fronting, Umbra (WARP + Tor), and SNI Spoofing in one client, OryvexVPN adapts automatically when a single transport is throttled or blocked."
+      "answer": "Different ISPs and firewalls block different protocols. By bundling Auto, WireGuard, MASQUE (HTTP/3), MASQUE² (MIM), Gool, Astral Core, Towix Core, DPI Bypass v2, Veylo, Fox, Xray, SHARD, MITM Domain Fronting, Umbra, and SNI Spoofing in one client, OryvexVPN adapts automatically when a single transport is throttled or blocked."
     },
     {
       "id": 2,
@@ -59,7 +59,7 @@
     {
       "id": 5,
       "question": "When should I use Auto vs. Astral Core or Towix Core?",
-      "answer": "Start with Auto for fast daily browsing—it races WireGuard, MASQUE, MASQUE², and Gool to lock onto the best route. Choose Astral Core when standard Cloudflare routes are heavily restricted, Umbra (WARP + Tor) for double-hop WARP-over-Tor onion anonymity, or Towix Core when you need to select a specific exit country across 53+ locations."
+      "answer": "Start with Auto for fast daily browsing—it races WireGuard, MASQUE, MASQUE², and Gool to lock onto the best route. Choose Astral Core when standard Cloudflare routes are heavily restricted, Umbra for double-hop encrypted shadow privacy, or Towix Core when you need to select a specific exit country across 53+ locations."
     },
     {
       "id": 6,

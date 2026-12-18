@@ -77,13 +77,11 @@ class _RemoteSharePageState extends State<RemoteSharePage> {
       text: widget.controller.settings.guest.defaultCleanPort.toString(),
     );
 
-    await showGeneralDialog<void>(
+    await showOxDialog<void>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Clean IP Fallback',
-      barrierColor: Colors.black.withValues(alpha: 0.72),
-      transitionDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
-      pageBuilder: (dialogCtx, _, __) {
+      builder: (dialogCtx) {
         return Center(
           child: Padding(
             padding: const EdgeInsets.all(20),
@@ -124,7 +122,7 @@ class _RemoteSharePageState extends State<RemoteSharePage> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'اتصال مستقیم برقرار نشد؛ آیا آی‌پی تمیز کلادفلر دارید؟',
+                                  'Direct connection failed. Do you have a clean Cloudflare IP?',
                                   style: Ox.body(12.5, color: Ox.secondary),
                                 ),
                               ],
@@ -270,14 +268,20 @@ class _RemoteSharePageState extends State<RemoteSharePage> {
                   ),
                   Segmented(
                     options: const <String, String>{
-                      'host': 'Host / اشتراک‌گذاری',
-                      'guest': 'Guest / اتصال با کد',
+                      'host': 'Host',
+                      'guest': 'Guest',
                     },
                     value: _mode,
                     onChanged: (v) => setState(() => _mode = v),
                   ),
                   const SizedBox(height: 18),
-                  if (_mode == 'host') _buildHostView(c) else _buildGuestView(c),
+                  OxSlideSwitcher(
+                    direction: _mode == 'guest' ? 1.0 : -1.0,
+                    child: KeyedSubtree(
+                      key: ValueKey<String>('rs-$_mode'),
+                      child: _mode == 'host' ? _buildHostView(c) : _buildGuestView(c),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -511,16 +515,14 @@ class _RemoteSharePageState extends State<RemoteSharePage> {
                     children: [
                       Expanded(
                         child: Slider(
-                          value: (c.settings.host.autoStopMinutes <= 0
-                                  ? 0
-                                  : c.settings.host.autoStopMinutes.clamp(5, 705))
+                          value: RemoteShareHostSettings.normalizeAutoStopMinutes(c.settings.host.autoStopMinutes)
                               .toDouble(),
-                          min: 0,
+                          min: 5,
                           max: 705,
-                          divisions: 141,
+                          divisions: 140,
                           label: RemoteShareHostSettings.formatAutoStopDuration(c.settings.host.autoStopMinutes),
                           onChanged: (v) {
-                            final rounded = (v / 5).round() * 5;
+                            final rounded = ((v / 5).round() * 5).clamp(5, 705);
                             unawaited(c.setHostAutoStopMinutes(rounded));
                           },
                         ),

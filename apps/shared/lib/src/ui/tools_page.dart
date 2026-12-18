@@ -43,14 +43,26 @@ class _ToolsPageState extends State<ToolsPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_activeToolId == ToolsRegistry.cloudflareScannerId) {
-      return CloudflareScannerView(
-        controller: widget.scannerController,
-        onUseInRemoteShare: widget.onUseCleanIpInRemoteShare,
-        onBack: () => setState(() => _activeToolId = null),
-      );
-    }
+    final isToolOpen = _activeToolId == ToolsRegistry.cloudflareScannerId;
+    return OxSlideSwitcher(
+      direction: isToolOpen ? 1.0 : -1.0,
+      child: isToolOpen
+          ? KeyedSubtree(
+              key: const ValueKey<String>('tool-cloudflare-scanner'),
+              child: CloudflareScannerView(
+                controller: widget.scannerController,
+                onUseInRemoteShare: widget.onUseCleanIpInRemoteShare,
+                onBack: () => setState(() => _activeToolId = null),
+              ),
+            )
+          : KeyedSubtree(
+              key: const ValueKey<String>('tool-grid'),
+              child: _buildToolsGrid(context),
+            ),
+    );
+  }
 
+  Widget _buildToolsGrid(BuildContext context) {
     final plugins = ToolsRegistry.plugins;
     return Align(
       alignment: Alignment.topCenter,

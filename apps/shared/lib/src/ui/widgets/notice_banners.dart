@@ -326,19 +326,12 @@ class _NoticeCard extends StatelessWidget {
         _ => Ox.blue,
       };
 
-  String _badgeLabel(bool rtl) => rtl
-      ? switch (entry.type) {
-          'error' => 'خطا',
-          'warn' => 'هشدار',
-          'success' => 'موفقیت',
-          _ => 'اطلاعیه',
-        }
-      : switch (entry.type) {
-          'error' => 'Alert',
-          'warn' => 'Warning',
-          'success' => 'Update',
-          _ => 'Notice',
-        };
+  String _badgeLabel() => switch (entry.type) {
+        'error' => 'Alert',
+        'warn' => 'Warning',
+        'success' => 'Update',
+        _ => 'Notice',
+      };
 
   IconData get _fallbackIcon => switch (entry.type) {
         'error' => Icons.error_outline_rounded,
@@ -388,7 +381,7 @@ class _NoticeCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(99),
                         ),
                         child: Text(
-                          _badgeLabel(rtl),
+                          _badgeLabel(),
                           style: Ox.body(11, weight: FontWeight.w600, color: color),
                         ),
                       ),
@@ -407,7 +400,7 @@ class _NoticeCard extends StatelessWidget {
             ),
             IconButton(
               visualDensity: VisualDensity.compact,
-              tooltip: rtl ? 'بستن' : 'Dismiss',
+              tooltip: 'Dismiss',
               onPressed: onDismiss,
               icon: Icon(Icons.close_rounded, size: 18, color: Ox.tertiary),
             ),

@@ -4,6 +4,7 @@ import '../../core/args.dart';
 import '../../core/controller.dart';
 import '../../core/settings.dart';
 import '../theme.dart';
+import 'motion.dart';
 import 'section.dart';
 
 /// Inline Umbra (WARP + Tor) connection controls shown inside the Home connection card
@@ -32,9 +33,9 @@ class _UmbraControlsState extends State<UmbraControls> {
   };
 
   static const Map<String, String> _modes = <String, String>{
-    'chain': 'WARP → Tor',
-    'reverse': 'Tor → WARP',
-    'only': 'Direct Tor',
+    'chain': 'WARP → Shadow',
+    'reverse': 'Shadow → WARP',
+    'only': 'Direct Shadow',
   };
 
   @override
@@ -62,7 +63,7 @@ class _UmbraControlsState extends State<UmbraControls> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Umbra · WARP + Tor Onion Tunnel',
+                  'Umbra · Multi-Hop Shadow Tunnel',
                   style: Ox.body(14, weight: FontWeight.w600),
                 ),
               ),
@@ -84,10 +85,10 @@ class _UmbraControlsState extends State<UmbraControls> {
           const SizedBox(height: 6),
           Text(
             mode == 'chain'
-                ? 'Hides Tor inside your WARP carrier (MASQUE / Gool / WireGuard / MIM) so ISPs never see Tor traffic — fast warm-cache Tor exit with zero slow bridges.'
+                ? 'Hides your inner shadow relay inside a WARP carrier (MASQUE / Gool / WireGuard / MIM) for stealthy multi-hop routing across 74+ exit countries.'
                 : mode == 'reverse'
-                    ? 'Dials WARP MASQUE HTTP/2 through Tor so Cloudflare never sees your real IP.'
-                    : 'Runs embedded Tor directly with warm-cache pre-bootstrap.',
+                    ? 'Routes the outer carrier through the Umbra shadow hop so the edge endpoint never sees your real IP.'
+                    : 'Runs the Umbra shadow relay directly with warm-cache instant bootstrap.',
             style: Ox.body(12, color: Ox.muted),
           ),
           const SizedBox(height: 14),
@@ -126,21 +127,30 @@ class _UmbraControlsState extends State<UmbraControls> {
               padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
               child: Row(
                 children: [
-                  Icon(
-                    _showAdvanced ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                    size: 18,
-                    color: Ox.accent,
+                  AnimatedRotation(
+                    turns: _showAdvanced ? 0.5 : 0.0,
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    child: Icon(
+                      Icons.expand_more_rounded,
+                      size: 18,
+                      color: Ox.accent,
+                    ),
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    _showAdvanced ? 'Hide carrier & Tor tuning' : 'Show carrier, scan, obfuscation & bridge tuning',
+                    _showAdvanced ? 'Hide carrier & relay tuning' : 'Show carrier, scan, obfuscation & bridge tuning',
                     style: Ox.body(12.5, weight: FontWeight.w500, color: Ox.accent),
                   ),
                 ],
               ),
             ),
           ),
-          if (_showAdvanced) ...[
+          OxExpand(
+            expanded: _showAdvanced,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
             if (showCarrier) ...[
               const SizedBox(height: 12),
               Text('Gateway Scan', style: Ox.body(13, weight: FontWeight.w600)),
@@ -174,10 +184,10 @@ class _UmbraControlsState extends State<UmbraControls> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Force Tor Bridges inside Umbra', style: Ox.body(13, weight: FontWeight.w500)),
+                      Text('Force Bridge Relays inside Umbra', style: Ox.body(13, weight: FontWeight.w500)),
                       const SizedBox(height: 2),
                       Text(
-                        'Off by default in WARP → Tor mode (faster); turn on only if Tor relays are filtered beyond WARP.',
+                        'Off by default in WARP → Shadow mode (faster); turn on only if direct shadow relays are filtered.',
                         style: Ox.body(11.5, color: Ox.muted),
                       ),
                     ],
@@ -190,6 +200,8 @@ class _UmbraControlsState extends State<UmbraControls> {
               ],
             ),
           ],
+            ),
+          ),
         ],
       ),
     );

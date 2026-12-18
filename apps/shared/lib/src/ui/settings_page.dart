@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import '../core/android_backend.dart';
 import '../core/backend.dart';
 import '../core/controller.dart';
+import '../core/remote_share_controller.dart';
+import '../core/remote_share_settings.dart';
 import '../core/dns_engine.dart';
 import '../core/xray_engine.dart';
 import '../core/astral_engine.dart';
@@ -21,6 +23,7 @@ import 'widgets/brand.dart';
 import '../core/veylo_engine.dart';
 import 'widgets/veylo_controls.dart';
 import 'widgets/astral_controls.dart';
+import 'widgets/umbra_controls.dart';
 import 'widgets/mitm_controls.dart';
 import 'widgets/changelogs_dialog.dart';
 import 'widgets/cloudflare_relay_setup.dart';
@@ -44,6 +47,8 @@ enum _SettingsCategory {
   fox('Fox', 'Fox connection & personal Cloudflare relay', Icons.cloud_outlined),
   xray('Xray', 'VLESS/VMess/Trojan routing, DoH, MTU, Mux & Fragment', Icons.hub_rounded),
   astral('Astral', 'Astral Core carrier (WG/MASQUE/Gool/MIM), SNI, fragment & countries', Icons.auto_awesome_rounded),
+  umbra('Umbra', 'Multi-hop shadow carrier, transport, custom SNI, bridges & exit tuning', Icons.blur_on_rounded),
+  remoteShare('Remote Share', 'Auto-Stop timer (5m–11h 45m), max users, bandwidth, quota & tunnel protocol', Icons.cast_connected_rounded),
   mitm('MITM', 'Domain Fronting Root CA certificate, DoH, clean Google IPs & fronting SNIs', Icons.shield_rounded),
   sniSpoof('SNI Spoofing', 'Fake TLS ClientHello injection, SNI pool, timing & Xray chain', Icons.security_rounded),
   proxyVpn('Proxy & VPN', 'Local ports, Android VPN & system proxy', Icons.lan_rounded),
@@ -58,10 +63,11 @@ enum _SettingsCategory {
 }
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, required this.controller, this.updates});
+  const SettingsPage({super.key, required this.controller, this.updates, this.remoteShare});
 
   final CoreController controller;
   final UpdateService? updates;
+  final RemoteShareController? remoteShare;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -1927,6 +1933,20 @@ class _SettingsPageState extends State<SettingsPage> {
             if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.astral),
             astralSection,
           ],
+          if (show(_SettingsCategory.umbra)) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.umbra),
+            OxSection(
+              title: 'Umbra',
+              icon: Icons.blur_on_rounded,
+              children: [
+                OxBlock(child: UmbraControls(controller: c)),
+              ],
+            ),
+          ],
+          if (show(_SettingsCategory.remoteShare) && widget.remoteShare != null) ...[
+            if (_category == _SettingsCategory.all) const _CategoryBanner(category: _SettingsCategory.remoteShare),
+            _remoteShareSettingsCard(widget.remoteShare!),
+          ],
           if (show(_SettingsCategory.mitm)) ...[
             mitmSection,
             const SizedBox(height: 18),
@@ -2266,16 +2286,23 @@ class _SettingsPageState extends State<SettingsPage> {
                               if (currentChild != null) currentChild,
                             ],
                           ),
-                          transitionBuilder: (child, anim) => FadeTransition(
-                            opacity: anim,
-                            child: SlideTransition(
-                              position: Tween<Offset>(
-                                begin: Offset(0.038 * _categoryDir, 0),
-                                end: Offset.zero,
-                              ).animate(anim),
-                              child: child,
-                            ),
-                          ),
+                          transitionBuilder: (child, anim) {
+                            final expectedKey = ValueKey<String>('${wide ? 'wide' : 'narrow'}-${_category.name}');
+                            final isEntering = child.key == expectedKey;
+                            final begin = isEntering
+                                ? Offset(0.045 * _categoryDir, 0)
+                                : Offset(-0.03 * _categoryDir, 0);
+                            return FadeTransition(
+                              opacity: CurvedAnimation(
+                                parent: anim,
+                                curve: const Interval(0.0, 0.92, curve: Curves.easeOut),
+                              ),
+                              child: SlideTransition(
+                                position: Tween<Offset>(begin: begin, end: Offset.zero).animate(anim),
+                                child: child,
+                              ),
+                            );
+                          },
                           child: wide
                               ? Row(
                                   key: ValueKey<String>('wide-${_category.name}'),
@@ -2437,6 +2464,180 @@ class _CategoryRailState extends State<_CategoryRail> {
       ),
     );
   }
+
+  Widget _remoteShareSettingsCard(RemoteShareController rs) {
+    return AnimatedBuilder(
+      animation: rs,
+      builder: (context, _) {
+        final h = rs.settings.host;
+        final g = rs.settings.guest;
+        final curMins = RemoteShareHostSettings.normalizeAutoStopMinutes(h.autoStopMinutes);
+        return OxSection(
+          title: 'Remote Share',
+          icon: Icons.cast_connected_rounded,
+          children: [
+            OxBlock(
+              label: 'Auto-Stop Timer (${RemoteShareHostSettings.formatAutoStopDuration(curMins)})',
+              hint: 'Automatically turns off Remote Share after the selected duration (5m to 11h 45m).',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final preset in RemoteShareHostSettings.autoStopPresets)
+                        ChoiceChip(
+                          label: Text(
+                            RemoteShareHostSettings.formatAutoStopDuration(preset),
+                            style: Ox.body(
+                              11.5,
+                              weight: FontWeight.w600,
+                              color: curMins == preset ? Colors.white : Ox.secondary,
+                            ),
+                          ),
+                          selected: curMins == preset,
+                          selectedColor: Ox.accent,
+                          backgroundColor: Ox.field,
+                          side: BorderSide(color: curMins == preset ? Ox.accent : Ox.hairline),
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) => unawaited(rs.setHostAutoStopMinutes(preset)),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Slider(
+                          value: curMins.toDouble(),
+                          min: 5,
+                          max: 705,
+                          divisions: 140,
+                          label: RemoteShareHostSettings.formatAutoStopDuration(curMins),
+                          onChanged: (v) {
+                            final rounded = ((v / 5).round() * 5).clamp(5, 705);
+                            unawaited(rs.setHostAutoStopMinutes(rounded));
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        RemoteShareHostSettings.formatAutoStopDuration(curMins),
+                        style: Ox.code(12, weight: FontWeight.w700, color: Ox.accentHi),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            OxBlock(
+              label: 'Max Connected Users (${h.maxConnectedUsers == 0 ? 'Unlimited' : h.maxConnectedUsers})',
+              child: Slider(
+                value: h.maxConnectedUsers.toDouble().clamp(0, 20),
+                min: 0,
+                max: 20,
+                divisions: 20,
+                label: h.maxConnectedUsers == 0 ? 'Unlimited' : '${h.maxConnectedUsers}',
+                onChanged: (v) => unawaited(
+                  rs.updateSettings(
+                    rs.settings.copyWith(host: h.copyWith(maxConnectedUsers: v.round())),
+                  ),
+                ),
+              ),
+            ),
+            OxBlock(
+              label: 'Host Bandwidth Limit (${h.bandwidthLimitMbps == 0 ? 'Unlimited' : '${h.bandwidthLimitMbps} Mbps'})',
+              child: Slider(
+                value: h.bandwidthLimitMbps.toDouble().clamp(0, 200),
+                min: 0,
+                max: 200,
+                divisions: 40,
+                label: h.bandwidthLimitMbps == 0 ? 'Unlimited' : '${h.bandwidthLimitMbps} Mbps',
+                onChanged: (v) => unawaited(
+                  rs.updateSettings(
+                    rs.settings.copyWith(host: h.copyWith(bandwidthLimitMbps: (v / 5).round() * 5)),
+                  ),
+                ),
+              ),
+            ),
+            SwitchRow(
+              title: 'Host UDP Forwarding',
+              subtitle: 'Forward UDP packets (gaming, calls, QUIC) over the shared tunnel.',
+              value: h.udpForwarding,
+              onChanged: (v) => unawaited(
+                rs.updateSettings(rs.settings.copyWith(host: h.copyWith(udpForwarding: v))),
+              ),
+            ),
+            SwitchRow(
+              title: 'Auto-Reconnect Tunnel',
+              subtitle: 'Automatically restore the Cloudflare tunnel if it drops mid-session.',
+              value: h.autoReconnectTunnel,
+              onChanged: (v) => unawaited(
+                rs.updateSettings(rs.settings.copyWith(host: h.copyWith(autoReconnectTunnel: v))),
+              ),
+            ),
+            OxBlock(
+              label: 'Tunnel Protocol',
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final proto in RemoteShareTunnelProtocol.values)
+                    ChoiceChip(
+                      label: Text(
+                        proto.label,
+                        style: Ox.body(
+                          12,
+                          weight: FontWeight.w600,
+                          color: h.tunnelProtocol == proto ? Colors.white : Ox.secondary,
+                        ),
+                      ),
+                      selected: h.tunnelProtocol == proto,
+                      selectedColor: Ox.accent,
+                      backgroundColor: Ox.field,
+                      side: BorderSide(color: h.tunnelProtocol == proto ? Ox.accent : Ox.hairline),
+                      onSelected: (_) => unawaited(
+                        rs.updateSettings(rs.settings.copyWith(host: h.copyWith(tunnelProtocol: proto))),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            OxBlock(
+              label: 'Guest Connection Mode',
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final mode in RemoteShareGuestConnectionMode.values)
+                    ChoiceChip(
+                      label: Text(
+                        mode.label,
+                        style: Ox.body(
+                          12,
+                          weight: FontWeight.w600,
+                          color: g.connectionMode == mode ? Colors.white : Ox.secondary,
+                        ),
+                      ),
+                      selected: g.connectionMode == mode,
+                      selectedColor: Ox.accent,
+                      backgroundColor: Ox.field,
+                      side: BorderSide(color: g.connectionMode == mode ? Ox.accent : Ox.hairline),
+                      onSelected: (_) => unawaited(
+                        rs.updateSettings(rs.settings.copyWith(guest: g.copyWith(connectionMode: mode))),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+
 }
 
 class _CategoryBanner extends StatelessWidget {

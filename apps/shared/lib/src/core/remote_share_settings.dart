@@ -63,7 +63,7 @@ enum RemoteShareGuestDnsMode {
 class RemoteShareHostSettings {
   const RemoteShareHostSettings({
     this.maxConnectedUsers = 5,
-    this.autoStopMinutes = 0,
+    this.autoStopMinutes = defaultAutoStopMinutes,
     this.udpForwarding = true,
     this.dnsStrategy = RemoteShareHostDnsStrategy.autoFallback,
     this.customDnsServer = 'https://1.1.1.1/dns-query',
@@ -77,7 +77,7 @@ class RemoteShareHostSettings {
   /// 0 = Unlimited, otherwise 1..20 unique connected IPs.
   final int maxConnectedUsers;
 
-  /// 0 = Unlimited, or 5..705 minutes (5 minutes to 11 hours 45 minutes).
+  /// Strictly 5..705 minutes (5 minutes to 11 hours 45 minutes); defaults to 120 (2h).
   final int autoStopMinutes;
 
   final bool udpForwarding;
@@ -95,21 +95,21 @@ class RemoteShareHostSettings {
   /// `none`, `error`, `warning`, `info`, `debug`.
   final String logLevel;
 
+  static const int defaultAutoStopMinutes = 120; // 2 hours
   static const int minAutoStopMinutes = 5;
   static const int maxAutoStopMinutes = 705; // 11 hours 45 minutes
-  static const List<int> autoStopPresets = <int>[0, 5, 15, 30, 60, 120, 240, 480, 705];
+  static const List<int> autoStopPresets = <int>[5, 15, 30, 60, 120, 240, 480, 705];
 
-  /// Normalizes an auto-stop duration: `0` stays Unlimited, any positive value is
-  /// strictly clamped to `[5, 705]` minutes (5 minutes to 11h 45m).
+  /// Normalizes an auto-stop duration strictly into `[5, 705]` minutes (5m to 11h 45m).
+  /// Values `<= 0` fall back to [defaultAutoStopMinutes] (2h).
   static int normalizeAutoStopMinutes(int minutes) {
-    if (minutes <= 0) return 0;
+    if (minutes <= 0) return defaultAutoStopMinutes;
     return minutes.clamp(minAutoStopMinutes, maxAutoStopMinutes);
   }
 
-  /// Human-readable label for [minutes] (e.g. `Unlimited`, `5m`, `2h`, `11h 45m`).
+  /// Human-readable label for [minutes] (e.g. `5m`, `2h`, `11h 45m`).
   static String formatAutoStopDuration(int minutes) {
     final m = normalizeAutoStopMinutes(minutes);
-    if (m == 0) return 'Unlimited';
     if (m < 60) return '${m}m';
     final h = m ~/ 60;
     final rem = m % 60;
@@ -160,7 +160,7 @@ class RemoteShareHostSettings {
     final level = j['logLevel'] is String ? j['logLevel'] as String : 'warning';
     return RemoteShareHostSettings(
       maxConnectedUsers: (j['maxConnectedUsers'] is int ? j['maxConnectedUsers'] as int : 5).clamp(0, 100),
-      autoStopMinutes: normalizeAutoStopMinutes(j['autoStopMinutes'] is int ? j['autoStopMinutes'] as int : 0),
+      autoStopMinutes: normalizeAutoStopMinutes(j['autoStopMinutes'] is int ? j['autoStopMinutes'] as int : defaultAutoStopMinutes),
       udpForwarding: j['udpForwarding'] is bool ? j['udpForwarding'] as bool : true,
       dnsStrategy: RemoteShareHostDnsStrategy.fromWire(j['dnsStrategy'] as String?),
       customDnsServer: j['customDnsServer'] is String && (j['customDnsServer'] as String).trim().isNotEmpty
