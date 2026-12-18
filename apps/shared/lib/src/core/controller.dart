@@ -1095,20 +1095,17 @@ class CoreController extends ChangeNotifier {
             used.add(free);
             if (entry.key == 'SOCKS5') {
               attempt.socksPort = free;
-              settings.socksPort = free;
             } else if (entry.key == 'HTTP') {
               attempt.httpPort = free;
-              settings.httpPort = free;
             } else if (entry.key == 'Tor') {
               attempt.torPort = free;
-              settings.torPort = free;
             }
             switched = true;
-            _gui('[gui] ${entry.key} port ${entry.value} was reserved/busy; auto-switched to $free');
+            _gui('[gui] ${entry.key} port ${entry.value} was busy (another app); using $free for this session');
           }
         }
         if (switched) {
-          unawaited(settings.save());
+          _notify();
         }
         busy = await busyPorts(
           attempt.portsInUse(android: backend.isAndroid),
@@ -1128,6 +1125,12 @@ class CoreController extends ChangeNotifier {
             '(attempt $connectAttempt/$maxConnectAttempts)');
       } else if (connectAttempt > 1) {
         _gui('[gui] retry attempt $connectAttempt/$maxConnectAttempts…');
+      }
+      // Port check is done — transition out of CoreState.starting immediately so UI
+      // never sticks on "Checking your ports..." while multi-hop cores (Astral/Towix) start.
+      if (state == CoreState.starting) {
+        state = CoreState.connecting;
+        _notify();
       }
       final startTimeout = (attempt.astralOnly || attempt.towixOnly || attempt.torOnly)
           ? const Duration(seconds: 95)

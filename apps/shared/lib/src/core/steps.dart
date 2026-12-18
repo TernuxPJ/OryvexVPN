@@ -141,6 +141,17 @@ class ConnectionPlan {
           idle: s.sniSpoofMode == 'xray'
               ? 'Opening SNI Spoofing + Xray chain…'
               : 'Injecting clean fake SNI on TLS ClientHello…'));
+    } else if (s.astralOnly) {
+      if (s.astralCoreMode.trim().toLowerCase() != 'only') {
+        steps.add(ConnStep('carrier', 'Start outer carrier',
+            starts: const ['starting outer carrier', 'verifying', 'obfuscation profile', 'masque transport', 'validating wireguard'],
+            finishes: const ['gool ready', 'tunnel validated', 'masque-in-masque ready', 'starting astral core'],
+            idle: 'Connecting outer carrier…'));
+      }
+      steps.add(ConnStep('astral', 'Open Astral tunnel',
+          starts: const ['starting astral core', 'chaining via carrier', 'preloaded signed server entries', 'astral can leave from'],
+          finishes: const ['astral core tunnel ready', 'socks5 server listening'],
+          idle: 'Connecting via Astral…'));
     } else if (s.torOnly) {
       steps.add(ConnStep('start', 'Start the core', finishes: const ['bootstrapping tor'], idle: 'Launching'));
       steps.add(ConnStep('tor', 'Bootstrap Tor',

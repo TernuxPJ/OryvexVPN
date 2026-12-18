@@ -418,7 +418,7 @@ fn access_client_with_tls_policy(allow_invalid_certificates: bool) -> Result<req
 fn through_upstream(builder: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder> {
     match crate::upstream::configured() {
         Some(upstream) => Ok(builder.proxy(upstream.as_reqwest_proxy()?)),
-        None => Ok(builder),
+        None => Ok(builder.no_proxy()),
     }
 }
 

@@ -231,7 +231,12 @@ class DesktopBackend implements CoreBackend {
   }
 
   Future<void> _startSerialized(CoreSettings settings, int run, int targetRun) async {
-    if (Platform.isWindows && _current == null) await _reclaimStaleOryvexProcesses();
+    if (Platform.isWindows && _current == null) {
+      await _reclaimStaleOryvexProcesses();
+      if (await WinProxy.clearDeadLocalProxy()) {
+        _events.add(LineEvent(run, '[gui] cleared stale dead Windows system proxy left by another app'));
+      }
+    }
     if (targetRun != _latestRun) return;
     try {
       await NetworkConfigService.syncMirrorFirst(
@@ -333,14 +338,14 @@ class DesktopBackend implements CoreBackend {
         coreExe,
         args,
         workingDirectory: dir.path,
-        environment: <String, String>{
+        environment: _cleanProxyEnv(<String, String>{
           'RUST_LOG_STYLE': 'never',
           'NO_COLOR': '1',
           if (File(netCfgPath).existsSync())
             'ORYVEX_NETWORK_CONFIG': netCfgPath,
           if (Directory('${File(coreExe).parent.path}${_sep}towix-cache').existsSync())
             'ORYVEX_TOWIX_SEED_CACHE': '${File(coreExe).parent.path}${_sep}towix-cache',
-        },
+        }),
         mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
       );
     } on ProcessException catch (e) {
@@ -612,9 +617,27 @@ class DesktopBackend implements CoreBackend {
   }
 
 
+  /// Returns a child-process environment map that explicitly clears third-party
+  /// proxy environment variables (e.g. left by v2rayN / Clash / shell configs) so
+  /// OryvexVPN cores never attempt to dial through a dead local proxy.
+  static Map<String, String> _cleanProxyEnv([Map<String, String> extra = const <String, String>{}]) {
+    return <String, String>{
+      'HTTP_PROXY': '',
+      'HTTPS_PROXY': '',
+      'ALL_PROXY': '',
+      'http_proxy': '',
+      'https_proxy': '',
+      'all_proxy': '',
+      'NO_PROXY': '*',
+      'no_proxy': '*',
+      ...extra,
+    };
+  }
+
   Future<void> _reclaimStaleOryvexProcesses() async {
     if (!Platform.isWindows) return;
-    const staleImages = <String>[
+    // Oryvex-exclusive image names can be reclaimed directly.
+    const exclusiveImages = <String>[
       'oryvexcore.exe',
       'oryvex-bypass.exe',
       'fox-core.exe',
@@ -622,20 +645,27 @@ class DesktopBackend implements CoreBackend {
       'oryvex-aether.exe',
       'oryvex-snispoof.exe',
       'astral_core.exe',
-      'psiphon-tunnel-core.exe',
-      'xray.exe',
-      'tor.exe',
-      'obfs4proxy.exe',
-      'snowflake-client.exe',
-      'webtunnel-client.exe',
-      'lyrebird.exe',
     ];
-    for (final img in staleImages) {
+    for (final img in exclusiveImages) {
       try {
         await Process.run('taskkill', ['/IM', img, '/F', '/T'], runInShell: false)
             .timeout(const Duration(seconds: 2));
       } catch (_) {}
     }
+    // Generic/shared image names (like xray.exe or tor.exe) MUST ONLY be terminated
+    // when their ExecutablePath is inside OryvexVPN's own core directory so we never
+    // kill a user's separate v2rayN / Clash / Tor Browser process.
+    try {
+      final coreDir = File(coreExe).parent.path.replaceAll("'", "''");
+      const psNames = "'xray.exe','tor.exe','obfs4proxy.exe','snowflake-client.exe','webtunnel-client.exe','lyrebird.exe','psiphon-tunnel-core.exe'";
+      final psCmd =
+          "\$d='$coreDir'; Get-CimInstance Win32_Process | Where-Object { \$_.ExecutablePath -and \$_.ExecutablePath.StartsWith(\$d,[System.StringComparison]::OrdinalIgnoreCase) -and ($psNames -contains \$_.Name.ToLower()) } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }";
+      await Process.run(
+        'powershell',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psCmd],
+        runInShell: false,
+      ).timeout(const Duration(seconds: 3));
+    } catch (_) {}
     await Future<void>.delayed(const Duration(milliseconds: 250));
   }
 
@@ -866,7 +896,7 @@ class DesktopBackend implements CoreBackend {
         aetherBin,
         args,
         workingDirectory: astralDir.path,
-        environment: env,
+        environment: _cleanProxyEnv(env),
         mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
       );
     } on ProcessException catch (e) {
@@ -899,7 +929,9 @@ class DesktopBackend implements CoreBackend {
               final low = line.toLowerCase();
               final noiseFilters = NetworkConfigService.current.astralNoiseLogFilters;
               final isBenignAstralNoise = noiseFilters.any((f) => low.contains(f)) ||
-                  (low.contains('relayhttprequest') && low.contains('context canceled'));
+                  (low.contains('relayhttprequest') && low.contains('context canceled')) ||
+                  (low.contains('meekconn') && low.contains('unexpected status code: 404')) ||
+                  (low.contains('relayroundtrip') && low.contains('unexpected status code: 404'));
               if (!isBenignAstralNoise) {
                 final clean = line
                     .replaceAll('Aether v', 'Astral Engine v')
@@ -1059,7 +1091,7 @@ class DesktopBackend implements CoreBackend {
         binPath,
         <String>[cfgFile.path],
         workingDirectory: cDir,
-        environment: <String, String>{'RUST_LOG': 'info', 'NO_COLOR': '1'},
+        environment: _cleanProxyEnv(<String, String>{'RUST_LOG': 'info', 'NO_COLOR': '1'}),
         mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
       );
     } on ProcessException catch (e) {
@@ -1116,7 +1148,7 @@ class DesktopBackend implements CoreBackend {
           xrayBin,
           ['run', '-c', xrayCfgFile.path],
           workingDirectory: dir.path,
-          environment: <String, String>{'XRAY_LOCATION_ASSET': cDir},
+          environment: _cleanProxyEnv(<String, String>{'XRAY_LOCATION_ASSET': cDir}),
           mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
         );
       } on ProcessException catch (e) {
@@ -1273,6 +1305,7 @@ class DesktopBackend implements CoreBackend {
       }
       carrierPort = pickedPort;
       if (targetRun != _latestRun) return;
+      _events.add(LineEvent(run, '[*] astral: starting outer carrier (${settings.astralCarrier.toUpperCase()}) on 127.0.0.1:$pickedPort'));
 
       final carrierSettings = CoreSettings.fromJson(settings.toJson())
         ..socksPort = pickedPort
@@ -1289,12 +1322,12 @@ class DesktopBackend implements CoreBackend {
           coreExe,
           carrierArgs,
           workingDirectory: dir.path,
-          environment: <String, String>{
+          environment: _cleanProxyEnv(<String, String>{
             'RUST_LOG_STYLE': 'never',
             'NO_COLOR': '1',
             if (File('${dir.path}${_sep}network-config.json').existsSync())
               'ORYVEX_NETWORK_CONFIG': '${dir.path}${_sep}network-config.json',
-          },
+          }),
           mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
         );
       } on ProcessException catch (e) {
@@ -1389,6 +1422,7 @@ class DesktopBackend implements CoreBackend {
         astralBin,
         astralArgs,
         workingDirectory: astralDir.path,
+        environment: _cleanProxyEnv(),
         mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
       );
     } on ProcessException catch (e) {
@@ -1536,7 +1570,7 @@ class DesktopBackend implements CoreBackend {
         xrayBin,
         <String>['run', '-c', configFile.path],
         workingDirectory: MitmCertService.mitmDir(dir.path).path,
-        environment: <String, String>{'XRAY_LOCATION_ASSET': cDir},
+        environment: _cleanProxyEnv(<String, String>{'XRAY_LOCATION_ASSET': cDir}),
         mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
       );
     } on ProcessException catch (e) {
@@ -1708,7 +1742,7 @@ class DesktopBackend implements CoreBackend {
         xrayBin ?? exeName,
         ['run', '-c', configFile.path],
         workingDirectory: dir.path,
-        environment: <String, String>{'XRAY_LOCATION_ASSET': coreDir},
+        environment: _cleanProxyEnv(<String, String>{'XRAY_LOCATION_ASSET': coreDir}),
         mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
       );
     } on ProcessException catch (e) {
@@ -1839,7 +1873,7 @@ class DesktopBackend implements CoreBackend {
         xrayBin ?? exeName,
         ['run', '-c', configFile.path],
         workingDirectory: dir.path,
-        environment: <String, String>{'XRAY_LOCATION_ASSET': coreDir},
+        environment: _cleanProxyEnv(<String, String>{'XRAY_LOCATION_ASSET': coreDir}),
         mode: Platform.isWindows ? ProcessStartMode.detachedWithStdio : ProcessStartMode.normal,
       );
     } on ProcessException catch (e) {
@@ -1964,7 +1998,7 @@ class DesktopBackend implements CoreBackend {
         final res = await Process.run(
           xrayBin,
           <String>['api', 'statsquery', '-s', '127.0.0.1:$apiPort'],
-          environment: <String, String>{'XRAY_LOCATION_ASSET': assetDir},
+          environment: _cleanProxyEnv(<String, String>{'XRAY_LOCATION_ASSET': assetDir}),
         ).timeout(const Duration(seconds: 3));
         if (res.exitCode != 0 || !identical(_current, s) || !s.alive) return;
         final out = (res.stdout is String ? res.stdout as String : '').trim();

@@ -594,6 +594,8 @@ fn http_client(through: Option<std::net::SocketAddr>) -> Result<reqwest::Client>
         None => {
             if let Some(upstream) = crate::upstream::configured() {
                 builder = builder.proxy(upstream.as_reqwest_proxy()?);
+            } else {
+                builder = builder.no_proxy();
             }
         }
     }
@@ -893,6 +895,7 @@ pub async fn fetch(
             if let Ok(relay_client) = reqwest::Client::builder()
                 .timeout(Duration::from_secs(10))
                 .user_agent("oryvexcore/1.0")
+                .no_proxy()
                 .build()
             {
                 let country = detect_country();
@@ -1151,6 +1154,7 @@ fn tls_probe_client(timeout: Duration) -> Option<reqwest::Client> {
         .timeout(timeout)
         .redirect(reqwest::redirect::Policy::none())
         .danger_accept_invalid_certs(false)
+        .no_proxy()
         .build()
         .ok()
 }

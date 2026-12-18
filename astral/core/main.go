@@ -512,7 +512,10 @@ func runPsiphonTunnelCore(
 				}
 				if strings.Contains(msg, "DSL fetch failed") ||
 					strings.Contains(msg, "no broker specs") ||
-					strings.Contains(msg, "tactics request aborted: no capable servers") {
+					strings.Contains(msg, "tactics request aborted: no capable servers") ||
+					strings.Contains(msg, "MeekConn") ||
+					strings.Contains(msg, "relayRoundTrip") ||
+					strings.Contains(msg, "unexpected status code: 404") {
 					continue
 				}
 				fmt.Printf("[-] astral: %s\n", sanitize(msg))
@@ -736,6 +739,9 @@ func startHTTPBridge(ctx context.Context, httpAddr, socksAddr string) error {
 }
 
 func main() {
+	for _, k := range []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"} {
+		_ = os.Unsetenv(k)
+	}
 	listenAddr := flag.String("listen", "127.0.0.1:10808", "Local SOCKS5 listen address")
 	httpListen := flag.String("http-listen", "", "Optional local HTTP proxy listen address")
 	upstream := flag.String("upstream", "", "Optional upstream SOCKS5 proxy address (host:port)")

@@ -2167,8 +2167,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         child: AnimatedSwitcher(
                           duration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
                           reverseDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 130),
-                          switchInCurve: Ox.easeOut,
-                          switchOutCurve: Curves.easeOut,
+                          switchInCurve: Curves.easeOutQuart,
+                          switchOutCurve: Curves.easeOutCubic,
                           layoutBuilder: (currentChild, previousChildren) => Stack(
                             alignment: Alignment.topCenter,
                             children: [

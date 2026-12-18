@@ -270,6 +270,7 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final dir = _to >= _from ? 1.0 : -1.0;
+    // Keep stable element identity via ValueKey while painting incoming page on top of outgoing.
     final order = <int>[
       for (var i = 0; i < widget.children.length; i++)
         if (i != _from && i != _to) i,

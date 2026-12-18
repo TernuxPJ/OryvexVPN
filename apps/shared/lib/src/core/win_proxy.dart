@@ -208,6 +208,62 @@ class WinProxy {
 
   /// Puts back whatever was there before [enable]. Safe to call any number of times.
   /// The recovery record is kept until the registry matches the saved state exactly.
+
+  /// Extracts the loopback port if [server] points to 127.0.0.1:<port> or localhost:<port>
+  /// (handles both `127.0.0.1:10809` and `http=127.0.0.1:10809;https=127.0.0.1:10809`).
+  static int? _extractLoopbackPort(Object? server) {
+    if (server is! String) return null;
+    final raw = server.trim();
+    if (raw.isEmpty) return null;
+    for (final part in raw.split(';')) {
+      final seg = part.contains('=') ? part.substring(part.indexOf('=') + 1).trim() : part.trim();
+      final low = seg.toLowerCase();
+      if (low.startsWith('127.0.0.1:') || low.startsWith('localhost:')) {
+        final portStr = seg.substring(seg.lastIndexOf(':') + 1).trim();
+        final port = int.tryParse(portStr);
+        if (port != null && port > 0 && port <= 65535) return port;
+      }
+    }
+    return null;
+  }
+
+  /// Detects and clears a stale/dead Windows loopback System Proxy left behind when
+  /// another VPN/proxy app (such as v2rayN / Clash) closed or crashed without disabling
+  /// ProxyEnable. Returns true if a dead loopback proxy was cleared.
+  static Future<bool> clearDeadLocalProxy() async {
+    if (!Platform.isWindows) return false;
+    int? port;
+    bool hasEnable = false;
+    final key = _open(_keyQuery);
+    if (key == null) return false;
+    try {
+      final curEnable = _query(key, 'ProxyEnable');
+      final curServer = _query(key, 'ProxyServer');
+      hasEnable = curEnable == 1;
+      if (!hasEnable) return false;
+      port = _extractLoopbackPort(curServer);
+      if (port == null) return false;
+    } catch (_) {
+      return false;
+    } finally {
+      _close(key);
+    }
+
+    // Probe loopback port quickly; if something is actively listening, do NOT touch it.
+    try {
+      final sock = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        port,
+        timeout: const Duration(milliseconds: 250),
+      );
+      sock.destroy();
+      return false;
+    } catch (_) {
+      // Port is dead/unreachable — clear the zombie Windows system proxy immediately.
+      return _disableIfLocalProxy();
+    }
+  }
+
   static bool _isLocalOryvexProxy(Object? server) {
     if (server is! String) return false;
     final s = server.trim().toLowerCase();
