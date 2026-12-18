@@ -403,6 +403,10 @@ jobs:
           settings_dart = pathlib.Path("apps/shared/lib/src/core/settings.dart").read_text("utf-8")
           assert "reduceAnimations" in settings_dart, "Missing reduceAnimations setting"
 
+          # 4b. Android Quick Settings Tile long-press opens MainActivity (not App Info)
+          am = pathlib.Path("apps/android-src/android/app/src/main/AndroidManifest.xml").read_text("utf-8")
+          assert "android.service.quicksettings.action.QS_TILE_PREFERENCES" in am, "AndroidManifest.xml missing QS_TILE_PREFERENCES"
+
           # 5. Version parity across desktop, android pubspecs & version.dart
           def read_pub_ver(path_str):
               m = re.search(r"^version:\s*([0-9]+\.[0-9]+\.[0-9]+)", pathlib.Path(path_str).read_text("utf-8"), re.M)
