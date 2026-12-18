@@ -1142,7 +1142,7 @@ class XrayEngine {
       final (port, profile) = entries[i];
       final inTag = 'http$port';
       final outTag = 'proxy$port';
-      // Xray-core native HTTP/HTTPS CONNECT proxy inbound (Xray-core does NOT support sing-box's 'mixed' inbound).
+      // Xray-core native HTTP/HTTPS CONNECT proxy inbound (required by Xray-core v25+).
       inbounds.add(<String, dynamic>{
         'tag': inTag,
         'listen': '127.0.0.1',
@@ -1242,8 +1242,8 @@ class XrayEngine {
         ..idleTimeout = const Duration(seconds: 6)
         ..maxConnectionsPerHost = 1
         ..autoUncompress = false
-        ..badCertificateCallback = (_, __, ___) => true
         ..findProxy = (_) => 'PROXY 127.0.0.1:$proxyPort';
+      client.badCertificateCallback = (_, __, ___) => true;
       cancelToken?.attachClient(client);
       try {
         int? bestMs;

@@ -2363,107 +2363,6 @@ class _SettingsPageState extends State<SettingsPage> {
       OxToast.show(context, 'Could not request Quick Settings tile', kind: OxToastKind.error);
     }
   }
-}
-
-class _CategoryRail extends StatefulWidget {
-  const _CategoryRail({required this.selected, required this.onSelect});
-  final _SettingsCategory selected;
-  final ValueChanged<_SettingsCategory> onSelect;
-
-  @override
-  State<_CategoryRail> createState() => _CategoryRailState();
-}
-
-class _CategoryRailState extends State<_CategoryRail> {
-  final ScrollController _sc = ScrollController();
-
-  @override
-  void dispose() {
-    _sc.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Listener(
-      onPointerSignal: (event) {
-        if (event is PointerScrollEvent && _sc.hasClients) {
-          final delta = event.scrollDelta.dy != 0 ? event.scrollDelta.dy : event.scrollDelta.dx;
-          if (delta != 0) {
-            final next = (_sc.offset + delta).clamp(0.0, _sc.position.maxScrollExtent);
-            _sc.jumpTo(next);
-          }
-        }
-      },
-      child: Container(
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(
-          color: Ox.field,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Ox.hairlineSoft),
-        ),
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(
-            dragDevices: const <PointerDeviceKind>{
-              PointerDeviceKind.touch,
-              PointerDeviceKind.mouse,
-              PointerDeviceKind.trackpad,
-            },
-            scrollbars: false,
-          ),
-          child: SingleChildScrollView(
-            controller: _sc,
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-            child: Row(
-              children: [
-                for (final cat in _SettingsCategory.values) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(11),
-                      onTap: () => widget.onSelect(cat),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.easeOutCubic,
-                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: widget.selected == cat ? Ox.blue : Colors.transparent,
-                          borderRadius: BorderRadius.circular(11),
-                          border: Border.all(
-                            color: widget.selected == cat ? Ox.blue : Colors.transparent,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              cat.icon,
-                              size: 15,
-                              color: widget.selected == cat ? Colors.white : Ox.secondary,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              cat.label,
-                              style: Ox.body(
-                                13,
-                                weight: FontWeight.w600,
-                                color: widget.selected == cat ? Colors.white : Ox.text,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 
   Widget _remoteShareSettingsCard(RemoteShareController rs) {
     return AnimatedBuilder(
@@ -2636,6 +2535,110 @@ class _CategoryRailState extends State<_CategoryRail> {
       },
     );
   }
+
+}
+
+class _CategoryRail extends StatefulWidget {
+  const _CategoryRail({required this.selected, required this.onSelect});
+  final _SettingsCategory selected;
+  final ValueChanged<_SettingsCategory> onSelect;
+
+  @override
+  State<_CategoryRail> createState() => _CategoryRailState();
+}
+
+class _CategoryRailState extends State<_CategoryRail> {
+  final ScrollController _sc = ScrollController();
+
+  @override
+  void dispose() {
+    _sc.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerSignal: (event) {
+        if (event is PointerScrollEvent && _sc.hasClients) {
+          final delta = event.scrollDelta.dy != 0 ? event.scrollDelta.dy : event.scrollDelta.dx;
+          if (delta != 0) {
+            final next = (_sc.offset + delta).clamp(0.0, _sc.position.maxScrollExtent);
+            _sc.jumpTo(next);
+          }
+        }
+      },
+      child: Container(
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(
+          color: Ox.field,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Ox.hairlineSoft),
+        ),
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            dragDevices: const <PointerDeviceKind>{
+              PointerDeviceKind.touch,
+              PointerDeviceKind.mouse,
+              PointerDeviceKind.trackpad,
+            },
+            scrollbars: false,
+          ),
+          child: SingleChildScrollView(
+            controller: _sc,
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+            child: Row(
+              children: [
+                for (final cat in _SettingsCategory.values) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(11),
+                      onTap: () => widget.onSelect(cat),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOutCubic,
+                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: widget.selected == cat ? Ox.blue : Colors.transparent,
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: widget.selected == cat ? Ox.blue : Colors.transparent,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              cat.icon,
+                              size: 15,
+                              color: widget.selected == cat ? Colors.white : Ox.secondary,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              cat.label,
+                              style: Ox.body(
+                                13,
+                                weight: FontWeight.w600,
+                                color: widget.selected == cat ? Colors.white : Ox.text,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+
 
 
 }
