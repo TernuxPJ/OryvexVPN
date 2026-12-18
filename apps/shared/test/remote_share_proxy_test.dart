@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -62,7 +61,7 @@ void main() {
 
         // Second distinct IP exceeds maxConnectedUsers=1 -> receives HTTP 429
         final c2 = await openWsWithIp('198.51.100.20');
-        final c2Resp = await c2.transform(utf8.decoder).join().timeout(const Duration(seconds: 2));
+        final c2Resp = await c2.cast<List<int>>().transform(utf8.decoder).join().timeout(const Duration(seconds: 2));
         expect(c2Resp, contains('429 Too Many Requests'));
         expect(proxy.uniqueClientCount, 1);
 
@@ -72,7 +71,7 @@ void main() {
         expect(proxy.uniqueClientCount, 0);
 
         final c1Retry = await openWsWithIp('198.51.100.10');
-        final c1RetryResp = await c1Retry.transform(utf8.decoder).join().timeout(const Duration(seconds: 2));
+        final c1RetryResp = await c1Retry.cast<List<int>>().transform(utf8.decoder).join().timeout(const Duration(seconds: 2));
         expect(c1RetryResp, contains('403 Forbidden'));
 
         c1a.destroy();

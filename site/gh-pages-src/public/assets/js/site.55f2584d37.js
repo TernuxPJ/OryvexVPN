@@ -2157,7 +2157,7 @@
     const toggleBtn = document.getElementById('ox-demo-toggle');
     const states = [
       { id: 'connected', title: 'Connected · MASQUE HTTP/3', sub: 'Encrypted tunnel active (interactive preview)' },
-      { id: 'disconnected', title: 'Ready · Auto Engine', sub: 'Tap to race 11 adaptive routes (preview)' },
+      { id: 'disconnected', title: 'Ready · Auto Engine', sub: 'Tap to race 15 adaptive routes (preview)' },
       { id: 'connecting', title: 'Probing fastest route…', sub: 'Racing WireGuard, MASQUE, Gool (preview)' },
     ];
     let idx = 0;

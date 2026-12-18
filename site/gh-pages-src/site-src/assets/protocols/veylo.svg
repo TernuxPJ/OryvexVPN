@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="ox-veylo-bg" x1="6" y1="2" x2="42" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00D4FF"/>
+      <stop offset="0.52" stop-color="#1474FF"/>
+      <stop offset="1" stop-color="#0830B5"/>
+    </linearGradient>
+    <linearGradient id="ox-veylo-sheen" x1="24" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="14" fill="url(#ox-veylo-bg)"/>
+  <rect width="48" height="48" rx="14" fill="url(#ox-veylo-sheen)"/>
+  <rect x="0.75" y="0.75" width="46.5" height="46.5" rx="13.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="1.5"/>
+  <path d="M24 10.5 36.2 15.2v8.1c0 7.6-5 13.7-12.2 16.2-7.2-2.5-12.2-8.6-12.2-16.2v-8.1L24 10.5Z" fill="#FFFFFF" fill-opacity="0.18" stroke="#FFFFFF" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M17.2 19.6 24 30.8l6.8-11.2" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24" cy="18.2" r="2.2" fill="#FFFFFF"/>
+</svg>

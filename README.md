@@ -12,11 +12,11 @@
 
 [![Website](https://img.shields.io/badge/Website-oryvex.top-2563EB?style=for-the-badge&logo=googlechrome&logoColor=white)](https://oryvex.top)
 [![Releases](https://img.shields.io/badge/Downloads-Latest%20Release-1D4ED8?style=for-the-badge&logo=github&logoColor=white)](https://github.com/TernuxPJ/OryvexVirtualVP/releases)
-[![Engines](https://img.shields.io/badge/Routing%20Engines-14%20Built--In-0F172A?style=for-the-badge&logo=cloudflare&logoColor=60A5FA)](https://oryvex.top/protocols/)
+[![Engines](https://img.shields.io/badge/Routing%20Engines-15%20Built--In-0F172A?style=for-the-badge&logo=cloudflare&logoColor=60A5FA)](https://oryvex.top/protocols/)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android-0F172A?style=for-the-badge&logo=windows11&logoColor=60A5FA)](https://oryvex.top/downloads/)
 [![Privacy](https://img.shields.io/badge/Telemetry-Zero%20Trackers-10B981?style=for-the-badge&logo=shield&logoColor=white)](https://oryvex.top/privacy/)
 
-[Downloads](https://oryvex.top/downloads/) · [14 Engines](#-14-adaptive-routing-engines) · [SHARD Engine](#-shard-engine--5000-node-auto-pool) · [Astral Core](#-astral-core-engine) · [Wildcard Whitelist](#-global-wildcard-whitelist--direct-routing) · [Verify SHA-256](#-verify-your-download-sha-256)
+[Downloads](https://oryvex.top/downloads/) · [15 Engines](#-15-adaptive-routing-engines) · [SHARD Engine](#-shard-engine--5000-node-auto-pool) · [Astral Core](#-astral-core-engine) · [Wildcard Whitelist](#-global-wildcard-whitelist--direct-routing) · [Verify SHA-256](#-verify-your-download-sha-256)
 - **Umbra (WARP + Tor)**: Pairs your choice of WARP carrier (`MASQUE`, `Gool`, `WireGuard`, or `MIM`) with an embedded Tor (Arti) onion exit, custom MASQUE SNI, TLS fragmentation, obfuscation, and 74+ Tor exit countries.
 
 </div>
@@ -30,13 +30,13 @@
 
 - **Zero Trackers & 3-Layer Offline-First Assets:** No third-party analytics, no ad SDKs, bundled fonts, protocol icons, and built-in offline mirror snapshots (`apps/shared/assets/builtin/`) with atomic disk cache updates and signed SHA-256 checksums.
 - **Clean Android Packaging:** Minimal permissions (`REQUEST_INSTALL_PACKAGES` removed, `android:allowBackup="false"`) for cleaner Play Protect verification and transparent device security.
-- **Windows System Proxy & Android VpnService:** Local SOCKS5/HTTP system proxy on Windows and full-device Android `VpnService` with per-app split tunneling across all 14 engines.
+- **Windows System Proxy & Android VpnService:** Local SOCKS5/HTTP system proxy on Windows and full-device Android `VpnService` with per-app split tunneling across all 15 engines.
 - **Discord Rich Presence (Windows IPC + Optional Android Gateway):** Enabled by default on Windows via official local Discord IPC (no login required), showing live connection status (`Disconnected` / `Connected`), active engine & `(TUN)` badge, exit city/country, country flag, elapsed timer, and full privacy toggles under **Settings → System**.
 - **Automated 6-Hour Mirror & Directory Sync:** A Cloudflare Cron Worker (`scheduler/worker.js`) dispatches all 6 refresh workflows every 6 hours across both `TernuxPJ/OryvexVPN` and `TernuxPJ/OryvexVirtualVP`.
 
 ---
 
-## 14 Adaptive Routing Engines
+## 15 Adaptive Routing Engines
 
 | Icon | # | Engine | Transport / Architecture | Best For |
 | :---: | :-: | :--- | :--- | :--- |
@@ -54,6 +54,7 @@
 | <img src="apps/shared/assets/protocols/astral.svg" width="24" alt="Astral" /> | 12 | **Astral** | Multi-carrier (**MASQUE / WireGuard / Gool / MIM**) + **Astral Core** (**45+ exit countries**) | Maximum flexibility with carrier switching, TLS fragmentation & live country flags |
 | <img src="apps/shared/assets/protocols/snispoof.svg" width="24" alt="SNI Spoofing" /> | 13 | **SNI Spoofing** | Packet-level fake TLS `ClientHello` SNI injection (**WinDivert / raw socket** + Xray chain) with 50 Mirror + Built-in clean SNIs | Bypassing SNI-based DPI firewalls or chaining VLESS/VMess/Trojan behind spoofed SNIs |
 | <img src="apps/shared/assets/protocols/mitm.svg" width="24" alt="MITM" /> | 14 | **MITM** | Local **Xray v26** TLS-repack Domain Fronting with 10-year Windows & Android Root CA, 12 DoH servers & clean Google IP scanner | Direct ISP-speed YouTube, Google, Instagram, GitHub & Reddit without external VPN servers |
+| <img src="apps/shared/assets/protocols/umbra.svg" width="24" alt="Umbra" /> | 15 | **Umbra** | Double-hop **WARP + Tor (Arti)** chain (`MASQUE / WG / Gool / MIM` carrier + 53+ Tor exit countries) | Maximum censorship resistance & IP anonymity |
 
 ---
 
@@ -85,7 +86,7 @@
 
 ## Global Wildcard Whitelist & Direct Routing
 
-Applied uniformly across **all 14 engines** (Rust `oryvexcore`, Xray, SHARD Full Tunnel & Smart Split, and Windows WinINet proxy overrides):
+Applied uniformly across **all 15 engines** (Rust `oryvexcore`, Xray, SHARD Full Tunnel & Smart Split, and Windows WinINet proxy overrides):
 
 - **Subdomain Wildcards (`*.`):** `*.digikala.com`, `*.ir`, `*.shaparak.ir` match both the root domain and every subdomain (`a.digikala.com`, `x.y.digikala.com`).
 - **Mid/Multi Wildcard Globs:** `*.google.*`, `api-*.bank.ir`, `*shaparak*` compile automatically to anchored case-insensitive regex rules in both Rust and Xray/SHARD.
@@ -100,7 +101,7 @@ Applied uniformly across **all 14 engines** (Rust `oryvexcore`, Xray, SHARD Full
 | **Tunnel Layer** | Local SOCKS5/HTTP system proxy (WinINet) | Full-device Android `VpnService` with per-app split tunneling |
 | **Zero Port Conflicts** | Auto-kills stale core processes & dynamically picks OS free ports outside Hyper-V / WSL2 `excludedportrange` | Clean isolated local socket allocation per session |
 | **Pre-Connect Verification** | **Test Real Connection: ON / OFF** pill toggle directly under the Connect button | **Test Real Connection: ON / OFF** pill toggle directly under the Connect button |
-| **Wildcard Direct Routing** | Global `.ir`, LAN & custom `*.` wildcard whitelist across all 14 engines + WinINet overrides | Global `.ir`, LAN & custom `*.` wildcard whitelist + per-app include/exclude rules |
+| **Wildcard Direct Routing** | Global `.ir`, LAN & custom `*.` wildcard whitelist across all 15 engines + WinINet overrides | Global `.ir`, LAN & custom `*.` wildcard whitelist + per-app include/exclude rules |
 | **Auto-Update & Mirrors** | Signed installer + SHA-256 manifest verification | Mirror update checks without `REQUEST_INSTALL_PACKAGES` |
 
 ---
@@ -126,7 +127,7 @@ sha256sum OryvexVPN-arm64-v8a.apk
 ```text
 OryvexVPN/
 ├── apps/
-│   ├── shared/              # Flutter UI (20 themes), 14-engine controller, SHARD, Astral Core & offline builtin assets
+│   ├── shared/              # Flutter UI (20 themes), 15-engine controller, SHARD, Astral Core & offline builtin assets
 │   ├── windows-src/         # Windows desktop runner, system proxy bridge
 │   └── android-src/         # Android VpnService, per-app split tunnel & clean manifest
 ├── oryvexcore/              # Rust multi-protocol core with wildcard --route-direct / --route-block
@@ -134,7 +135,7 @@ OryvexVPN/
 ├── scheduler/               # 6-hour Cloudflare Cron Worker (oryvex-scheduler)
 ├── mirror/                  # Automated SHARD pool/policy, network-config, Astral Core & Towix directories
 ├── site/
-│   ├── gh-pages-src/        # Static site generator for oryvex.top (13 engines + live releases)
+│   ├── gh-pages-src/        # Static site generator for oryvex.top (15 engines + live releases)
 │   └── api/                 # Cloudflare Worker + MyIP diagnostic backend
 ├── branding/                # Logos, icons & hero banners
 └── .github/workflows/       # CI/CD, signed builds, site deploys & 6h SHARD/Astral/Towix/Config mirror sync

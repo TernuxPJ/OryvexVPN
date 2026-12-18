@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="ox-mim-bg" x1="6" y1="2" x2="42" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#826CFF"/>
+      <stop offset="1" stop-color="#3A24D9"/>
+    </linearGradient>
+    <linearGradient id="ox-mim-sheen" x1="24" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="14" fill="url(#ox-mim-bg)"/>
+  <rect width="48" height="48" rx="14" fill="url(#ox-mim-sheen)"/>
+  <rect x="0.75" y="0.75" width="46.5" height="46.5" rx="13.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5"/>
+  <path d="M24 9.5 36.6 16.75v14.5L24 38.5 11.4 31.25v-14.5L24 9.5Z" fill="#FFFFFF" fill-opacity="0.16" stroke="#FFFFFF" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M24 15.8 31.1 19.9v8.2L24 32.2 16.9 28.1v-8.2L24 15.8Z" fill="#FFFFFF"/>
+  <circle cx="24" cy="24" r="2.8" fill="#462FE0"/>
+</svg>

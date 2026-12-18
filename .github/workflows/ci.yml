@@ -775,26 +775,52 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Strict analyze & test apps/shared (zero warnings, zero infos)
+      - name: Strict analyze & test apps/shared (zero warnings, zero infos, 15 engines)
         working-directory: apps/shared
         run: |
-          flutter pub get
-          flutter analyze --fatal-infos --fatal-warnings
-          flutter test
+          set -o pipefail
+          mkdir -p /tmp/ci-logs
+          echo "::group::flutter pub get (shared)"
+          flutter pub get 2>&1 | tee /tmp/ci-logs/shared-pub.log
+          echo "::endgroup::"
+          echo "::group::flutter analyze --fatal-infos --fatal-warnings (shared)"
+          flutter analyze --fatal-infos --fatal-warnings 2>&1 | tee /tmp/ci-logs/shared-analyze.log
+          echo "::endgroup::"
+          echo "::group::flutter test --reporter expanded (shared — 15 engines & Remote Share)"
+          flutter test --reporter expanded 2>&1 | tee /tmp/ci-logs/shared-test.log
+          echo "::endgroup::"
+          {
+            echo "### Flutter Shared CI (15 Engines)"
+            echo "- \`flutter analyze --fatal-infos --fatal-warnings\`: **PASS**"
+            echo "- \`flutter test --reporter expanded\`: **PASS**"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Analyze & test apps/android-src
         working-directory: apps/android-src
         run: |
-          bash tool/bootstrap.sh
-          flutter analyze --no-fatal-infos
-          flutter test
+          set -o pipefail
+          mkdir -p /tmp/ci-logs
+          bash tool/bootstrap.sh 2>&1 | tee /tmp/ci-logs/android-bootstrap.log
+          flutter analyze --no-fatal-infos 2>&1 | tee /tmp/ci-logs/android-analyze.log
+          flutter test --reporter expanded 2>&1 | tee /tmp/ci-logs/android-test.log
 
       - name: Analyze & test apps/desktop-src
         working-directory: apps/desktop-src
         run: |
-          bash tool/bootstrap.sh
-          flutter analyze --no-fatal-infos
-          flutter test
+          set -o pipefail
+          mkdir -p /tmp/ci-logs
+          bash tool/bootstrap.sh 2>&1 | tee /tmp/ci-logs/desktop-bootstrap.log
+          flutter analyze --no-fatal-infos 2>&1 | tee /tmp/ci-logs/desktop-analyze.log
+          flutter test --reporter expanded 2>&1 | tee /tmp/ci-logs/desktop-test.log
+
+      - name: Upload Flutter CI diagnostic logs on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: flutter-ci-failure-logs
+          path: /tmp/ci-logs
+          if-no-files-found: ignore
+          retention-days: 7
 
   windows-installer-check:
     name: Windows PowerShell & Inno Setup 6 Live Compile Check
@@ -1002,7 +1028,7 @@ jobs:
           Write-Host "[OK] Tor/Towix core verified cleanly on Windows!"
 
   verify-all-connections:
-    name: Verify All 14 Connections, MITM, SHARD, SNI Spoofing, Zero-Dallas Towix & Site (E2E)
+    name: Verify All 15 Connections (incl. Umbra), Remote Share Timer, MITM, SHARD, SNI Spoofing & Site (E2E)
     needs: [changes]
     if: ${{ needs.changes.outputs.apps == 'true' || needs.changes.outputs.rust == 'true' || needs.changes.outputs.go == 'true' || needs.changes.outputs.site == 'true' }}
     runs-on: ubuntu-latest
@@ -1012,24 +1038,34 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
-      - name: Verify all 14 protocol icons, MITM & SHARD engines/mirrors/builtins, wildcard whitelist, SNI Spoofing & Rust --route-direct
+      - name: Verify all 15 protocol icons, engines, READMEs, Remote Share timer, MITM & SHARD, SNI Spoofing & Rust --route-direct
         run: |
           node --check scheduler/worker.js
           python3 - <<'PY'
           import json
           from pathlib import Path
-          protos = ["auto", "wg", "masque", "mim", "gool", "bypass", "veylo", "fox", "towix", "xray", "shard", "mitm", "astral", "snispoof"]
-          assert len(protos) == 14
+          protos = ["auto", "wg", "masque", "mim", "gool", "bypass", "veylo", "fox", "towix", "xray", "shard", "mitm", "astral", "snispoof", "umbra"]
+          assert len(protos) == 15
           route_about = Path("apps/shared/lib/src/core/route_about.dart").read_text(encoding="utf-8")
           settings_dart = Path("apps/shared/lib/src/core/settings.dart").read_text(encoding="utf-8")
+          readme_md = Path("README.md").read_text(encoding="utf-8")
+          assert "## 15 Adaptive Routing Engines" in readme_md, "README.md missing 15 Adaptive Routing Engines heading"
           for p in protos:
               app_ic = Path(f"apps/shared/assets/protocols/{p}.svg")
+              site_src_ic = Path(f"site/gh-pages-src/site-src/assets/protocols/{p}.svg")
               site_ic = Path(f"site/gh-pages-src/public/assets/protocols/{p}.svg")
               assert app_ic.is_file(), f"Missing app icon {p}.svg"
-              assert site_ic.is_file(), f"Missing site icon {p}.svg"
+              assert site_src_ic.is_file(), f"Missing site-src icon {p}.svg"
+              assert site_ic.is_file(), f"Missing site public icon {p}.svg"
               assert app_ic.read_bytes() == site_ic.read_bytes(), f"Icon byte mismatch for {p}.svg"
+              assert app_ic.read_bytes() == site_src_ic.read_bytes(), f"Site-src icon byte mismatch for {p}.svg"
+              assert f"apps/shared/assets/protocols/{p}.svg" in readme_md, f"README.md missing icon {p}.svg"
               assert f"'{p}':" in route_about, f"Missing '{p}' About entry in route_about.dart"
               assert f"'{p}':" in settings_dart, f"Missing '{p}' entry in settings.dart"
+          # Verify Remote Share 5m..11h 45m Auto-Stop Timer & 15-engine connection test exist
+          rs_settings = Path("apps/shared/lib/src/core/remote_share_settings.dart").read_text(encoding="utf-8")
+          assert "minAutoStopMinutes = 5" in rs_settings and "maxAutoStopMinutes = 705" in rs_settings, "Missing 5m..11h 45m Auto-Stop Timer bounds"
+          assert Path("apps/shared/test/all_15_engines_connection_test.dart").is_file(), "Missing all_15_engines_connection_test.dart"
           for removed in ("cbypass", "vpngate"):
               assert not Path(f"apps/shared/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in app"
               assert not Path(f"site/gh-pages-src/public/assets/protocols/{removed}.svg").exists(), f"Leftover {removed}.svg in site"

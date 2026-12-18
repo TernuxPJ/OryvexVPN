@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="ox-fox-bg" x1="6" y1="2" x2="42" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3E9DFF"/>
+      <stop offset="1" stop-color="#0956E0"/>
+    </linearGradient>
+    <linearGradient id="ox-fox-sheen" x1="24" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="14" fill="url(#ox-fox-bg)"/>
+  <rect width="48" height="48" rx="14" fill="url(#ox-fox-sheen)"/>
+  <rect x="0.75" y="0.75" width="46.5" height="46.5" rx="13.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5"/>
+  <path d="M12 11.8 20.6 18h6.8L36 11.8l-2 15.2L24 36.8 14 27l-2-15.2Z" fill="#FFFFFF"/>
+  <path d="M14 27 24 22.8 34 27 24 36.8 14 27Z" fill="#0B5EE6" fill-opacity="0.16"/>
+  <circle cx="19.4" cy="23.4" r="1.9" fill="#0B5BE0"/>
+  <circle cx="28.6" cy="23.4" r="1.9" fill="#0B5BE0"/>
+  <path d="M21.8 30.2 24 32.4l2.2-2.2h-4.4Z" fill="#0B5BE0"/>
+</svg>

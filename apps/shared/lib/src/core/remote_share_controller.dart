@@ -77,7 +77,6 @@ class RemoteShareController extends ChangeNotifier {
   Process? _hostXrayProc;
   Process? _cloudflaredProc;
   RemoteShareProxy? _proxy;
-  int? _hostXrayPort;
   int? _hostProxyPort;
   String? _hostUuid;
   String? _hostWsPath;
@@ -248,7 +247,6 @@ class RemoteShareController extends ChangeNotifier {
       if (xrayPort == null) {
         throw StateError('Unable to allocate free ephemeral port for local Xray server.');
       }
-      _hostXrayPort = xrayPort;
       _hostUuid = RemoteShareCrypto.generateUuidV4();
       _hostWsPath = RemoteShareCrypto.generateRandomPath();
 
@@ -483,7 +481,6 @@ class RemoteShareController extends ChangeNotifier {
       await p.stop();
     }
 
-    _hostXrayPort = null;
     _hostProxyPort = null;
     _hostUuid = null;
     _hostWsPath = null;
@@ -677,7 +674,7 @@ class RemoteShareController extends ChangeNotifier {
 
     if (_guestSystemProxyApplied && Platform.isWindows) {
       try {
-        WinProxy.disable();
+        WinProxy.restore();
       } catch (_) {}
       _guestSystemProxyApplied = false;
     }
