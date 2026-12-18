@@ -32,20 +32,12 @@ class _UmbraControlsState extends State<UmbraControls> {
     'mim': 'MIM',
   };
 
-  static const Map<String, String> _modes = <String, String>{
-    'chain': 'WARP → Shadow',
-    'reverse': 'Shadow → WARP',
-    'only': 'Direct Shadow',
-  };
-
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
     final s = c.settings;
-    final mode = s.umbraMode;
     final carrier = s.umbraCarrier;
-    final showCarrier = mode != 'only';
-    final showMasque = showCarrier && (carrier == 'auto' || usesMasqueCarrier(carrier));
+    final showMasque = carrier == 'auto' || usesMasqueCarrier(carrier);
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -84,31 +76,17 @@ class _UmbraControlsState extends State<UmbraControls> {
           ),
           const SizedBox(height: 6),
           Text(
-            mode == 'chain'
-                ? 'Hides your inner shadow relay inside a WARP carrier (MASQUE / Gool / WireGuard / MIM) for stealthy multi-hop routing across 74+ exit countries.'
-                : mode == 'reverse'
-                    ? 'Routes the outer carrier through the Umbra shadow hop so the edge endpoint never sees your real IP.'
-                    : 'Runs the Umbra shadow relay directly with warm-cache instant bootstrap.',
+            'Encapsulates an encrypted multi-hop shadow circuit inside your selected outer carrier (MASQUE / Gool / WireGuard / MIM) across 74+ exit countries.',
             style: Ox.body(12, color: Ox.muted),
           ),
           const SizedBox(height: 14),
-          Text('Tunnel Mode', style: Ox.body(13, weight: FontWeight.w600)),
+          Text('Outer Carrier', style: Ox.body(13, weight: FontWeight.w600)),
           const SizedBox(height: 8),
-          Segmented(
-            options: _modes,
-            value: _modes.containsKey(mode) ? mode : 'chain',
-            onChanged: (v) => c.updateSettings((x) => x.umbraMode = v),
+          ChoicePills(
+            options: _carriers,
+            value: _carriers.containsKey(carrier) ? carrier : 'auto',
+            onChanged: (v) => c.updateSettings((x) => x.umbraCarrier = v),
           ),
-          if (showCarrier) ...[
-            const SizedBox(height: 14),
-            Text('WARP Carrier', style: Ox.body(13, weight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            ChoicePills(
-              options: _carriers,
-              value: _carriers.containsKey(carrier) ? carrier : 'auto',
-              onChanged: (v) => c.updateSettings((x) => x.umbraCarrier = v),
-            ),
-          ],
           if (showMasque) ...[
             const SizedBox(height: 14),
             Text('MASQUE Transport', style: Ox.body(13, weight: FontWeight.w600)),
@@ -151,7 +129,6 @@ class _UmbraControlsState extends State<UmbraControls> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-            if (showCarrier) ...[
               const SizedBox(height: 12),
               Text('Gateway Scan', style: Ox.body(13, weight: FontWeight.w600)),
               const SizedBox(height: 8),
@@ -176,7 +153,7 @@ class _UmbraControlsState extends State<UmbraControls> {
                 value: s.umbraIp,
                 onChanged: (v) => c.updateSettings((x) => x.umbraIp = v),
               ),
-            ],
+            
             const SizedBox(height: 12),
             Row(
               children: [
@@ -187,7 +164,7 @@ class _UmbraControlsState extends State<UmbraControls> {
                       Text('Force Bridge Relays inside Umbra', style: Ox.body(13, weight: FontWeight.w500)),
                       const SizedBox(height: 2),
                       Text(
-                        'Off by default in WARP → Shadow mode (faster); turn on only if direct shadow relays are filtered.',
+                        'Off by default for maximum speed; turn on only if direct shadow relays are filtered.',
                         style: Ox.body(11.5, color: Ox.muted),
                       ),
                     ],

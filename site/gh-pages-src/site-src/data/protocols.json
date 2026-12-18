@@ -450,13 +450,13 @@
     "icon": "umbra.svg",
     "category": "Multi-Hop Shadow",
     "tagline": "MASQUE · Gool · WireGuard · MIM + encrypted shadow exit",
-    "description": "Encapsulate an encrypted multi-hop shadow relay inside your choice of WARP carrier (MASQUE, Gool, WireGuard, or MIM) with custom MASQUE SNI, TLS ClientHello fragmentation, obfuscation, warm cache, and 74+ exit countries.",
+    "description": "Encapsulate an encrypted multi-hop shadow relay inside your choice of outer carrier (MASQUE, Gool, WireGuard, or MIM) with custom MASQUE SNI, TLS ClientHello fragmentation, obfuscation, warm cache, and 74+ exit countries.",
     "speedRating": "Medium-High",
     "stealthRating": "Maximum",
-    "hop": "WARP Carrier + Shadow Relay",
+    "hop": "Outer Carrier + Shadow Relay",
     "topology": [
       "Device",
-      "WARP Carrier (MASQUE / WG / Gool / MIM)",
+      "Outer Carrier (MASQUE / WG / Gool / MIM)",
       "Umbra Shadow Relay",
       "Exit Country (74+)"
     ],
@@ -468,9 +468,9 @@
       "Competitive low-ping gaming (use WireGuard or Bypass)"
     ],
     "appSettings": [
-      "Tunnel mode (WARP -> Shadow, Shadow -> WARP, or Direct Shadow)",
-      "WARP carrier switcher (Auto, MASQUE, Gool, WireGuard, MIM)",
-      "74+ exit countries with flags, MASQUE SNI, TLS fragment, scan & Noize"
+      "Outer carrier switcher (Auto, MASQUE, Gool, WireGuard, MIM)",
+      "MASQUE transport (H2 / H3), custom SNI, TLS fragment, scan & Noize",
+      "74+ exit countries with flags & optional bridge relays"
     ],
     "related": [
       "astral",
@@ -480,7 +480,7 @@
     "faqs": [
       {
         "q": "How is Umbra different from Astral and Towix?",
-        "a": "Astral pairs WARP with Psiphon exits for speed, Towix runs standalone multi-hop obfuscated relays, and Umbra encapsulates an encrypted shadow relay directly inside your WARP carrier (MASQUE, Gool, WireGuard, or MIM) for stealthy multi-layer privacy across 74+ exit countries."
+        "a": "Astral pairs fast outer carriers with multi-region exits, Towix runs standalone multi-hop obfuscated relays, and Umbra encapsulates an encrypted shadow relay directly inside your selected outer carrier (MASQUE, Gool, WireGuard, or MIM) for stealthy multi-layer privacy across 74+ exit countries."
       }
     ]
   },

@@ -1368,7 +1368,7 @@ class CoreSettings {
     s.astralIp = str('astralIp', s.astralIp, Choices.ips);
     s.umbraCarrier = str('umbraCarrier', s.umbraCarrier);
     if (!const <String>{'auto', 'masque', 'wg', 'gool', 'mim'}.contains(s.umbraCarrier)) s.umbraCarrier = 'auto';
-    s.umbraMode = str('umbraMode', s.umbraMode);
+    s.umbraMode = 'chain';
     if (!const <String>{'chain', 'reverse', 'only'}.contains(s.umbraMode)) s.umbraMode = 'chain';
     s.umbraTransport = str('umbraTransport', s.umbraTransport, Choices.transports);
     s.umbraMasqueSni = str('umbraMasqueSni', s.umbraMasqueSni);

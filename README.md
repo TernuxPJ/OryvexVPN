@@ -54,7 +54,7 @@
 | <img src="apps/shared/assets/protocols/astral.svg" width="24" alt="Astral" /> | 12 | **Astral** | Multi-carrier (**MASQUE / WireGuard / Gool / MIM**) + **Astral Core** (**45+ exit countries**) | Maximum flexibility with carrier switching, TLS fragmentation & live country flags |
 | <img src="apps/shared/assets/protocols/snispoof.svg" width="24" alt="SNI Spoofing" /> | 13 | **SNI Spoofing** | Packet-level fake TLS `ClientHello` SNI injection (**WinDivert / raw socket** + Xray chain) with 50 Mirror + Built-in clean SNIs | Bypassing SNI-based DPI firewalls or chaining VLESS/VMess/Trojan behind spoofed SNIs |
 | <img src="apps/shared/assets/protocols/mitm.svg" width="24" alt="MITM" /> | 14 | **MITM** | Local **Xray v26** TLS-repack Domain Fronting with 10-year Windows & Android Root CA, 12 DoH servers & clean Google IP scanner | Direct ISP-speed YouTube, Google, Instagram, GitHub & Reddit without external VPN servers |
-| <img src="apps/shared/assets/protocols/umbra.svg" width="24" alt="Umbra" /> | 15 | **Umbra** | Double-hop **WARP + Shadow Relay** chain (`MASQUE / WG / Gool / MIM` carrier + 74+ exit countries) | Maximum censorship resistance & IP anonymity |
+| <img src="apps/shared/assets/protocols/umbra.svg" width="24" alt="Umbra" /> | 15 | **Umbra** | Double-hop **Outer Carrier + Shadow Relay** chain (`MASQUE / WG / Gool / MIM` + 74+ exit countries) | Maximum censorship resistance & IP anonymity |
 
 ---
 
