@@ -19,7 +19,12 @@ import 'ui/home_page.dart';
 import 'ui/logs_page.dart';
 import 'ui/changelog_page.dart';
 import 'ui/maintenance_screen.dart';
+import 'core/cloudflare_scanner.dart';
+import 'core/remote_share_controller.dart';
+import 'core/tools_registry.dart';
+import 'ui/remote_share_page.dart';
 import 'ui/settings_page.dart';
+import 'ui/tools_page.dart';
 import 'ui/theme.dart';
 import 'ui/widgets/onboarding_wizard.dart';
 import 'ui/widgets/brand.dart';
@@ -717,6 +722,8 @@ class _Dest {
 
 const _destinations = <_Dest>[
   _Dest(Icons.shield_outlined, Icons.shield_rounded, 'Connect'),
+  _Dest(Icons.cell_tower_outlined, Icons.cell_tower_rounded, 'Remote Share'),
+  _Dest(Icons.build_outlined, Icons.build_rounded, 'Tools'),
   _Dest(Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'Activity'),
   _Dest(Icons.tune_outlined, Icons.tune_rounded, 'Settings'),
   _Dest(Icons.article_outlined, Icons.article_rounded, 'Changelog'),
@@ -752,10 +759,17 @@ class _ShellState extends State<Shell> {
   bool _exitFailModalOpen = false;
   int _seenPortConflictModal = 0;
   bool _portConflictModalOpen = false;
+  late final RemoteShareController _remoteShare;
+  late final CloudflareIpScannerController _cfScanner;
+  String? _pendingToolId;
 
   @override
   void initState() {
     super.initState();
+    _remoteShare = RemoteShareController(widget.controller);
+    _cfScanner = CloudflareIpScannerController();
+    unawaited(_remoteShare.init());
+    unawaited(_cfScanner.init());
     _seenExitFailModal = widget.controller.exitNodeFailModalVersion;
     _seenPortConflictModal = widget.controller.portConflictModalVersion;
     widget.controller.addListener(_onControllerChanged);
@@ -783,6 +797,8 @@ class _ShellState extends State<Shell> {
   void dispose() {
     widget.controller.removeListener(_onControllerChanged);
     widget.updates.removeListener(_onUpdatesChanged);
+    _remoteShare.dispose();
+    _cfScanner.dispose();
     super.dispose();
   }
 
@@ -946,7 +962,24 @@ class _ShellState extends State<Shell> {
         final hasTopBar = style == _NavStyle.top || (style == _NavStyle.rail && Platform.isWindows);
 
         final pages = <Widget>[
-          HomePage(controller: c, onOpenActivity: () => _go(1), showHeader: style == _NavStyle.bottom, showPingCard: style != _NavStyle.rail),
+          HomePage(controller: c, onOpenActivity: () => _go(3), showHeader: style == _NavStyle.bottom, showPingCard: style != _NavStyle.rail),
+          RemoteSharePage(
+            controller: _remoteShare,
+            onOpenScanner: () {
+              setState(() {
+                _pendingToolId = ToolsRegistry.cloudflareScannerId;
+                _tab = 2;
+              });
+            },
+          ),
+          ToolsPage(
+            scannerController: _cfScanner,
+            initialToolId: _pendingToolId,
+            onUseCleanIpInRemoteShare: (ip, port) {
+              setState(() => _tab = 1);
+              unawaited(_remoteShare.connectGuestWithCleanIp(ip, port: port));
+            },
+          ),
           LogsPage(controller: c),
           SettingsPage(controller: c, updates: updates),
           ChangelogPage(controller: c),
@@ -1044,6 +1077,8 @@ class _ShellState extends State<Shell> {
             const SingleActivator(LogicalKeyboardKey.digit2, control: true): () => _go(1),
             const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => _go(2),
             const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => _go(3),
+            const SingleActivator(LogicalKeyboardKey.digit5, control: true): () => _go(4),
+            const SingleActivator(LogicalKeyboardKey.digit6, control: true): () => _go(5),
             const SingleActivator(LogicalKeyboardKey.keyK, control: true, shift: true): () {
               if (c.canToggle) unawaited(c.toggle());
             },

@@ -139,3 +139,8 @@ OryvexVPN/
 ├── branding/                # Logos, icons & hero banners
 └── .github/workflows/       # CI/CD, signed builds, site deploys & 6h SHARD/Astral/Towix/Config mirror sync
 ```
+
+## Remote Share & Tools
+
+- **Remote Share (Serverless AnyDesk-Style VPN Relay):** 100% protocol-agnostic VPN sharing over bundled `xray` (VLESS + WS) & `cloudflared` (TryCloudflare) with offline AES-256-GCM + Base58 invite codes (`RS-...`), real `CF-Connecting-IP` unique client counting, Max Users / Kick / Block controls, instant Kill Switch, and Smart Clean-IP Modal fallback.
+- **Tools — Cloudflare IP Scanner:** Modular plugin-based `Tools` section featuring a concurrent TCP+TLS Handshake Cloudflare IPv4/IPv6 scanner with Jitter, Packet Loss, Download Speed Test, TXT/CSV/JSON export/import, live mirror sync (`mirror/cloudflare-ip-ranges.json`) + built-in offline fallback, and 1-click handoff to Remote Share.

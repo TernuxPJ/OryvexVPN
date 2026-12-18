@@ -10,6 +10,7 @@ on:
     branches: [main]
     paths:
       - "mirror/network-config.json"
+      - "mirror/cloudflare-ip-ranges.json"
       - ".github/workflows/sync-network-config.yml"
   schedule:
     - cron: "15 */6 * * *"
@@ -92,11 +93,13 @@ jobs:
           set -euo pipefail
           mkdir -p apps/shared/assets/builtin
           cp -f mirror/network-config.json apps/shared/assets/builtin/network-config.json
+          cp -f mirror/cloudflare-ip-ranges.json apps/shared/assets/builtin/cloudflare-ip-ranges.json
           mkdir -p site/gh-pages-src/public/mirror
           cp -f mirror/network-config.json site/gh-pages-src/public/mirror/network-config.json
+          cp -f mirror/cloudflare-ip-ranges.json site/gh-pages-src/public/mirror/cloudflare-ip-ranges.json
           git config user.name "oryvexofficial"
           git config user.email "oryvex_official@proton.me"
-          git add apps/shared/assets/builtin/network-config.json site/gh-pages-src/public/mirror/network-config.json
+          git add apps/shared/assets/builtin/network-config.json apps/shared/assets/builtin/cloudflare-ip-ranges.json site/gh-pages-src/public/mirror/network-config.json site/gh-pages-src/public/mirror/cloudflare-ip-ranges.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(mirror): sync built-in network-config.json snapshot [skip ci]"
             for attempt in 1 2 3 4; do
@@ -129,14 +132,15 @@ jobs:
             /tmp/oryvex-mirror
           mkdir -p /tmp/oryvex-mirror/mirror
           cp -f mirror/network-config.json /tmp/oryvex-mirror/mirror/network-config.json
+          cp -f mirror/cloudflare-ip-ranges.json /tmp/oryvex-mirror/mirror/cloudflare-ip-ranges.json
           cd /tmp/oryvex-mirror
           git config user.name "oryvexofficial"
           git config user.email "oryvex_official@proton.me"
-          if git diff --quiet -- mirror/network-config.json; then
+          if git diff --quiet -- mirror/network-config.json mirror/cloudflare-ip-ranges.json; then
             echo "Public mirror network-config.json is already up to date."
             exit 0
           fi
-          git add mirror/network-config.json
+          git add mirror/network-config.json mirror/cloudflare-ip-ranges.json
           git commit -m "chore(mirror): sync network-config.json from OryvexVPN"
           for attempt in 1 2 3 4; do
             if git push origin main; then

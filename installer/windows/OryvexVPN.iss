@@ -50,7 +50,7 @@ WizardSmallImageFile=assets\inno-small.bmp
 Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=yes
-CloseApplicationsFilter=OryvexVPN.exe,oryvexcore.exe,oryvex-core.exe,oryvex-snispoof.exe,oryvex-astral.exe,oryvex-aether.exe,astral_core.exe,psiphon-tunnel-core.exe,xray.exe,fox-core.exe,oryvex-bypass.exe
+CloseApplicationsFilter=OryvexVPN.exe,oryvexcore.exe,oryvex-core.exe,oryvex-snispoof.exe,oryvex-astral.exe,oryvex-aether.exe,astral_core.exe,psiphon-tunnel-core.exe,xray.exe,cloudflared.exe,fox-core.exe,oryvex-bypass.exe
 RestartApplications=no
 ChangesEnvironment=no
 MinVersion=10.0
@@ -88,7 +88,7 @@ Filename: "{tmp}\dxredist\DXSETUP.exe"; Parameters: "/silent"; StatusMsg: "Insta
 Filename: "{app}\OryvexVPN.exe"; Description: "Launch OryvexVPN"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]
-Filename: "taskkill.exe"; Parameters: "/F /IM OryvexVPN.exe /IM oryvexcore.exe /IM oryvex-core.exe /IM oryvex-snispoof.exe /IM oryvex-astral.exe /IM oryvex-aether.exe /IM astral_core.exe /IM psiphon-tunnel-core.exe /IM xray.exe /IM fox-core.exe /IM oryvex-bypass.exe"; Flags: runhidden; RunOnceId: "KillOryvexOnUninstall"
+Filename: "taskkill.exe"; Parameters: "/F /IM OryvexVPN.exe /IM oryvexcore.exe /IM oryvex-core.exe /IM oryvex-snispoof.exe /IM oryvex-astral.exe /IM oryvex-aether.exe /IM astral_core.exe /IM psiphon-tunnel-core.exe /IM xray.exe /IM cloudflared.exe /IM fox-core.exe /IM oryvex-bypass.exe"; Flags: runhidden; RunOnceId: "KillOryvexOnUninstall"
 Filename: "sc.exe"; Parameters: "stop WinDivert"; Flags: runhidden; RunOnceId: "StopWinDivertOnUninstall"
 Filename: "sc.exe"; Parameters: "delete WinDivert"; Flags: runhidden; RunOnceId: "DeleteWinDivertOnUninstall"
 
@@ -161,7 +161,7 @@ begin
 
   RunHidden(
     TaskKillExe,
-    '/F /IM OryvexVPN.exe /IM oryvexcore.exe /IM oryvex-core.exe /IM oryvex-snispoof.exe /IM oryvex-astral.exe /IM oryvex-aether.exe /IM astral_core.exe /IM psiphon-tunnel-core.exe /IM xray.exe /IM fox-core.exe /IM oryvex-bypass.exe'
+    '/F /IM OryvexVPN.exe /IM oryvexcore.exe /IM oryvex-core.exe /IM oryvex-snispoof.exe /IM oryvex-astral.exe /IM oryvex-aether.exe /IM astral_core.exe /IM psiphon-tunnel-core.exe /IM xray.exe /IM cloudflared.exe /IM fox-core.exe /IM oryvex-bypass.exe'
   );
   Sleep(300);
 

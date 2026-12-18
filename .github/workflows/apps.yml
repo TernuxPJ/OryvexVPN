@@ -400,6 +400,16 @@ jobs:
           cp /tmp/xray-android/arm32/xray android/app/src/main/jniLibs/armeabi-v7a/libxray.so
           chmod +x android/app/src/main/jniLibs/armeabi-v7a/libxray.so
 
+      - name: Download cloudflared (Android arm64-v8a & armeabi-v7a) for Remote Share
+        run: |
+          set -euo pipefail
+          CF_VER="2025.11.1"
+          curl -fsSL "https://github.com/cloudflare/cloudflared/releases/download/${CF_VER}/cloudflared-linux-arm64" -o android/app/src/main/jniLibs/arm64-v8a/libcloudflared.so
+          curl -fsSL "https://github.com/cloudflare/cloudflared/releases/download/${CF_VER}/cloudflared-linux-arm" -o android/app/src/main/jniLibs/armeabi-v7a/libcloudflared.so
+          chmod +x android/app/src/main/jniLibs/arm64-v8a/libcloudflared.so android/app/src/main/jniLibs/armeabi-v7a/libcloudflared.so
+          test -s android/app/src/main/jniLibs/arm64-v8a/libcloudflared.so
+          test -s android/app/src/main/jniLibs/armeabi-v7a/libcloudflared.so
+
       - name: Check native libraries
         run: |
           find android/app/src/main/jniLibs -type f -exec ls -l {} \;
@@ -409,6 +419,7 @@ jobs:
             test -f "android/app/src/main/jniLibs/$abi/libhev-socks5-tunnel.so" || { echo "missing VPN tunnel engine for $abi"; exit 1; }
             test -f "android/app/src/main/jniLibs/$abi/liblyrebird.so" || { echo "missing Towix Core PT (liblyrebird.so) for $abi"; exit 1; }
             test -f "android/app/src/main/jniLibs/$abi/libxray.so" || { echo "missing Xray core (libxray.so) for $abi"; exit 1; }
+            test -f "android/app/src/main/jniLibs/$abi/libcloudflared.so" || { echo "missing cloudflared (libcloudflared.so) for $abi"; exit 1; }
             test -f "android/app/src/main/jniLibs/$abi/liboryvex_astral.so" || { echo "missing Astral Core (liboryvex_astral.so) for $abi"; exit 1; }
             test -f "android/app/src/main/jniLibs/$abi/liboryvex_snispoof.so" || { echo "missing SNI Spoofing Core (liboryvex_snispoof.so) for $abi"; exit 1; }
           done
@@ -485,7 +496,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ../shared/assets/builtin
-          for f in shard-nodes.txt shard-policy.json mitm-config.json network-config.json discord-rpc.json astral-countries.json tor-exits-cities.json; do
+          for f in shard-nodes.txt shard-policy.json mitm-config.json network-config.json discord-rpc.json astral-countries.json tor-exits-cities.json cloudflare-ip-ranges.json; do
             cp -f "../../mirror/$f" "../shared/assets/builtin/$f"
           done
           python3 -c "import json, pathlib; [json.loads(p.read_text('utf-8')) for p in pathlib.Path('../shared/assets/builtin').glob('*.json')]; print('All Android built-in JSON assets validated OK')"
@@ -769,6 +780,11 @@ jobs:
           python -c "import zipfile, pathlib; z=zipfile.ZipFile('xray-win64.zip'); [pathlib.Path('../stage/core', pathlib.Path(n).name).write_bytes(z.read(n)) for n in z.namelist() if pathlib.Path(n).name in ('xray.exe','geoip.dat','geosite.dat')]"
           rm -f xray-win64.zip
           test -s ../stage/core/xray.exe && test -s ../stage/core/geoip.dat && test -s ../stage/core/geosite.dat
+          CF_VER="2025.11.1"
+          curl -fsSL "https://github.com/cloudflare/cloudflared/releases/download/${CF_VER}/cloudflared-windows-amd64.exe" -o ../stage/core/cloudflared.exe
+          test -s ../stage/core/cloudflared.exe
+          ../stage/core/xray.exe version
+          ../stage/core/cloudflared.exe --version
           cp -R pt LICENSES ../stage/core/
 
       - name: Setup Go 1.24.3 for Astral Core (Windows)
@@ -1026,7 +1042,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force "../shared/assets/builtin" | Out-Null
-          foreach ($f in @("shard-nodes.txt", "shard-policy.json", "mitm-config.json", "network-config.json", "discord-rpc.json", "astral-countries.json", "tor-exits-cities.json")) {
+          foreach ($f in @("shard-nodes.txt", "shard-policy.json", "mitm-config.json", "network-config.json", "discord-rpc.json", "astral-countries.json", "tor-exits-cities.json", "cloudflare-ip-ranges.json")) {
             Copy-Item -Force "../../mirror/$f" "../shared/assets/builtin/$f"
           }
           Get-ChildItem "../shared/assets/builtin/*.json" | ForEach-Object { $null = Get-Content $_.FullName -Raw | ConvertFrom-Json }
@@ -1062,6 +1078,9 @@ jobs:
           New-Item -ItemType Directory -Force ../../dist | Out-Null
           if (-not (Test-Path "$rel/core/WinDivert64.sys") -or -not (Test-Path "$rel/core/WinDivert.dll")) {
             throw "WinDivert64.sys or WinDivert.dll missing from $rel/core!"
+          }
+          if (-not (Test-Path "$rel/core/xray.exe") -or -not (Test-Path "$rel/core/cloudflared.exe")) {
+            throw "xray.exe or cloudflared.exe missing from $rel/core!"
           }
           Get-ChildItem "$rel/core"
 

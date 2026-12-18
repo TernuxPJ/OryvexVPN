@@ -248,6 +248,15 @@ jobs:
               "apps/shared/lib/src/ui/widgets/network_doctor_modal.dart",
               "apps/shared/lib/src/ui/widgets/lan_share_modal.dart",
               "apps/shared/lib/src/ui/widgets/port_conflict_modal.dart",
+              "apps/shared/lib/src/core/remote_share_crypto.dart",
+              "apps/shared/lib/src/core/remote_share_settings.dart",
+              "apps/shared/lib/src/core/remote_share_xray_config.dart",
+              "apps/shared/lib/src/core/remote_share_proxy.dart",
+              "apps/shared/lib/src/core/remote_share_controller.dart",
+              "apps/shared/lib/src/core/cloudflare_ip_ranges.dart",
+              "apps/shared/lib/src/core/cloudflare_scanner.dart",
+              "apps/shared/lib/src/ui/remote_share_page.dart",
+              "apps/shared/lib/src/ui/tools_page.dart",
           ]:
               assert pathlib.Path(mod).is_file(), f"Missing core module: {mod}"
           print("Hygiene, Kotlin KDoc, UI Black&Blue, Site Parity, 8 icons, and all workflow pins PASSED!")
@@ -394,7 +403,10 @@ jobs:
           b_rpc = json.loads(pathlib.Path("apps/shared/assets/builtin/discord-rpc.json").read_text("utf-8"))
           assert m_rpc == b_rpc and int(m_rpc.get("version", 0)) >= 1, "Discord RPC mirror/builtin config mismatch"
           mt = pathlib.Path("apps/shared/lib/src/ui/widgets/mirror_test_modal.dart").read_text("utf-8")
-          for probe in ("discord-rpc.json", "astral-servers.dat", "maintenance.txt"):
+          m_cf = json.loads(pathlib.Path("mirror/cloudflare-ip-ranges.json").read_text("utf-8"))
+          b_cf = json.loads(pathlib.Path("apps/shared/assets/builtin/cloudflare-ip-ranges.json").read_text("utf-8"))
+          assert m_cf == b_cf and len(m_cf.get("ipv4_cidrs", [])) >= 15, "Cloudflare IP ranges mirror/builtin mismatch"
+          for probe in ("discord-rpc.json", "astral-servers.dat", "maintenance.txt", "cloudflare-ip-ranges.json"):
               assert probe in mt, f"Mirror Test missing probe: {probe}"
 
           # 4. Lightweight GPU/CPU animations & Reduce Animations setting

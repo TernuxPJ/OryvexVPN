@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../../core/cloudflare_ip_ranges.dart';
 import '../../core/controller.dart';
 import '../../core/https_client.dart';
 import '../../core/network_config_service.dart';
@@ -144,6 +145,13 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
           detail: 'Testing primary & mirror failover…',
         ),
         _MirrorProbeItem(
+          id: 'cf_ip_ranges',
+          title: 'Cloudflare IP Scanner Ranges',
+          target: 'mirror/cloudflare-ip-ranges.json',
+          state: _ProbeState.pending,
+          detail: 'Testing primary & mirror failover…',
+        ),
+        _MirrorProbeItem(
           id: 'astral_servers',
           title: 'Astral Server Pool',
           target: 'mirror/astral-servers.dat',
@@ -232,6 +240,13 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
         expectJson: true,
       ),
       _probeRepoFile(
+        id: 'cf_ip_ranges',
+        title: 'Cloudflare IP Scanner Ranges',
+        path: 'mirror/cloudflare-ip-ranges.json',
+        socksPort: socks,
+        expectJson: true,
+      ),
+      _probeRepoFile(
         id: 'astral_servers',
         title: 'Astral Server Pool',
         path: 'mirror/astral-servers.dat',
@@ -310,6 +325,10 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
             final s = decoded['presence_sync_seconds'] ?? 5;
             final h = decoded['mirror_refresh_hours'] ?? 2;
             extra = ' · ${r}s/${k}s/${s}s · ${h}h sync';
+          } else if (id == 'cf_ip_ranges' && decoded is Map<String, dynamic>) {
+            final v4 = decoded['ipv4_cidrs'] is List ? (decoded['ipv4_cidrs'] as List).length : 0;
+            final v6 = decoded['ipv6_cidrs'] is List ? (decoded['ipv6_cidrs'] as List).length : 0;
+            extra = ' · $v4 IPv4 / $v6 IPv6 CIDRs';
           }
           final kb = (reply.bodyBytes.length / 1024).toStringAsFixed(1);
           return _MirrorProbeItem(
@@ -411,8 +430,9 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
           force: true,
         ),
         widget.controller.discordRpc.refreshMirrorConfig(force: true),
+        CloudflareIpRangesService.refreshInBackground(socksPort: _activeSocksPort, force: true),
       ]);
-      final ok = results[0] || results[1];
+      final ok = results[0] || results[1] || results[2];
       if (!mounted) return;
       if (ok) {
         OxToast.show(

@@ -136,7 +136,7 @@ jobs:
               bad = zf.testzip()
               assert bad is None, f"Corrupt entry in OryvexVPN-windows-x64.zip: {bad}"
               names_low = {n.lower().rsplit("/", 1)[-1] for n in zf.namelist()}
-              for req in ("oryvexcore.exe", "fox-core.exe"):
+              for req in ("oryvexcore.exe", "fox-core.exe", "xray.exe", "cloudflared.exe"):
                   assert req in names_low, f"Missing {req} inside OryvexVPN-windows-x64.zip"
               assert ("oryvex-aether.exe" in names_low or "oryvex-astral.exe" in names_low), "Missing Astral binary inside Windows ZIP"
               for banned in ("sing-box.exe", "wintun.dll"):
@@ -153,6 +153,8 @@ jobs:
                   assert bad is None, f"Corrupt entry in {apk_name}: {bad}"
                   entries = zf.namelist()
                   assert "AndroidManifest.xml" in entries, f"Missing AndroidManifest.xml in {apk_name}"
+                  assert any(e.endswith("/libxray.so") for e in entries), f"Missing libxray.so in {apk_name}"
+                  assert any(e.endswith("/libcloudflared.so") for e in entries), f"Missing libcloudflared.so in {apk_name}"
                   has_v1_sig = any(e.startswith("META-INF/") and (e.endswith(".RSA") or e.endswith(".DSA") or e.endswith(".EC")) for e in entries)
               raw_tail = apk_path.read_bytes()[-131072:]
               has_v2_sig = b"APK Sig Block 42" in raw_tail
