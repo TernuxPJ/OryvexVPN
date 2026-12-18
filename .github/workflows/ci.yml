@@ -198,7 +198,7 @@ jobs:
           assert not pathlib.Path("oryvex-site-worker").exists(), "Legacy oryvex-site-worker/ folder should be deleted"
           assert not pathlib.Path("site/api").exists(), "Legacy site/api/ Worker folder should be deleted"
           assert pathlib.Path("site/gh-pages-src/scripts/build-site.mjs").is_file(), "Missing site/gh-pages-src/scripts/build-site.mjs"
-          icons = ["auto.svg", "wg.svg", "masque.svg", "mim.svg", "gool.svg", "bypass.svg", "veylo.svg", "fox.svg", "towix.svg", "xray.svg", "astral.svg", "snispoof.svg"]
+          icons = ["auto.svg", "wg.svg", "masque.svg", "mim.svg", "gool.svg", "bypass.svg", "veylo.svg", "fox.svg", "towix.svg", "xray.svg", "astral.svg", "umbra.svg", "snispoof.svg"]
           for ic in icons:
               a = (pathlib.Path("apps/shared/assets/protocols") / ic).read_bytes()
               c = (pathlib.Path("site/gh-pages-src/public/assets/protocols") / ic).read_bytes()
@@ -402,6 +402,13 @@ jobs:
           assert "FadeTransition" in motion and "SlideTransition" in motion, "PageSwitcher missing Fade/Slide transitions"
           settings_dart = pathlib.Path("apps/shared/lib/src/core/settings.dart").read_text("utf-8")
           assert "reduceAnimations" in settings_dart, "Missing reduceAnimations setting"
+          assert "umbraOnly" in settings_dart, "Missing Umbra (WARP + Tor) protocol in settings.dart"
+          assert pathlib.Path("apps/shared/assets/protocols/umbra.svg").is_file(), "Missing umbra.svg"
+          assert pathlib.Path("site/gh-pages-src/public/protocols/umbra/index.html").is_file(), "Missing /protocols/umbra/index.html"
+          xe = pathlib.Path("apps/shared/lib/src/core/xray_engine.dart").read_text("utf-8")
+          assert "class XrayTestCancelToken" in xe and "speedTestProfiles" in xe and "'protocol': 'mixed'" in xe, "Missing v2rayN Xray SpeedTest/Cancel engine"
+          nc_json = json.loads(pathlib.Path("mirror/network-config.json").read_text("utf-8"))
+          assert "umbra" in nc_json and "xray_speedtest" in nc_json, "Missing umbra or xray_speedtest in mirror/network-config.json"
 
           # 4b. Android Quick Settings Tile long-press opens MainActivity (not App Info)
           am = pathlib.Path("apps/android-src/android/app/src/main/AndroidManifest.xml").read_text("utf-8")

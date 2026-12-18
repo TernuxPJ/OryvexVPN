@@ -96,7 +96,7 @@ class _MirrorTestDialogState extends State<_MirrorTestDialog> {
       _items = const <_MirrorProbeItem>[
         _MirrorProbeItem(
           id: 'network_config',
-          title: 'Network Config (Endpoints & DNS)',
+          title: 'Network Config (Core, Astral, Umbra & Xray SpeedTest) (Endpoints & DNS)',
           target: 'mirror/network-config.json',
           state: _ProbeState.pending,
           detail: 'Testing primary & mirror failover…',

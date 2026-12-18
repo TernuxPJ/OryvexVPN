@@ -864,5 +864,32 @@
     "inter_pass_delay_ms": 100,
     "timeout_ms": 12000,
     "tls_handshake_timeout_ms": 6000
+  },
+  "umbra": {
+    "default_carrier": "masque",
+    "default_mode": "chain",
+    "default_transport": "h2",
+    "default_masque_sni": "chatgpt.com",
+    "default_scan": "turbo",
+    "default_ip": "both",
+    "default_fragment": false,
+    "default_use_bridges": false,
+    "ready_timeout_secs": 120
+  },
+  "xray_speedtest": {
+    "ping_urls": [
+      "https://www.google.com/generate_204",
+      "https://www.gstatic.com/generate_204",
+      "https://cp.cloudflare.com/generate_204"
+    ],
+    "speedtest_urls": [
+      "https://speed.cloudflare.com/__down?bytes=15000000",
+      "https://cachefly.cachefly.net/10mb.test"
+    ],
+    "page_size": 64,
+    "delay_interval_ms": 1000,
+    "mixed_concurrency": 4,
+    "ping_timeout_ms": 5000,
+    "speedtest_timeout_secs": 10
   }
 }

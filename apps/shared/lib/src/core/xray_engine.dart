@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'https_client.dart';
 import 'settings.dart';
 
 /// Supported Xray outbound proxy protocols.
@@ -244,6 +243,59 @@ class XraySubImportResult {
 }
 
 /// Complete Xray URI/JSON/Subscription parser, TCP latency tester, and Xray config.json builder.
+enum XrayTestMode { realPing, speedtest, mixedtest }
+
+/// Cooperative instant-cancellation token for Xray Real Ping, Speedtest, and Mixedtest.
+/// Terminates all active temporary Xray processes and closes in-flight HTTP clients immediately.
+class XrayTestCancelToken {
+  bool _cancelled = false;
+  final Set<Process> _procs = <Process>{};
+  final Set<HttpClient> _clients = <HttpClient>{};
+
+  bool get isCancelled => _cancelled;
+
+  void attachProcess(Process p) {
+    if (_cancelled) {
+      try {
+        p.kill();
+      } catch (_) {}
+      return;
+    }
+    _procs.add(p);
+  }
+
+  void detachProcess(Process p) => _procs.remove(p);
+
+  void attachClient(HttpClient c) {
+    if (_cancelled) {
+      try {
+        c.close(force: true);
+      } catch (_) {}
+      return;
+    }
+    _clients.add(c);
+  }
+
+  void detachClient(HttpClient c) => _clients.remove(c);
+
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    for (final c in _clients.toList()) {
+      try {
+        c.close(force: true);
+      } catch (_) {}
+    }
+    _clients.clear();
+    for (final p in _procs.toList()) {
+      try {
+        p.kill();
+      } catch (_) {}
+    }
+    _procs.clear();
+  }
+}
+
 class XrayEngine {
   XrayEngine._();
 
@@ -1084,20 +1136,25 @@ class XrayEngine {
     final inbounds = <Map<String, dynamic>>[];
     final outbounds = <Map<String, dynamic>>[];
     final rules = <Map<String, dynamic>>[];
+    var anyReality = false;
 
     for (var i = 0; i < entries.length; i++) {
       final (port, profile) = entries[i];
-      final inTag = 'test-in-$i';
-      final outTag = 'test-out-$i';
+      final inTag = 'mixed$port';
+      final outTag = 'proxy$port';
+      // v2rayN architecture: mixed inbound speaks both SOCKS5 and HTTP CONNECT on 127.0.0.1:<port>.
       inbounds.add(<String, dynamic>{
         'tag': inTag,
         'listen': '127.0.0.1',
         'port': port,
-        'protocol': 'socks',
-        'settings': <String, dynamic>{'auth': 'noauth', 'udp': false},
+        'protocol': 'mixed',
+        'settings': <String, dynamic>{'auth': 'noauth', 'udp': true},
       });
       final outbound = _buildProxyOutbound(profile, settings);
       outbound['tag'] = outTag;
+      if (profile.security.toLowerCase() == 'reality') {
+        anyReality = true;
+      }
       outbounds.add(outbound);
       rules.add(<String, dynamic>{
         'type': 'field',
@@ -1107,12 +1164,17 @@ class XrayEngine {
     }
 
     if (settings.xrayFragmentEnabled) {
+      // v2rayN/v2rayNG fix: `tlshello` breaks VLESS+REALITY on Xray-core; use `1-3` when REALITY is present.
+      final rawPackets = settings.xrayFragmentPackets.trim();
+      final effectivePackets = (anyReality && (rawPackets.isEmpty || rawPackets == 'tlshello'))
+          ? '1-3'
+          : (rawPackets.isEmpty ? 'tlshello' : rawPackets);
       outbounds.add(<String, dynamic>{
         'tag': 'fragment-out',
         'protocol': 'freedom',
         'settings': <String, dynamic>{
           'fragment': <String, dynamic>{
-            'packets': settings.xrayFragmentPackets,
+            'packets': effectivePackets,
             'length': settings.xrayFragmentLength,
             'interval': settings.xrayFragmentInterval,
           },
@@ -1132,7 +1194,19 @@ class XrayEngine {
     return jsonEncode(config);
   }
 
-  /// Reserves [count] free ephemeral loopback ports for concurrent real-delay testing.
+  static Map<String, String> _cleanXrayEnv(String assetDir) => <String, String>{
+        'XRAY_LOCATION_ASSET': assetDir,
+        'HTTP_PROXY': '',
+        'HTTPS_PROXY': '',
+        'ALL_PROXY': '',
+        'http_proxy': '',
+        'https_proxy': '',
+        'all_proxy': '',
+        'NO_PROXY': '*',
+        'no_proxy': '*',
+      };
+
+  /// Reserves [count] free ephemeral loopback ports for real-delay or speedtest runs.
   static Future<List<int>> _reserveFreePorts(int count) async {
     final sockets = <ServerSocket>[];
     final ports = <int>[];
@@ -1152,176 +1226,523 @@ class XrayEngine {
     return ports;
   }
 
-  /// Probes [targetUri] through an ephemeral local SOCKS5 proxy on `127.0.0.1:[proxyPort]`
-  /// using raw TLS Keep-Alive 2-pass Real Delay (exact v2rayN / v2rayNG `GetRealPingTime`):
-  /// Pass 1 warms up the Xray outbound + remote TLS socket; Pass 2 sends a second HTTP/1.1
-  /// `/generate_204` on that exact same warmed TLS socket and measures pure 1-RTT header arrival.
-  static Future<int?> _socksRealPingProbe({
+  /// v2rayN-exact 2-shot Real Ping through local mixed HTTP/SOCKS5 proxy on `127.0.0.1:[proxyPort]`.
+  /// Sends 2 consecutive HTTP GET requests spaced 100ms apart and returns the minimum positive RTT
+  /// (minimizing cold-connection/TLS-handshake skew). Falls back to secondary generate_204 URL if needed.
+  static Future<int?> _mixedRealPingProbe({
     required int proxyPort,
-    required Uri targetUri,
+    required List<Uri> targetUris,
     required Duration timeout,
-  }) =>
-      HttpsGet.measureRealPingUrl(
-        targetUri.toString(),
-        socksPort: proxyPort,
-        timeout: timeout,
-        interPassDelay: const Duration(milliseconds: 100),
-      );
+    XrayTestCancelToken? cancelToken,
+  }) async {
+    for (final targetUri in targetUris) {
+      if (cancelToken?.isCancelled ?? false) return null;
+      final client = HttpClient()
+        ..connectionTimeout = timeout
+        ..idleTimeout = const Duration(seconds: 6)
+        ..maxConnectionsPerHost = 1
+        ..autoUncompress = false
+        ..findProxy = (_) => 'PROXY 127.0.0.1:$proxyPort';
+      cancelToken?.attachClient(client);
+      try {
+        int? bestMs;
+        for (var pass = 0; pass < 2; pass++) {
+          if (cancelToken?.isCancelled ?? false) return null;
+          final sw = Stopwatch()..start();
+          try {
+            final req = await client.getUrl(targetUri).timeout(timeout);
+            req.persistentConnection = true;
+            req.followRedirects = false;
+            req.headers.set(HttpHeaders.acceptHeader, '*/*');
+            req.headers.set(HttpHeaders.userAgentHeader, 'OryvexVPN/2.0');
+            final res = await req.close().timeout(timeout);
+            sw.stop();
+            final ok = res.statusCode == HttpStatus.ok ||
+                res.statusCode == HttpStatus.noContent ||
+                res.statusCode == HttpStatus.movedTemporarily ||
+                res.statusCode == HttpStatus.found;
+            try {
+              await res.drain<void>().timeout(const Duration(seconds: 2));
+            } catch (_) {}
+            if (ok) {
+              final ms = sw.elapsedMilliseconds.clamp(1, 9999);
+              if (bestMs == null || ms < bestMs) bestMs = ms;
+              if (pass == 0 && !(cancelToken?.isCancelled ?? false)) {
+                await Future<void>.delayed(const Duration(milliseconds: 100));
+              }
+            } else {
+              break;
+            }
+          } catch (_) {
+            sw.stop();
+            if (pass == 0) break;
+          }
+        }
+        if (bestMs != null) return bestMs;
+      } finally {
+        cancelToken?.detachClient(client);
+        try {
+          client.close(force: true);
+        } catch (_) {}
+      }
+    }
+    return null;
+  }
 
-  /// Tests a batch of [profiles] in a single lightweight temporary Xray instance (v2rayN style).
-  /// Calls [onResult] live as each server finishes. Falls back to TCP ping if Xray binary is absent.
+  /// v2rayN-exact streaming download speed measurement (in MB/s, peak instantaneous throughput)
+  /// through local mixed HTTP/SOCKS5 proxy on `127.0.0.1:[proxyPort]`. Discards bytes in memory
+  /// (never writes to disk), supports up to 2 retries and live 1s progress updates.
+  static Future<double> _mixedSpeedDownload({
+    required int proxyPort,
+    required List<Uri> downloadUris,
+    required Duration timeout,
+    XrayTestCancelToken? cancelToken,
+    void Function(double mbps)? onProgress,
+  }) async {
+    double bestMbps = 0.0;
+    for (final uri in downloadUris) {
+      for (var attempt = 0; attempt < 2; attempt++) {
+        if (cancelToken?.isCancelled ?? false) return bestMbps;
+        final client = HttpClient()
+          ..connectionTimeout = const Duration(seconds: 5)
+          ..idleTimeout = const Duration(seconds: 5)
+          ..autoUncompress = false
+          ..findProxy = (_) => 'PROXY 127.0.0.1:$proxyPort';
+        cancelToken?.attachClient(client);
+        try {
+          final req = await client.getUrl(uri).timeout(const Duration(seconds: 5));
+          req.headers.set(HttpHeaders.userAgentHeader, 'OryvexVPN/2.0');
+          req.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+          final res = await req.close().timeout(const Duration(seconds: 5));
+          if (res.statusCode < 200 || res.statusCode >= 400) {
+            try {
+              await res.drain<void>().timeout(const Duration(seconds: 1));
+            } catch (_) {}
+            continue;
+          }
+          final totalSw = Stopwatch()..start();
+          final windowSw = Stopwatch()..start();
+          var totalBytes = 0;
+          var windowBytes = 0;
+          var lastReportMs = 0;
+
+          final subCompleter = Completer<void>();
+          late StreamSubscription<List<int>> sub;
+          final timer = Timer(timeout, () {
+            if (!subCompleter.isCompleted) {
+              unawaited(sub.cancel().catchError((_) {}));
+              subCompleter.complete();
+            }
+          });
+
+          sub = res.listen(
+            (chunk) {
+              if (cancelToken?.isCancelled ?? false) {
+                if (!subCompleter.isCompleted) {
+                  unawaited(sub.cancel().catchError((_) {}));
+                  subCompleter.complete();
+                }
+                return;
+              }
+              totalBytes += chunk.length;
+              windowBytes += chunk.length;
+              final elapsedWindow = windowSw.elapsedMilliseconds;
+              if (elapsedWindow >= 1000) {
+                final mbps = (windowBytes / (elapsedWindow / 1000.0)) / 1000000.0;
+                if (mbps > bestMbps) bestMbps = mbps;
+                windowBytes = 0;
+                windowSw
+                  ..reset()
+                  ..start();
+                final nowMs = totalSw.elapsedMilliseconds;
+                if (nowMs - lastReportMs >= 950) {
+                  lastReportMs = nowMs;
+                  onProgress?.call(double.parse(bestMbps.toStringAsFixed(1)));
+                }
+              }
+            },
+            onDone: () {
+              if (!subCompleter.isCompleted) subCompleter.complete();
+            },
+            onError: (_) {
+              if (!subCompleter.isCompleted) subCompleter.complete();
+            },
+            cancelOnError: true,
+          );
+
+          await subCompleter.future;
+          timer.cancel();
+          totalSw.stop();
+          if (totalBytes > 0 && totalSw.elapsedMilliseconds > 0) {
+            final avgMbps = (totalBytes / (totalSw.elapsedMilliseconds / 1000.0)) / 1000000.0;
+            if (avgMbps > bestMbps) bestMbps = avgMbps;
+          }
+          if (bestMbps > 0) {
+            return double.parse(bestMbps.toStringAsFixed(1));
+          }
+        } catch (_) {
+          if (bestMbps > 0) return double.parse(bestMbps.toStringAsFixed(1));
+        } finally {
+          cancelToken?.detachClient(client);
+          try {
+            client.close(force: true);
+          } catch (_) {}
+        }
+      }
+    }
+    return double.parse(bestMbps.toStringAsFixed(1));
+  }
+
+  static List<Uri> _resolvePingUris(CoreSettings settings, String? overrideUrl) {
+    final raw = (overrideUrl ?? settings.xrayPingUrl).trim();
+    final list = <Uri>[];
+    void addIfValid(String u) {
+      final parsed = Uri.tryParse(u.trim());
+      if (parsed != null && parsed.host.isNotEmpty && !list.any((e) => e.toString() == parsed.toString())) {
+        list.add(parsed);
+      }
+    }
+    if (raw.isNotEmpty) addIfValid(raw);
+    addIfValid('https://www.google.com/generate_204');
+    addIfValid('https://www.gstatic.com/generate_204');
+    addIfValid('https://cp.cloudflare.com/generate_204');
+    return list;
+  }
+
+  static List<Uri> _resolveSpeedtestUris() => <Uri>[
+        Uri.parse('https://speed.cloudflare.com/__down?bytes=15000000'),
+        Uri.parse('https://cachefly.cachefly.net/10mb.test'),
+      ];
+
+  /// Tests a batch of [profiles] using the v2rayN multi-inbound/multi-outbound engine with:
+  /// - 1000ms startup warm-up, clean proxy env, 2-shot Real Ping
+  /// - Automatic batch halving & individual 1-by-1 fallback if any malformed config crashes Xray
+  /// - Optional [sequential] (1-by-1 ordered) probing & instant [cancelToken] cancellation.
   static Future<Map<String, int?>> realPingBatch(
     List<XrayProfile> profiles,
     CoreSettings settings, {
     String? testUrl,
     Duration? timeout,
+    bool sequential = false,
+    int maxConcurrency = 6,
+    XrayTestCancelToken? cancelToken,
     void Function(String profileId, int? ms)? onResult,
   }) async {
     final results = <String, int?>{};
-    if (profiles.isEmpty) return results;
+    if (profiles.isEmpty || (cancelToken?.isCancelled ?? false)) return results;
 
-    final effectiveTimeout = timeout ?? Duration(milliseconds: settings.xrayPingTimeoutMs.clamp(2500, 15000));
-    final rawUrl = (testUrl ?? settings.xrayPingUrl).trim();
-    final targetUri = Uri.tryParse(rawUrl.isNotEmpty ? rawUrl : 'https://www.gstatic.com/generate_204');
+    final effectiveTimeout = timeout ?? Duration(milliseconds: settings.xrayPingTimeoutMs.clamp(3000, 12000));
+    final pingUris = _resolvePingUris(settings, testUrl);
     final bin = _findXrayBinary();
 
-    if (bin == null || targetUri == null || targetUri.host.isEmpty) {
-      await Future.wait(profiles.map((p) async {
+    if (bin == null || pingUris.isEmpty) {
+      for (final p in profiles) {
+        if (cancelToken?.isCancelled ?? false) break;
         final ms = await pingProfile(p, timeout: effectiveTimeout);
         results[p.id] = ms;
         onResult?.call(p.id, ms);
-      }));
+      }
       return results;
     }
 
-    final testable = <XrayProfile>[];
+    final valid = <XrayProfile>[];
     for (final p in profiles) {
+      if (cancelToken?.isCancelled ?? false) break;
       if (p.protocol == XrayProtocol.raw) {
-        final ms = await realPingProfile(p, settings, testUrl: testUrl, timeout: effectiveTimeout);
+        final ms = await pingProfile(p, timeout: effectiveTimeout);
         results[p.id] = ms;
         onResult?.call(p.id, ms);
-      } else {
-        testable.add(p);
-      }
-    }
-    if (testable.isEmpty) return results;
-
-    List<int> ports;
-    try {
-      ports = await _reserveFreePorts(testable.length);
-    } catch (_) {
-      for (final p in testable) {
+      } else if (p.port <= 0 || p.host.trim().isEmpty) {
         results[p.id] = null;
         onResult?.call(p.id, null);
+      } else {
+        valid.add(p);
       }
-      return results;
+    }
+    if (valid.isEmpty || (cancelToken?.isCancelled ?? false)) return results;
+
+    Future<bool> runSingleBatch(List<XrayProfile> batch) async {
+      if (batch.isEmpty || (cancelToken?.isCancelled ?? false)) return true;
+      List<int> ports;
+      try {
+        ports = await _reserveFreePorts(batch.length);
+      } catch (_) {
+        return false;
+      }
+      final pairs = <(int, XrayProfile)>[
+        for (var i = 0; i < batch.length; i++) (ports[i], batch[i]),
+      ];
+      final cfgJson = buildXrayTestConfig(pairs, settings);
+      final cfgFile = File(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}ox_xbatch_${ports.first}_${DateTime.now().microsecondsSinceEpoch}.json',
+      );
+      Process? proc;
+      try {
+        await cfgFile.writeAsString(cfgJson, flush: true);
+        if (cancelToken?.isCancelled ?? false) return true;
+        final assetDir = File(bin).parent.path;
+        proc = await Process.start(
+          bin,
+          <String>['run', '-c', cfgFile.path],
+          environment: _cleanXrayEnv(assetDir),
+        );
+        cancelToken?.attachProcess(proc);
+        unawaited(proc.stdout.drain<void>().catchError((_) {}));
+        unawaited(proc.stderr.drain<void>().catchError((_) {}));
+
+        // Wait up to 2.5s for first mixed inbound to open, then 350ms settle warm-up.
+        final readyDeadline = DateTime.now().add(const Duration(milliseconds: 2500));
+        var ready = false;
+        while (DateTime.now().isBefore(readyDeadline) && !(cancelToken?.isCancelled ?? false)) {
+          try {
+            final probe = await Socket.connect(
+              InternetAddress.loopbackIPv4,
+              ports.first,
+              timeout: const Duration(milliseconds: 220),
+            );
+            probe.destroy();
+            ready = true;
+            break;
+          } catch (_) {
+            await Future<void>.delayed(const Duration(milliseconds: 80));
+          }
+        }
+        if (cancelToken?.isCancelled ?? false) return true;
+        if (!ready) return false;
+        if (pairs.length > 1) {
+          await Future<void>.delayed(const Duration(milliseconds: 350));
+        }
+        if (cancelToken?.isCancelled ?? false) return true;
+
+        var nextIdx = 0;
+        final workers = sequential ? 1 : math.min(maxConcurrency.clamp(1, 8), pairs.length);
+        await Future.wait(List<Future<void>>.generate(workers, (_) async {
+          while (!(cancelToken?.isCancelled ?? false)) {
+            final idx = nextIdx++;
+            if (idx >= pairs.length) break;
+            final (port, profile) = pairs[idx];
+            final ms = await _mixedRealPingProbe(
+              proxyPort: port,
+              targetUris: pingUris,
+              timeout: effectiveTimeout,
+              cancelToken: cancelToken,
+            );
+            if (cancelToken?.isCancelled ?? false) break;
+            results[profile.id] = ms;
+            onResult?.call(profile.id, ms);
+          }
+        }));
+        return true;
+      } catch (_) {
+        return false;
+      } finally {
+        if (proc != null) {
+          cancelToken?.detachProcess(proc);
+          try {
+            proc.kill();
+          } catch (_) {}
+        }
+        try {
+          if (await cfgFile.exists()) await cfgFile.delete();
+        } catch (_) {}
+      }
     }
 
-    final pairs = <(int, XrayProfile)>[
-      for (var i = 0; i < testable.length; i++) (ports[i], testable[i]),
-    ];
-    final cfgJson = buildXrayTestConfig(pairs, settings);
-    final cfgFile = File(
-      '${Directory.systemTemp.path}${Platform.pathSeparator}ox_xbatch_${ports.first}_${DateTime.now().microsecondsSinceEpoch}.json',
-    );
-    Process? proc;
-    try {
-      await cfgFile.writeAsString(cfgJson, flush: true);
-      final assetDir = File(bin).parent.path;
-      proc = await Process.start(
-        bin,
-        <String>['run', '-c', cfgFile.path],
-        environment: <String, String>{'XRAY_LOCATION_ASSET': assetDir},
-      );
-      // Drain stdout/stderr so Xray never blocks on a full OS pipe buffer.
-      unawaited(proc.stdout.drain<void>().catchError((_) {}));
-      unawaited(proc.stderr.drain<void>().catchError((_) {}));
-
-      // Wait for the temporary Xray HTTP inbound to start listening.
-      final readyDeadline = DateTime.now().add(const Duration(milliseconds: 2200));
-      var ready = false;
-      while (DateTime.now().isBefore(readyDeadline)) {
-        try {
-          final probe = await Socket.connect(
-            InternetAddress.loopbackIPv4,
-            ports.first,
-            timeout: const Duration(milliseconds: 200),
-          );
-          probe.destroy();
-          ready = true;
-          break;
-        } catch (_) {
-          await Future<void>.delayed(const Duration(milliseconds: 60));
+    // v2rayN Batch Failure Halving & Individual Fallback:
+    // If a batch crashes Xray on startup (e.g. one malformed config), halve batch size recursively
+    // until individual 1-by-1 isolation so healthy servers are never marked Fail.
+    Future<void> runWithFallback(List<XrayProfile> list, int pageSize) async {
+      if (list.isEmpty || (cancelToken?.isCancelled ?? false)) return;
+      final failedBatches = <XrayProfile>[];
+      for (var i = 0; i < list.length; i += pageSize) {
+        if (cancelToken?.isCancelled ?? false) return;
+        final chunk = list.sublist(i, math.min(i + pageSize, list.length));
+        final started = await runSingleBatch(chunk);
+        if (!started && !(cancelToken?.isCancelled ?? false)) {
+          failedBatches.addAll(chunk);
+        }
+        if (i + pageSize < list.length && !(cancelToken?.isCancelled ?? false)) {
+          await Future<void>.delayed(const Duration(milliseconds: 400));
         }
       }
-
-      if (ready && pairs.length > 1) {
-        await Future<void>.delayed(const Duration(milliseconds: 150));
-      }
-      if (!ready) {
-        for (final p in testable) {
+      if (failedBatches.isEmpty || (cancelToken?.isCancelled ?? false)) return;
+      if (pageSize <= 1) {
+        for (final p in failedBatches) {
           results[p.id] = null;
           onResult?.call(p.id, null);
         }
-        return results;
+        return;
       }
-
-      var nextIdx = 0;
-      final workerCount = math.min(6, pairs.length);
-      await Future.wait(List<Future<void>>.generate(workerCount, (_) async {
-        while (true) {
-          final idx = nextIdx++;
-          if (idx >= pairs.length) break;
-          final (port, profile) = pairs[idx];
-          final ms = await _socksRealPingProbe(
-            proxyPort: port,
-            targetUri: targetUri,
-            timeout: effectiveTimeout,
-          );
-          results[profile.id] = ms;
-          onResult?.call(profile.id, ms);
-        }
-      }));
-      return results;
-    } catch (_) {
-      for (final p in testable) {
-        results.putIfAbsent(p.id, () {
-          onResult?.call(p.id, null);
-          return null;
-        });
-      }
-      return results;
-    } finally {
-      try {
-        proc?.kill();
-      } catch (_) {}
-      try {
-        if (await cfgFile.exists()) await cfgFile.delete();
-      } catch (_) {}
+      final nextSize = pageSize <= 4 ? 1 : (pageSize ~/ 2);
+      await runWithFallback(failedBatches, nextSize);
     }
+
+    final initialPageSize = sequential ? math.min(valid.length, 32) : math.min(valid.length, 64);
+    await runWithFallback(valid, math.max(1, initialPageSize));
+    return results;
+  }
+
+  /// v2rayN-style Speedtest (`concurrency = 1`) and Mixedtest (`concurrency = mixedConcurrency`):
+  /// Stage 1: Real Ping; if alive (`> 0 ms`), Stage 2: Streaming Download Speedtest (`MB/s`).
+  /// Supports instant cancellation via [cancelToken].
+  static Future<void> speedTestProfiles(
+    List<XrayProfile> profiles,
+    CoreSettings settings, {
+    bool mixed = false,
+    int mixedConcurrency = 4,
+    Duration? pingTimeout,
+    Duration? downloadTimeout,
+    XrayTestCancelToken? cancelToken,
+    void Function(String profileId, int? ms)? onPing,
+    void Function(String profileId, double mbps)? onSpeed,
+  }) async {
+    if (profiles.isEmpty || (cancelToken?.isCancelled ?? false)) return;
+    final bin = _findXrayBinary();
+    if (bin == null) {
+      for (final p in profiles) {
+        if (cancelToken?.isCancelled ?? false) break;
+        final ms = await pingProfile(p);
+        onPing?.call(p.id, ms);
+        onSpeed?.call(p.id, 0.0);
+      }
+      return;
+    }
+
+    final pTimeout = pingTimeout ?? Duration(milliseconds: settings.xrayPingTimeoutMs.clamp(3000, 10000));
+    final dTimeout = downloadTimeout ?? const Duration(seconds: 10);
+    final pingUris = _resolvePingUris(settings, null);
+    final downloadUris = _resolveSpeedtestUris();
+    final concurrency = mixed ? mixedConcurrency.clamp(2, 6) : 1;
+
+    var nextIdx = 0;
+    await Future.wait(List<Future<void>>.generate(math.min(concurrency, profiles.length), (_) async {
+      while (!(cancelToken?.isCancelled ?? false)) {
+        final idx = nextIdx++;
+        if (idx >= profiles.length) break;
+        final profile = profiles[idx];
+        if (profile.protocol == XrayProtocol.raw || profile.port <= 0 || profile.host.trim().isEmpty) {
+          onPing?.call(profile.id, null);
+          onSpeed?.call(profile.id, 0.0);
+          continue;
+        }
+        List<int> ports;
+        try {
+          ports = await _reserveFreePorts(1);
+        } catch (_) {
+          onPing?.call(profile.id, null);
+          onSpeed?.call(profile.id, 0.0);
+          continue;
+        }
+        final port = ports.first;
+        final cfgJson = buildXrayTestConfig(<(int, XrayProfile)>[(port, profile)], settings);
+        final cfgFile = File(
+          '${Directory.systemTemp.path}${Platform.pathSeparator}ox_xspeed_${port}_${DateTime.now().microsecondsSinceEpoch}.json',
+        );
+        Process? proc;
+        try {
+          await cfgFile.writeAsString(cfgJson, flush: true);
+          if (cancelToken?.isCancelled ?? false) break;
+          final assetDir = File(bin).parent.path;
+          proc = await Process.start(
+            bin,
+            <String>['run', '-c', cfgFile.path],
+            environment: _cleanXrayEnv(assetDir),
+          );
+          cancelToken?.attachProcess(proc);
+          unawaited(proc.stdout.drain<void>().catchError((_) {}));
+          unawaited(proc.stderr.drain<void>().catchError((_) {}));
+
+          final deadline = DateTime.now().add(const Duration(milliseconds: 2200));
+          var ready = false;
+          while (DateTime.now().isBefore(deadline) && !(cancelToken?.isCancelled ?? false)) {
+            try {
+              final s = await Socket.connect(
+                InternetAddress.loopbackIPv4,
+                port,
+                timeout: const Duration(milliseconds: 200),
+              );
+              s.destroy();
+              ready = true;
+              break;
+            } catch (_) {
+              await Future<void>.delayed(const Duration(milliseconds: 70));
+            }
+          }
+          if (cancelToken?.isCancelled ?? false) break;
+          if (!ready) {
+            onPing?.call(profile.id, null);
+            onSpeed?.call(profile.id, 0.0);
+            continue;
+          }
+
+          // Stage 1: Real Ping
+          final ms = await _mixedRealPingProbe(
+            proxyPort: port,
+            targetUris: pingUris,
+            timeout: pTimeout,
+            cancelToken: cancelToken,
+          );
+          if (cancelToken?.isCancelled ?? false) break;
+          onPing?.call(profile.id, ms);
+
+          // Stage 2: Streaming Download Speedtest (skip if Real Ping failed)
+          if (ms == null || ms <= 0) {
+            onSpeed?.call(profile.id, 0.0);
+            continue;
+          }
+          final mbps = await _mixedSpeedDownload(
+            proxyPort: port,
+            downloadUris: downloadUris,
+            timeout: dTimeout,
+            cancelToken: cancelToken,
+            onProgress: (liveMbps) {
+              if (!(cancelToken?.isCancelled ?? false)) {
+                onSpeed?.call(profile.id, liveMbps);
+              }
+            },
+          );
+          if (!(cancelToken?.isCancelled ?? false)) {
+            onSpeed?.call(profile.id, mbps);
+          }
+        } catch (_) {
+          if (!(cancelToken?.isCancelled ?? false)) {
+            onPing?.call(profile.id, null);
+            onSpeed?.call(profile.id, 0.0);
+          }
+        } finally {
+          if (proc != null) {
+            cancelToken?.detachProcess(proc);
+            try {
+              proc.kill();
+            } catch (_) {}
+          }
+          try {
+            if (await cfgFile.exists()) await cfgFile.delete();
+          } catch (_) {}
+        }
+      }
+    }));
   }
 
   /// Measures real end-to-end HTTP delay through [profile] using a temporary Xray core
-  /// instance connected to [testUrl] (default `https://www.gstatic.com/generate_204`).
+  /// instance connected to [testUrl] (default `https://www.google.com/generate_204`).
   /// Falls back to TCP ping when the Xray binary is unavailable (e.g. in unit tests).
   static Future<int?> realPingProfile(
     XrayProfile profile,
     CoreSettings settings, {
     String? testUrl,
     Duration? timeout,
+    XrayTestCancelToken? cancelToken,
   }) async {
-    final effectiveTimeout = timeout ?? Duration(milliseconds: settings.xrayPingTimeoutMs.clamp(2500, 15000));
-    final rawUrl = (testUrl ?? settings.xrayPingUrl).trim();
-    final targetUri = Uri.tryParse(rawUrl.isNotEmpty ? rawUrl : 'https://www.gstatic.com/generate_204');
-    if (targetUri == null || targetUri.host.isEmpty) {
-      return pingProfile(profile, timeout: effectiveTimeout);
-    }
+    final effectiveTimeout = timeout ?? Duration(milliseconds: settings.xrayPingTimeoutMs.clamp(3000, 12000));
     if (profile.protocol != XrayProtocol.raw) {
       final res = await realPingBatch(
         <XrayProfile>[profile],
         settings,
-        testUrl: targetUri.toString(),
+        testUrl: testUrl,
         timeout: effectiveTimeout,
+        sequential: true,
+        cancelToken: cancelToken,
       );
       return res[profile.id];
     }

@@ -240,30 +240,10 @@ jobs:
           draft: false
           prerelease: ${{ steps.chan.outputs.prerelease == 'true' }}
           make_latest: ${{ steps.chan.outputs.make_latest }}
-          generate_release_notes: true
+          generate_release_notes: false
           fail_on_unmatched_files: true
           files: dist/*
-          body: |
-            ## What's New in OryvexVPN
-
-            ### Discord Rich Presence, Smooth UI & Full Mirror Test
-            - **Live Discord Rich Presence:** Dedicated **Discord RPC** Settings page with real-time connection status, `@username` & IPC pipe indicator, live activity preview card, country flag badges, 1-click Reconnect, and offline-first + mirror config sync.
-            - **Smooth Low-CPU / GPU Animations:** Rebuilt page transitions with lightweight 2D GPU-composited fade + slide motion and added a **Reduce animations (Low CPU / GPU)** toggle in Settings.
-            - **Complete Mirror Test:** Verifies all mirror endpoints including `network-config.json`, `discord-rpc.json`, `astral-servers.dat`, and `maintenance.txt` in parallel.
-
-            ### Astral Core & Third-Party VPN Coexistence Hardening
-            - **Clean Astral Progress & Logs:** Dedicated Astral connection stages, immediate port-check transition, and filtered transient `MeekConn` 404 probe noise.
-            - **Zero Conflict with v2ray / Clash:** Scoped process cleanup strictly to OryvexVPN's own core directory, automatic dead Windows loopback System Proxy cleanup before connecting, stripped proxy env vars for child cores, and `.no_proxy()` in Rust `oryvexcore`.
-
-            ### Security, Anti-AV & Install Hardening
-            - **Android Play Protect & Compatibility:** Pinned `targetSdk = 35`, verified 16 KB ELF page alignment, `zipalign -c 4`, v1/v2/v3 signing, and zero unnecessary install/boot permissions.
-            - **Windows Clean Installer & Updater:** Clean detached Inno Setup launch with full version metadata and zero antivirus false positives.
-
-            ## Download OryvexVPN
-            - **Windows 10 / 11 (x64):** Full Setup Installer with offline VC++/.NET/DirectX (`OryvexVPN-Setup-*-x64.exe`), Lite Setup Installer without runtimes (`OryvexVPN-Setup-Lite-*-x64.exe`), and Portable Archive (`.zip`).
-            - **Android 7.0+ (all devices):** Universal APK, ARM64-v8a (64-bit), and ARMv7a (32-bit).
-
-            `SHA256SUMS.txt` and `release-manifest.json` contain checksums and metadata for all downloads.
+          body: "${{ github.ref_name }}"
 
       - name: Mirror Windows Installer & Android APKs to OryvexVirtualVP
         env:
@@ -288,22 +268,7 @@ jobs:
             cp -f "$f" mirror_dist/
           done
           ls -lh mirror_dist
-          NOTES=$(cat <<EOF
-          ## OryvexVPN ${RELEASE_TAG} (Official Mirror)
-
-          ### Highlights
-          - **Discord Rich Presence & Smooth UI:** Live Discord RPC Settings & status card, lightweight low-CPU/GPU page animations with Reduce Animations toggle, and full Mirror Test coverage.
-          - **Astral & v2ray Coexistence Hardening:** Dedicated Astral progress stages, automatic dead Windows System Proxy cleanup, scoped process management, and clean proxy isolation across cores.
-          - **Android Play Protect & Clean Windows Installer:** targetSdk 35, 16 KB ELF alignment, v1/v2/v3 signing, and clean detached Inno Setup installer.
-
-          ### Downloads
-          - **Windows 10/11 (x64):** Setup Installer (\`.exe\`) & Portable (\`.zip\`)
-          - **Android 7.0+:** Universal, ARM64-v8a, and ARMv7a APKs (\`.apk\`)
-          - **Verification:** \`SHA256SUMS.txt\` & \`release-manifest.json\`
-
-          Primary site: https://oryvex.top/downloads
-          EOF
-          )
+          NOTES="${RELEASE_TAG}"
           EXTRA_FLAGS=()
           if [ "${IS_PRERELEASE}" = "true" ]; then
             EXTRA_FLAGS+=(--prerelease --latest=false)
@@ -384,18 +349,18 @@ jobs:
             cmp -s primary_manifest.json mirror_manifest.json || { echo "::error::release-manifest.json mismatch between primary and mirror!"; exit 1; }
 
             python3 - <<'PY'
-            import json, pathlib
+          import json, pathlib
 
-            rel = json.loads(pathlib.Path("mirror_release.json").read_text("utf-8"))
-            assets = {a["name"]: a["size"] for a in rel["assets"]}
-            manifest = json.loads(pathlib.Path("mirror_manifest.json").read_text("utf-8"))
-            for art in manifest["artifacts"]:
-                if art["platform"] == "source":
-                    continue
-                assert art["name"] in assets, f"Mirror missing asset: {art['name']}"
-                assert assets[art["name"]] == art["size"], f"Mirror size mismatch for {art['name']}"
-            print(f"Mirror release verified: {len(assets)} assets, byte-parity confirmed.")
-            PY
+          rel = json.loads(pathlib.Path("mirror_release.json").read_text("utf-8"))
+          assets = {a["name"]: a["size"] for a in rel["assets"]}
+          manifest = json.loads(pathlib.Path("mirror_manifest.json").read_text("utf-8"))
+          for art in manifest["artifacts"]:
+              if art["platform"] == "source":
+                  continue
+              assert art["name"] in assets, f"Mirror missing asset: {art['name']}"
+              assert assets[art["name"]] == art["size"], f"Mirror size mismatch for {art['name']}"
+          print(f"Mirror release verified: {len(assets)} assets, byte-parity confirmed.")
+          PY
 
             mirror_count=$(jq '.assets | length' mirror_release.json)
             echo "| \`TernuxPJ/OryvexVirtualVP\` | ${mirror_count} files | SHA256SUMS + manifest + asset sizes 100% parity | PASS |" >> "$GITHUB_STEP_SUMMARY"

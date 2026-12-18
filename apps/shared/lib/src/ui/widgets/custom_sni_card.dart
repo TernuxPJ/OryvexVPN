@@ -57,6 +57,7 @@ class _CustomSniCardState extends State<CustomSniCard> {
   String _readCurrentSni() {
     final s = widget.controller.settings;
     if (s.astralOnly) return s.astralMasqueSni.trim();
+    if (s.umbraOnly) return s.umbraMasqueSni.trim();
     if (s.shardOnly) return s.shardCustomSni.trim();
     if (s.mitmOnly) return s.mitmGoogleSni.trim();
     if (s.sniSpoofOnly) return s.sniSpoofAutoSelectSni ? '' : s.sniSpoofFakeSni.trim();
@@ -67,6 +68,7 @@ class _CustomSniCardState extends State<CustomSniCard> {
   bool get _isAutoMode {
     final s = widget.controller.settings;
     if (s.astralOnly) return s.astralMasqueSni.trim().isEmpty || s.astralMasqueSni.trim() == 'auto';
+    if (s.umbraOnly) return s.umbraMasqueSni.trim().isEmpty || s.umbraMasqueSni.trim() == 'auto';
     if (s.shardOnly) return s.shardCustomSni.trim().isEmpty;
     if (s.mitmOnly) return s.mitmGoogleSni.trim().isEmpty;
     if (s.sniSpoofOnly) return s.sniSpoofAutoSelectSni;
@@ -79,6 +81,8 @@ class _CustomSniCardState extends State<CustomSniCard> {
     c.updateSettings((x) {
       if (x.astralOnly) {
         x.astralMasqueSni = clean.isEmpty ? 'auto' : clean;
+      } else if (x.umbraOnly) {
+        x.umbraMasqueSni = clean.isEmpty ? 'chatgpt.com' : clean;
       } else if (x.shardOnly) {
         x.shardCustomSni = clean;
       } else if (x.mitmOnly) {

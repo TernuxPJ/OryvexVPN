@@ -17,6 +17,7 @@
 [![Privacy](https://img.shields.io/badge/Telemetry-Zero%20Trackers-10B981?style=for-the-badge&logo=shield&logoColor=white)](https://oryvex.top/privacy/)
 
 [Downloads](https://oryvex.top/downloads/) · [14 Engines](#-14-adaptive-routing-engines) · [SHARD Engine](#-shard-engine--5000-node-auto-pool) · [Astral Core](#-astral-core-engine) · [Wildcard Whitelist](#-global-wildcard-whitelist--direct-routing) · [Verify SHA-256](#-verify-your-download-sha-256)
+- **Umbra (WARP + Tor)**: Pairs your choice of WARP carrier (`MASQUE`, `Gool`, `WireGuard`, or `MIM`) with an embedded Tor (Arti) onion exit, custom MASQUE SNI, TLS fragmentation, obfuscation, and 74+ Tor exit countries.
 
 </div>
 
@@ -25,6 +26,7 @@
 ## Overview
 
 **OryvexVPN** is an offline-first, multi-protocol VPN client with **20 curated flat themes** engineered for hostile and heavily filtered networks. Instead of locking you into a single protocol that can be throttled or blocked, OryvexVPN bundles **14 adaptive routing engines** — including **SHARD** (mirror-synced VLESS/Trojan pool + 50 live Cloudflare edges + real-test failover), **Astral Core**, **Towix** (53+ exit countries), **MASQUE / MASQUE² (MIM)**, **WireGuard**, **Gool**, **C11 DPI Bypass v2**, **Veylo** local shield, **Fox**, **Xray**, **SNI Spoofing**, and **MITM Domain Fronting** — inside a unified native experience on Windows and Android.
+- **Xray Real Ping, SpeedTest & MixedTest**: v2rayN-style multi-inbound (`mixed`) testing with ordered 1-by-1 or batched probing, automatic batch-halving fallback, streaming `MB/s` download SpeedTest, Clean Failed, and instant Stop cancellation.
 
 - **Zero Trackers & 3-Layer Offline-First Assets:** No third-party analytics, no ad SDKs, bundled fonts, protocol icons, and built-in offline mirror snapshots (`apps/shared/assets/builtin/`) with atomic disk cache updates and signed SHA-256 checksums.
 - **Clean Android Packaging:** Minimal permissions (`REQUEST_INSTALL_PACKAGES` removed, `android:allowBackup="false"`) for cleaner Play Protect verification and transparent device security.

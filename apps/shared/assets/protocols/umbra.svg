@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="ox-umbra-bg" x1="4" y1="2" x2="44" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#38BDF8"/>
+      <stop offset="0.48" stop-color="#1D4ED8"/>
+      <stop offset="1" stop-color="#090D26"/>
+    </linearGradient>
+    <linearGradient id="ox-umbra-sheen" x1="24" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="14" fill="url(#ox-umbra-bg)"/>
+  <rect width="48" height="48" rx="14" fill="url(#ox-umbra-sheen)"/>
+  <rect x="0.75" y="0.75" width="46.5" height="46.5" rx="13.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="1.5"/>
+  <!-- Outer WARP eclipse ring -->
+  <circle cx="24" cy="24" r="13.5" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-opacity="0.92"/>
+  <!-- Umbra eclipse crescent (WARP masking Tor) -->
+  <path d="M27.4 13.6 A10.6 10.6 0 1 0 34.4 27.4 A8.4 8.4 0 1 1 27.4 13.6 Z" fill="#FFFFFF"/>
+  <!-- Inner onion core orb -->
+  <circle cx="25.5" cy="22.5" r="3.2" fill="#38BDF8"/>
+</svg>

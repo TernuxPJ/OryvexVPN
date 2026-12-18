@@ -196,6 +196,20 @@ const routeAbout = <String, RouteAbout>{
     ],
     platforms: 'Windows 10/11 (x64) and Android 7.0+ (ARM64 and ARMv7).',
   ),
+  'umbra': RouteAbout(
+    title: 'Umbra (WARP + Tor)',
+    summary: 'Hides an embedded Tor onion circuit inside your choice of MASQUE, Gool, WireGuard, or MIM carrier — combining WARP censorship bypass with Tor anonymity and 74+ exit countries.',
+    howItWorks: [
+      'Your chosen WARP carrier (MASQUE, Gool, WireGuard, or MIM) establishes the outer encrypted tunnel first so ISPs never see Tor traffic.',
+      'Embedded Tor (Arti) boots rapidly from the bundled pre-bootstrapped consensus cache directly inside the WARP tunnel — no slow bridges needed.',
+      'Traffic exits from your chosen Tor exit country (Auto, Fastest, or any of 74+ countries with flags).',
+    ],
+    strengths: [
+      'True multi-layer anonymity (WARP + Tor) without exposing Tor handshakes to your ISP.',
+      'Full carrier customization: MASQUE H2/H3, custom SNI, TLS fragmentation, obfuscation, and scan tuning.',
+    ],
+    idealFor: 'High-privacy browsing and bypassing deep censorship with Tor exit country control.',
+  ),
   'astral': RouteAbout(
     title: 'Astral Core',
     summary: 'Pairs your choice of Gool, MIM, WireGuard, or MASQUE carrier with Astral Core 25+ country exits, TLS ClientHello fragmentation, and CDN fronting.',

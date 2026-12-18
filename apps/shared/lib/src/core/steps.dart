@@ -141,6 +141,18 @@ class ConnectionPlan {
           idle: s.sniSpoofMode == 'xray'
               ? 'Opening SNI Spoofing + Xray chain…'
               : 'Injecting clean fake SNI on TLS ClientHello…'));
+    } else if (s.umbraOnly) {
+      if (s.umbraMode != 'only') {
+        steps.add(ConnStep('identity', 'Set up WARP carrier',
+            starts: _identity,
+            finishes: const ['using cloudflare edge', 'gool ready', 'tunnel validated', 'socks5 server listening'],
+            idle: 'Connecting outer WARP carrier…'));
+      }
+      steps.add(ConnStep('tor', 'Open Tor onion circuit',
+          starts: const ['bootstrapping', 'tor over', 'seeded pre-bootstrapped', 'building circuit', 'socks5 server listening'],
+          finishes: const ['tor is ready'],
+          idle: 'Building encrypted Tor circuit inside Umbra…'));
+      steps.add(_exitStep(s));
     } else if (s.astralOnly) {
       if (s.astralCoreMode.trim().toLowerCase() != 'only') {
         steps.add(ConnStep('carrier', 'Start outer carrier',

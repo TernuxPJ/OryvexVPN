@@ -331,6 +331,28 @@ class CoreSettings {
   /// Selected CDN fronting sets for Astral Core
   List<String> astralCdnSets = <String>['cloudflare', 'fastly', 'cloudfront'];
 
+  // --- Umbra (WARP MASQUE / WireGuard / Gool / MIM + embedded Tor onion exit) -----------------
+  /// Outer carrier for Umbra: auto | masque | wg | gool | mim
+  String umbraCarrier = 'auto';
+  /// Umbra chaining mode: chain (WARP -> Tor) | reverse (Tor -> WARP) | only (Direct Tor)
+  String umbraMode = 'chain';
+  /// MASQUE transport for Umbra: h2 | h3
+  String umbraTransport = 'h2';
+  /// MASQUE SNI hostname for Umbra
+  String umbraMasqueSni = 'chatgpt.com';
+  /// TLS ClientHello fragmentation for Umbra
+  bool umbraFragment = false;
+  String umbraFragmentSize = '10-30';
+  String umbraFragmentDelay = '10-20';
+  /// Scan mode for Umbra carrier: turbo | balanced | thorough | verified | ironclad
+  String umbraScan = 'turbo';
+  /// Obfuscation profile for Umbra carrier: auto | off | light | firewall | balanced | gfw | aggressive
+  String umbraNoize = 'auto';
+  /// IP stack for Umbra carrier: v4 | v6 | both
+  String umbraIp = 'both';
+  /// Force Tor bridges inside Umbra (off by default in WARP -> Tor mode for speed)
+  bool umbraUseBridges = false;
+
   // --- SNI Spoofing (packet-level fake TLS ClientHello injection & Xray chaining) ----------
   /// Operation mode: 'proxy' (SNI Spoof Proxy) | 'xray' (All-in-One SNI + Xray chaining).
   String sniSpoofMode = 'proxy';
@@ -746,20 +768,36 @@ class CoreSettings {
   bool get shardOnly => protocol == 'shard';
   bool get mitmOnly => protocol == 'mitm';
   bool get astralOnly => protocol == 'astral';
+  bool get umbraOnly => protocol == 'umbra';
   bool get sniSpoofOnly => protocol == 'snispoof';
 
   /// Goes out directly, with an engine of its own on the SOCKS5 port (Bypass / Veylo).
   bool get directOnly => bypassOnly || veyloOnly;
 
   /// Routes that manage their own dedicated engine rather than the standard direct edge tunnel.
-  bool get noTunnel => torOnly || towixOnly || bypassOnly || veyloOnly || foxOnly || dnsOnly || xrayOnly || shardOnly || mitmOnly || sniSpoofOnly;
+  bool get noTunnel => torOnly || towixOnly || bypassOnly || veyloOnly || foxOnly || dnsOnly || xrayOnly || shardOnly || mitmOnly || sniSpoofOnly || umbraOnly;
 
   /// Tor's exit choice is in play for this configuration.
-  bool get usesTorExit => torOnly || towixOnly || chain == 'tor';
+  bool get usesTorExit => torOnly || towixOnly || umbraOnly || chain == 'tor';
 
   /// Whether the core starts its HTTP listener for the selected platform.
   bool hasHttpProxyListener({required bool android}) =>
       !foxOnly && !dnsOnly && (httpProxy || (!android && (systemProxy || directOnly)));
+
+  /// Resets all Umbra (WARP + Tor) settings to their clean defaults.
+  void resetUmbraDefaults() {
+    umbraCarrier = 'auto';
+    umbraMode = 'chain';
+    umbraTransport = 'h2';
+    umbraMasqueSni = 'chatgpt.com';
+    umbraFragment = false;
+    umbraFragmentSize = '10-30';
+    umbraFragmentDelay = '10-20';
+    umbraScan = 'turbo';
+    umbraNoize = 'auto';
+    umbraIp = 'both';
+    umbraUseBridges = false;
+  }
 
   /// Resets all Direct / DNS settings to their clean defaults.
   void resetDirectDnsDefaults() {
@@ -1041,6 +1079,17 @@ class CoreSettings {
         'astralRegion': astralRegion,
         'astralCoreTransport': astralCoreTransport,
         'astralCdnSets': astralCdnSets,
+        'umbraCarrier': umbraCarrier,
+        'umbraMode': umbraMode,
+        'umbraTransport': umbraTransport,
+        'umbraMasqueSni': umbraMasqueSni,
+        'umbraFragment': umbraFragment,
+        'umbraFragmentSize': umbraFragmentSize,
+        'umbraFragmentDelay': umbraFragmentDelay,
+        'umbraScan': umbraScan,
+        'umbraNoize': umbraNoize,
+        'umbraIp': umbraIp,
+        'umbraUseBridges': umbraUseBridges,
         'dns': dns,
         'peer': peer,
         'masqueOpener': masqueOpener,
@@ -1307,6 +1356,20 @@ class CoreSettings {
     s.astralScan = str('astralScan', s.astralScan, Choices.scans);
     s.astralNoize = str('astralNoize', s.astralNoize, Choices.noizes);
     s.astralIp = str('astralIp', s.astralIp, Choices.ips);
+    s.umbraCarrier = str('umbraCarrier', s.umbraCarrier);
+    if (!const <String>{'auto', 'masque', 'wg', 'gool', 'mim'}.contains(s.umbraCarrier)) s.umbraCarrier = 'auto';
+    s.umbraMode = str('umbraMode', s.umbraMode);
+    if (!const <String>{'chain', 'reverse', 'only'}.contains(s.umbraMode)) s.umbraMode = 'chain';
+    s.umbraTransport = str('umbraTransport', s.umbraTransport, Choices.transports);
+    s.umbraMasqueSni = str('umbraMasqueSni', s.umbraMasqueSni);
+    if (s.umbraMasqueSni.trim().isEmpty) s.umbraMasqueSni = 'chatgpt.com';
+    s.umbraFragment = flag('umbraFragment', s.umbraFragment);
+    s.umbraFragmentSize = str('umbraFragmentSize', s.umbraFragmentSize);
+    s.umbraFragmentDelay = str('umbraFragmentDelay', s.umbraFragmentDelay);
+    s.umbraScan = str('umbraScan', s.umbraScan, Choices.scans);
+    s.umbraNoize = str('umbraNoize', s.umbraNoize, Choices.noizes);
+    s.umbraIp = str('umbraIp', s.umbraIp, Choices.ips);
+    s.umbraUseBridges = flag('umbraUseBridges', s.umbraUseBridges);
     s.sniSpoofMode = str('sniSpoofMode', s.sniSpoofMode, Choices.sniSpoofModes);
     s.shardSmartSplit = j['shardSmartSplit'] is bool ? j['shardSmartSplit'] as bool : s.shardSmartSplit;
     s.shardRotateIp = j['shardRotateIp'] is bool ? j['shardRotateIp'] as bool : s.shardRotateIp;
@@ -1691,6 +1754,7 @@ class Choices {
     'shard': 'Shard',
     'mitm': 'MITM',
     'astral': 'Astral',
+    'umbra': 'Umbra',
     'snispoof': 'SNI Spoofing',
   };
 
@@ -1749,6 +1813,7 @@ class Choices {
     'shard': 'Mirror-synced VLESS/Trojan pool expanded across clean Cloudflare edges with 24-way parallel Xray speed racing and Smart Split TLS fragmentation.',
     'mitm': 'Serverless local MITM Domain Fronting powered by Xray v26: repacks Google, YouTube, Meta, and Fastly HTTPS traffic with clean SNI & DoH without external VPN servers.',
     'astral': 'Astral Core multi-carrier engine: pair Gool, MIM, WireGuard, or MASQUE with 25+ Astral Core exit countries, TLS fragmentation, and CDN fronting.',
+    'umbra': 'WARP + Tor onion tunnel: hide Tor inside MASQUE, Gool, WireGuard, or MIM with custom SNI, TLS fragmentation, and 74+ Tor exit countries.',
     'snispoof': 'Packet-level TLS ClientHello SNI spoofing engine with Mirror/Built-in clean SNI pool and optional Xray (VLESS/VMess/Trojan) chaining.',
   };
 
@@ -1767,6 +1832,7 @@ class Choices {
     'shard': 'Auto Xray + Cloudflare Edge 24-way race · Smart Split & TLS Fragment',
     'mitm': 'Serverless TLS-Repack Domain Fronting · Clean Google IPs & DoH · Local CA',
     'astral': 'Gool · MIM · WireGuard · MASQUE + Astral Core 25+ countries',
+    'umbra': 'MASQUE · Gool · WireGuard · MIM + embedded Tor onion exit',
     'snispoof': 'Fake TLS ClientHello SNI injection · Mirror/Built-in SNI pool + Xray chain',
   };
 
@@ -1889,6 +1955,7 @@ class Choices {
         'xray' => 'Xray',
         'shard' => 'SHARD (Auto Xray + CF)',
         'astral' => 'Astral Core',
+    'umbra' => 'Umbra (WARP + Tor)',
         'veylo' => 'Veylo',
         'snispoof' => 'SNI Spoofing',
         _ => p,

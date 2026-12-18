@@ -346,7 +346,13 @@ class CoreController extends ChangeNotifier {
 
   /// Live Xray server latency cache (profileId -> ms; -1 = timeout/failed).
   final Map<String, int> xrayPings = <String, int>{};
+  /// Live Xray server download speed cache (profileId -> MB/s; 0 = skipped/failed).
+  final Map<String, double> xraySpeeds = <String, double>{};
   bool xrayPinging = false;
+  XrayTestMode? xrayTestMode;
+  int xrayTestDone = 0;
+  int xrayTestTotal = 0;
+  XrayTestCancelToken? _xrayCancelToken;
   bool xraySubBusy = false;
   String? activeXrayLabel;
 
@@ -394,7 +400,7 @@ class CoreController extends ChangeNotifier {
   bool get isAuto => settings.protocol == 'auto';
 
   /// Tor is in play: as the whole route, or as the extra exit carried by the tunnel.
-  bool get usesTor => !settings.foxOnly && (settings.torOnly || settings.towixOnly || settings.chain == 'tor');
+  bool get usesTor => !settings.foxOnly && (settings.torOnly || settings.towixOnly || settings.umbraOnly || settings.chain == 'tor');
 
   /// The protocol to show: the one in use, or the one that will be tried first.
   String get routeProtocol => activeProtocol ?? (isAuto ? Choices.autoOrder.first : settings.protocol);
@@ -887,6 +893,11 @@ class CoreController extends ChangeNotifier {
   CoreSettings _attemptSettings() {
     final s = settings.copy();
     if (isAuto) s.protocol = _autoOrderForRun[autoIndex % _autoOrderForRun.length];
+    if (s.umbraOnly && s.umbraCarrier == 'auto') {
+      const order = <String>['masque', 'gool', 'wg', 'mim'];
+      final pick = order[(connectAttempt - 1) % order.length];
+      attempt.umbraCarrier = pick;
+    }
     if (s.astralOnly && s.astralCarrier == 'auto') {
       final remoteCarriers = NetworkConfigService.current.astralCarrierOrder;
       final carrierOrder = remoteCarriers.isNotEmpty ? remoteCarriers : AstralCatalog.autoCarrierOrder;
@@ -1132,7 +1143,7 @@ class CoreController extends ChangeNotifier {
         state = CoreState.connecting;
         _notify();
       }
-      final startTimeout = (attempt.astralOnly || attempt.towixOnly || attempt.torOnly)
+      final startTimeout = (attempt.astralOnly || attempt.umbraOnly || attempt.towixOnly || attempt.torOnly)
           ? const Duration(seconds: 95)
           : const Duration(seconds: 45);
       await backend.start(attempt, run).timeout(
@@ -1906,7 +1917,7 @@ class CoreController extends ChangeNotifier {
     final cm = _countryPattern.firstMatch(msg);
     if (cm != null) {
       final lowerMsg = msg.toLowerCase();
-      final isCarrierExitLine = settings.astralOnly &&
+      final isCarrierExitLine = (settings.astralOnly || settings.umbraOnly) &&
           (_astralTraceCc != null ||
               lowerMsg.contains('[carrier]') ||
               ((lowerMsg.contains('gool') || lowerMsg.contains('masque') || lowerMsg.contains('wireguard')) &&
@@ -2772,53 +2783,136 @@ class CoreController extends ChangeNotifier {
   }
 
   /// Tests real HTTP delay (v2rayN style) or TCP latency across all or a [subset] of Xray profiles.
-  Future<void> pingAllXrayProfiles({List<XrayProfile>? subset}) async {
+  /// Immediately cancels any running Xray Real Ping, SpeedTest, or MixedTest,
+  /// terminating all active temporary Xray processes and keeping already-measured results.
+  void stopXrayTests() {
+    _xrayCancelToken?.cancel();
+    _xrayCancelToken = null;
+    if (xrayPinging) {
+      xrayPinging = false;
+      xrayTestMode = null;
+      _gui('[gui] stopped Xray test ($xrayTestDone/$xrayTestTotal completed)');
+      _notify();
+    }
+  }
+
+  /// Removes profiles in [subset] (or all saved Xray profiles) whose last ping failed (`-1`).
+  Future<int> cleanFailedXrayProfiles({List<XrayProfile>? subset}) async {
+    final targetIds = (subset ?? settings.xrayProfiles).map((p) => p.id).toSet();
+    final failedIds = targetIds.where((id) => (xrayPings[id] ?? 0) < 0).toSet();
+    if (failedIds.isEmpty) return 0;
+    await updateSettings((s) {
+      s.xrayProfiles.removeWhere((p) => failedIds.contains(p.id));
+      if (failedIds.contains(s.xraySelectedProfileId)) {
+        s.xraySelectedProfileId = XrayEngine.autoProfileId;
+      }
+    });
+    for (final id in failedIds) {
+      xrayPings.remove(id);
+      xraySpeeds.remove(id);
+    }
+    _notify();
+    return failedIds.length;
+  }
+
+  Future<void> pingAllXrayProfiles({List<XrayProfile>? subset, bool sequential = false}) async {
     final profiles = List<XrayProfile>.of(subset ?? settings.xrayProfiles);
     if (xrayPinging || profiles.isEmpty) return;
+    final token = XrayTestCancelToken();
+    _xrayCancelToken = token;
     xrayPinging = true;
+    xrayTestMode = XrayTestMode.realPing;
+    xrayTestDone = 0;
+    xrayTestTotal = profiles.length;
+    for (final p in profiles) {
+      xrayPings.remove(p.id);
+    }
     _notify();
     try {
       final useReal = settings.xrayRealPing;
       if (useReal) {
-        var batchSize = settings.xrayPingConcurrency.clamp(4, 12);
-        var pending = List<XrayProfile>.of(profiles);
-        // v2rayN adaptive batching: test in batches, then halve batch size and retry failed nodes once
-        // so transient concurrency saturation never produces false -1 real-delay results.
-        for (var round = 0; round < 2 && pending.isNotEmpty; round++) {
-          final failed = <XrayProfile>[];
-          for (var i = 0; i < pending.length; i += batchSize) {
-            final chunk = pending.sublist(i, math.min(i + batchSize, pending.length));
-            final batchRes = await XrayEngine.realPingBatch(
-              chunk,
-              settings,
-              onResult: (id, ms) {
-                xrayPings[id] = ms ?? -1;
-                _notify();
-              },
-            );
-            for (final p in chunk) {
-              final ms = batchRes[p.id];
-              if (ms == null || ms <= 0) failed.add(p);
-            }
-          }
-          if (failed.isEmpty || batchSize <= 2) break;
-          pending = failed;
-          batchSize = math.max(2, batchSize ~/ 2);
-        }
+        final seen = <String>{};
+        await XrayEngine.realPingBatch(
+          profiles,
+          settings,
+          sequential: sequential,
+          maxConcurrency: sequential ? 1 : settings.xrayPingConcurrency.clamp(4, 8),
+          cancelToken: token,
+          onResult: (id, ms) {
+            if (token.isCancelled) return;
+            xrayPings[id] = ms ?? -1;
+            if (seen.add(id)) xrayTestDone = seen.length;
+            _notify();
+          },
+        );
       } else {
-        const batchSize = 8;
-        for (var i = 0; i < profiles.length; i += batchSize) {
-          final chunk = profiles.sublist(i, math.min(i + batchSize, profiles.length));
-          await Future.wait(chunk.map((p) async {
+        final workers = sequential ? 1 : 6;
+        var idx = 0;
+        await Future.wait(List<Future<void>>.generate(math.min(workers, profiles.length), (_) async {
+          while (!token.isCancelled) {
+            final i = idx++;
+            if (i >= profiles.length) break;
+            final p = profiles[i];
             final ms = await XrayEngine.pingProfile(p);
+            if (token.isCancelled) break;
             xrayPings[p.id] = ms ?? -1;
-          }));
-          _notify();
-        }
+            xrayTestDone++;
+            _notify();
+          }
+        }));
       }
     } finally {
-      xrayPinging = false;
-      _notify();
+      if (identical(_xrayCancelToken, token)) {
+        _xrayCancelToken = null;
+        xrayPinging = false;
+        xrayTestMode = null;
+        _notify();
+      }
+    }
+  }
+
+  /// Runs v2rayN-style SpeedTest (sequential `concurrency = 1`) or MixedTest (`concurrency = 4`):
+  /// Stage 1 Real Ping -> Stage 2 Streaming Download Speed (`MB/s`). Cancellable via [stopXrayTests].
+  Future<void> speedTestXrayProfiles({List<XrayProfile>? subset, bool mixed = false}) async {
+    final profiles = List<XrayProfile>.of(subset ?? settings.xrayProfiles);
+    if (xrayPinging || profiles.isEmpty) return;
+    final token = XrayTestCancelToken();
+    _xrayCancelToken = token;
+    xrayPinging = true;
+    xrayTestMode = mixed ? XrayTestMode.mixedtest : XrayTestMode.speedtest;
+    xrayTestDone = 0;
+    xrayTestTotal = profiles.length;
+    for (final p in profiles) {
+      xrayPings.remove(p.id);
+      xraySpeeds[p.id] = 0.0;
+    }
+    _notify();
+    try {
+      final doneIds = <String>{};
+      await XrayEngine.speedTestProfiles(
+        profiles,
+        settings,
+        mixed: mixed,
+        cancelToken: token,
+        onPing: (id, ms) {
+          if (token.isCancelled) return;
+          xrayPings[id] = ms ?? -1;
+          _notify();
+        },
+        onSpeed: (id, mbps) {
+          if (token.isCancelled) return;
+          xraySpeeds[id] = mbps;
+          if (doneIds.add(id)) xrayTestDone = doneIds.length;
+          _notify();
+        },
+      );
+    } finally {
+      if (identical(_xrayCancelToken, token)) {
+        _xrayCancelToken = null;
+        xrayPinging = false;
+        xrayTestMode = null;
+        _notify();
+      }
     }
   }
 

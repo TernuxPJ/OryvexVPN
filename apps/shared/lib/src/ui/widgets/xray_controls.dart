@@ -14,7 +14,7 @@ import '../theme.dart';
 import 'motion.dart';
 import 'ox_toast.dart';
 
-enum _XraySort { fastest, name, protocol }
+enum _XraySort { fastest, speed, name, protocol }
 
 /// Complete Xray server & subscription manager shown on the Connect page when "Xray" is selected.
 /// Supports Clipboard, QR Code, File, Subscription URL, and manual URI/JSON import, live TCP ping,
@@ -34,6 +34,7 @@ class _XrayControlsState extends State<XrayControls> {
   _XraySort _sort = _XraySort.fastest;
   // 'all' = all servers, 'manual' = manually imported, otherwise a subscriptionId.
   String _selectedGroup = 'all';
+  bool _sequentialPing = true;
 
   @override
   void dispose() {
@@ -481,7 +482,18 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
 
     filtered.sort((a, b) {
       switch (_sort) {
-        case _XraySort.fastest:
+        case _XraySort.speed:
+        filtered.sort((a, b) {
+          final sa = c.xraySpeeds[a.id] ?? -1.0;
+          final sb = c.xraySpeeds[b.id] ?? -1.0;
+          if (sa != sb) return sb.compareTo(sa);
+          final pa = c.xrayPings[a.id] ?? 99999;
+          final pb = c.xrayPings[b.id] ?? 99999;
+          final aValid = pa > 0 ? pa : 99998;
+          final bValid = pb > 0 ? pb : 99998;
+          return aValid.compareTo(bValid);
+        });
+      case _XraySort.fastest:
           final pa = c.xrayPings[a.id];
           final pb = c.xrayPings[b.id];
           final va = (pa != null && pa > 0) ? pa : 999999;
@@ -635,33 +647,99 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
             },
           ),
           const SizedBox(height: 10),
-          // Secondary toolbar: Ping All, Sort, Refresh Subs
+          // v2rayN-grade test & management toolbar: Real Ping, SpeedTest, Mixed, Ordered, Stop, Sort, Clean Failed
           Wrap(
             spacing: 7,
             runSpacing: 7,
             children: [
+              if (c.xrayPinging)
+                Pressable(
+                  onTap: c.stopXrayTests,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF4D67).withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFFF4D67).withValues(alpha: 0.75)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.stop_circle_rounded, size: 15, color: Color(0xFFFF4D67)),
+                        const SizedBox(width: 5),
+                        Text(
+                          'Stop (${c.xrayTestDone}/${c.xrayTestTotal})',
+                          style: Ox.body(11.5, weight: FontWeight.w700, color: const Color(0xFFFF4D67)),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else ...[
+                _SmallActionPill(
+                  icon: Icons.network_ping_rounded,
+                  label: activeSub != null
+                      ? (s.xrayRealPing ? 'Real Ping Sub ${activeSubIndex + 1}' : 'TCP Sub ${activeSubIndex + 1}')
+                      : (s.xrayRealPing ? 'Real Ping' : 'TCP Ping'),
+                  onTap: groupProfiles.isEmpty
+                      ? null
+                      : () => unawaited(c.pingAllXrayProfiles(
+                            subset: groupProfiles,
+                            sequential: _sequentialPing,
+                          )),
+                ),
+                _SmallActionPill(
+                  icon: Icons.speed_rounded,
+                  label: 'SpeedTest',
+                  onTap: groupProfiles.isEmpty
+                      ? null
+                      : () => unawaited(c.speedTestXrayProfiles(
+                            subset: groupProfiles,
+                            mixed: false,
+                          )),
+                ),
+                _SmallActionPill(
+                  icon: Icons.bolt_rounded,
+                  label: 'MixedTest',
+                  onTap: groupProfiles.isEmpty
+                      ? null
+                      : () => unawaited(c.speedTestXrayProfiles(
+                            subset: groupProfiles,
+                            mixed: true,
+                          )),
+                ),
+              ],
               _SmallActionPill(
-                icon: c.xrayPinging ? Icons.hourglass_top_rounded : Icons.speed_rounded,
-                label: c.xrayPinging
-                    ? 'Testing…'
-                    : (activeSub != null
-                        ? (s.xrayRealPing ? 'Test Sub ${activeSubIndex + 1}' : 'TCP Sub ${activeSubIndex + 1}')
-                        : (s.xrayRealPing ? 'Real Ping' : 'TCP Ping')),
-                onTap: c.xrayPinging || groupProfiles.isEmpty
+                icon: _sequentialPing ? Icons.format_list_numbered_rounded : Icons.layers_rounded,
+                label: _sequentialPing ? 'Order: 1-by-1' : 'Order: Batch',
+                onTap: c.xrayPinging
                     ? null
-                    : () => unawaited(c.pingAllXrayProfiles(subset: groupProfiles)),
+                    : () => setState(() => _sequentialPing = !_sequentialPing),
               ),
               _SmallActionPill(
                 icon: Icons.sort_rounded,
                 label: switch (_sort) {
-                  _XraySort.fastest => 'Sort: Fastest',
+                  _XraySort.fastest => 'Sort: Ping',
+                  _XraySort.speed => 'Sort: Speed',
                   _XraySort.name => 'Sort: Name',
-                  _XraySort.protocol => 'Sort: Protocol',
+                  _XraySort.protocol => 'Sort: Proto',
                 },
                 onTap: () => setState(() {
                   _sort = _XraySort.values[(_sort.index + 1) % _XraySort.values.length];
                 }),
               ),
+              if (!c.xrayPinging && groupProfiles.any((p) => (c.xrayPings[p.id] ?? 0) < 0))
+                _SmallActionPill(
+                  icon: Icons.cleaning_services_rounded,
+                  label: 'Clean Failed',
+                  onTap: () async {
+                    final removed = await c.cleanFailedXrayProfiles(subset: groupProfiles);
+                    if (context.mounted && removed > 0) {
+                      OxToast.show(context, 'Removed $removed failed server(s).');
+                    }
+                  },
+                ),
               if (s.xraySubscriptions.isNotEmpty)
                 _SmallActionPill(
                   icon: Icons.refresh_rounded,
@@ -675,6 +753,50 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                 ),
             ],
           ),
+          if (c.xrayPinging && c.xrayTestTotal > 0) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: Ox.surface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Ox.accent.withValues(alpha: 0.32)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          switch (c.xrayTestMode) {
+                            XrayTestMode.speedtest => 'SpeedTest (1-by-1) · ${c.xrayTestDone} / ${c.xrayTestTotal}',
+                            XrayTestMode.mixedtest => 'MixedTest (Ping + Speed) · ${c.xrayTestDone} / ${c.xrayTestTotal}',
+                            _ => '${_sequentialPing ? 'Ordered Real Ping' : 'Batch Real Ping'} · ${c.xrayTestDone} / ${c.xrayTestTotal}',
+                          },
+                          style: Ox.body(11.5, weight: FontWeight.w600, color: Ox.accentHi),
+                        ),
+                      ),
+                      Text(
+                        '${groupProfiles.where((p) => (c.xrayPings[p.id] ?? 0) > 0).length} alive',
+                        style: Ox.code(11, weight: FontWeight.w700, color: Ox.ok),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: (c.xrayTestDone / c.xrayTestTotal).clamp(0.0, 1.0),
+                      minHeight: 4,
+                      backgroundColor: Ox.field,
+                      valueColor: const AlwaysStoppedAnimation<Color>(Ox.accent),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           // Subscription category tabs (v2rayNG / v2rayN style: All, Manual, Sub 1, Sub 2, ...)
           if (subs.isNotEmpty) ...[
             const SizedBox(height: 10),
@@ -843,6 +965,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                     badge: p.protocol.badge,
                     selected: s.xraySelectedId == p.id,
                     pingMs: c.xrayPings[p.id],
+                    speedMbps: c.xraySpeeds[p.id],
                     pingColor: _pingColor,
                     onTap: () => c.updateSettings((x) => x.xraySelectedId = p.id),
                     onCopy: p.rawUri.isNotEmpty
@@ -939,6 +1062,7 @@ class _ServerRow extends StatelessWidget {
     required this.badge,
     required this.selected,
     required this.pingMs,
+    this.speedMbps,
     required this.pingColor,
     required this.onTap,
     this.onCopy,
@@ -950,6 +1074,7 @@ class _ServerRow extends StatelessWidget {
   final String badge;
   final bool selected;
   final int? pingMs;
+  final double? speedMbps;
   final Color Function(int ms) pingColor;
   final VoidCallback onTap;
   final VoidCallback? onCopy;
@@ -999,11 +1124,32 @@ class _ServerRow extends StatelessWidget {
                 ],
               ),
             ),
+            if (speedMbps != null && speedMbps! > 0) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Ox.accent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '${speedMbps!.toStringAsFixed(1)} MB/s',
+                  style: Ox.code(10.5, weight: FontWeight.w700, color: Ox.accentHi),
+                ),
+              ),
+            ],
             if (pingMs != null) ...[
-              const SizedBox(width: 8),
-              Text(
-                pingMs! > 0 ? '${pingMs!} ms' : 'Fail',
-                style: Ox.code(11.5, weight: FontWeight.w700, color: pingColor(pingMs!)),
+              const SizedBox(width: 7),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: pingColor(pingMs!).withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  pingMs! > 0 ? '${pingMs!} ms' : 'Fail',
+                  style: Ox.code(11, weight: FontWeight.w700, color: pingColor(pingMs!)),
+                ),
               ),
             ],
             if (onCopy != null)

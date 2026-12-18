@@ -16,9 +16,10 @@ List<String> buildCoreArgs(
   // Its platform backend starts that service; it is not an OryvexCore protocol.
   if (s.foxOnly || s.dnsOnly || s.xrayOnly) return const <String>[];
   final host = s.shareLan ? '0.0.0.0' : '127.0.0.1';
+  final umbraChain = s.umbraOnly && s.umbraMode == 'chain';
   final args = <String>[
     '--config', configPath,
-    '--bind', '$host:${s.socksPort}',
+    '--bind', umbraChain ? '127.0.0.1:0' : '$host:${s.socksPort}',
   ];
 
   if (s.bypassOnly) {
@@ -173,6 +174,58 @@ List<String> buildCoreArgs(
       }
     }
     if (s.astralNoize != 'auto') args.addAll(['--noize', s.astralNoize]);
+  } else if (s.umbraOnly) {
+    // Umbra: WARP (MASQUE | WireGuard | Gool | MIM) + embedded Arti Tor onion exit.
+    final mode = const <String>{'chain', 'reverse', 'only'}.contains(s.umbraMode)
+        ? s.umbraMode
+        : 'chain';
+    if (mode == 'only') {
+      args.add('--tor-only');
+      if (s.umbraUseBridges) {
+        args.add('--tor-bridges');
+      } else {
+        args.add('--no-tor-bridges');
+      }
+    } else {
+      final rawCarrier = const <String>{'masque', 'wg', 'gool', 'mim'}.contains(s.umbraCarrier)
+          ? s.umbraCarrier
+          : 'masque';
+      // Tor carries TCP only; Reverse mode upgrades UDP-only WireGuard to MASQUE H2.
+      final carrier = (mode == 'reverse' && rawCarrier == 'wg') ? 'masque' : rawCarrier;
+      args.addAll(['--protocol', carrier, '--scan', s.umbraScan]);
+      switch (s.umbraIp) {
+        case 'v6':
+          args.add('-6');
+        case 'both':
+          args.add('--dual');
+        default:
+          args.add('-4');
+      }
+      if (usesMasqueCarrier(carrier)) {
+        final useH2 = mode == 'reverse' || s.umbraTransport == 'h2' || s.umbraFragment;
+        args.add(useH2 ? '--h2' : '--h3');
+        final sni = s.umbraMasqueSni.trim();
+        if (sni.isNotEmpty && sni.toLowerCase() != 'auto') {
+          args.addAll(['--masque-sni', sni]);
+        }
+        if (s.umbraFragment) {
+          final fSize = s.umbraFragmentSize.trim().isEmpty ? '10-30' : s.umbraFragmentSize.trim();
+          final fDelay = s.umbraFragmentDelay.trim().isEmpty ? '10-20' : s.umbraFragmentDelay.trim();
+          args.addAll(['--fragment', '--fragment-size', fSize, '--fragment-delay', fDelay]);
+        }
+      }
+      if (s.umbraNoize != 'auto') args.addAll(['--noize', s.umbraNoize]);
+      if (mode == 'reverse') {
+        args.add('--tor-reverse');
+        args.add(s.umbraUseBridges ? '--tor-bridges' : '--no-tor-bridges');
+      } else {
+        args.addAll(['--tor', '--tor-bind', '$host:${s.socksPort}']);
+        if (s.hasHttpProxyListener(android: android)) {
+          args.addAll(['--tor-http', '$host:${s.httpPort}']);
+        }
+        args.add(s.umbraUseBridges ? '--tor-bridges' : '--no-tor-bridges');
+      }
+    }
   } else if (s.sniSpoofOnly) {
     final snap = NetworkConfigService.current;
     final customPool = s.sniSpoofCustomScanList
@@ -367,7 +420,7 @@ List<String> buildCoreArgs(
   // Android's whole-device VPN handles traffic below the app proxy layer, so it does not need
   // this extra listener unless the user explicitly asked for one.
   final wantHttp = s.hasHttpProxyListener(android: android);
-  if (wantHttp) {
+  if (wantHttp && !umbraChain) {
     args.addAll(['--http-proxy', '$host:${s.httpPort}']);
   }
 

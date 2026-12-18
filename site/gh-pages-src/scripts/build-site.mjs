@@ -40,6 +40,7 @@ const BYPASS_ROUTES = [
   { slug: 'towix', label: 'Towix' },
   { slug: 'xray', label: 'Xray' },
   { slug: 'astral', label: 'Astral' },
+  { slug: 'umbra', label: 'Umbra' },
   { slug: 'shard', label: 'SHARD' },
   { slug: 'mitm', label: 'MITM' },
   { slug: 'snispoof', label: 'SNI Spoofing' },

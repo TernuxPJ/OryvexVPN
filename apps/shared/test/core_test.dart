@@ -993,4 +993,71 @@ class _TestBackend implements CoreBackend {
   @override
   Future<void> shutdown() async {}
 
+
+  test('Umbra (WARP + Tor) builds chain, reverse, and direct Tor arguments', () {
+    final s = CoreSettings()
+      ..protocol = 'umbra'
+      ..umbraCarrier = 'masque'
+      ..umbraMode = 'chain'
+      ..umbraTransport = 'h2'
+      ..umbraMasqueSni = 'chatgpt.com'
+      ..umbraFragment = true
+      ..socksPort = 10808
+      ..httpPort = 10809
+      ..httpProxy = true
+      ..torExit = 'de';
+    final args = buildCoreArgs(s, configPath: 'oryvexcore.toml', android: false);
+    expect(args, contains('--bind'));
+    expect(args, contains('127.0.0.1:0'));
+    expect(args, contains('--tor'));
+    expect(args, contains('--tor-bind'));
+    expect(args, contains('127.0.0.1:10808'));
+    expect(args, contains('--tor-http'));
+    expect(args, contains('127.0.0.1:10809'));
+    expect(args, contains('--masque-sni'));
+    expect(args, contains('chatgpt.com'));
+    expect(args, contains('--fragment'));
+    expect(args, contains('--tor-exit'));
+    expect(args, contains('de'));
+    expect(args, contains('--no-tor-bridges'));
+
+    s.umbraMode = 'reverse';
+    s.umbraCarrier = 'wg';
+    final revArgs = buildCoreArgs(s, configPath: 'oryvexcore.toml', android: false);
+    expect(revArgs, contains('--tor-reverse'));
+    expect(revArgs, contains('masque'));
+    expect(revArgs, contains('--h2'));
+
+    final plan = ConnectionPlan.of(s, android: false);
+    expect(plan.steps.isNotEmpty, isTrue);
+  });
+
+  test('XrayTestCancelToken cancels cleanly and buildXrayTestConfig uses mixed inbound + REALITY 1-3 fragment', () {
+    final token = XrayTestCancelToken();
+    expect(token.isCancelled, isFalse);
+    token.cancel();
+    expect(token.isCancelled, isTrue);
+
+    final s = CoreSettings()
+      ..xrayFragmentEnabled = true
+      ..xrayFragmentPackets = 'tlshello';
+    final p = XrayProfile(
+      id: 'test-reality',
+      name: 'Reality Node',
+      protocol: XrayProtocol.vless,
+      host: '1.2.3.4',
+      port: 443,
+      rawUri: 'vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443?security=reality&pbk=test&sni=example.com#Reality',
+      uuid: '11111111-1111-1111-1111-111111111111',
+      security: 'reality',
+      sni: 'example.com',
+      realityPublicKey: 'test',
+    );
+    final cfg = jsonDecode(XrayEngine.buildXrayTestConfig(<(int, XrayProfile)>[(23456, p)], s)) as Map<String, dynamic>;
+    final inbounds = cfg['inbounds'] as List<dynamic>;
+    expect((inbounds.first as Map<String, dynamic>)['protocol'], 'mixed');
+    final outbounds = cfg['outbounds'] as List<dynamic>;
+    final fragOut = outbounds.cast<Map<String, dynamic>>().firstWhere((o) => o['tag'] == 'fragment-out');
+    expect((fragOut['settings'] as Map<String, dynamic>)['fragment']['packets'], '1-3');
+  });
 }

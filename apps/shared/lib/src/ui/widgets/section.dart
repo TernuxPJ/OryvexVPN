@@ -321,6 +321,7 @@ const protocolIcons = <String, String>{
   'shard': 'assets/protocols/shard.svg',
   'mitm': 'assets/protocols/mitm.svg',
   'astral': 'assets/protocols/astral.svg',
+  'umbra': 'assets/protocols/umbra.svg',
   'snispoof': 'assets/protocols/snispoof.svg',
 };
 

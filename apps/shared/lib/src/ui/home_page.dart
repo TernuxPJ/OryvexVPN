@@ -30,6 +30,7 @@ import 'widgets/mitm_controls.dart';
 import 'widgets/shard_controls.dart';
 import 'widgets/xray_controls.dart';
 import 'widgets/astral_controls.dart';
+import 'widgets/umbra_controls.dart';
 import 'widgets/fox_controls.dart';
 import 'widgets/lan_share_modal.dart';
 import 'widgets/mirror_test_modal.dart';
@@ -1173,6 +1174,12 @@ class _RouteAndMode extends StatelessWidget {
             const SizedBox(height: 10),
             AstralRelayCard(controller: c),
           ],
+          if (s.umbraOnly) ...[
+            const SizedBox(height: 18),
+            UmbraControls(controller: c),
+            const SizedBox(height: 14),
+            TorExitPicker(controller: c),
+          ],
           if (s.foxOnly) ...[
             const SizedBox(height: 18),
             FoxControls(backend: c.backend, controller: c),
@@ -1230,7 +1237,7 @@ class _RouteAndMode extends StatelessWidget {
             const SizedBox(height: 10),
             TowixRelayCard(controller: c),
           ],
-          if (usesMasqueCarrier(s.protocol) || s.protocol == 'auto' || s.astralOnly || s.sniSpoofOnly) ...[
+          if (usesMasqueCarrier(s.protocol) || s.protocol == 'auto' || s.astralOnly || s.umbraOnly || s.sniSpoofOnly) ...[
             const SizedBox(height: 14),
             CustomSniCard(controller: c),
           ],
@@ -1279,6 +1286,10 @@ class _RouteAndMode extends StatelessWidget {
           if (s.astralOnly) ...[
             const SizedBox(height: 10),
             _QuickCoreTuningCard(controller: c, astralMode: true),
+          ],
+          if (s.umbraOnly) ...[
+            const SizedBox(height: 10),
+            _QuickCoreTuningCard(controller: c, umbraMode: true),
           ],
         ],
       ),
@@ -2201,22 +2212,27 @@ class _ScrollArrowBtn extends StatelessWidget {
 }
 
 class _QuickCoreTuningCard extends StatelessWidget {
-  const _QuickCoreTuningCard({required this.controller, this.astralMode = false});
+  const _QuickCoreTuningCard({required this.controller, this.astralMode = false, this.umbraMode = false});
 
   final CoreController controller;
   final bool astralMode;
+  final bool umbraMode;
 
   Future<void> _editFragmentDialog(BuildContext context) async {
     final s = controller.settings;
     final sizeCtrl = TextEditingController(
       text: astralMode
           ? (s.astralFragmentSize.trim().isEmpty ? '8-16' : s.astralFragmentSize.trim())
-          : (s.fragmentSize.trim().isEmpty ? '8-16' : s.fragmentSize.trim()),
+          : umbraMode
+              ? (s.umbraFragmentSize.trim().isEmpty ? '10-30' : s.umbraFragmentSize.trim())
+              : (s.fragmentSize.trim().isEmpty ? '8-16' : s.fragmentSize.trim()),
     );
     final delayCtrl = TextEditingController(
       text: astralMode
           ? (s.astralFragmentDelay.trim().isEmpty ? '2-10' : s.astralFragmentDelay.trim())
-          : (s.fragmentDelay.trim().isEmpty ? '2-10' : s.fragmentDelay.trim()),
+          : umbraMode
+              ? (s.umbraFragmentDelay.trim().isEmpty ? '10-20' : s.umbraFragmentDelay.trim())
+              : (s.fragmentDelay.trim().isEmpty ? '2-10' : s.fragmentDelay.trim()),
     );
     final ok = await showOxDialog<bool>(
       context: context,
@@ -2258,6 +2274,11 @@ class _QuickCoreTuningCard extends StatelessWidget {
           if (dl.isNotEmpty) x.astralFragmentDelay = dl;
           x.astralFragment = true;
           if (x.astralTransport != 'h2') x.astralTransport = 'h2';
+        } else if (umbraMode) {
+          if (sz.isNotEmpty) x.umbraFragmentSize = sz;
+          if (dl.isNotEmpty) x.umbraFragmentDelay = dl;
+          x.umbraFragment = true;
+          if (x.umbraTransport != 'h2') x.umbraTransport = 'h2';
         } else {
           if (sz.isNotEmpty) x.fragmentSize = sz;
           if (dl.isNotEmpty) x.fragmentDelay = dl;
@@ -2272,7 +2293,7 @@ class _QuickCoreTuningCard extends StatelessWidget {
 
   Future<void> _editSniDialog(BuildContext context) async {
     final s = controller.settings;
-    final current = astralMode ? s.astralMasqueSni.trim() : s.masqueSni.trim();
+    final current = astralMode ? s.astralMasqueSni.trim() : (umbraMode ? s.umbraMasqueSni.trim() : s.masqueSni.trim());
     final ctrl = TextEditingController(text: current.toLowerCase() == 'auto' ? '' : current);
     final ok = await showOxDialog<bool>(
       context: context,
@@ -2298,6 +2319,8 @@ class _QuickCoreTuningCard extends StatelessWidget {
       await controller.updateSettings((x) {
         if (astralMode) {
           x.astralMasqueSni = v.isEmpty ? 'chatgpt.com' : v;
+        } else if (umbraMode) {
+          x.umbraMasqueSni = v.isEmpty ? 'chatgpt.com' : v;
         } else {
           x.masqueSni = v.isEmpty ? 'auto' : v;
         }
@@ -2313,16 +2336,20 @@ class _QuickCoreTuningCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final s = c.settings;
-    final fragOn = astralMode ? s.astralFragment : s.fragment;
+    final fragOn = astralMode ? s.astralFragment : (umbraMode ? s.umbraFragment : s.fragment);
     final fragSize = astralMode
         ? (s.astralFragmentSize.trim().isEmpty ? '8-16' : s.astralFragmentSize.trim())
-        : (s.fragmentSize.trim().isEmpty ? '8-16' : s.fragmentSize.trim());
+        : umbraMode
+            ? (s.umbraFragmentSize.trim().isEmpty ? '10-30' : s.umbraFragmentSize.trim())
+            : (s.fragmentSize.trim().isEmpty ? '8-16' : s.fragmentSize.trim());
     final fragDelay = astralMode
         ? (s.astralFragmentDelay.trim().isEmpty ? '2-10' : s.astralFragmentDelay.trim())
-        : (s.fragmentDelay.trim().isEmpty ? '2-10' : s.fragmentDelay.trim());
-    final curIp = astralMode ? s.astralIp : s.ip;
-    final curSni = astralMode ? s.astralMasqueSni.trim() : s.masqueSni.trim();
-    final showSni = astralMode || usesMasqueCarrier(s.protocol) || s.protocol == 'auto';
+        : umbraMode
+            ? (s.umbraFragmentDelay.trim().isEmpty ? '10-20' : s.umbraFragmentDelay.trim())
+            : (s.fragmentDelay.trim().isEmpty ? '2-10' : s.fragmentDelay.trim());
+    final curIp = astralMode ? s.astralIp : (umbraMode ? s.umbraIp : s.ip);
+    final curSni = astralMode ? s.astralMasqueSni.trim() : (umbraMode ? s.umbraMasqueSni.trim() : s.masqueSni.trim());
+    final showSni = astralMode || umbraMode || usesMasqueCarrier(s.protocol) || s.protocol == 'auto';
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -2340,7 +2367,7 @@ class _QuickCoreTuningCard extends StatelessWidget {
               const SizedBox(width: 7),
               Expanded(
                 child: Text(
-                  astralMode ? 'Quick Astral Tuning' : 'Quick Core Tuning',
+                  astralMode ? 'Quick Astral Tuning' : (umbraMode ? 'Quick Umbra Tuning' : 'Quick Core Tuning'),
                   style: Ox.body(14, weight: FontWeight.w700),
                 ),
               ),
@@ -2353,6 +2380,8 @@ class _QuickCoreTuningCard extends StatelessWidget {
                       x.astralFragmentDelay = '2-10';
                       x.astralMasqueSni = 'chatgpt.com';
                       x.astralIp = 'v4';
+                    } else if (umbraMode) {
+                      x.resetUmbraDefaults();
                     } else {
                       x.fragment = false;
                       x.fragmentSize = '8-16';
@@ -2388,6 +2417,9 @@ class _QuickCoreTuningCard extends StatelessWidget {
                   if (astralMode) {
                     x.astralFragment = !x.astralFragment;
                     if (x.astralFragment && x.astralTransport != 'h2') x.astralTransport = 'h2';
+                  } else if (umbraMode) {
+                    x.umbraFragment = !x.umbraFragment;
+                    if (x.umbraFragment && x.umbraTransport != 'h2') x.umbraTransport = 'h2';
                   } else {
                     x.fragment = !x.fragment;
                     if (x.fragment && usesMasqueCarrier(x.protocol)) x.transport = 'h2';
@@ -2401,7 +2433,7 @@ class _QuickCoreTuningCard extends StatelessWidget {
                   active: true,
                   onTap: () => unawaited(_editFragmentDialog(context)),
                 ),
-              if (!astralMode)
+              if (!astralMode && !umbraMode)
                 _QuickTogglePill(
                   icon: Icons.enhanced_encryption_outlined,
                   label: 'ECH: ${Choices.echModes[s.echMode] ?? s.echMode}',
@@ -2412,14 +2444,14 @@ class _QuickCoreTuningCard extends StatelessWidget {
                     x.echMode = keys[(idx + 1) % keys.length];
                   }),
                 ),
-              if (!astralMode)
+              if (!astralMode && !umbraMode)
                 _QuickTogglePill(
                   icon: Icons.verified_outlined,
                   label: s.dataCheck ? 'Data Check: ON' : 'Data Check: OFF',
                   active: s.dataCheck,
                   onTap: () => c.updateSettings((x) => x.dataCheck = !x.dataCheck),
                 ),
-              if (!astralMode)
+              if (!astralMode && !umbraMode)
                 _QuickTogglePill(
                   icon: Icons.flash_on_rounded,
                   label: s.quickReconnect ? 'Quick Reconnect: ON' : 'Quick Reconnect: OFF',
