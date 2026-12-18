@@ -662,7 +662,7 @@ class DesktopBackend implements CoreBackend {
           "\$d='$coreDir'; Get-CimInstance Win32_Process | Where-Object { \$_.ExecutablePath -and \$_.ExecutablePath.StartsWith(\$d,[System.StringComparison]::OrdinalIgnoreCase) -and ($psNames -contains \$_.Name.ToLower()) } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }";
       await Process.run(
         'powershell',
-        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psCmd],
+        ['-NoProfile', '-NonInteractive', '-Command', psCmd],
         runInShell: false,
       ).timeout(const Duration(seconds: 3));
     } catch (_) {}

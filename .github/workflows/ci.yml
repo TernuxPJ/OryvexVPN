@@ -364,6 +364,61 @@ jobs:
           print("AV & Play Protect Regression Gate PASSED!")
           PY
 
+      - name: Architecture, v2ray Coexistence, Discord RPC, Animation & Version Parity Gate
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re
+
+          # 1. Zero Windows Full Tunnel (winTun / sing-box / wintun.dll) regressions
+          for p in sorted(pathlib.Path("apps/shared/lib").rglob("*.dart")):
+              txt = p.read_text("utf-8", errors="ignore")
+              assert not re.search(r"winTun|sing-box|wintun\.dll|win_tun\.dart", txt), f"WinTun leftover in {p}"
+          iss = pathlib.Path("installer/windows/OryvexVPN.iss").read_text("utf-8")
+          assert "sing-box.exe" not in iss and "wintun.dll" not in iss, "WinTun leftover in OryvexVPN.iss"
+
+          # 2. Third-party VPN (v2ray/Clash) coexistence & dead-proxy hardening
+          wp = pathlib.Path("apps/shared/lib/src/core/win_proxy.dart").read_text("utf-8")
+          assert "clearDeadLocalProxy" in wp, "Missing WinProxy.clearDeadLocalProxy()"
+          db = pathlib.Path("apps/shared/lib/src/core/desktop_backend.dart").read_text("utf-8")
+          assert "_cleanProxyEnv(" in db, "Missing _cleanProxyEnv() in desktop_backend.dart"
+          assert "clearDeadLocalProxy" in db, "desktop_backend.dart must call WinProxy.clearDeadLocalProxy()"
+          assert "ExecutablePath.StartsWith" in db, "Shared process cleanup must be scoped to OryvexVPN coreDir"
+          br = pathlib.Path("oryvexcore/src/bridges.rs").read_text("utf-8")
+          zt = pathlib.Path("oryvexcore/src/zerotrust.rs").read_text("utf-8")
+          assert ".no_proxy()" in br and ".no_proxy()" in zt, "reqwest clients must enforce .no_proxy() without upstream"
+          ag = pathlib.Path("astral/core/main.go").read_text("utf-8")
+          assert "os.Unsetenv" in ag and "relayRoundTrip" in ag, "astral/core/main.go missing proxy unset or Meek 404 filter"
+
+          # 3. Discord RPC mirror & built-in parity + Mirror Test coverage
+          m_rpc = json.loads(pathlib.Path("mirror/discord-rpc.json").read_text("utf-8"))
+          b_rpc = json.loads(pathlib.Path("apps/shared/assets/builtin/discord-rpc.json").read_text("utf-8"))
+          assert m_rpc.get("application_id") and m_rpc["application_id"] == b_rpc.get("application_id"), "Discord RPC application_id mismatch"
+          mt = pathlib.Path("apps/shared/lib/src/ui/widgets/mirror_test_modal.dart").read_text("utf-8")
+          for probe in ("discord-rpc.json", "astral-servers.dat", "maintenance.txt"):
+              assert probe in mt, f"Mirror Test missing probe: {probe}"
+
+          # 4. Lightweight GPU/CPU animations & Reduce Animations setting
+          motion = pathlib.Path("apps/shared/lib/src/ui/motion.dart").read_text("utf-8")
+          assert "FadeTransition" in motion and "SlideTransition" in motion, "PageSwitcher missing Fade/Slide transitions"
+          settings_dart = pathlib.Path("apps/shared/lib/src/core/settings.dart").read_text("utf-8")
+          assert "reduceAnimations" in settings_dart, "Missing reduceAnimations setting"
+
+          # 5. Version parity across desktop, android pubspecs & version.dart
+          def read_pub_ver(path_str):
+              m = re.search(r"^version:\s*([0-9]+\.[0-9]+\.[0-9]+)", pathlib.Path(path_str).read_text("utf-8"), re.M)
+              assert m, f"No semver found in {path_str}"
+              return m.group(1)
+
+          v_desk = read_pub_ver("apps/desktop-src/pubspec.yaml")
+          v_andr = read_pub_ver("apps/android-src/pubspec.yaml")
+          v_dart_m = re.search(r"['"]([0-9]+\.[0-9]+\.[0-9]+)['"]", pathlib.Path("apps/shared/lib/src/core/version.dart").read_text("utf-8"))
+          assert v_dart_m, "No semver found in version.dart"
+          v_dart = v_dart_m.group(1)
+          assert v_desk == v_andr == v_dart, f"Version mismatch: desktop={v_desk}, android={v_andr}, version.dart={v_dart}"
+
+          print(f"Architecture, v2ray Coexistence, Discord RPC, Animation & Version Parity ({v_dart}) PASSED!")
+          PY
+
       - name: Validate mirror/network-config.json schema
         run: |
           python3 - <<'PY'
@@ -668,6 +723,13 @@ jobs:
         run: |
           go vet ./...
           go test -race ./...
+
+      - name: Vet & build Astral Go core
+        working-directory: astral/core
+        run: |
+          go vet ./...
+          go build -o /tmp/oryvex-astral-ci .
+          rm -f /tmp/oryvex-astral-ci
 
   flutter-shared-and-android:
     name: Flutter Shared, Android & Desktop Analyze + Tests
