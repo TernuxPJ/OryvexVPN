@@ -2275,8 +2275,8 @@ class _SettingsPageState extends State<SettingsPage> {
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: Ox.contentMax),
                         child: AnimatedSwitcher(
-                          duration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
-                          reverseDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 130),
+                          duration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 280),
+                          reverseDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
                           switchInCurve: Curves.easeOutQuart,
                           switchOutCurve: Curves.easeOutCubic,
                           layoutBuilder: (currentChild, previousChildren) => Stack(
@@ -2290,8 +2290,8 @@ class _SettingsPageState extends State<SettingsPage> {
                             final expectedKey = ValueKey<String>('${wide ? 'wide' : 'narrow'}-${_category.name}');
                             final isEntering = child.key == expectedKey;
                             final begin = isEntering
-                                ? Offset(0.045 * _categoryDir, 0)
-                                : Offset(-0.03 * _categoryDir, 0);
+                                ? Offset(0.068 * _categoryDir, 0)
+                                : Offset(-0.042 * _categoryDir, 0);
                             return FadeTransition(
                               opacity: CurvedAnimation(
                                 parent: anim,

@@ -7,6 +7,7 @@ import '../../core/controller.dart';
 import '../../core/network_config_service.dart';
 import '../../core/settings.dart';
 import '../theme.dart';
+import 'motion.dart';
 import 'section.dart';
 import 'tor_exit_picker.dart' show CountryFlag;
 
@@ -326,7 +327,11 @@ class _AstralControlsState extends State<AstralControls> {
               ),
             ),
           ),
-          if (_showAdvanced) ...[
+          OxExpand(
+            expanded: _showAdvanced,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
             const SizedBox(height: 8),
             Text('Astral Transport', style: Ox.body(13, weight: FontWeight.w600, color: Ox.secondary)),
             const SizedBox(height: 8),
@@ -463,6 +468,8 @@ class _AstralControlsState extends State<AstralControls> {
               ),
             ],
           ],
+            ),
+          ),
         ],
       ),
     );

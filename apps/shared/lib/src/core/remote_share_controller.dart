@@ -75,6 +75,7 @@ class RemoteShareController extends ChangeNotifier {
   int hostDownBytes = 0;
 
   Process? _hostXrayProc;
+  File? _hostXrayCfgFile;
   Process? _cloudflaredProc;
   RemoteShareProxy? _proxy;
   int? _hostProxyPort;
@@ -100,6 +101,7 @@ class RemoteShareController extends ChangeNotifier {
   int cleanIpModalTrigger = 0;
 
   Process? _guestXrayProc;
+  File? _guestXrayCfgFile;
   bool _guestSystemProxyApplied = false;
   Timer? _guestStatsTimer;
   bool _guestStopping = false;
@@ -262,9 +264,12 @@ class RemoteShareController extends ChangeNotifier {
         settings: settings.host,
       );
 
-      _hostXrayProc = await _startProcess(xrayBin, const <String>['run', '-c', 'stdin:']);
-      _hostXrayProc!.stdin.write(jsonEncode(xrayConfig));
-      await _hostXrayProc!.stdin.close();
+      final hostCfgFile = File(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}ox_rs_host_${xrayPort}_${DateTime.now().microsecondsSinceEpoch}.json',
+      );
+      await hostCfgFile.writeAsString(jsonEncode(xrayConfig), flush: true);
+      _hostXrayCfgFile = hostCfgFile;
+      _hostXrayProc = await _startProcess(xrayBin, <String>['run', '-c', hostCfgFile.path]);
       _hostXrayProc!.stdout.drain<void>().catchError((_) {});
       _hostXrayProc!.stderr.drain<void>().catchError((_) {});
       unawaited(_hostXrayProc!.exitCode.then((_) {
@@ -474,6 +479,8 @@ class RemoteShareController extends ChangeNotifier {
     _cloudflaredProc = null;
     _killProcess(_hostXrayProc);
     _hostXrayProc = null;
+    _deleteTempFile(_hostXrayCfgFile);
+    _hostXrayCfgFile = null;
 
     final p = _proxy;
     _proxy = null;
@@ -577,9 +584,12 @@ class RemoteShareController extends ChangeNotifier {
         cleanPort: guestActiveCleanPort,
       );
 
-      _guestXrayProc = await _startProcess(xrayBin, const <String>['run', '-c', 'stdin:']);
-      _guestXrayProc!.stdin.write(jsonEncode(guestConfig));
-      await _guestXrayProc!.stdin.close();
+      final guestCfgFile = File(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}ox_rs_guest_${localPort}_${DateTime.now().microsecondsSinceEpoch}.json',
+      );
+      await guestCfgFile.writeAsString(jsonEncode(guestConfig), flush: true);
+      _guestXrayCfgFile = guestCfgFile;
+      _guestXrayProc = await _startProcess(xrayBin, <String>['run', '-c', guestCfgFile.path]);
       _guestXrayProc!.stdout.drain<void>().catchError((_) {});
       _guestXrayProc!.stderr.drain<void>().catchError((_) {});
 
@@ -681,6 +691,8 @@ class RemoteShareController extends ChangeNotifier {
 
     _killProcess(_guestXrayProc);
     _guestXrayProc = null;
+    _deleteTempFile(_guestXrayCfgFile);
+    _guestXrayCfgFile = null;
     guestLocalPort = null;
     guestConnectedAt = null;
     guestLatencyMs = null;
@@ -711,10 +723,28 @@ class RemoteShareController extends ChangeNotifier {
     }
   }
 
+  void _deleteTempFile(File? f) {
+    if (f == null) return;
+    try {
+      if (f.existsSync()) f.deleteSync();
+    } catch (_) {}
+  }
+
   Future<Process> _startProcess(String exe, List<String> args) => Process.start(
         exe,
         args,
         mode: ProcessStartMode.normal,
+        environment: <String, String>{
+          'XRAY_LOCATION_ASSET': File(exe).parent.path,
+          'HTTP_PROXY': '',
+          'HTTPS_PROXY': '',
+          'ALL_PROXY': '',
+          'http_proxy': '',
+          'https_proxy': '',
+          'all_proxy': '',
+          'NO_PROXY': '*',
+          'no_proxy': '*',
+        },
       );
 
   void _killProcess(Process? p) {

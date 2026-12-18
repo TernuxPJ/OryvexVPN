@@ -1148,7 +1148,6 @@ class XrayEngine {
         'listen': '127.0.0.1',
         'port': port,
         'protocol': 'http',
-        'settings': <String, dynamic>{'allowTransparent': false},
       });
       final outbound = _buildProxyOutbound(profile, settings);
       outbound['tag'] = outTag;
@@ -1182,8 +1181,12 @@ class XrayEngine {
       });
     }
 
+    outbounds.add(<String, dynamic>{'tag': 'direct', 'protocol': 'freedom', 'settings': <String, dynamic>{}});
     final config = <String, dynamic>{
       'log': <String, dynamic>{'loglevel': 'none'},
+      'dns': <String, dynamic>{
+        'servers': <String>['1.1.1.1', '8.8.8.8'],
+      },
       'inbounds': inbounds,
       'outbounds': outbounds,
       'routing': <String, dynamic>{
@@ -1401,10 +1404,10 @@ class XrayEngine {
       }
     }
     if (raw.isNotEmpty) addIfValid(raw);
+    addIfValid('http://cp.cloudflare.com/generate_204');
+    addIfValid('http://www.gstatic.com/generate_204');
     addIfValid('https://www.gstatic.com/generate_204');
     addIfValid('https://cp.cloudflare.com/generate_204');
-    addIfValid('https://www.google.com/generate_204');
-    addIfValid('http://www.gstatic.com/generate_204');
     return list;
   }
 
@@ -1501,7 +1504,7 @@ class XrayEngine {
         unawaited(proc.stderr.drain<void>().catchError((_) {}));
 
         // Wait up to 2.5s for first HTTP inbound to open, breaking immediately if xray exits.
-        final readyDeadline = DateTime.now().add(const Duration(milliseconds: 2500));
+        final readyDeadline = DateTime.now().add(const Duration(milliseconds: 4500));
         var ready = false;
         while (DateTime.now().isBefore(readyDeadline) && !procExited && !(cancelToken?.isCancelled ?? false)) {
           try {
@@ -1578,8 +1581,10 @@ class XrayEngine {
       if (failedBatches.isEmpty || (cancelToken?.isCancelled ?? false)) return;
       if (pageSize <= 1) {
         for (final p in failedBatches) {
-          results[p.id] = null;
-          onResult?.call(p.id, null);
+          if (cancelToken?.isCancelled ?? false) break;
+          final tcpMs = await pingProfile(p, timeout: effectiveTimeout);
+          results[p.id] = tcpMs;
+          onResult?.call(p.id, tcpMs);
         }
         return;
       }

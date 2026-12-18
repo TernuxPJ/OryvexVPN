@@ -195,7 +195,7 @@ class PageSwitcher extends StatefulWidget {
 class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 260),
+    duration: const Duration(milliseconds: 320),
     value: 1.0,
   );
   late int _to = widget.index;
@@ -204,21 +204,21 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
 
   late final Animation<double> _enterOpacity = CurvedAnimation(
     parent: _c,
-    curve: const Interval(0.0, 0.88, curve: Curves.easeOutCubic),
+    curve: const Interval(0.0, 0.85, curve: Curves.easeOutCubic),
   );
   late final Animation<double> _enterMove = CurvedAnimation(
     parent: _c,
-    curve: Curves.easeOutQuart,
+    curve: Curves.easeOutCubic,
   );
   late final Animation<double> _exitOpacity = Tween<double>(begin: 1.0, end: 0.0).animate(
     CurvedAnimation(
       parent: _c,
-      curve: const Interval(0.0, 0.55, curve: Curves.easeOutCubic),
+      curve: const Interval(0.0, 0.60, curve: Curves.easeOutCubic),
     ),
   );
   late final Animation<double> _exitMove = CurvedAnimation(
     parent: _c,
-    curve: const Interval(0.0, 0.70, curve: Curves.easeOutCubic),
+    curve: const Interval(0.0, 0.78, curve: Curves.easeOutCubic),
   );
 
   @override
@@ -265,17 +265,22 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final dir = _to >= _from ? 1.0 : -1.0;
-    return ClipRect(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          for (var i = 0; i < widget.children.length; i++) _layer(i, dir),
-        ],
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final slidePx = (constraints.maxWidth * 0.075).clamp(32.0, 96.0);
+        return ClipRect(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              for (var i = 0; i < widget.children.length; i++) _layer(i, dir, slidePx),
+            ],
+          ),
+        );
+      },
     );
   }
 
-  Widget _layer(int i, double dir) {
+  Widget _layer(int i, double dir, double slidePx) {
     final isTo = i == _to;
     final isFrom = _animating && i == _from && _from != _to;
     final visible = isTo || isFrom;
@@ -297,12 +302,13 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
                 double scale = 1.0;
                 if (isFrom) {
                   opacity = _exitOpacity.value.clamp(0.0, 1.0);
-                  dx = -22.0 * dir * _exitMove.value;
+                  dx = -slidePx * 0.65 * dir * _exitMove.value;
+                  scale = 1.0 - 0.016 * _exitMove.value;
                 } else if (_animating && isTo) {
                   opacity = _enterOpacity.value.clamp(0.0, 1.0);
                   final t = 1.0 - _enterMove.value;
-                  dx = 28.0 * dir * t;
-                  scale = 0.985 + 0.015 * _enterMove.value;
+                  dx = slidePx * dir * t;
+                  scale = 0.976 + 0.024 * _enterMove.value;
                 }
                 return Opacity(
                   opacity: opacity,
@@ -410,7 +416,7 @@ class OxExpand extends StatelessWidget {
     super.key,
     required this.expanded,
     required this.child,
-    this.duration = const Duration(milliseconds: 240),
+    this.duration = const Duration(milliseconds: 280),
   });
 
   final bool expanded;
@@ -459,7 +465,7 @@ class OxSlideSwitcher extends StatelessWidget {
     super.key,
     required this.child,
     this.direction = 1.0,
-    this.duration = const Duration(milliseconds: 240),
+    this.duration = const Duration(milliseconds: 280),
   });
 
   final Widget child;
@@ -486,7 +492,7 @@ class OxSlideSwitcher extends StatelessWidget {
         ),
         transitionBuilder: (c, anim) {
           final isEntering = c.key == targetKey;
-          final begin = isEntering ? Offset(0.045 * direction, 0) : Offset(-0.03 * direction, 0);
+          final begin = isEntering ? Offset(0.07 * direction, 0) : Offset(-0.045 * direction, 0);
           return FadeTransition(
             opacity: CurvedAnimation(parent: anim, curve: const Interval(0.0, 0.92, curve: Curves.easeOut)),
             child: SlideTransition(

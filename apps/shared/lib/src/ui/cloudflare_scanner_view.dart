@@ -207,7 +207,11 @@ class _CloudflareScannerViewState extends State<CloudflareScannerView> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  if (_showAdvanced) ...[
+                  OxExpand(
+                    expanded: _showAdvanced,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                     OxSection(
                       title: 'Ranges & Ports (${CloudflareIpRangesService.source.name.toUpperCase()})',
                       icon: Icons.public_rounded,
@@ -405,6 +409,8 @@ class _CloudflareScannerViewState extends State<CloudflareScannerView> {
                       ],
                     ),
                   ],
+                    ),
+                  ),
                   // Controls & Live Progress
                   OxTile(
                     child: Column(
