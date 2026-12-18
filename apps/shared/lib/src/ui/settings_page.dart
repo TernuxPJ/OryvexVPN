@@ -1293,8 +1293,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 onChanged: (v) => set((x) => x.xrayPingConcurrency = int.tryParse(v) ?? 4),
               ),
               SwitchRow(
-                label: 'Ordered 1-by-1 Ping by Default',
-                hint: 'Test Xray servers strictly one after another (v2rayN sequential order) instead of parallel batches.',
+                title: 'Ordered 1-by-1 Ping by Default',
+                subtitle: 'Test Xray servers strictly one after another (v2rayN sequential order) instead of parallel batches.',
                 value: s.xrayPingSequential,
                 onChanged: (v) => set((x) => x.xrayPingSequential = v),
               ),

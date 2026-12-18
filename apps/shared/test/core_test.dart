@@ -917,23 +917,6 @@ void main() {
     expect(s.resolveSniSpoofXrayProfile()?.id, p1.id);
   });
 
-}
-
-class _StreamTestBackend extends _TestBackend {
-  _StreamTestBackend({this.initialStatus = const BackendStatus(running: false)});
-
-  final BackendStatus initialStatus;
-  final _controller = StreamController<BackendEvent>.broadcast();
-
-  @override
-  Stream<BackendEvent> get events => _controller.stream;
-
-  @override
-  Future<BackendStatus> status() async => initialStatus;
-
-  void emit(BackendEvent e) => _controller.add(e);
-
-  Future<void> close() => _controller.close();
 
 
   test('Umbra (WARP + Tor) builds chain, reverse, and direct Tor arguments', () {
@@ -1002,6 +985,25 @@ class _StreamTestBackend extends _TestBackend {
     final fragOut = outbounds.cast<Map<String, dynamic>>().firstWhere((o) => o['tag'] == 'fragment-out');
     expect((fragOut['settings'] as Map<String, dynamic>)['fragment']['packets'], '1-3');
   });
+}
+
+class _StreamTestBackend extends _TestBackend {
+  _StreamTestBackend({this.initialStatus = const BackendStatus(running: false)});
+
+  final BackendStatus initialStatus;
+  final _controller = StreamController<BackendEvent>.broadcast();
+
+  @override
+  Stream<BackendEvent> get events => _controller.stream;
+
+  @override
+  Future<BackendStatus> status() async => initialStatus;
+
+  void emit(BackendEvent e) => _controller.add(e);
+
+  Future<void> close() => _controller.close();
+
+
 }
 
 
