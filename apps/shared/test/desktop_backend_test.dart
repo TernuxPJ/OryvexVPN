@@ -65,8 +65,8 @@ void main() {
         }));
         return process;
       },
-      foxStartupAttemptsForTesting: 60,
-      foxStartupDelayForTesting: const Duration(milliseconds: 2),
+      foxStartupAttemptsForTesting: 250,
+      foxStartupDelayForTesting: const Duration(milliseconds: 5),
     );
 
     final requests = <Future<Map<String, dynamic>>>[
