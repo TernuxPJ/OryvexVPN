@@ -156,6 +156,7 @@ class _Countries extends StatelessWidget {
   final int quickCount;
 
   Future<void> _openCountryPicker(BuildContext context, CoreController c) async {
+    final umbraMode = c.settings.umbraOnly;
     final all = c.torExits.countries;
     final selected = c.settings.torExit.trim().toLowerCase();
     final queryCtrl = TextEditingController();

@@ -533,7 +533,7 @@ class _CloudflareScannerViewState extends State<CloudflareScannerView> {
                                     const SizedBox(height: 3),
                                     Text(
                                       'Ping ${item.latencyMs}ms · Jitter ${item.jitterMs.toStringAsFixed(1)}ms · Loss ${item.packetLossPct.toStringAsFixed(0)}%'
-                                      '${item.downloadMbps > 0 ? ' · ${item.downloadMbps.toStringAsFixed(1)} Mbps' : ''}',
+                                      '${(item.downloadMbps ?? 0) > 0 ? ' · ${item.downloadMbps!.toStringAsFixed(1)} Mbps' : ''}',
                                       style: Ox.code(11.5, color: Ox.secondary),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
@@ -548,11 +548,11 @@ class _CloudflareScannerViewState extends State<CloudflareScannerView> {
                                     IconButton(
                                       tooltip: 'Favorite',
                                       visualDensity: VisualDensity.compact,
-                                      onPressed: () => unawaited(c.toggleFavorite(item.endpoint)),
+                                      onPressed: () => unawaited(c.toggleFavorite(item)),
                                       icon: Icon(
-                                        c.isFavorite(item.endpoint) ? Icons.star_rounded : Icons.star_outline_rounded,
+                                        c.isFavorite(item) ? Icons.star_rounded : Icons.star_outline_rounded,
                                         size: 19,
-                                        color: c.isFavorite(item.endpoint) ? Ox.warn : Ox.muted,
+                                        color: c.isFavorite(item) ? Ox.warn : Ox.muted,
                                       ),
                                     ),
                                     IconButton(
@@ -560,7 +560,7 @@ class _CloudflareScannerViewState extends State<CloudflareScannerView> {
                                       visualDensity: VisualDensity.compact,
                                       onPressed: () {
                                         Clipboard.setData(ClipboardData(text: item.endpoint));
-                                        showOxToast(context, 'Copied ${item.endpoint}');
+                                        OxToast.show(context, 'Copied ${item.endpoint}', kind: OxToastKind.success);
                                       },
                                       icon: Icon(Icons.copy_rounded, size: 17, color: Ox.secondary),
                                     ),
