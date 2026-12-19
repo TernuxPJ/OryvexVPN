@@ -163,11 +163,14 @@ class RemoteShareXrayConfig {
     final targetPort = useClean ? (cleanPort ?? settings.defaultCleanPort).clamp(1, 65535) : 443;
     final normalizedPath = invite.path.startsWith('/') ? invite.path : '/${invite.path}';
 
-    final alpnList = settings.alpn
+    // WebSocket Upgrade requires HTTP/1.1; advertising h2 causes Cloudflare Edge
+    // to negotiate HTTP/2 and reset Xray's HTTP/1.1 WebSocket handshake.
+    final parsedAlpn = settings.alpn
         .split(',')
         .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
+        .where((e) => e.isNotEmpty && e.toLowerCase() != 'h2')
         .toList(growable: false);
+    final alpnList = parsedAlpn.isNotEmpty ? parsedAlpn : const <String>['http/1.1'];
 
     final streamSettings = <String, dynamic>{
       'network': 'ws',

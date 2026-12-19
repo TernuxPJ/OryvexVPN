@@ -742,7 +742,7 @@ class RemoteShareController extends ChangeNotifier {
 
       guestStage = RemoteShareGuestStage.connected;
       _log(
-        'Guest connected (${guestActiveCleanIp != null ? 'Clean IP $guestActiveCleanIp:$guestActiveCleanPort' : 'Direct'} · ${latency} ms).',
+        'Guest connected (${guestActiveCleanIp != null ? 'Clean IP $guestActiveCleanIp:$guestActiveCleanPort' : 'Direct'} · $latency ms).',
         success: true,
       );
       _guestStatsTimer?.cancel();

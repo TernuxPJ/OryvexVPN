@@ -300,7 +300,7 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
           child: Stack(
             fit: StackFit.expand,
             children: [
-              for (final i in order) _layer(i, dir, enterFrac, exitFrac),
+              for (var i = 0; i < widget.children.length; i++) _layer(i, dir, enterFrac, exitFrac),
             ],
           ),
         );

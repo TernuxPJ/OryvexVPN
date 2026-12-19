@@ -187,7 +187,7 @@ class RemoteShareGuestSettings {
     this.fragmentLength = '10-20',
     this.fragmentInterval = '10-20',
     this.utlsFingerprint = 'chrome',
-    this.alpn = 'h2,http/1.1',
+    this.alpn = 'http/1.1',
     this.allowInsecure = false,
     this.muxEnabled = false,
     this.muxConcurrency = 8,

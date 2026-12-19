@@ -47,7 +47,12 @@ class _MockActiveVpnHttpProxy {
 
   Future<void> _handle(HttpRequest req) async {
     if (req.method.toUpperCase() == 'CONNECT') {
-      final parts = req.uri.path.isNotEmpty ? req.uri.path.split(':') : req.requestedUri.authority.split(':');
+      final rawTarget = req.uri.host.isNotEmpty
+          ? '${req.uri.host}:${req.uri.hasPort ? req.uri.port : 443}'
+          : (req.headers.host != null && req.headers.host!.isNotEmpty
+              ? req.headers.host!
+              : req.uri.path);
+      final parts = rawTarget.split(':');
       final host = parts[0];
       final targetPort = parts.length > 1 ? int.tryParse(parts[1]) ?? 443 : 443;
       try {
@@ -262,8 +267,15 @@ void main() {
           final subdomain = await subCompleter.future.timeout(const Duration(seconds: 30));
           expect(subdomain.isNotEmpty, isTrue);
 
-          // Wait briefly for Cloudflare edge DNS propagation
-          await Future<void>.delayed(const Duration(seconds: 4));
+          // Wait for TryCloudflare edge DNS propagation (up to 20s)
+          final cfHost = '$subdomain.trycloudflare.com';
+          for (var i = 0; i < 20; i++) {
+            try {
+              final addrs = await InternetAddress.lookup(cfHost);
+              if (addrs.isNotEmpty) break;
+            } catch (_) {}
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
 
           // Encode & decode real encrypted invite
           final inviteCode = RemoteShareCrypto.encodeInvite(

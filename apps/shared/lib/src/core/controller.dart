@@ -1563,7 +1563,7 @@ class CoreController extends ChangeNotifier {
     final coreBefore = _coreKey(settings);
     final protoBefore = settings.protocol;
     final proxyBefore = settings.systemProxy;
-    final tunBefore = settings.fullTunnel;
+    final tunBefore = settings.winTun;
     final themeBefore = settings.accentTheme;
     final xrayBefore = settings.xraySelectedId;
     edit(settings);
@@ -1574,8 +1574,8 @@ class CoreController extends ChangeNotifier {
     if (settings.systemProxy != proxyBefore) {
       logActivity('settings', 'System proxy ${settings.systemProxy ? 'enabled' : 'disabled'}');
     }
-    if (settings.fullTunnel != tunBefore) {
-      logActivity('settings', 'Full Tunnel (TUN) ${settings.fullTunnel ? 'enabled' : 'disabled'}');
+    if (settings.winTun != tunBefore) {
+      logActivity('settings', 'Full Tunnel (TUN) ${settings.winTun ? 'enabled' : 'disabled'}');
     }
     if (settings.accentTheme != themeBefore) {
       logActivity('settings', 'Theme accent changed to ${settings.accentTheme}');
