@@ -561,6 +561,16 @@ class CoreController extends ChangeNotifier {
           : '';
       return 'Astral Core · $car ($reg)$retryTag';
     }
+    if (s.umbraOnly) {
+      const labels = <String, String>{'masque': 'MASQUE', 'wg': 'WireGuard', 'gool': 'Gool', 'mim': 'MIM'};
+      final car = s.umbraCarrier == 'auto' ? 'Auto' : (labels[s.umbraCarrier] ?? 'Auto');
+      final exit = switch (s.torExit) {
+        'auto' => 'Automatic exit',
+        'fastest' => 'Fastest exit',
+        _ => 'Exit in ${torExits.nameOf(s.torExit)}',
+      };
+      return 'Umbra · $car ($exit)';
+    }
     if (s.bypassOnly) return 'Bypass · direct, packets reshaped';
     if (s.towixOnly) {
       final exit = switch (s.torExit) {

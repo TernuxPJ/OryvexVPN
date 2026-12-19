@@ -16,33 +16,17 @@ Future<void> showPortConflictModal(
   required String address,
   required String rawError,
 }) {
-  return showGeneralDialog<void>(
+  return showOxDialog<void>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Port $port conflict',
     barrierColor: Colors.black.withValues(alpha: 0.72),
-    transitionDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
-    pageBuilder: (dialogCtx, _, __) => _PortConflictDialog(
+    builder: (dialogCtx) => _PortConflictDialog(
       controller: controller,
       port: port,
       address: address,
       rawError: rawError,
     ),
-    transitionBuilder: (ctx, animation, _, child) {
-      if (ctx.reduceMotion) return child;
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.95, end: 1).animate(curved),
-          child: child,
-        ),
-      );
-    },
   );
 }
 

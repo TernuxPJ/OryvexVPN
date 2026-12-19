@@ -7,11 +7,10 @@ import '../theme.dart';
 import 'motion.dart';
 import 'section.dart';
 
-/// Inline Umbra (WARP + Tor) connection controls shown inside the Home connection card
-/// when Umbra is active. Full Astral-parity controls: outer WARP carrier (Auto / MASQUE /
-/// Gool / WireGuard / MIM), chaining mode (WARP → Tor / Tor → WARP / Direct Tor), MASQUE
-/// transport (H2 / H3), scan mode, obfuscation (Noize), IP stack, TLS fragmentation,
-/// and optional Tor bridges toggle.
+/// Inline Umbra connection controls shown inside the Home connection card and Settings
+/// when Umbra is active: outer carrier (Auto / MASQUE / Gool / WireGuard / MIM), MASQUE
+/// transport (H2 / H3), gateway scan mode, obfuscation (Noize), IP stack, and optional
+/// bridge relays toggle.
 class UmbraControls extends StatefulWidget {
   const UmbraControls({super.key, required this.controller});
 
@@ -87,16 +86,22 @@ class _UmbraControlsState extends State<UmbraControls> {
             value: _carriers.containsKey(carrier) ? carrier : 'auto',
             onChanged: (v) => c.updateSettings((x) => x.umbraCarrier = v),
           ),
-          if (showMasque) ...[
-            const SizedBox(height: 14),
-            Text('MASQUE Transport', style: Ox.body(13, weight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            Segmented(
-              options: Choices.transports,
-              value: s.umbraTransport,
-              onChanged: (v) => c.updateSettings((x) => x.umbraTransport = v),
+          OxExpand(
+            expanded: showMasque,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 14),
+                Text('MASQUE Transport', style: Ox.body(13, weight: FontWeight.w600)),
+                const SizedBox(height: 8),
+                Segmented(
+                  options: Choices.transports,
+                  value: s.umbraTransport,
+                  onChanged: (v) => c.updateSettings((x) => x.umbraTransport = v),
+                ),
+              ],
             ),
-          ],
+          ),
           const SizedBox(height: 12),
           InkWell(
             onTap: () => setState(() => _showAdvanced = !_showAdvanced),
@@ -107,7 +112,7 @@ class _UmbraControlsState extends State<UmbraControls> {
                 children: [
                   AnimatedRotation(
                     turns: _showAdvanced ? 0.5 : 0.0,
-                    duration: const Duration(milliseconds: 220),
+                    duration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
                     curve: Curves.easeOutCubic,
                     child: Icon(
                       Icons.expand_more_rounded,

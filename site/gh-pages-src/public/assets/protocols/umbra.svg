@@ -15,7 +15,7 @@
   <rect x="0.75" y="0.75" width="46.5" height="46.5" rx="13.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="1.5"/>
   <!-- Outer WARP eclipse ring -->
   <circle cx="24" cy="24" r="13.5" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-opacity="0.92"/>
-  <!-- Umbra eclipse crescent (WARP masking Tor) -->
+  <!-- Umbra eclipse crescent (Multi-Hop Shadow) -->
   <path d="M27.4 13.6 A10.6 10.6 0 1 0 34.4 27.4 A8.4 8.4 0 1 1 27.4 13.6 Z" fill="#FFFFFF"/>
   <!-- Inner onion core orb -->
   <circle cx="25.5" cy="22.5" r="3.2" fill="#38BDF8"/>

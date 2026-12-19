@@ -59,6 +59,7 @@ class MainActivity : FlutterActivity() {
             try {
                 when (call.method) {
                     "configDir" -> result.success(filesDir.absolutePath)
+        "nativeLibDir" -> result.success(applicationInfo.nativeLibraryDir)
                     "installCaCertificate" -> {
                         val certPath = call.argument<String>("path") ?: ""
                         val certName = call.argument<String>("name") ?: "OryvexVPN MITM CA"

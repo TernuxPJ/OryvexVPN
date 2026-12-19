@@ -154,7 +154,7 @@ class RemoteShareController extends ChangeNotifier {
     _notify();
   }
 
-  /// Updates the Host Auto-Stop Timer (0 = Unlimited, or 5..705 minutes / 5m..11h 45m)
+  /// Updates the Host Auto-Stop Timer (strictly 5..705 minutes / 5m..11h 45m)
   /// and reschedules the active countdown live if sharing is currently running.
   Future<void> setHostAutoStopMinutes(int minutes) async {
     final normalized = RemoteShareHostSettings.normalizeAutoStopMinutes(minutes);
@@ -185,6 +185,19 @@ class RemoteShareController extends ChangeNotifier {
         if (nativeDir != null && nativeDir.isNotEmpty) {
           final so = '$nativeDir/lib$name.so';
           if (File(so).existsSync()) return so;
+        }
+      } catch (_) {}
+      // Fallback: resolve nativeLibraryDir directly from /proc/self/maps
+      try {
+        final maps = File('/proc/self/maps').readAsStringSync();
+        for (final line in maps.split('\n')) {
+          final idx = line.indexOf('/lib/');
+          if (idx == -1 || !line.contains('com.oryvex.oryvexcore')) continue;
+          final start = line.indexOf('/');
+          if (start == -1) continue;
+          final dir = File(line.substring(start).trim()).parent.path;
+          final candidate = File('$dir/lib$name.so');
+          if (candidate.existsSync()) return candidate.path;
         }
       } catch (_) {}
       return null;
@@ -270,17 +283,33 @@ class RemoteShareController extends ChangeNotifier {
       await hostCfgFile.writeAsString(jsonEncode(xrayConfig), flush: true);
       _hostXrayCfgFile = hostCfgFile;
       _hostXrayProc = await _startProcess(xrayBin, <String>['run', '-c', hostCfgFile.path]);
+      var hostXrayExited = false;
+      String? lastHostXrayStderr;
       _hostXrayProc!.stdout.drain<void>().catchError((_) {});
-      _hostXrayProc!.stderr.drain<void>().catchError((_) {});
-      unawaited(_hostXrayProc!.exitCode.then((_) {
+      _hostXrayProc!.stderr
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .transform(const LineSplitter())
+          .listen((line) {
+        final t = line.trim();
+        if (t.isNotEmpty) lastHostXrayStderr = t;
+      }, onError: (_) {});
+      unawaited(_hostXrayProc!.exitCode.then((code) {
+        hostXrayExited = true;
         if (!_hostStopping && isHostActive) {
-          hostError = 'Local Xray core exited unexpectedly.';
+          final detail = lastHostXrayStderr != null ? ' ($lastHostXrayStderr)' : ' (exit $code)';
+          hostError = 'Local Xray core exited unexpectedly$detail.';
           unawaited(stopHostSharing(keepError: true));
         }
       }));
 
-      // Wait briefly for Xray loopback port to bind
-      await _waitForPortReady('127.0.0.1', xrayPort, timeout: const Duration(seconds: 6));
+      // Wait briefly for Xray loopback port to bind (fail fast if process exits)
+      await _waitForPortReady(
+        '127.0.0.1',
+        xrayPort,
+        timeout: const Duration(seconds: 6),
+        isExited: () => hostXrayExited,
+        lastStderr: () => lastHostXrayStderr,
+      );
 
       // 3. Start Local Lightweight Reverse Proxy (CF-Connecting-IP counter & controller)
       final proxy = RemoteShareProxy(
@@ -338,7 +367,12 @@ class RemoteShareController extends ChangeNotifier {
     _cloudflaredProc = proc;
 
     final subdomainCompleter = Completer<String>();
-    void scanLine(String line) {
+    String? lastCfStderr;
+    void scanLine(String line, {bool isStderr = false}) {
+      if (isStderr) {
+        final t = line.trim();
+        if (t.isNotEmpty) lastCfStderr = t;
+      }
       if (subdomainCompleter.isCompleted) return;
       final match = _tryCloudflareUrlPattern.firstMatch(line);
       if (match != null) {
@@ -350,18 +384,19 @@ class RemoteShareController extends ChangeNotifier {
     }
 
     proc.stderr
-        .transform(utf8.decoder)
+        .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
-        .listen(scanLine, onError: (_) {});
+        .listen((l) => scanLine(l, isStderr: true), onError: (_) {});
     proc.stdout
-        .transform(utf8.decoder)
+        .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
         .listen(scanLine, onError: (_) {});
 
-    unawaited(proc.exitCode.then((_) {
+    unawaited(proc.exitCode.then((code) {
       if (!subdomainCompleter.isCompleted) {
+        final detail = lastCfStderr != null ? ': $lastCfStderr' : ' (exit $code)';
         subdomainCompleter.completeError(
-          StateError('TryCloudflare tunnel exited before becoming ready.'),
+          StateError('TryCloudflare tunnel exited before becoming ready$detail'),
         );
       } else if (!_hostStopping && hostStage == RemoteShareHostStage.ready) {
         if (settings.host.autoReconnectTunnel && isMainVpnConnected && _hostProxyPort != null) {
@@ -419,7 +454,7 @@ class RemoteShareController extends ChangeNotifier {
       unawaited(_runHostHealthCheck(cfBin));
     });
 
-    // Auto-Stop Timer (5m..11h 45m, or 0 = Unlimited)
+    // Auto-Stop Timer (strictly 5m..11h 45m)
     _applyHostAutoStopTimer();
   }
 
@@ -590,10 +625,25 @@ class RemoteShareController extends ChangeNotifier {
       await guestCfgFile.writeAsString(jsonEncode(guestConfig), flush: true);
       _guestXrayCfgFile = guestCfgFile;
       _guestXrayProc = await _startProcess(xrayBin, <String>['run', '-c', guestCfgFile.path]);
+      var guestXrayExited = false;
+      String? lastGuestXrayStderr;
       _guestXrayProc!.stdout.drain<void>().catchError((_) {});
-      _guestXrayProc!.stderr.drain<void>().catchError((_) {});
+      _guestXrayProc!.stderr
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .transform(const LineSplitter())
+          .listen((line) {
+        final t = line.trim();
+        if (t.isNotEmpty) lastGuestXrayStderr = t;
+      }, onError: (_) {});
+      unawaited(_guestXrayProc!.exitCode.then((_) => guestXrayExited = true).catchError((_) => guestXrayExited = true));
 
-      await _waitForPortReady('127.0.0.1', localPort, timeout: const Duration(seconds: 6));
+      await _waitForPortReady(
+        '127.0.0.1',
+        localPort,
+        timeout: const Duration(seconds: 6),
+        isExited: () => guestXrayExited,
+        lastStderr: () => lastGuestXrayStderr,
+      );
 
       // Real HTTP 204 connectivity check through the guest tunnel
       guestStage = RemoteShareGuestStage.verifying;
@@ -758,9 +808,23 @@ class RemoteShareController extends ChangeNotifier {
     }
   }
 
-  Future<void> _waitForPortReady(String host, int port, {required Duration timeout}) async {
+  Future<void> _waitForPortReady(
+    String host,
+    int port, {
+    required Duration timeout,
+    bool Function()? isExited,
+    String? Function()? lastStderr,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (DateTime.now().isBefore(deadline)) {
+      if (isExited != null && isExited()) {
+        final err = lastStderr?.call();
+        throw StateError(
+          err != null && err.isNotEmpty
+              ? 'Local Xray core exited during startup: $err'
+              : 'Local Xray core exited unexpectedly during startup.',
+        );
+      }
       try {
         final s = await Socket.connect(host, port, timeout: const Duration(milliseconds: 250));
         s.destroy();
@@ -769,7 +833,12 @@ class RemoteShareController extends ChangeNotifier {
         await Future<void>.delayed(const Duration(milliseconds: 120));
       }
     }
-    throw TimeoutException('Local Xray core did not bind on $host:$port in time.');
+    final err = lastStderr?.call();
+    throw TimeoutException(
+      err != null && err.isNotEmpty
+          ? 'Local Xray core did not bind on $host:$port in time ($err).'
+          : 'Local Xray core did not bind on $host:$port in time.',
+    );
   }
 
   void _notify() {

@@ -318,10 +318,15 @@ class _AstralControlsState extends State<AstralControls> {
                       style: Ox.body(12.5, weight: FontWeight.w600, color: Ox.blue),
                     ),
                   ),
-                  Icon(
-                    _showAdvanced ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                    size: 18,
-                    color: Ox.blue,
+                  AnimatedRotation(
+                    turns: _showAdvanced ? 0.5 : 0.0,
+                    duration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    child: Icon(
+                      Icons.expand_more_rounded,
+                      size: 18,
+                      color: Ox.blue,
+                    ),
                   ),
                 ],
               ),

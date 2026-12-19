@@ -1178,7 +1178,7 @@ class _RouteAndMode extends StatelessWidget {
             const SizedBox(height: 18),
             UmbraControls(controller: c),
             const SizedBox(height: 14),
-            TorExitPicker(controller: c),
+            TorExitPicker(controller: c, umbraMode: true),
           ],
           if (s.foxOnly) ...[
             const SizedBox(height: 18),

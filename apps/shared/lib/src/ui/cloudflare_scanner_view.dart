@@ -179,10 +179,11 @@ class _CloudflareScannerViewState extends State<CloudflareScannerView> {
         final ranges = CloudflareIpRangesService.current;
         final progress = c.totalPlanned > 0 ? (c.scannedCount / c.totalPlanned).clamp(0.0, 1.0) : 0.0;
 
+        final pad = MediaQuery.paddingOf(context);
         return Align(
           alignment: Alignment.topCenter,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+            padding: EdgeInsets.fromLTRB(16, pad.top + 12, 16, pad.bottom + 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 960),
               child: Column(
@@ -201,7 +202,12 @@ class _CloudflareScannerViewState extends State<CloudflareScannerView> {
                       ),
                       TextButton.icon(
                         onPressed: () => setState(() => _showAdvanced = !_showAdvanced),
-                        icon: Icon(_showAdvanced ? Icons.expand_less_rounded : Icons.tune_rounded, size: 18),
+                        icon: AnimatedRotation(
+                          turns: _showAdvanced ? 0.5 : 0.0,
+                          duration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          child: const Icon(Icons.expand_more_rounded, size: 18),
+                        ),
                         label: Text(_showAdvanced ? 'Hide Config' : 'Show Config'),
                       ),
                     ],
@@ -416,7 +422,10 @@ class _CloudflareScannerViewState extends State<CloudflareScannerView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             FilledButton.icon(
                               onPressed: c.isRunning
@@ -428,19 +437,16 @@ class _CloudflareScannerViewState extends State<CloudflareScannerView> {
                               icon: const Icon(Icons.play_arrow_rounded, size: 18),
                               label: const Text('Start Scan'),
                             ),
-                            const SizedBox(width: 8),
                             OutlinedButton.icon(
                               onPressed: c.isRunning ? c.togglePause : null,
                               icon: Icon(c.isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 18),
                               label: Text(c.isPaused ? 'Resume' : 'Pause'),
                             ),
-                            const SizedBox(width: 8),
                             OutlinedButton.icon(
                               onPressed: c.isRunning ? c.stopScan : null,
                               icon: Icon(Icons.stop_rounded, size: 18, color: Ox.danger),
                               label: Text('Stop', style: Ox.body(13, color: Ox.danger)),
                             ),
-                            const Spacer(),
                             PopupMenuButton<String>(
                               tooltip: 'Export Results',
                               onSelected: _exportAs,
@@ -511,47 +517,77 @@ class _CloudflareScannerViewState extends State<CloudflareScannerView> {
                       else
                         for (final item in c.results.take(100))
                           Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  flex: 3,
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(item.endpoint, style: Ox.code(13, weight: FontWeight.w700)),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        'Ping ${item.latencyMs}ms · Jitter ${item.jitterMs.toStringAsFixed(1)}ms · Loss ${item.packetLossPct.toStringAsFixed(0)}%'
-                                        '${item.downloadMbps != null ? ' · ${item.downloadMbps!.toStringAsFixed(1)} Mbps' : ''}',
-                                        style: Ox.code(11, color: Ox.secondary),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                final compact = constraints.maxWidth < 540;
+                                final info = Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.endpoint,
+                                      style: Ox.code(13.5, weight: FontWeight.w700),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      'Ping ${item.latencyMs}ms · Jitter ${item.jitterMs.toStringAsFixed(1)}ms · Loss ${item.packetLossPct.toStringAsFixed(0)}%'
+                                      '${item.downloadMbps > 0 ? ' · ${item.downloadMbps.toStringAsFixed(1)} Mbps' : ''}',
+                                      style: Ox.code(11.5, color: Ox.secondary),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                );
+                                final actions = Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'Favorite',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => unawaited(c.toggleFavorite(item.endpoint)),
+                                      icon: Icon(
+                                        c.isFavorite(item.endpoint) ? Icons.star_rounded : Icons.star_outline_rounded,
+                                        size: 19,
+                                        color: c.isFavorite(item.endpoint) ? Ox.warn : Ox.muted,
                                       ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Copy IP:Port',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () {
+                                        Clipboard.setData(ClipboardData(text: item.endpoint));
+                                        showOxToast(context, 'Copied ${item.endpoint}');
+                                      },
+                                      icon: Icon(Icons.copy_rounded, size: 17, color: Ox.secondary),
+                                    ),
+                                    FilledButton.tonal(
+                                      onPressed: () => widget.onUseInRemoteShare(item.ip, item.port),
+                                      child: const Text('Use in Remote Share'),
+                                    ),
+                                  ],
+                                );
+                                if (compact) {
+                                  return Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      info,
+                                      const SizedBox(height: 8),
+                                      actions,
                                     ],
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Save Favorite',
-                                  onPressed: () => unawaited(c.toggleFavorite(item)),
-                                  icon: Icon(
-                                    c.isFavorite(item) ? Icons.star_rounded : Icons.star_outline_rounded,
-                                    color: c.isFavorite(item) ? Ox.warn : Ox.muted,
-                                    size: 19,
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Copy IP',
-                                  onPressed: () {
-                                    unawaited(Clipboard.setData(ClipboardData(text: item.ip)));
-                                    OxToast.show(context, 'Copied ${item.ip}', kind: OxToastKind.success);
-                                  },
-                                  icon: Icon(Icons.copy_rounded, color: Ox.muted, size: 17),
-                                ),
-                                const SizedBox(width: 6),
-                                FilledButton.tonal(
-                                  onPressed: () => widget.onUseInRemoteShare(item.ip, item.port),
-                                  child: const Text('Use in Remote Share'),
-                                ),
-                              ],
+                                  );
+                                }
+                                return Row(
+                                  children: [
+                                    Expanded(child: info),
+                                    const SizedBox(width: 10),
+                                    actions,
+                                  ],
+                                );
+                              },
                             ),
                           ),
                     ],

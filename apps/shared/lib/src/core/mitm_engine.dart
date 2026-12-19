@@ -990,6 +990,22 @@ class MitmCertService {
     return File('${mitmDir(dataDir).path}${sep}mycert.key');
   }
 
+  static const MethodChannel _androidCoreChannel = MethodChannel('com.oryvex.oryvexcore/core');
+
+  /// Async resolver that queries Android's `nativeLibDir` first before falling back to `/proc/self/maps`.
+  static Future<String?> resolveXrayBinaryAsync({String? coreDir}) async {
+    if (Platform.isAndroid) {
+      try {
+        final nativeDir = await _androidCoreChannel.invokeMethod<String>('nativeLibDir');
+        if (nativeDir != null && nativeDir.isNotEmpty) {
+          final so = '$nativeDir/libxray.so';
+          if (File(so).existsSync()) return so;
+        }
+      } catch (_) {}
+    }
+    return resolveXrayBinary(coreDir: coreDir);
+  }
+
   /// Resolves the bundled Xray executable on Windows, Linux, or Android.
   static String? resolveXrayBinary({String? coreDir}) {
     final sep = Platform.pathSeparator;
@@ -1098,7 +1114,7 @@ class MitmCertService {
 
     final bin = (xrayBin != null && xrayBin.trim().isNotEmpty)
         ? xrayBin.trim()
-        : resolveXrayBinary();
+        : await resolveXrayBinaryAsync();
     if (bin == null || bin.isEmpty) {
       return 'Xray binary not found to generate MITM Root CA.';
     }
@@ -1116,6 +1132,17 @@ class MitmCertService {
           '-file=mycert',
         ],
         workingDirectory: dir.path,
+        environment: <String, String>{
+          'XRAY_LOCATION_ASSET': File(bin).parent.path,
+          'HTTP_PROXY': '',
+          'HTTPS_PROXY': '',
+          'ALL_PROXY': '',
+          'http_proxy': '',
+          'https_proxy': '',
+          'all_proxy': '',
+          'NO_PROXY': '*',
+          'no_proxy': '*',
+        },
         runInShell: false,
       ).timeout(const Duration(seconds: 15));
 

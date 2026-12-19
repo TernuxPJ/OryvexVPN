@@ -48,13 +48,12 @@ Future<void> showFoxAccountRequiredModal(
   required CoreBackend backend,
   CoreController? controller,
 }) async {
-  final action = await showGeneralDialog<String>(
+  final action = await showOxDialog<String>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Firefox Account required',
     barrierColor: Colors.black.withValues(alpha: 0.62),
-    transitionDuration: const Duration(milliseconds: 240),
-    pageBuilder: (dialogContext, animation, secondaryAnimation) {
+    builder: (dialogContext) {
       return Center(
         child: Material(
           color: Colors.transparent,
@@ -158,20 +157,6 @@ Future<void> showFoxAccountRequiredModal(
               ],
             ),
           ),
-        ),
-      );
-    },
-    transitionBuilder: (context, animation, secondaryAnimation, child) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
-          child: child,
         ),
       );
     },

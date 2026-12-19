@@ -181,22 +181,14 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
     if (context == null || !context.mounted) return;
 
     _offlineDialogOpen = true;
-    await showGeneralDialog<void>(
+    await showOxDialog<void>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Internet connection unavailable',
       barrierColor: Colors.black.withValues(alpha: 0.58),
-      transitionDuration: const Duration(milliseconds: 240),
-      pageBuilder: (context, animation, secondaryAnimation) => const _OfflineDialog(
+      builder: (context) => const _OfflineDialog(
         onRetry: hasInternetAccess,
       ),
-      transitionBuilder: (context, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-        return FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(scale: Tween<double>(begin: 0.94, end: 1).animate(curved), child: child),
-        );
-      },
     );
     _offlineDialogOpen = false;
   }
@@ -459,23 +451,12 @@ class _OryvexAppState extends State<OryvexApp> with WindowListener, WidgetsBindi
       return;
     }
     _closeDialogOpen = true;
-    final choice = await showGeneralDialog<String>(
+    final choice = await showOxDialog<String>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Close options',
       barrierColor: Colors.black.withValues(alpha: 0.55),
-      transitionDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 240),
-      pageBuilder: (context, animation, secondaryAnimation) => _CloseChoiceDialog(trayReady: _trayReady),
-      transitionBuilder: (context, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-        return FadeTransition(
-          opacity: curved,
-          child: SlideTransition(
-            position: Tween<Offset>(begin: const Offset(0, 0.03), end: Offset.zero).animate(curved),
-            child: ScaleTransition(scale: Tween<double>(begin: 0.95, end: 1).animate(curved), child: child),
-          ),
-        );
-      },
+      builder: (context) => _CloseChoiceDialog(trayReady: _trayReady),
     );
     _closeDialogOpen = false;
     if (choice != null) await _applyCloseChoice(choice);
@@ -1470,23 +1451,12 @@ Future<void> _showUpdateDownloadModal(
   Future<void> Function()? onBeforeExit,
 }) {
   unawaited(updates.startDownload());
-  return showGeneralDialog<void>(
+  return showOxDialog<void>(
     context: context,
     barrierDismissible: false,
     barrierLabel: 'Downloading update',
     barrierColor: Colors.black.withValues(alpha: 0.76),
-    transitionDuration: const Duration(milliseconds: 240),
-    transitionBuilder: (_, anim, __, child) {
-      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
-          child: child,
-        ),
-      );
-    },
-    pageBuilder: (dialogCtx, _, __) {
+    builder: (dialogCtx) {
       return Center(
         child: Material(
           color: Colors.transparent,
@@ -2072,13 +2042,12 @@ Future<void> _showUpdateAvailableModal(
   final fullNotes = release.notes.trim();
   final pubDate = release.formattedPublishedDate;
 
-  return showGeneralDialog<void>(
+  return showOxDialog<void>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'New update available',
     barrierColor: Colors.black.withValues(alpha: 0.72),
-    transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (dialogCtx, _, __) {
+    builder: (dialogCtx) {
       return Center(
         child: Material(
           color: Colors.transparent,
@@ -2294,28 +2263,17 @@ Future<void> _showUpdateAvailableModal(
         ),
       );
     },
-    transitionBuilder: (_, anim, __, child) {
-      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
-          child: child,
-        ),
-      );
-    },
   );
 }
 
 Future<void> _showExitNodeFailureModal(BuildContext context, CoreController c) {
   final target = c.exitNodeFailTarget ?? 'Exit Node';
-  return showGeneralDialog<void>(
+  return showOxDialog<void>(
     context: context,
     barrierDismissible: false,
     barrierLabel: 'Exit node connection issue',
     barrierColor: Colors.black.withValues(alpha: 0.72),
-    transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (dialogCtx, _, __) {
+    builder: (dialogCtx) {
       return Center(
         child: Material(
           color: Colors.transparent,
@@ -2439,16 +2397,6 @@ Future<void> _showExitNodeFailureModal(BuildContext context, CoreController c) {
               ),
             ),
           ),
-        ),
-      );
-    },
-    transitionBuilder: (_, anim, __, child) {
-      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.92, end: 1.0).animate(curved),
-          child: child,
         ),
       );
     },
@@ -3178,15 +3126,25 @@ class _TabItem extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 3),
-        AnimatedDefaultTextStyle(
-          duration: Ox.fast,
-          style: Ox.body(
-            12,
-            weight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: selected ? Ox.text : Ox.secondary,
-            height: 1.1,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: AnimatedDefaultTextStyle(
+              duration: Ox.fast,
+              style: Ox.body(
+                11,
+                weight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? Ox.text : Ox.secondary,
+                height: 1.1,
+              ),
+              child: Text(
+                dest.label == 'Remote Share' ? 'Share' : dest.label,
+                maxLines: 1,
+                softWrap: false,
+              ),
+            ),
           ),
-          child: Text(dest.label),
         ),
       ],
     );

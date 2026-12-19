@@ -68,19 +68,9 @@ class _OxTileState extends State<OxTile> {
           curve: Ox.easeOut,
           padding: widget.padding,
           decoration: BoxDecoration(
-            color: dark && isDefault ? null : tileColor,
-            gradient: dark && isDefault
-                ? LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: _hovered
-                        ? [Ox.surfaceHoverTop, Ox.surfaceHoverBottom]
-                        : [Ox.surfaceTop, Ox.surfaceBottom],
-                  )
-                : null,
+            color: dark && isDefault ? (_hovered ? Ox.tileHi : Ox.tile) : tileColor,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: borderColor, width: 1.0),
-            boxShadow: Ox.tileShadow,
           ),
           child: widget.child,
         ),
@@ -146,20 +136,12 @@ class OxSection extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: Ox.border, width: 1.0),
-                boxShadow: Ox.tileShadow,
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(15),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: Ox.darkMode ? null : Ox.tile,
-                    gradient: Ox.darkMode
-                        ? LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Ox.surfaceTop, Ox.surfaceBottom],
-                          )
-                        : null,
+                    color: Ox.tile,
                   ),
                   child: AnimatedSize(
                     duration: Ox.medium,

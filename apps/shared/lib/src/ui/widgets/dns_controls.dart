@@ -35,13 +35,12 @@ class _DnsControlsState extends State<DnsControls> {
     var setActive = true;
     String? errorText;
 
-    await showGeneralDialog<void>(
+    await showOxDialog<void>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Add custom DNS',
       barrierColor: Colors.black.withValues(alpha: 0.72),
-      transitionDuration: const Duration(milliseconds: 220),
-      pageBuilder: (dialogCtx, _, __) {
+      builder: (dialogCtx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
             return Center(

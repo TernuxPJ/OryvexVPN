@@ -3,31 +3,17 @@ import 'package:flutter/material.dart';
 import '../../core/changelog_service.dart';
 import '../../core/text_direction_util.dart';
 import '../theme.dart';
+import 'motion.dart';
 import 'rich_markdown_text.dart';
 
 /// Opens the live Changelogs modal, fetching `/changelogs/changelog.txt` directly from GitHub.
 Future<void> showChangelogs(BuildContext context, {int? socksPort}) {
-  return showGeneralDialog<void>(
+  return showOxDialog<void>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Changelogs',
     barrierColor: Colors.black.withValues(alpha: 0.58),
-    transitionDuration: const Duration(milliseconds: 240),
-    pageBuilder: (context, animation, secondaryAnimation) => _ChangelogsDialog(socksPort: socksPort),
-    transitionBuilder: (context, animation, secondaryAnimation, child) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.94, end: 1).animate(curved),
-          child: child,
-        ),
-      );
-    },
+    builder: (context) => _ChangelogsDialog(socksPort: socksPort),
   );
 }
 

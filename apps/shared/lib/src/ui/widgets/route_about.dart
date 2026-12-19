@@ -3,25 +3,18 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/route_about.dart';
 import '../theme.dart';
+import 'motion.dart';
 import 'section.dart';
 
 /// "About this connection": what the route is, how it works, what it is good and bad at, and
 /// where it runs.
 Future<void> showRouteAbout(BuildContext context, String protocol) {
-  return showGeneralDialog<void>(
+  return showOxDialog<void>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'About this connection',
     barrierColor: Colors.black.withValues(alpha: 0.58),
-    transitionDuration: const Duration(milliseconds: 240),
-    pageBuilder: (context, animation, secondaryAnimation) => _RouteAboutDialog(protocol: protocol),
-    transitionBuilder: (context, animation, secondaryAnimation, child) {
-      final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(scale: Tween<double>(begin: 0.94, end: 1).animate(curved), child: child),
-      );
-    },
+    builder: (context) => _RouteAboutDialog(protocol: protocol),
   );
 }
 

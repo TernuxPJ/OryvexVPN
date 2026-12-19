@@ -17,7 +17,7 @@
 [![Privacy](https://img.shields.io/badge/Telemetry-Zero%20Trackers-10B981?style=for-the-badge&logo=shield&logoColor=white)](https://oryvex.top/privacy/)
 
 [Downloads](https://oryvex.top/downloads/) · [15 Engines](#-15-adaptive-routing-engines) · [SHARD Engine](#-shard-engine--5000-node-auto-pool) · [Astral Core](#-astral-core-engine) · [Wildcard Whitelist](#-global-wildcard-whitelist--direct-routing) · [Verify SHA-256](#-verify-your-download-sha-256)
-- **Umbra**: Pairs your choice of WARP carrier (`MASQUE`, `Gool`, `WireGuard`, or `MIM`) with an embedded Tor (Arti) onion exit, custom MASQUE SNI, TLS fragmentation, obfuscation, and 74+ Tor exit countries.
+- **Umbra**: Multi-hop shadow tunnel pairing your choice of outer carrier (`MASQUE`, `Gool`, `WireGuard`, or `MIM`) with an encrypted inner shadow relay, custom MASQUE SNI, TLS fragmentation, obfuscation, and 74+ exit countries.
 
 </div>
 

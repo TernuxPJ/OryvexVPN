@@ -63,11 +63,12 @@ class _ToolsPageState extends State<ToolsPage> {
   }
 
   Widget _buildToolsGrid(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
     final plugins = ToolsRegistry.plugins;
     return Align(
       alignment: Alignment.topCenter,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+        padding: EdgeInsets.fromLTRB(16, pad.top + 12, 16, pad.bottom + 24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 920),
           child: Column(

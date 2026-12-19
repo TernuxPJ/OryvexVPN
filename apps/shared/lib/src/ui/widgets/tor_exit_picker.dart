@@ -40,12 +40,21 @@ String torDirectoryNote(TorExitDirectory dir) {
 /// Where Tor leaves from: Auto, Fastest, or a country. Country shows the best-served countries
 /// as tiles (two or three across, by width) and every other one in a list below.
 class TorExitPicker extends StatelessWidget {
-  const TorExitPicker({super.key, required this.controller, this.quickCount = 9});
+  const TorExitPicker({super.key, required this.controller, this.quickCount = 9, this.umbraMode = false});
 
   final CoreController controller;
 
   /// How many countries get a tile of their own before the full list.
   final int quickCount;
+
+  /// When true (Umbra route), uses neutral Shadow Exit labels with zero Tor/Onion/Towix wording.
+  final bool umbraMode;
+
+  static const Map<String, String> _umbraHints = <String, String>{
+    'auto': 'Let Umbra choose the highest-bandwidth shadow exit automatically.',
+    'fastest': 'Measure exits in the best-served countries each time you connect, then use the quickest.',
+    'country': 'Choose your exit country. Umbra measures shadow exit nodes and picks the fastest one.',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -72,14 +81,14 @@ class TorExitPicker extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(child: Text('Towix exit country', style: Ox.body(15, weight: FontWeight.w500))),
+            Expanded(child: Text(umbraMode ? 'Shadow exit country' : 'Towix exit country', style: Ox.body(15, weight: FontWeight.w500))),
             _InUse(controller: c),
           ],
         ),
         const SizedBox(height: 10),
         Segmented(options: Choices.torExitModes, value: mode, onChanged: pickMode),
         const SizedBox(height: 10),
-        Text(Choices.torExitHints[mode] ?? '', style: Ox.body(14, color: Ox.secondary)),
+        Text((umbraMode ? _umbraHints[mode] : Choices.torExitHints[mode]) ?? '', style: Ox.body(14, color: Ox.secondary)),
         AnimatedSize(
           duration: Ox.medium,
           curve: Ox.easeOut,
@@ -183,7 +192,7 @@ class _Countries extends StatelessWidget {
                         children: [
                           Expanded(
                             child: Text(
-                              'Towix Exit Country',
+                              umbraMode ? 'Shadow Exit Country' : 'Towix Exit Country',
                               style: Ox.body(17, weight: FontWeight.w700),
                             ),
                           ),
@@ -229,7 +238,7 @@ class _Countries extends StatelessWidget {
                                   child: Icon(Icons.public_rounded, size: 15, color: Ox.blue),
                                 ),
                                 title: Text('Auto (Automatic Exit)', style: Ox.body(14, weight: FontWeight.w600)),
-                                subtitle: Text('Towix selects the best available exit', style: Ox.body(12, color: Ox.secondary)),
+                                subtitle: Text(umbraMode ? 'Umbra selects the best available exit' : 'Towix selects the best available exit', style: Ox.body(12, color: Ox.secondary)),
                                 trailing: selected == 'auto'
                                     ? Icon(Icons.check_circle_rounded, color: Ox.blue, size: 18)
                                     : null,

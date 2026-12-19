@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
+
 import 'settings.dart';
 
 /// Supported Xray outbound proxy protocols.
@@ -1087,6 +1089,21 @@ class XrayEngine {
     };
   }
 
+  static const MethodChannel _androidCoreChannel = MethodChannel('com.oryvex.oryvexcore/core');
+
+  static Future<String?> _findXrayBinaryAsync() async {
+    if (Platform.isAndroid) {
+      try {
+        final nativeDir = await _androidCoreChannel.invokeMethod<String>('nativeLibDir');
+        if (nativeDir != null && nativeDir.isNotEmpty) {
+          final so = '$nativeDir/libxray.so';
+          if (File(so).existsSync()) return so;
+        }
+      } catch (_) {}
+    }
+    return _findXrayBinary();
+  }
+
   static String? _findXrayBinary() {
     try {
       if (Platform.isWindows) {
@@ -1444,7 +1461,7 @@ class XrayEngine {
 
     final effectiveTimeout = timeout ?? Duration(milliseconds: settings.xrayPingTimeoutMs.clamp(3000, 12000));
     final pingUris = _resolvePingUris(settings, testUrl);
-    final bin = _findXrayBinary();
+    final bin = await _findXrayBinaryAsync();
 
     if (bin == null || pingUris.isEmpty) {
       for (final p in profiles) {
@@ -1613,7 +1630,7 @@ class XrayEngine {
     void Function(String profileId, double mbps)? onSpeed,
   }) async {
     if (profiles.isEmpty || (cancelToken?.isCancelled ?? false)) return;
-    final bin = _findXrayBinary();
+    final bin = await _findXrayBinaryAsync();
     if (bin == null) {
       for (final p in profiles) {
         if (cancelToken?.isCancelled ?? false) break;
@@ -1665,12 +1682,14 @@ class XrayEngine {
             environment: _cleanXrayEnv(assetDir),
           );
           cancelToken?.attachProcess(proc);
+          var procExited = false;
+          unawaited(proc.exitCode.then((_) => procExited = true).catchError((_) => procExited = true));
           unawaited(proc.stdout.drain<void>().catchError((_) {}));
           unawaited(proc.stderr.drain<void>().catchError((_) {}));
 
-          final deadline = DateTime.now().add(const Duration(milliseconds: 2200));
+          final deadline = DateTime.now().add(const Duration(milliseconds: 3000));
           var ready = false;
-          while (DateTime.now().isBefore(deadline) && !(cancelToken?.isCancelled ?? false)) {
+          while (DateTime.now().isBefore(deadline) && !procExited && !(cancelToken?.isCancelled ?? false)) {
             try {
               final s = await Socket.connect(
                 InternetAddress.loopbackIPv4,
@@ -1686,7 +1705,8 @@ class XrayEngine {
           }
           if (cancelToken?.isCancelled ?? false) break;
           if (!ready) {
-            onPing?.call(profile.id, null);
+            final tcpMs = await pingProfile(profile, timeout: pTimeout);
+            onPing?.call(profile.id, tcpMs);
             onSpeed?.call(profile.id, 0.0);
             continue;
           }

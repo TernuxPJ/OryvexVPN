@@ -201,29 +201,36 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
   late int _to = widget.index;
   int _from = -1;
   bool _animating = false;
+  bool _reduceMotion = false;
+  int _transitionSeq = 0;
+  final Set<int> _warmed = <int>{};
 
   late final Animation<double> _enterOpacity = CurvedAnimation(
     parent: _c,
-    curve: const Interval(0.0, 0.85, curve: Curves.easeOutCubic),
+    curve: const Interval(0.0, 0.84, curve: Curves.easeOutCubic),
   );
   late final Animation<double> _enterMove = CurvedAnimation(
     parent: _c,
-    curve: Curves.easeOutCubic,
+    curve: Ox.easeOut,
   );
+  late final Animation<double> _enterScale = Tween<double>(begin: 0.975, end: 1.0).animate(_enterMove);
+
   late final Animation<double> _exitOpacity = Tween<double>(begin: 1.0, end: 0.0).animate(
     CurvedAnimation(
       parent: _c,
-      curve: const Interval(0.0, 0.60, curve: Curves.easeOutCubic),
+      curve: const Interval(0.0, 0.65, curve: Curves.easeOutCubic),
     ),
   );
   late final Animation<double> _exitMove = CurvedAnimation(
     parent: _c,
-    curve: const Interval(0.0, 0.78, curve: Curves.easeOutCubic),
+    curve: const Interval(0.0, 0.88, curve: Curves.easeOutCubic),
   );
+  late final Animation<double> _exitScale = Tween<double>(begin: 1.0, end: 0.985).animate(_exitMove);
 
   @override
   void initState() {
     super.initState();
+    _warmed.add(widget.index);
     _c.addStatusListener(_onStatus);
   }
 
@@ -242,15 +249,32 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
   void didUpdateWidget(covariant PageSwitcher old) {
     super.didUpdateWidget(old);
     if (widget.index != _to) {
-      _from = _to;
+      final prev = _to;
+      _from = prev;
       _to = widget.index;
-      if (context.reduceMotion) {
+      _transitionSeq++;
+      final seq = _transitionSeq;
+      if (_reduceMotion) {
+        _warmed.add(_to);
         _animating = false;
         _from = -1;
         _c.value = 1.0;
       } else {
+        final firstOpen = _warmed.add(_to);
         _animating = true;
-        _c.forward(from: 0.0);
+        if (firstOpen) {
+          // Hold at t=0 for one frame while the newly un-offstaged tab lays out and rasterizes
+          // its RepaintBoundary; outgoing page remains 100% solid until frame 2 starts gliding.
+          _c.stop();
+          _c.value = 0.0;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _animating && _transitionSeq == seq) {
+              _c.forward(from: 0.0);
+            }
+          });
+        } else {
+          _c.forward(from: 0.0);
+        }
       }
     }
   }
@@ -264,15 +288,25 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
+    _reduceMotion = context.reduceMotion;
     final dir = _to >= _from ? 1.0 : -1.0;
+    // Paint incoming page cleanly on top of outgoing page while keeping stable ValueKey identity.
+    final order = <int>[
+      for (var i = 0; i < widget.children.length; i++)
+        if (i != _from && i != _to) i,
+      if (_animating && _from >= 0 && _from < widget.children.length && _from != _to) _from,
+      if (_to >= 0 && _to < widget.children.length) _to,
+    ];
     return LayoutBuilder(
       builder: (context, constraints) {
-        final slidePx = (constraints.maxWidth * 0.075).clamp(32.0, 96.0);
+        final w = constraints.maxWidth.isFinite && constraints.maxWidth > 0 ? constraints.maxWidth : 400.0;
+        final enterFrac = (w * 0.18).clamp(56.0, 180.0) / w;
+        final exitFrac = (w * 0.10).clamp(32.0, 100.0) / w;
         return ClipRect(
           child: Stack(
             fit: StackFit.expand,
             children: [
-              for (var i = 0; i < widget.children.length; i++) _layer(i, dir, slidePx),
+              for (final i in order) _layer(i, dir, enterFrac, exitFrac),
             ],
           ),
         );
@@ -280,10 +314,44 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
     );
   }
 
-  Widget _layer(int i, double dir, double slidePx) {
+  Widget _layer(int i, double dir, double enterFrac, double exitFrac) {
     final isTo = i == _to;
     final isFrom = _animating && i == _from && _from != _to;
     final visible = isTo || isFrom;
+    final Widget page = RepaintBoundary(child: widget.children[i]);
+
+    Widget content = page;
+    if (isFrom) {
+      content = FadeTransition(
+        opacity: _exitOpacity,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: Offset.zero,
+            end: Offset(-exitFrac * dir, 0),
+          ).animate(_exitMove),
+          child: ScaleTransition(
+            scale: _exitScale,
+            alignment: Alignment.center,
+            child: page,
+          ),
+        ),
+      );
+    } else if (_animating && isTo) {
+      content = FadeTransition(
+        opacity: _enterOpacity,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: Offset(enterFrac * dir, 0),
+            end: Offset.zero,
+          ).animate(_enterMove),
+          child: ScaleTransition(
+            scale: _enterScale,
+            alignment: Alignment.center,
+            child: page,
+          ),
+        ),
+      );
+    }
 
     return KeyedSubtree(
       key: ValueKey<int>(i),
@@ -293,38 +361,7 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
           enabled: visible,
           child: IgnorePointer(
             ignoring: !isTo,
-            child: AnimatedBuilder(
-              animation: _c,
-              child: RepaintBoundary(child: widget.children[i]),
-              builder: (context, child) {
-                double opacity = 1.0;
-                double dx = 0.0;
-                double scale = 1.0;
-                if (isFrom) {
-                  opacity = _exitOpacity.value.clamp(0.0, 1.0);
-                  dx = -slidePx * 0.65 * dir * _exitMove.value;
-                  scale = 1.0 - 0.016 * _exitMove.value;
-                } else if (_animating && isTo) {
-                  opacity = _enterOpacity.value.clamp(0.0, 1.0);
-                  final t = 1.0 - _enterMove.value;
-                  dx = slidePx * dir * t;
-                  scale = 0.976 + 0.024 * _enterMove.value;
-                }
-                return Opacity(
-                  opacity: opacity,
-                  child: Transform.translate(
-                    offset: Offset(dx, 0),
-                    child: scale == 1.0
-                        ? child
-                        : Transform.scale(
-                            scale: scale,
-                            alignment: Alignment.center,
-                            child: child,
-                          ),
-                  ),
-                );
-              },
-            ),
+            child: content,
           ),
         ),
       ),
@@ -339,13 +376,14 @@ Future<T?> showOxDialog<T>({
   required WidgetBuilder builder,
   bool barrierDismissible = true,
   String barrierLabel = 'Dismiss',
+  Color? barrierColor,
 }) {
   final reduce = context.reduceMotion;
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
     barrierLabel: barrierLabel,
-    barrierColor: Colors.black.withValues(alpha: 0.74),
+    barrierColor: barrierColor ?? Colors.black.withValues(alpha: 0.74),
     transitionDuration: reduce ? Duration.zero : const Duration(milliseconds: 230),
     pageBuilder: (ctx, _, __) => builder(ctx),
     transitionBuilder: (ctx, animation, secondaryAnimation, child) {

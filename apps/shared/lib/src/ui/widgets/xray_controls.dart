@@ -126,13 +126,12 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
     final filePathCtrl = TextEditingController();
     var mode = 0; // 0 = quick import, 1 = subscription, 2 = file / QR payload
 
-    await showGeneralDialog<void>(
+    await showOxDialog<void>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Add Xray config',
       barrierColor: Colors.black.withValues(alpha: 0.72),
-      transitionDuration: const Duration(milliseconds: 200),
-      pageBuilder: (dialogCtx, _, __) {
+      builder: (dialogCtx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
             return Center(

@@ -1,5 +1,47 @@
 /* === OryvexVPN App-Matched Design System (Ink Dark + Royal Blue / Paper Light) === */
 @font-face {
+  font-family: 'Geist';
+  src: url('/assets/fonts/Geist-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist';
+  src: url('/assets/fonts/Geist-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist';
+  src: url('/assets/fonts/Geist-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist';
+  src: url('/assets/fonts/Geist-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'GeistMono';
+  src: url('/assets/fonts/GeistMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'GeistMono';
+  src: url('/assets/fonts/GeistMono-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
   font-family: 'InterDisplay';
   src: url('/assets/fonts/InterDisplay-SemiBold.woff2') format('woff2');
   font-weight: 600;
@@ -132,10 +174,10 @@ html[data-theme="dark"] {
   --elev-1: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 28px -12px rgba(0, 0, 0, 0.72);
   --elev-2: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 24px 54px -20px rgba(0, 0, 0, 0.90), 0 0 0 1px rgba(255, 255, 255, 0.06);
 
-  /* Typography — Exact App Fonts (InterDisplay, Inter, JetBrainsMono, Vazirmatn) */
-  --font-editorial: 'InterDisplay', 'Inter', 'Vazirmatn', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'InterDisplay', 'Inter', 'Vazirmatn', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-sans: 'Inter', 'Vazirmatn', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Typography — Exact App Fonts (Geist, JetBrainsMono, InterDisplay, Inter, Vazirmatn) */
+  --font-editorial: 'Geist', 'InterDisplay', 'Inter', 'Vazirmatn', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Geist', 'InterDisplay', 'Inter', 'Vazirmatn', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Geist', 'Inter', 'Vazirmatn', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrainsMono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* Geometry — App Tile Radius */

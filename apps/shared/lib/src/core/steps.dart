@@ -22,10 +22,24 @@ class ConnStep {
 
 /// The stages a connection goes through for the chosen protocol, fed from the core's log.
 class ConnectionPlan {
-  ConnectionPlan._(this.steps, this.socksPort);
+  ConnectionPlan._(this.steps, this.socksPort, {this.umbraStealth = false});
 
   final List<ConnStep> steps;
   final int socksPort;
+  final bool umbraStealth;
+
+  static final RegExp _umbraSensitiveRe = RegExp(
+    r'\b(tor|onion|arti|warp|cloudflare)\b',
+    caseSensitive: false,
+  );
+
+  String _sanitizeDetail(String text) {
+    if (!umbraStealth || !_umbraSensitiveRe.hasMatch(text)) return text;
+    return text
+        .replaceAll(RegExp(r'\bcloudflare\b', caseSensitive: false), 'outer')
+        .replaceAll(RegExp(r'\bwarp\b', caseSensitive: false), 'carrier')
+        .replaceAll(RegExp(r'\b(tor|onion|arti)\b', caseSensitive: false), 'shadow');
+  }
 
   static const _identity = [
     'loaded existing',
@@ -143,15 +157,15 @@ class ConnectionPlan {
               : 'Injecting clean fake SNI on TLS ClientHello…'));
     } else if (s.umbraOnly) {
       if (s.umbraMode != 'only') {
-        steps.add(ConnStep('identity', 'Set up WARP carrier',
+        steps.add(ConnStep('identity', 'Establish outer carrier',
             starts: _identity,
             finishes: const ['using cloudflare edge', 'gool ready', 'tunnel validated', 'socks5 server listening'],
-            idle: 'Connecting outer WARP carrier…'));
+            idle: 'Establishing outer carrier…'));
       }
-      steps.add(ConnStep('tor', 'Open Tor onion circuit',
+      steps.add(ConnStep('tor', 'Build encrypted shadow circuit',
           starts: const ['bootstrapping', 'tor over', 'seeded pre-bootstrapped', 'building circuit', 'socks5 server listening'],
           finishes: const ['tor is ready'],
-          idle: 'Building encrypted Umbra shadow circuit…'));
+          idle: 'Building encrypted shadow circuit…'));
       steps.add(_exitStep(s));
     } else if (s.astralOnly) {
       if (s.astralCoreMode.trim().toLowerCase() != 'only') {
@@ -215,7 +229,7 @@ class ConnectionPlan {
     if (android && s.vpnMode) {
       steps.add(ConnStep('vpn', 'Device VPN', idle: 'Routing every app'));
     }
-    return ConnectionPlan._(steps, s.socksPort);
+    return ConnectionPlan._(steps, s.socksPort, umbraStealth: s.umbraOnly);
   }
 
   /// Where Tor leaves: measured, a country tried, or Tor's own pick. Every core path ends in one
@@ -226,7 +240,7 @@ class ConnectionPlan {
       'fastest' => 'Finding the fastest exit…',
       _ => 'Using exit in ${s.torExit.toUpperCase()}',
     };
-    return ConnStep('exit', s.towixOnly ? 'Towix exit country' : 'Tor exit',
+    return ConnStep('exit', s.umbraOnly ? 'Select exit node' : (s.towixOnly ? 'Towix exit country' : 'Tor exit'),
         starts: const [
           'tor exit: measuring',
           'tor exit: trying',
@@ -278,15 +292,15 @@ class ConnectionPlan {
     steps.first.status = StepStatus.active;
   }
 
-  static String _doneFallback(ConnStep st) {
+  String _doneFallback(ConnStep st) {
     if (st.detail != st.idle && !st.detail.endsWith('…') && !st.detail.endsWith('...')) {
-      return st.detail;
+      return _sanitizeDetail(st.detail);
     }
     return switch (st.id) {
-      'identity' => 'WARP identity ready',
+      'identity' => umbraStealth ? 'Outer carrier ready' : 'WARP identity ready',
       'scan' => 'Gateway selected',
       'tunnel' => 'Tunnel established',
-      _ => st.detail,
+      _ => _sanitizeDetail(st.detail),
     };
   }
 
@@ -299,14 +313,14 @@ class ConnectionPlan {
     }
     if (steps[i].status != StepStatus.done) {
       steps[i].status = StepStatus.active;
-      if (detail != null) steps[i].detail = detail;
+      if (detail != null) steps[i].detail = _sanitizeDetail(detail);
     }
   }
 
   void _finish(int i, {String? detail}) {
     _activate(i);
     steps[i].status = StepStatus.done;
-    if (detail != null) steps[i].detail = detail;
+    if (detail != null) steps[i].detail = _sanitizeDetail(detail);
     if (i + 1 < steps.length && steps[i + 1].status == StepStatus.pending) {
       steps[i + 1].status = StepStatus.active;
     }
@@ -366,7 +380,7 @@ class ConnectionPlan {
           if (u != null) {
             final code = u.group(1)!.toLowerCase();
             final ms = u.group(2);
-            detail = code == 'auto' ? 'Tor\'s own pick' : '${code.toUpperCase()}${ms == null ? '' : ' · $ms ms'}';
+            detail = code == 'auto' ? (umbraStealth ? 'Automatic exit' : 'Tor\'s own pick') : '${code.toUpperCase()}${ms == null ? '' : ' · $ms ms'}';
           }
         }
         _finish(i, detail: detail);

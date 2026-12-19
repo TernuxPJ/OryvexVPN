@@ -2313,6 +2313,7 @@ class DesktopBackend implements CoreBackend {
             exe.path,
             args,
             workingDirectory: workingDirectory,
+            environment: _cleanProxyEnv(),
             mode: mode,
           ));
       started = proc;

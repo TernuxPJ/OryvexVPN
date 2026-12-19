@@ -12,28 +12,12 @@ import 'ox_toast.dart';
 /// Opens a flat-matte modal to share OryvexVPN's local HTTP/SOCKS5 proxy over LAN
 /// (for phones, consoles, or other laptops on the same Wi-Fi).
 Future<void> showLanShareModal(BuildContext context, CoreController controller) {
-  return showGeneralDialog<void>(
+  return showOxDialog<void>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Share over LAN',
     barrierColor: Colors.black.withValues(alpha: 0.72),
-    transitionDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
-    pageBuilder: (dialogCtx, _, __) => _LanShareDialog(controller: controller),
-    transitionBuilder: (ctx, animation, _, child) {
-      if (ctx.reduceMotion) return child;
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.95, end: 1).animate(curved),
-          child: child,
-        ),
-      );
-    },
+    builder: (dialogCtx) => _LanShareDialog(controller: controller),
   );
 }
 

@@ -209,7 +209,7 @@ const routeAbout = <String, RouteAbout>{
       'Full carrier customization: MASQUE H2/H3, custom SNI, TLS fragmentation, obfuscation, and scan tuning.',
     ],
     limits: <String>[
-      'Extra onion hops add latency compared to direct WireGuard or MASQUE.',
+      'Extra shadow hops add latency compared to direct WireGuard or MASQUE.',
     ],
     platforms: 'Windows and Android',
   ),

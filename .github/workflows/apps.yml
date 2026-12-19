@@ -631,7 +631,7 @@ jobs:
 
           for abi in arm64-v8a armeabi-v7a; do
             "$bt/aapt" dump badging "$universal" | grep '^native-code:' | grep -q "$abi" || { echo "universal APK has no $abi"; exit 1; }
-            for lib in libflutter.so libapp.so liboryvexcore_cli.so liboryvex_bypass.so libhev-socks5-tunnel.so liblyrebird.so libxray.so liboryvex_astral.so libpsiphon_tunnel_core.so liboryvex_snispoof.so; do
+            for lib in libflutter.so libapp.so liboryvexcore_cli.so liboryvex_bypass.so libhev-socks5-tunnel.so liblyrebird.so libxray.so libcloudflared.so liboryvex_astral.so libpsiphon_tunnel_core.so liboryvex_snispoof.so; do
               unzip -l "$universal" "lib/$abi/$lib" | grep -q "lib/$abi/$lib" || { echo "universal APK is missing $abi/$lib"; exit 1; }
             done
           done

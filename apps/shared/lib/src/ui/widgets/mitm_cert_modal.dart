@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/mitm_engine.dart';
 import '../theme.dart';
+import 'motion.dart';
 import 'ox_toast.dart';
 
 /// Shows the custom MITM Root CA auto-check & step-by-step installation guide modal.
@@ -13,26 +14,15 @@ Future<void> showMitmCertModal(
   MitmCertStatus? initialStatus,
   VoidCallback? onStatusChanged,
 }) {
-  return showGeneralDialog<void>(
+  return showOxDialog<void>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'MITM Root CA Setup',
     barrierColor: const Color(0xCC060910),
-    transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (dialogCtx, _, __) => _MitmCertModal(
+    builder: (dialogCtx) => _MitmCertModal(
       initialStatus: initialStatus,
       onStatusChanged: onStatusChanged,
     ),
-    transitionBuilder: (ctx, anim, _, child) {
-      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
-          child: child,
-        ),
-      );
-    },
   );
 }
 

@@ -212,13 +212,26 @@ class Ox {
 
   static List<BoxShadow> tileShadow = const <BoxShadow>[];
 
-  // Fonts bundled by the oryvex_shared package (fonts/, SIL OFL 1.1). A font a package bundles
-  // is only found under "packages/<package>/<family>".
-  static const sans = 'packages/oryvex_shared/Inter';
-  static const display = 'packages/oryvex_shared/InterDisplay';
+  // Offline-first bundled typography (fonts/, SIL OFL 1.1): Geist for crisp UI/display +
+  // JetBrains Mono for IPs, latency, invite codes, and telemetry.
+  static const sans = 'packages/oryvex_shared/Geist';
+  static const display = 'packages/oryvex_shared/Geist';
   static const mono = 'packages/oryvex_shared/JetBrainsMono';
-  static const fallback = <String>['packages/oryvex_shared/Vazirmatn', 'packages/oryvex_shared/Geist', 'Segoe UI', 'Roboto', 'sans-serif'];
-  static const monoFallback = <String>['packages/oryvex_shared/GeistMono', 'packages/oryvex_shared/Vazirmatn', 'Cascadia Mono', 'Consolas', 'monospace'];
+  static const fallback = <String>[
+    'packages/oryvex_shared/InterDisplay',
+    'packages/oryvex_shared/Inter',
+    'packages/oryvex_shared/Vazirmatn',
+    'Segoe UI',
+    'Roboto',
+    'sans-serif',
+  ];
+  static const monoFallback = <String>[
+    'packages/oryvex_shared/GeistMono',
+    'packages/oryvex_shared/Vazirmatn',
+    'Cascadia Mono',
+    'Consolas',
+    'monospace',
+  ];
 
   // Short names used across the widgets.
   static Color get card => tile;
@@ -252,36 +265,38 @@ class Ox {
   static const easeInOut = Cubic(0.65, 0.0, 0.35, 1.0); // state morphs
   static const easeIn = Cubic(0.4, 0.0, 1.0, 1.0); // departures
 
-  /// Headline type: Inter Display, tight tracking, like apple.com's product headlines.
+  /// Headline type: Geist with crisp tight display tracking and tabular figures.
   static TextStyle headline(double size, {Color? color, FontWeight weight = FontWeight.w700}) => TextStyle(
         fontFamily: display,
         fontFamilyFallback: fallback,
         fontSize: size,
         height: 1.08,
         fontWeight: weight,
-        letterSpacing: -0.022 * size,
+        letterSpacing: -0.026 * size,
+        fontFeatures: const [FontFeature.tabularFigures()],
         color: color ?? text,
       );
 
-  static TextStyle body(double size, {Color? color, FontWeight weight = FontWeight.w400, double height = 1.42}) =>
+  static TextStyle body(double size, {Color? color, FontWeight weight = FontWeight.w400, double height = 1.44}) =>
       TextStyle(
         fontFamily: sans,
         fontFamilyFallback: fallback,
         fontSize: size,
         height: height,
         fontWeight: weight,
-        letterSpacing: size >= 17 ? -0.022 * size * 0.5 : -0.003 * size,
+        letterSpacing: size >= 17 ? -0.014 * size : -0.004 * size,
+        fontFeatures: const [FontFeature.tabularFigures()],
         color: color ?? text,
       );
 
-  /// The small blue line above a headline ("Protected", "Activity").
+  /// The small accent line above a headline ("Protected", "Activity").
   static TextStyle eyebrow({Color? color}) => TextStyle(
         fontFamily: sans,
         fontFamilyFallback: fallback,
-        fontSize: 14,
-        height: 1.3,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.1,
+        fontSize: 12.5,
+        height: 1.28,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.55,
         color: color ?? link,
       );
 
@@ -519,12 +534,45 @@ ThemeData buildOxTheme({required bool dark}) {
       style: FilledButton.styleFrom(
         backgroundColor: Ox.blueCta,
         foregroundColor: Ox.onAccent,
-        textStyle: Ox.body(15, weight: FontWeight.w600),
-        shape: StadiumBorder(),
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        textStyle: Ox.body(14.5, weight: FontWeight.w600),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: Ox.text,
+        backgroundColor: Ox.field,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        side: BorderSide(color: Ox.border, width: 1.0),
+        textStyle: Ox.body(14, weight: FontWeight.w600),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: Ox.link, textStyle: Ox.body(15, weight: FontWeight.w600)),
+      style: TextButton.styleFrom(
+        foregroundColor: Ox.link,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        textStyle: Ox.body(14, weight: FontWeight.w600),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    ),
+    sliderTheme: SliderThemeData(
+      activeTrackColor: Ox.blue,
+      inactiveTrackColor: Ox.tileHi,
+      thumbColor: Colors.white,
+      overlayColor: Ox.blue.withValues(alpha: 0.16),
+      trackHeight: 4.0,
+      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7.5),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: Ox.field,
+      selectedColor: Ox.blueWash,
+      side: BorderSide(color: Ox.hairline, width: 1.0),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      labelStyle: Ox.body(12.5, weight: FontWeight.w500),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     ),
   );
 }

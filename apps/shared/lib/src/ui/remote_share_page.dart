@@ -232,10 +232,11 @@ class _RemoteSharePageState extends State<RemoteSharePage> {
       listenable: widget.controller,
       builder: (context, _) {
         final c = widget.controller;
+        final pad = MediaQuery.paddingOf(context);
         return Align(
           alignment: Alignment.topCenter,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+            padding: EdgeInsets.fromLTRB(16, pad.top + 12, 16, pad.bottom + 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 860),
               child: Column(
@@ -434,22 +435,30 @@ class _RemoteSharePageState extends State<RemoteSharePage> {
             ),
           ],
         ),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            _MetricTile(
-              label: 'Connected Users',
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final tileW = constraints.maxWidth < 520
+                ? ((constraints.maxWidth - 12) / 2).clamp(130.0, 260.0)
+                : 204.0;
+            return Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                _MetricTile(
+                  width: tileW,
+                  label: 'Connected Users',
               value: '${c.connectedClients.length}${c.settings.host.maxConnectedUsers > 0 ? ' / ${c.settings.host.maxConnectedUsers}' : ''}',
               icon: Icons.people_outline_rounded,
             ),
             _MetricTile(
-              label: 'Uptime',
+                  width: tileW,
+                  label: 'Uptime',
               value: _formatDuration(c.hostUptime),
               icon: Icons.timer_outlined,
             ),
             _MetricTile(
-              label: 'Auto-Stop',
+                  width: tileW,
+                  label: 'Auto-Stop',
               value: c.hostRemainingAutoStop != null
                   ? _formatDuration(c.hostRemainingAutoStop!)
                   : RemoteShareHostSettings.formatAutoStopDuration(c.settings.host.autoStopMinutes),
@@ -457,17 +466,21 @@ class _RemoteSharePageState extends State<RemoteSharePage> {
               icon: Icons.hourglass_bottom_rounded,
             ),
             _MetricTile(
-              label: 'Traffic',
+                  width: tileW,
+                  label: 'Traffic',
               value: '↑ ${_formatBytes(c.hostUpBytes)}  ↓ ${_formatBytes(c.hostDownBytes)}',
               icon: Icons.swap_vert_rounded,
             ),
             _MetricTile(
-              label: 'Tunnel Health',
+                  width: tileW,
+                  label: 'Tunnel Health',
               value: healthLabel,
               valueColor: healthColor,
               icon: Icons.favorite_outline_rounded,
             ),
-          ],
+              ],
+            );
+          },
         ),
         const SizedBox(height: 14),
         OxSection(
@@ -683,34 +696,45 @@ class _RemoteSharePageState extends State<RemoteSharePage> {
             ),
           ],
         ),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            _MetricTile(
-              label: 'Status',
-              value: c.guestStage.label,
-              valueColor: connected ? Ox.ok : (c.guestStage == RemoteShareGuestStage.error ? Ox.danger : Ox.text),
-              icon: Icons.shield_outlined,
-            ),
-            _MetricTile(
-              label: 'Real Latency',
-              value: c.guestLatencyMs != null ? '${c.guestLatencyMs} ms' : '—',
-              icon: Icons.speed_rounded,
-            ),
-            _MetricTile(
-              label: 'Route',
-              value: c.guestActiveCleanIp != null
-                  ? 'Clean IP (${c.guestActiveCleanIp}:${c.guestActiveCleanPort})'
-                  : (connected ? 'Direct Cloudflare' : '—'),
-              icon: Icons.route_rounded,
-            ),
-            _MetricTile(
-              label: 'Local Proxy',
-              value: c.guestLocalPort != null ? '127.0.0.1:${c.guestLocalPort}' : '—',
-              icon: Icons.lan_outlined,
-            ),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final tileW = constraints.maxWidth < 520
+                ? ((constraints.maxWidth - 10) / 2).clamp(130.0, 260.0)
+                : 204.0;
+            return Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                _MetricTile(
+                  width: tileW,
+                  label: 'Status',
+                  value: c.guestStage.label,
+                  valueColor: connected ? Ox.ok : (c.guestStage == RemoteShareGuestStage.error ? Ox.danger : Ox.text),
+                  icon: Icons.shield_outlined,
+                ),
+                _MetricTile(
+                  width: tileW,
+                  label: 'Real Latency',
+                  value: c.guestLatencyMs != null ? '${c.guestLatencyMs} ms' : '—',
+                  icon: Icons.speed_rounded,
+                ),
+                _MetricTile(
+                  width: tileW,
+                  label: 'Route',
+                  value: c.guestActiveCleanIp != null
+                      ? 'Clean IP (${c.guestActiveCleanIp}:${c.guestActiveCleanPort})'
+                      : (connected ? 'Direct Cloudflare' : '—'),
+                  icon: Icons.route_rounded,
+                ),
+                _MetricTile(
+                  width: tileW,
+                  label: 'Local Proxy',
+                  value: c.guestLocalPort != null ? '127.0.0.1:${c.guestLocalPort}' : '—',
+                  icon: Icons.lan_outlined,
+                ),
+              ],
+            );
+          },
         ),
       ],
     );
@@ -729,29 +753,32 @@ class _StageChip extends StatelessWidget {
     final color = done ? Ox.ok : (active ? Ox.link : Ox.tertiary);
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: color.withValues(alpha: 0.36)),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              done ? Icons.check_circle_outline_rounded : Icons.radio_button_unchecked_rounded,
-              size: 14,
-              color: color,
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                done ? Icons.check_circle_outline_rounded : Icons.radio_button_unchecked_rounded,
+                size: 14,
+                color: color,
+              ),
+              const SizedBox(width: 4),
+              Text(
                 label,
-                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+                softWrap: false,
                 style: Ox.body(12, weight: FontWeight.w600, color: color),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -764,17 +791,19 @@ class _MetricTile extends StatelessWidget {
     required this.value,
     required this.icon,
     this.valueColor,
+    this.width = 204,
   });
 
   final String label;
   final String value;
   final IconData icon;
   final Color? valueColor;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 204,
+      width: width,
       child: OxTile(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -784,7 +813,14 @@ class _MetricTile extends StatelessWidget {
               children: [
                 Icon(icon, size: 15, color: Ox.link),
                 const SizedBox(width: 6),
-                Text(label, style: Ox.body(12, color: Ox.secondary)),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Ox.body(12, color: Ox.secondary),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 8),
