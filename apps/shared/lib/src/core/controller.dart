@@ -83,7 +83,7 @@ class CoreController extends ChangeNotifier {
   ConnectionPlan plan;
 
   final List<LogLine> logs = <LogLine>[];
-  static const maxLogs = 400;
+  static const maxLogs = 2000;
 
   /// Bumped on every change to [logs], so views can tell cheaply whether to rebuild.
   int logRevision = 0;
@@ -1561,7 +1561,32 @@ class CoreController extends ChangeNotifier {
     Future<void> updateSettings(void Function(CoreSettings s) edit) async {
     final startupBefore = (settings.launchAtStartup, settings.startInTray);
     final coreBefore = _coreKey(settings);
+    final protoBefore = settings.protocol;
+    final proxyBefore = settings.systemProxy;
+    final tunBefore = settings.fullTunnel;
+    final themeBefore = settings.accentTheme;
+    final xrayBefore = settings.xraySelectedId;
     edit(settings);
+    if (settings.protocol != protoBefore) {
+      final label = Choices.protocols[settings.protocol] ?? settings.protocol;
+      logActivity('settings', 'Active route switched to $label');
+    }
+    if (settings.systemProxy != proxyBefore) {
+      logActivity('settings', 'System proxy ${settings.systemProxy ? 'enabled' : 'disabled'}');
+    }
+    if (settings.fullTunnel != tunBefore) {
+      logActivity('settings', 'Full Tunnel (TUN) ${settings.fullTunnel ? 'enabled' : 'disabled'}');
+    }
+    if (settings.accentTheme != themeBefore) {
+      logActivity('settings', 'Theme accent changed to ${settings.accentTheme}');
+    }
+    if (settings.xraySelectedId != xrayBefore) {
+      final matched = settings.xrayProfiles.where((p) => p.id == settings.xraySelectedId);
+      final sel = settings.xraySelectedId == XrayEngine.autoProfileId
+          ? 'Auto (Fastest)'
+          : (matched.isNotEmpty ? matched.first.name : settings.xraySelectedId);
+      logActivity('xray', 'Selected Xray profile: $sel');
+    }
     if (Platform.isWindows && (settings.launchAtStartup, settings.startInTray) != startupBefore) {
       final applied = WinStartup.apply(enabled: settings.launchAtStartup, inTray: settings.startInTray);
       if (!applied) {
@@ -1737,6 +1762,39 @@ class CoreController extends ChangeNotifier {
     portConflictAddress = null;
     portConflictRawError = null;
     _notify();
+  }
+
+  /// Appends a structured Activity log entry from any app module (Remote Share,
+  /// Cloudflare IP Scanner, Network Doctor, Xray, Ping, Settings, etc.) without
+  /// disturbing the VPN connection state machine.
+  void logActivity(
+    String module,
+    String message, {
+    LogLevel level = LogLevel.info,
+    bool success = false,
+    bool progress = false,
+  }) {
+    final trimmed = message.trim();
+    if (trimmed.isEmpty) return;
+    final prefix = switch (level) {
+      LogLevel.error => '[-] ',
+      LogLevel.warn => '[!] ',
+      _ => success ? '[+] ' : (progress ? '[*] ' : ''),
+    };
+    final line = LogLine(
+      DateTime.now(),
+      level,
+      '$prefix$trimmed',
+      module: module.trim().toLowerCase(),
+    );
+    if (logs.isNotEmpty && logs.last.sameAs(line)) {
+      logs.last.repeat++;
+    } else {
+      logs.add(line);
+      if (logs.length > maxLogs) logs.removeRange(0, logs.length - maxLogs);
+    }
+    logRevision++;
+    _scheduleNotify();
   }
 
   void clearLogs() {
@@ -2838,8 +2896,15 @@ class CoreController extends ChangeNotifier {
       xrayPings.remove(p.id);
     }
     _notify();
+    final useReal = settings.xrayRealPing;
+    final nameById = <String, String>{for (final p in profiles) p.id: p.name};
+    var okCount = 0;
+    logActivity(
+      'xray',
+      'Starting Xray ${useReal ? 'Real Ping' : 'TCP Ping'} for ${profiles.length} profile(s)…',
+      progress: true,
+    );
     try {
-      final useReal = settings.xrayRealPing;
       if (useReal) {
         final seen = <String>{};
         await XrayEngine.realPingBatch(
@@ -2851,7 +2916,16 @@ class CoreController extends ChangeNotifier {
           onResult: (id, ms) {
             if (token.isCancelled) return;
             xrayPings[id] = ms ?? -1;
-            if (seen.add(id)) xrayTestDone = seen.length;
+            if (seen.add(id)) {
+              xrayTestDone = seen.length;
+              final pname = nameById[id] ?? id;
+              if (ms != null && ms > 0) {
+                okCount++;
+                logActivity('xray', '$pname -> $ms ms', success: true);
+              } else {
+                logActivity('xray', '$pname -> unreachable (timeout/fail)', level: LogLevel.warn);
+              }
+            }
             _notify();
           },
         );
@@ -2867,9 +2941,25 @@ class CoreController extends ChangeNotifier {
             if (token.isCancelled) break;
             xrayPings[p.id] = ms ?? -1;
             xrayTestDone++;
+            if (ms != null && ms > 0) {
+              okCount++;
+              logActivity('xray', '${p.name} -> $ms ms (TCP)', success: true);
+            } else {
+              logActivity('xray', '${p.name} -> unreachable (TCP)', level: LogLevel.warn);
+            }
             _notify();
           }
         }));
+      }
+      if (!token.isCancelled) {
+        logActivity(
+          'xray',
+          'Xray ping finished: $okCount/${profiles.length} reachable',
+          success: okCount > 0,
+          level: okCount > 0 ? LogLevel.info : LogLevel.warn,
+        );
+      } else {
+        logActivity('xray', 'Xray ping cancelled by user', level: LogLevel.warn);
       }
     } finally {
       if (identical(_xrayCancelToken, token)) {
@@ -2897,6 +2987,12 @@ class CoreController extends ChangeNotifier {
       xraySpeeds[p.id] = 0.0;
     }
     _notify();
+    final nameById = <String, String>{for (final p in profiles) p.id: p.name};
+    logActivity(
+      'xray',
+      'Starting Xray ${mixed ? 'MixedTest' : 'SpeedTest'} for ${profiles.length} profile(s)…',
+      progress: true,
+    );
     try {
       final doneIds = <String>{};
       await XrayEngine.speedTestProfiles(
@@ -2913,10 +3009,21 @@ class CoreController extends ChangeNotifier {
         onSpeed: (id, mbps) {
           if (token.isCancelled) return;
           xraySpeeds[id] = mbps;
-          if (doneIds.add(id)) xrayTestDone = doneIds.length;
+          if (doneIds.add(id)) {
+            xrayTestDone = doneIds.length;
+            final pname = nameById[id] ?? id;
+            if (mbps > 0) {
+              logActivity('xray', '$pname -> ${mbps.toStringAsFixed(2)} MB/s', success: true);
+            } else {
+              logActivity('xray', '$pname -> speed test failed', level: LogLevel.warn);
+            }
+          }
           _notify();
         },
       );
+      if (!token.isCancelled) {
+        logActivity('xray', 'Xray ${mixed ? 'MixedTest' : 'SpeedTest'} finished (${doneIds.length}/${profiles.length})', success: true);
+      }
     } finally {
       if (identical(_xrayCancelToken, token)) {
         _xrayCancelToken = null;
@@ -3027,12 +3134,18 @@ class CoreController extends ChangeNotifier {
         if (measured != null) {
           _consecutivePingFails = 0;
           _stallReconnects = 0;
+          final prevPing = pingMs;
           pingMs = measured;
           pingAt = DateTime.now();
           pingSamples.add(measured);
           if (pingSamples.length > 16) pingSamples.removeAt(0);
+          if (prevPing == null || (measured - prevPing).abs() >= 25) {
+            final host = winningUrl != null ? (Uri.tryParse(winningUrl)?.host ?? 'probe') : 'probe';
+            logActivity('ping', 'Live latency: $measured ms via $host', success: true);
+          }
         } else {
           _consecutivePingFails++;
+          logActivity('ping', 'Latency check failed (attempt $_consecutivePingFails/5)', level: LogLevel.warn);
           if (_consecutivePingFails >= 5) {
             _gui('[gui] warning: 5 consecutive ping checks failed — connection may be stalled');
             pingMs = null;

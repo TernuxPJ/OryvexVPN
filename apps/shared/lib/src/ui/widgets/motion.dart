@@ -235,7 +235,7 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
   }
 
   void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
+    if (status == AnimationStatus.completed) {
       if (_animating && mounted) {
         setState(() {
           _animating = false;
@@ -290,13 +290,7 @@ class _PageSwitcherState extends State<PageSwitcher> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     _reduceMotion = context.reduceMotion;
     final dir = _to >= _from ? 1.0 : -1.0;
-    // Paint incoming page cleanly on top of outgoing page while keeping stable ValueKey identity.
-    final order = <int>[
-      for (var i = 0; i < widget.children.length; i++)
-        if (i != _from && i != _to) i,
-      if (_animating && _from >= 0 && _from < widget.children.length && _from != _to) _from,
-      if (_to >= 0 && _to < widget.children.length) _to,
-    ];
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final w = constraints.maxWidth.isFinite && constraints.maxWidth > 0 ? constraints.maxWidth : 400.0;

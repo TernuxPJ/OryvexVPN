@@ -156,16 +156,37 @@ class ConnectionPlan {
               ? 'Opening SNI Spoofing + Xray chain…'
               : 'Injecting clean fake SNI on TLS ClientHello…'));
     } else if (s.umbraOnly) {
-      if (s.umbraMode != 'only') {
-        steps.add(ConnStep('identity', 'Establish outer carrier',
-            starts: _identity,
-            finishes: const ['using cloudflare edge', 'gool ready', 'tunnel validated', 'socks5 server listening'],
-            idle: 'Establishing outer carrier…'));
-      }
-      steps.add(ConnStep('tor', 'Build encrypted shadow circuit',
-          starts: const ['bootstrapping', 'tor over', 'seeded pre-bootstrapped', 'building circuit', 'socks5 server listening'],
-          finishes: const ['tor is ready'],
-          idle: 'Building encrypted shadow circuit…'));
+      steps.add(ConnStep('identity', 'Prepare Umbra core',
+          starts: _identity,
+          finishes: const [
+            ..._scanStarts,
+            ..._scanDone,
+            'starting outer carrier',
+            'bootstrapping',
+          ],
+          idle: 'Initializing Umbra identity & carrier…'));
+      steps.add(ConnStep('scan', 'Scan & rank carrier nodes',
+          starts: _scanStarts,
+          finishes: const [
+            ..._scanDone,
+            'gool ready',
+            'masque-in-masque ready',
+            'tunnel validated',
+            'bootstrapping',
+          ],
+          idle: 'Testing & ranking fastest carrier edges…'));
+      steps.add(ConnStep('shadow', 'Build encrypted shadow circuit',
+          starts: const [
+            'bootstrapping',
+            'tor over',
+            'seeded pre-bootstrapped',
+            'building circuit',
+            'gool ready',
+            'masque-in-masque ready',
+            'tunnel validated',
+          ],
+          finishes: const ['tor is ready', 'socks5 server listening'],
+          idle: 'Building encrypted multi-hop shadow circuit…'));
       steps.add(_exitStep(s));
     } else if (s.astralOnly) {
       if (s.astralCoreMode.trim().toLowerCase() != 'only') {

@@ -957,7 +957,7 @@ void main() {
     expect(plan.steps.isNotEmpty, isTrue);
   });
 
-  test('XrayTestCancelToken cancels cleanly and buildXrayTestConfig uses http inbound + REALITY 1-3 fragment', () {
+  test('XrayTestCancelToken cancels cleanly and buildXrayTestConfig uses socks inbound + REALITY 1-3 fragment', () {
     final token = XrayTestCancelToken();
     expect(token.isCancelled, isFalse);
     token.cancel();
@@ -980,7 +980,7 @@ void main() {
     );
     final cfg = jsonDecode(XrayEngine.buildXrayTestConfig(<(int, XrayProfile)>[(23456, p)], s)) as Map<String, dynamic>;
     final inbounds = cfg['inbounds'] as List<dynamic>;
-    expect((inbounds.first as Map<String, dynamic>)['protocol'], 'http');
+    expect((inbounds.first as Map<String, dynamic>)['protocol'], 'socks');
     final outbounds = cfg['outbounds'] as List<dynamic>;
     final fragOut = outbounds.cast<Map<String, dynamic>>().firstWhere((o) => o['tag'] == 'fragment-out');
     expect((fragOut['settings'] as Map<String, dynamic>)['fragment']['packets'], '1-3');

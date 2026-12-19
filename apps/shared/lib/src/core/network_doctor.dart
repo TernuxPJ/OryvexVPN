@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'controller.dart';
+import 'log_line.dart';
 import 'history.dart';
 import 'network_config_service.dart';
 import 'internet_check.dart';
@@ -80,6 +81,7 @@ class NetworkDoctor {
 
   /// Runs all diagnostic checks for the current OryvexVPN environment.
   static Future<List<DoctorCheckItem>> runDiagnostics(CoreController controller) async {
+    controller.logActivity('doctor', 'Running 6 system & network diagnostic checks…', progress: true);
     final results = await Future.wait<DoctorCheckItem>(<Future<DoctorCheckItem>>[
       _checkInternet(),
       _checkClockDrift(),
@@ -88,6 +90,28 @@ class NetworkDoctor {
       _checkDnsBackup(controller),
       _checkCoreBinaries(controller),
     ]);
+    var issues = 0;
+    for (final item in results) {
+      if (item.status != DoctorCheckStatus.ok) issues++;
+      controller.logActivity(
+        'doctor',
+        '${item.title}: ${item.detail}',
+        level: switch (item.status) {
+          DoctorCheckStatus.error => LogLevel.error,
+          DoctorCheckStatus.warn => LogLevel.warn,
+          DoctorCheckStatus.ok => LogLevel.info,
+        },
+        success: item.status == DoctorCheckStatus.ok,
+      );
+    }
+    controller.logActivity(
+      'doctor',
+      issues == 0
+          ? 'Diagnostics passed: all ${results.length} checks healthy.'
+          : 'Diagnostics finished: $issues issue(s) detected out of ${results.length} checks.',
+      level: issues == 0 ? LogLevel.info : LogLevel.warn,
+      success: issues == 0,
+    );
     return results;
   }
 

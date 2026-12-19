@@ -68,8 +68,8 @@ class RemoteShareXrayConfig {
       <String, dynamic>{
         'type': 'field',
         'inboundTag': <String>['rs-vless-in'],
-        'port': 53,
-        'outboundTag': 'dns-out',
+        'port': '53',
+        'outboundTag': 'active-vpn',
       },
       // Block guest access to host's loopback/LAN private subnets for host security
       <String, dynamic>{
@@ -131,18 +131,7 @@ class RemoteShareXrayConfig {
       ],
       'outbounds': <Map<String, dynamic>>[
         activeVpnOutbound,
-        <String, dynamic>{
-          'tag': 'dns-out',
-          'protocol': 'dns',
-          'settings': <String, dynamic>{
-            'network': 'tcp',
-            'address': '1.1.1.1',
-            'port': 53,
-          },
-          'proxySettings': <String, dynamic>{
-            'tag': 'active-vpn',
-          },
-        },
+
         <String, dynamic>{
           'tag': 'block',
           'protocol': 'blackhole',
@@ -282,10 +271,7 @@ class RemoteShareXrayConfig {
           'tag': 'rs-local-in',
           'listen': '127.0.0.1',
           'port': localMixedPort,
-          'protocol': 'mixed',
-          'settings': <String, dynamic>{
-            'udp': true,
-          },
+          'protocol': 'http',
           'sniffing': <String, dynamic>{
             'enabled': true,
             'destOverride': <String>['http', 'tls', 'quic'],

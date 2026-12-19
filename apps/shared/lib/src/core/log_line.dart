@@ -72,7 +72,7 @@ class LogLine {
   bool get isProblem =>
       level == LogLevel.error || level == LogLevel.warn || kind == LogKind.failure;
 
-  bool sameAs(LogLine o) => o.message == message && o.level == level;
+  bool sameAs(LogLine o) => o.message == message && o.level == level && o.module == module;
 
   String get clock {
     String two(int v) => v.toString().padLeft(2, '0');
@@ -88,9 +88,29 @@ class LogLine {
         LogLevel.plain => kind == LogKind.gui ? 'APP' : 'CORE',
       };
 
+  /// Human-friendly section/module badge for the Activity log viewer.
+  String get moduleLabel {
+    final m = module.trim().toLowerCase();
+    if (m.isEmpty) return '';
+    return switch (m) {
+      'remote-share' => 'REMOTE SHARE',
+      'ip-scanner' => 'IP SCANNER',
+      'doctor' => 'DOCTOR',
+      'xray' => 'XRAY',
+      'ping' => 'PING',
+      'settings' => 'SETTINGS',
+      'updates' => 'UPDATES',
+      'dns' => 'DNS',
+      'app' => 'APP',
+      'tor' || 'arti' => 'SHADOW',
+      _ => m.split('::').last.toUpperCase(),
+    };
+  }
+
   @override
   String toString() {
     final times = repeat > 1 ? ' (x$repeat)' : '';
-    return '$clock ${levelTag.padRight(5)} $message$times';
+    final mod = moduleLabel.isNotEmpty ? '[$moduleLabel] ' : '';
+    return '$clock ${levelTag.padRight(5)} $mod$message$times';
   }
 }

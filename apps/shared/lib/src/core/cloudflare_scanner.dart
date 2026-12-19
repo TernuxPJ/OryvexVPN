@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'cloudflare_ip_ranges.dart';
+import 'log_line.dart';
 import 'persistent_db.dart';
 
 enum ScannerIpVersion { ipv4, ipv6, both }
@@ -554,6 +555,24 @@ class CloudflareScannerEngine {
 
 /// Stateful ChangeNotifier controller driving the Cloudflare IP Scanner UI.
 class CloudflareIpScannerController extends ChangeNotifier {
+  CloudflareIpScannerController({this.onLog});
+
+  final void Function(
+    String message, {
+    LogLevel level,
+    bool success,
+    bool progress,
+  })? onLog;
+
+  void _log(
+    String message, {
+    LogLevel level = LogLevel.info,
+    bool success = false,
+    bool progress = false,
+  }) {
+    onLog?.call(message, level: level, success: success, progress: progress);
+  }
+
   CloudflareScannerSettings settings = const CloudflareScannerSettings();
   final List<CloudflareScanResult> results = <CloudflareScanResult>[];
   final List<CloudflareScanResult> savedFavorites = <CloudflareScanResult>[];
@@ -609,8 +628,10 @@ class CloudflareIpScannerController extends ChangeNotifier {
     final idx = savedFavorites.indexWhere((e) => e.ip == item.ip && e.port == item.port);
     if (idx >= 0) {
       savedFavorites.removeAt(idx);
+      _log('Removed ${item.endpoint} from favorite Clean IPs.');
     } else {
       savedFavorites.insert(0, item);
+      _log('Saved ${item.endpoint} (${item.latencyMs} ms) to favorite Clean IPs.', success: true);
     }
     await _saveFavorites();
     _notify();
@@ -646,6 +667,10 @@ class CloudflareIpScannerController extends ChangeNotifier {
 
     var nextIdx = 0;
     final workerCount = math.min(settings.concurrency, math.max(1, targets.length));
+    _log(
+      'Starting Cloudflare IP scan: $totalPlanned target(s), $workerCount worker(s), SNI=${settings.customSni}, maxPing=${settings.maxLatencyMs} ms.',
+      progress: true,
+    );
 
     Future<void> worker() async {
       while (!token.isCancelled) {
@@ -674,10 +699,20 @@ class CloudflareIpScannerController extends ChangeNotifier {
         if (res != null) {
           results.add(res);
           _sortResults();
+          final spd = res.downloadMbps != null ? ' · ${res.downloadMbps!.toStringAsFixed(1)} Mbps' : '';
+          _log(
+            'Clean IP #${results.length}: ${res.endpoint} (${res.latencyMs} ms · jitter ${res.jitterMs.toStringAsFixed(1)} ms · loss ${res.packetLossPct.toStringAsFixed(0)}%$spd)',
+            success: true,
+          );
           if (settings.stopMode == ScannerStopMode.targetGoodCount &&
               results.length >= settings.targetGoodCount) {
             token.cancel();
           }
+        } else if (scannedCount % 25 == 0) {
+          _log(
+            'Progress: $scannedCount/$totalPlanned scanned · ${results.length} clean found (${ipsPerSecond.toStringAsFixed(1)} IP/s)',
+            progress: true,
+          );
         }
       }
     }
@@ -689,6 +724,12 @@ class CloudflareIpScannerController extends ChangeNotifier {
     isRunning = false;
     isPaused = false;
     _token = null;
+    final best = results.isNotEmpty ? ' · best: ${results.first.endpoint} (${results.first.latencyMs} ms)' : '';
+    _log(
+      'Scan finished in ${elapsed.inSeconds}s: ${results.length} clean IP(s) found out of $scannedCount scanned$best.',
+      success: results.isNotEmpty,
+      level: results.isNotEmpty ? LogLevel.info : LogLevel.warn,
+    );
     _notify();
   }
 
@@ -698,14 +739,19 @@ class CloudflareIpScannerController extends ChangeNotifier {
     if (t.isPaused) {
       t.resume();
       isPaused = false;
+      _log('IP scan resumed.', progress: true);
     } else {
       t.pause();
       isPaused = true;
+      _log('IP scan paused ($scannedCount scanned, ${results.length} clean).', level: LogLevel.warn);
     }
     _notify();
   }
 
   void stopScan() {
+    if (isRunning) {
+      _log('IP scan stopped by user ($scannedCount scanned, ${results.length} clean).', level: LogLevel.warn);
+    }
     _token?.cancel();
     isRunning = false;
     isPaused = false;

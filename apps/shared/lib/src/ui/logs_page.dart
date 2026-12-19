@@ -26,18 +26,42 @@ class _LogsPageState extends State<LogsPage> {
   final _searchCtrl = TextEditingController();
   bool _follow = true;
   String _filter = 'core';
+  String _source = 'all';
   String _query = '';
   int _seenRevision = -1;
   List<LogLine> _cachedVisible = const <LogLine>[];
   String _cachedFilter = '';
+  String _cachedSource = '';
   String _cachedQuery = '';
   int _errCount = 0;
   int _warnCount = 0;
 
   static const _filters = <String, String>{
-    'core': 'Core',
+    'core': 'Live',
     'problems': 'Problems',
     'all': 'All',
+  };
+
+  static const _sources = <String, String>{
+    'all': 'All Sections',
+    'vpn': 'VPN Core',
+    'remote-share': 'Remote Share',
+    'ip-scanner': 'IP Scanner',
+    'xray': 'Xray',
+    'doctor': 'Doctor',
+    'ping': 'Ping',
+    'settings': 'Settings',
+  };
+
+  static const _appModules = <String>{
+    'remote-share',
+    'ip-scanner',
+    'xray',
+    'doctor',
+    'ping',
+    'settings',
+    'updates',
+    'app',
   };
 
   @override
@@ -55,9 +79,22 @@ class _LogsPageState extends State<LogsPage> {
         _ => Ox.tertiary,
       };
 
+  Color _moduleColor(String mod) => switch (mod.trim().toLowerCase()) {
+        'remote-share' => Ox.blue,
+        'ip-scanner' => Ox.ok,
+        'xray' => Ox.link,
+        'doctor' => Ox.warn,
+        'ping' => Ox.ok,
+        'settings' => Ox.secondary,
+        _ => Ox.link,
+      };
+
   List<LogLine> _visible() {
     final rev = widget.controller.logRevision;
-    if (rev == _seenRevision && _filter == _cachedFilter && _query == _cachedQuery) {
+    if (rev == _seenRevision &&
+        _filter == _cachedFilter &&
+        _source == _cachedSource &&
+        _query == _cachedQuery) {
       return _cachedVisible;
     }
     final all = widget.controller.logs;
@@ -79,15 +116,23 @@ class _LogsPageState extends State<LogsPage> {
       'all' => all,
       _ => all.where((l) => !l.isNoise),
     };
+    if (_source == 'vpn') {
+      seq = seq.where((l) => !_appModules.contains(l.module.trim().toLowerCase()));
+    } else if (_source != 'all') {
+      seq = seq.where((l) => l.module.trim().toLowerCase() == _source);
+    }
     if (q.isNotEmpty) {
       seq = seq.where((l) =>
           l.text.toLowerCase().contains(q) ||
           l.levelTag.toLowerCase().contains(q) ||
+          l.module.toLowerCase().contains(q) ||
+          l.moduleLabel.toLowerCase().contains(q) ||
           l.clock.contains(q));
     }
     final filtered = seq.toList(growable: false);
     _cachedVisible = filtered;
     _cachedFilter = _filter;
+    _cachedSource = _source;
     _cachedQuery = _query;
     return filtered;
   }
@@ -262,7 +307,54 @@ class _LogsPageState extends State<LogsPage> {
                       );
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 34,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (final entry in _sources.entries) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: Pressable(
+                              onTap: () => setState(() {
+                                _source = entry.key;
+                                _follow = true;
+                                _seenRevision = -1;
+                              }),
+                              semanticLabel: entry.value,
+                              borderRadius: BorderRadius.circular(99),
+                              child: AnimatedContainer(
+                                duration: Ox.fast,
+                                curve: Ox.easeOut,
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: _source == entry.key
+                                      ? Ox.blue.withValues(alpha: 0.16)
+                                      : Ox.field,
+                                  borderRadius: BorderRadius.circular(99),
+                                  border: Border.all(
+                                    color: _source == entry.key
+                                        ? Ox.blue.withValues(alpha: 0.55)
+                                        : Ox.hairline,
+                                  ),
+                                ),
+                                child: Text(
+                                  entry.value,
+                                  style: Ox.body(
+                                    12,
+                                    weight: _source == entry.key ? FontWeight.w600 : FontWeight.w500,
+                                    color: _source == entry.key ? Ox.link : Ox.secondary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   Expanded(
                     child: RepaintBoundary(
                       child: DecoratedBox(
@@ -473,6 +565,26 @@ class _LogsPageState extends State<LogsPage> {
                 style: Ox.code(10.5, weight: FontWeight.w700, color: badgeColor, height: 1.25),
               ),
             ),
+            if (l.moduleLabel.isNotEmpty) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                decoration: BoxDecoration(
+                  color: _moduleColor(l.module).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(5),
+                  border: Border.all(color: _moduleColor(l.module).withValues(alpha: 0.30), width: 0.7),
+                ),
+                child: Text(
+                  l.moduleLabel,
+                  style: Ox.code(
+                    10,
+                    weight: FontWeight.w700,
+                    color: _moduleColor(l.module),
+                    height: 1.25,
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -723,7 +835,7 @@ class _SearchBox extends StatelessWidget {
         onChanged: onChanged,
         style: Ox.body(14, color: Ox.text),
         decoration: InputDecoration(
-          hintText: 'Filter logs (e.g. towix, bypass, error, ping)…',
+          hintText: 'Filter logs (e.g. remote-share, ip-scanner, xray, doctor, ping)…',
           hintStyle: Ox.body(13.5, color: Ox.tertiary),
           prefixIcon: Icon(Icons.search_rounded, size: 18, color: Ox.secondary),
           suffixIcon: query.isNotEmpty

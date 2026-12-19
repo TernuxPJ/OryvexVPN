@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 
+import 'https_client.dart';
 import 'settings.dart';
 
 /// Supported Xray outbound proxy protocols.
@@ -1157,14 +1158,15 @@ class XrayEngine {
 
     for (var i = 0; i < entries.length; i++) {
       final (port, profile) = entries[i];
-      final inTag = 'http$port';
+      final inTag = 'socks$port';
       final outTag = 'proxy$port';
-      // Xray-core native HTTP/HTTPS CONNECT proxy inbound (required by Xray-core v25+).
+      // Native Xray-core SOCKS5 inbound — exact same transport used by the working Latency card (HttpsGet.measureRealPingUrl).
       inbounds.add(<String, dynamic>{
         'tag': inTag,
         'listen': '127.0.0.1',
         'port': port,
-        'protocol': 'http',
+        'protocol': 'socks',
+        'settings': <String, dynamic>{'auth': 'noauth', 'udp': true},
       });
       final outbound = _buildProxyOutbound(profile, settings);
       outbound['tag'] = outTag;
@@ -1255,54 +1257,26 @@ class XrayEngine {
     required Duration timeout,
     XrayTestCancelToken? cancelToken,
   }) async {
-    for (final targetUri in targetUris) {
+    final httpsUrls = targetUris
+        .map((u) => u.toString())
+        .where((u) => u.startsWith('https://'))
+        .toList(growable: true);
+    if (httpsUrls.isEmpty) {
+      httpsUrls.addAll(const <String>[
+        'https://www.gstatic.com/generate_204',
+        'https://cp.cloudflare.com/generate_204',
+        'https://www.google.com/generate_204',
+      ]);
+    }
+    for (final url in httpsUrls) {
       if (cancelToken?.isCancelled ?? false) return null;
-      final client = HttpClient()
-        ..connectionTimeout = timeout
-        ..idleTimeout = const Duration(seconds: 6)
-        ..maxConnectionsPerHost = 1
-        ..autoUncompress = false
-        ..findProxy = (_) => 'PROXY 127.0.0.1:$proxyPort';
-      client.badCertificateCallback = (_, __, ___) => true;
-      cancelToken?.attachClient(client);
-      try {
-        int? bestMs;
-        for (var pass = 0; pass < 2; pass++) {
-          if (cancelToken?.isCancelled ?? false) return null;
-          final sw = Stopwatch()..start();
-          try {
-            final req = await client.getUrl(targetUri).timeout(timeout);
-            req.persistentConnection = true;
-            req.followRedirects = false;
-            req.headers.set(HttpHeaders.acceptHeader, '*/*');
-            req.headers.set(HttpHeaders.userAgentHeader, 'OryvexVPN/2.0');
-            final res = await req.close().timeout(timeout);
-            sw.stop();
-            final ok = res.statusCode >= 200 && res.statusCode < 400;
-            try {
-              await res.drain<void>().timeout(const Duration(seconds: 2));
-            } catch (_) {}
-            if (ok) {
-              final ms = sw.elapsedMilliseconds.clamp(1, 9999);
-              if (bestMs == null || ms < bestMs) bestMs = ms;
-              if (pass == 0 && !(cancelToken?.isCancelled ?? false)) {
-                await Future<void>.delayed(const Duration(milliseconds: 100));
-              }
-            } else {
-              break;
-            }
-          } catch (_) {
-            sw.stop();
-            if (pass == 0) break;
-          }
-        }
-        if (bestMs != null) return bestMs;
-      } finally {
-        cancelToken?.detachClient(client);
-        try {
-          client.close(force: true);
-        } catch (_) {}
-      }
+      final ms = await HttpsGet.measureRealPingUrl(
+        url,
+        socksPort: proxyPort,
+        timeout: timeout,
+        interPassDelay: const Duration(milliseconds: 100),
+      );
+      if (ms != null && ms > 0) return ms;
     }
     return null;
   }

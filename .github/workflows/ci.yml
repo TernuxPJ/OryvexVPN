@@ -418,7 +418,7 @@ jobs:
           assert pathlib.Path("apps/shared/assets/protocols/umbra.svg").is_file(), "Missing umbra.svg"
           assert pathlib.Path("site/gh-pages-src/public/protocols/umbra/index.html").is_file(), "Missing /protocols/umbra/index.html"
           xe = pathlib.Path("apps/shared/lib/src/core/xray_engine.dart").read_text("utf-8")
-          assert "class XrayTestCancelToken" in xe and "speedTestProfiles" in xe and "'protocol': 'http'" in xe, "Missing v2rayN Xray SpeedTest/Cancel engine"
+          assert "class XrayTestCancelToken" in xe and "speedTestProfiles" in xe and "'protocol': 'socks'" in xe, "Missing v2rayN Xray SpeedTest/Cancel engine"
           nc_json = json.loads(pathlib.Path("mirror/network-config.json").read_text("utf-8"))
           assert "umbra" in nc_json and "xray_speedtest" in nc_json, "Missing umbra or xray_speedtest in mirror/network-config.json"
 
@@ -1141,6 +1141,59 @@ jobs:
           npm run check:assets
           echo "[OK] site/gh-pages-src static build & assets verified!"
 
+  remote-share-e2e-test:
+    name: Remote Share End-to-End Health Check (Xray + Cloudflared)
+    needs: [changes]
+    if: ${{ needs.changes.outputs.apps == 'true' || needs.changes.outputs.repo == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Download real Xray-core & cloudflared binaries (Linux x64)
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/rs-e2e-bin
+          XRAY_VER=$(curl -fsSL https://api.github.com/repos/XTLS/Xray-core/releases/latest | python3 -c "import json,sys; print(json.load(sys.stdin)['tag_name'])")
+          curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-linux-64.zip" -o /tmp/rs-e2e-bin/xray.zip
+          unzip -o /tmp/rs-e2e-bin/xray.zip -d /tmp/rs-e2e-bin
+          chmod +x /tmp/rs-e2e-bin/xray
+          /tmp/rs-e2e-bin/xray version
+
+          CF_VER=$(curl -fsSL https://api.github.com/repos/cloudflare/cloudflared/releases/latest | python3 -c "import json,sys; print(json.load(sys.stdin)['tag_name'])")
+          curl -fsSL "https://github.com/cloudflare/cloudflared/releases/download/${CF_VER}/cloudflared-linux-amd64" -o /tmp/rs-e2e-bin/cloudflared
+          chmod +x /tmp/rs-e2e-bin/cloudflared
+          /tmp/rs-e2e-bin/cloudflared --version
+
+      - name: Run Remote Share Unit & Live End-to-End Test Suite
+        working-directory: apps/shared
+        env:
+          ORYVEX_E2E_XRAY: /tmp/rs-e2e-bin/xray
+          ORYVEX_E2E_CLOUDFLARED: /tmp/rs-e2e-bin/cloudflared
+          XRAY_LOCATION_ASSET: /tmp/rs-e2e-bin
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter test -r expanded             test/remote_share_crypto_test.dart             test/remote_share_settings_test.dart             test/remote_share_proxy_test.dart             test/remote_share_xray_config_test.dart             test/cloudflare_scanner_test.dart             test/remote_share_e2e_test.dart
+
+      - name: Write Remote Share E2E Summary
+        if: always()
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'MD'
+          ## Remote Share End-to-End Health Check
+          - **Crypto & Settings**: AES-GCM `RS-...` invite round-trip + Auto-Stop Timer bounds (`5m–11h 45m`)
+          - **Reverse Proxy**: `CF-Connecting-IP` counting, `429` max-users limit, `403` kick/block
+          - **Real Xray Core**: `xray run -test` + live port binding for Host, Guest Direct & Guest Clean IP (zero `exit 23`)
+          - **Live TryCloudflare Tunnel**: Real `cloudflared` tunnel URL + end-to-end Guest → Host HTTP 204 verified
+          MD
+
   ci-summary:
     name: CI Summary (Required Check)
     if: always()
@@ -1157,6 +1210,7 @@ jobs:
       - tor-towix-android-ci-test
       - tor-towix-windows-ci-test
       - verify-all-connections
+      - remote-share-e2e-test
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

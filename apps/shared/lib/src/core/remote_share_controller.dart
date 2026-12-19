@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'controller.dart';
+import 'log_line.dart';
 import 'ports.dart';
 import 'remote_share_crypto.dart';
 import 'remote_share_proxy.dart';
@@ -54,6 +55,21 @@ class RemoteShareController extends ChangeNotifier {
   }
 
   final CoreController coreController;
+
+  void _log(
+    String msg, {
+    LogLevel level = LogLevel.info,
+    bool success = false,
+    bool progress = false,
+  }) {
+    coreController.logActivity(
+      'remote-share',
+      msg,
+      level: level,
+      success: success,
+      progress: progress,
+    );
+  }
 
   static const MethodChannel _androidChannel = MethodChannel('oryvexcore/core');
   static final RegExp _tryCloudflareUrlPattern =
@@ -151,6 +167,9 @@ class RemoteShareController extends ChangeNotifier {
     if (isHostActive) {
       _applyHostAutoStopTimer();
     }
+    _log(
+      'Settings updated (max users: ${settings.host.maxConnectedUsers}, auto-stop: ${settings.host.autoStopMinutes}m, protocol: ${settings.host.tunnelProtocol.wire})',
+    );
     _notify();
   }
 
@@ -234,6 +253,7 @@ class RemoteShareController extends ChangeNotifier {
     if (!isMainVpnConnected) {
       hostError = 'Connect to any VPN route first before starting Remote Share.';
       hostStage = RemoteShareHostStage.error;
+      _log('Host start blocked: main VPN is not connected.', level: LogLevel.warn);
       _notify();
       return;
     }
@@ -248,6 +268,7 @@ class RemoteShareController extends ChangeNotifier {
     _notify();
 
     try {
+      _log('Starting Host sharing session…', progress: true);
       final xrayBin = await _resolveBundledBinary('xray');
       final cfBin = await _resolveBundledBinary('cloudflared');
       if (xrayBin == null) {
@@ -256,6 +277,7 @@ class RemoteShareController extends ChangeNotifier {
       if (cfBin == null) {
         throw StateError('Bundled cloudflared binary not found in core directory.');
       }
+      _log('Resolved bundled xray & cloudflared binaries.');
 
       // 1. Allocate free ephemeral loopback ports (zero port collision)
       final xrayPort = await pickFreePort(shareLan: false);
@@ -266,6 +288,7 @@ class RemoteShareController extends ChangeNotifier {
       _hostWsPath = RemoteShareCrypto.generateRandomPath();
 
       final (activePort, activeType) = _resolveActiveVpnUpstream();
+      _log('Allocated local Xray port 127.0.0.1:$xrayPort (upstream ${activeType.name.toUpperCase()} 127.0.0.1:$activePort).');
 
       // 2. Build Host Xray config strictly in RAM & pipe via stdin (zero disk leak)
       final xrayConfig = RemoteShareXrayConfig.buildHostConfig(
@@ -291,7 +314,10 @@ class RemoteShareController extends ChangeNotifier {
           .transform(const LineSplitter())
           .listen((line) {
         final t = line.trim();
-        if (t.isNotEmpty) lastHostXrayStderr = t;
+        if (t.isNotEmpty) {
+          lastHostXrayStderr = t;
+          _log('Host Xray: $t', level: LogLevel.warn);
+        }
       }, onError: (_) {});
       unawaited(_hostXrayProc!.exitCode.then((code) {
         hostXrayExited = true;
@@ -311,6 +337,8 @@ class RemoteShareController extends ChangeNotifier {
         lastStderr: () => lastHostXrayStderr,
       );
 
+      _log('Host Xray core bound and ready on 127.0.0.1:$xrayPort.', success: true);
+
       // 3. Start Local Lightweight Reverse Proxy (CF-Connecting-IP counter & controller)
       final proxy = RemoteShareProxy(
         targetPort: xrayPort,
@@ -318,7 +346,11 @@ class RemoteShareController extends ChangeNotifier {
         bandwidthLimitMbps: settings.host.bandwidthLimitMbps,
         dataQuotaMb: settings.host.dataQuotaMb,
         onClientsChanged: (list) {
+          final prevCount = connectedClients.length;
           connectedClients = list;
+          if (list.length != prevCount) {
+            _log('Host connected guests: ${list.length}/${settings.host.maxConnectedUsers}');
+          }
           _notify();
         },
         onTrafficChanged: (up, down) {
@@ -328,14 +360,17 @@ class RemoteShareController extends ChangeNotifier {
         },
         onQuotaExceeded: () {
           hostError = 'Session data quota (${settings.host.dataQuotaMb} MB) reached.';
+          _log('Host session data quota (${settings.host.dataQuotaMb} MB) reached — stopping.', level: LogLevel.warn);
           unawaited(stopHostSharing(keepError: true));
         },
       );
       _hostProxyPort = await proxy.start();
       _proxy = proxy;
+      _log('Local reverse proxy listening on 127.0.0.1:$_hostProxyPort.');
 
       // 4. Launch TryCloudflare tunnel
       hostStage = RemoteShareHostStage.openingTunnel;
+      _log('Opening TryCloudflare tunnel (protocol: ${settings.host.tunnelProtocol.wire})…', progress: true);
       _notify();
 
       await _launchCloudflaredTunnel(cfBin, _hostProxyPort!);
@@ -344,9 +379,11 @@ class RemoteShareController extends ChangeNotifier {
       hostStage = RemoteShareHostStage.ready;
       tunnelHealth = RemoteShareTunnelHealth.healthy;
       _startHostTimers(cfBin);
+      _log('Host session READY — invite code generated (auto-stop: ${settings.host.autoStopMinutes}m).', success: true);
       _notify();
     } catch (e) {
       hostError = e.toString().replaceFirst('Bad state: ', '');
+      _log('Host start failed: $hostError', level: LogLevel.error);
       await stopHostSharing(keepError: true);
     }
   }
@@ -428,6 +465,7 @@ class RemoteShareController extends ChangeNotifier {
     if (_hostStopping || _hostProxyPort == null) return;
     hostStage = RemoteShareHostStage.reconnecting;
     tunnelHealth = RemoteShareTunnelHealth.degraded;
+    _log('Tunnel degraded — attempting auto-reconnect…', level: LogLevel.warn);
     _notify();
     _killProcess(_cloudflaredProc);
     _cloudflaredProc = null;
@@ -435,9 +473,11 @@ class RemoteShareController extends ChangeNotifier {
       await _launchCloudflaredTunnel(cfBin, _hostProxyPort!);
       hostStage = RemoteShareHostStage.ready;
       tunnelHealth = RemoteShareTunnelHealth.healthy;
+      _log('Host tunnel reconnected and healthy.', success: true);
       _notify();
     } catch (e) {
       hostError = 'Tunnel auto-reconnect failed: $e';
+      _log(hostError!, level: LogLevel.error);
       await stopHostSharing(keepError: true);
     }
   }
@@ -497,6 +537,7 @@ class RemoteShareController extends ChangeNotifier {
   /// Immediately kicks and blocks a specific client IP at the local reverse proxy layer.
   void kickClient(String ip) {
     _proxy?.kickIp(ip, block: true);
+    _log('Kicked and blocked guest IP: $ip', level: LogLevel.warn);
   }
 
   /// Instant Kill Switch (<1s): terminates `cloudflared`, local `xray`, and proxy sockets.
@@ -532,11 +573,15 @@ class RemoteShareController extends ChangeNotifier {
     hostAutoStopAt = null;
     connectedClients = const <RemoteShareClientInfo>[];
     tunnelHealth = RemoteShareTunnelHealth.unknown;
+    final wasRunning = hostStage != RemoteShareHostStage.idle;
     if (!keepError) {
       hostError = null;
       hostStage = RemoteShareHostStage.idle;
     } else {
       hostStage = RemoteShareHostStage.error;
+    }
+    if (wasRunning) {
+      _log(keepError ? 'Host session terminated due to error.' : 'Host session stopped cleanly.');
     }
     _hostStopping = false;
     _notify();
@@ -596,9 +641,16 @@ class RemoteShareController extends ChangeNotifier {
         : RemoteShareGuestStage.connectingDirect;
     _notify();
 
+    _log(
+      guestActiveCleanIp != null
+          ? 'Connecting Guest via Clean IP $guestActiveCleanIp:$guestActiveCleanPort…'
+          : 'Connecting Guest directly…',
+      progress: true,
+    );
     try {
       // Strictly In-Memory decryption — never written to disk or printed to logs!
       final invite = RemoteShareCrypto.decodeInvite(code);
+      _log('Invite code decoded in memory.');
 
       final xrayBin = await _resolveBundledBinary('xray');
       if (xrayBin == null) {
@@ -610,6 +662,7 @@ class RemoteShareController extends ChangeNotifier {
         throw StateError('Unable to allocate free local proxy port.');
       }
       guestLocalPort = localPort;
+      _log('Allocated local Guest proxy port 127.0.0.1:$localPort.');
 
       final guestConfig = RemoteShareXrayConfig.buildGuestConfig(
         invite: invite,
@@ -633,7 +686,10 @@ class RemoteShareController extends ChangeNotifier {
           .transform(const LineSplitter())
           .listen((line) {
         final t = line.trim();
-        if (t.isNotEmpty) lastGuestXrayStderr = t;
+        if (t.isNotEmpty) {
+          lastGuestXrayStderr = t;
+          _log('Guest Xray: $t', level: LogLevel.warn);
+        }
       }, onError: (_) {});
       unawaited(_guestXrayProc!.exitCode.then((_) => guestXrayExited = true).catchError((_) => guestXrayExited = true));
 
@@ -644,6 +700,8 @@ class RemoteShareController extends ChangeNotifier {
         isExited: () => guestXrayExited,
         lastStderr: () => lastGuestXrayStderr,
       );
+
+      _log('Guest Xray core ready on 127.0.0.1:$localPort — verifying tunnel…', progress: true);
 
       // Real HTTP 204 connectivity check through the guest tunnel
       guestStage = RemoteShareGuestStage.verifying;
@@ -661,11 +719,13 @@ class RemoteShareController extends ChangeNotifier {
           guestStage = RemoteShareGuestStage.awaitingCleanIp;
           guestError = 'Direct connection failed. Try connecting with a Cloudflare Clean IP.';
           cleanIpModalTrigger++;
+          _log('Guest direct health-check failed — awaiting Cloudflare Clean IP.', level: LogLevel.warn);
         } else {
           guestStage = RemoteShareGuestStage.error;
           guestError = guestActiveCleanIp != null
               ? 'Connection failed via Clean IP ($guestActiveCleanIp:$guestActiveCleanPort). Try another Clean IP.'
               : 'Direct connection failed.';
+          _log('Guest health-check failed: $guestError', level: LogLevel.error);
         }
         _notify();
         return;
@@ -677,9 +737,14 @@ class RemoteShareController extends ChangeNotifier {
       if (Platform.isWindows &&
           settings.guest.connectionMode == RemoteShareGuestConnectionMode.systemVpn) {
         _guestSystemProxyApplied = WinProxy.enable('127.0.0.1:$localPort');
+        _log('Windows system proxy ${_guestSystemProxyApplied ? 'applied' : 'skipped'} on 127.0.0.1:$localPort.');
       }
 
       guestStage = RemoteShareGuestStage.connected;
+      _log(
+        'Guest connected (${guestActiveCleanIp != null ? 'Clean IP $guestActiveCleanIp:$guestActiveCleanPort' : 'Direct'} · ${latency} ms).',
+        success: true,
+      );
       _guestStatsTimer?.cancel();
       _guestStatsTimer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (!_disposed && guestStage == RemoteShareGuestStage.connected) _notify();
@@ -688,11 +753,13 @@ class RemoteShareController extends ChangeNotifier {
     } on FormatException catch (e) {
       guestError = e.message;
       guestStage = RemoteShareGuestStage.error;
+      _log('Invalid invite code: ${e.message}', level: LogLevel.error);
       _notify();
     } catch (e) {
       await stopGuest(silent: true);
       guestError = e.toString().replaceFirst('Bad state: ', '');
       guestStage = RemoteShareGuestStage.error;
+      _log('Guest connection error: $guestError', level: LogLevel.error);
       _notify();
     }
   }
@@ -748,6 +815,9 @@ class RemoteShareController extends ChangeNotifier {
     guestLatencyMs = null;
 
     if (!silent) {
+      if (guestStage != RemoteShareGuestStage.idle) {
+        _log('Guest session disconnected.');
+      }
       guestError = null;
       guestStage = RemoteShareGuestStage.idle;
       _notify();
@@ -767,6 +837,7 @@ class RemoteShareController extends ChangeNotifier {
     // Instant Kill Switch: if main VPN disconnects while Host is sharing, tear down immediately (<1s).
     if (!isMainVpnConnected && isHostActive) {
       hostError = 'Main VPN disconnected — Remote Share stopped automatically.';
+      _log('Kill Switch: main VPN disconnected — stopping Remote Share Host.', level: LogLevel.warn);
       unawaited(stopHostSharing(keepError: true));
     } else if (!_disposed) {
       _notify();

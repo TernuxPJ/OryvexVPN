@@ -9,6 +9,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'core/backend.dart';
 import 'core/controller.dart';
+import 'core/log_line.dart';
 import 'core/settings.dart';
 import 'core/xray_engine.dart';
 import 'core/internet_check.dart';
@@ -748,7 +749,10 @@ class _ShellState extends State<Shell> {
   void initState() {
     super.initState();
     _remoteShare = RemoteShareController(widget.controller);
-    _cfScanner = CloudflareIpScannerController();
+    _cfScanner = CloudflareIpScannerController(
+      onLog: (msg, {level = LogLevel.info, success = false, progress = false}) =>
+          widget.controller.logActivity('ip-scanner', msg, level: level, success: success, progress: progress),
+    );
     unawaited(_remoteShare.init());
     unawaited(_cfScanner.init());
     _seenExitFailModal = widget.controller.exitNodeFailModalVersion;
