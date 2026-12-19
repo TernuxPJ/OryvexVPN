@@ -296,6 +296,7 @@ void main() {
 
           // Real end-to-end HTTP 204 request through Guest Xray -> TryCloudflare -> Host Proxy -> Host Xray -> Upstream
           var passed = false;
+          final probeErrors = <String>[];
           for (var attempt = 1; attempt <= 4 && !passed; attempt++) {
             final client = HttpClient()
               ..connectionTimeout = const Duration(seconds: 10)
@@ -308,14 +309,21 @@ void main() {
               await res.drain<void>();
               if (res.statusCode == 204 || (res.statusCode >= 200 && res.statusCode < 400)) {
                 passed = true;
+              } else {
+                probeErrors.add('attempt $attempt: HTTP ${res.statusCode}');
               }
-            } catch (_) {
+            } catch (e) {
+              probeErrors.add('attempt $attempt: $e');
               await Future<void>.delayed(const Duration(seconds: 2));
             } finally {
               client.close(force: true);
             }
           }
-          expect(passed, isTrue, reason: 'End-to-end Guest -> TryCloudflare -> Host HTTP 204 failed');
+          expect(
+            passed,
+            isTrue,
+            reason: 'End-to-end Guest -> TryCloudflare -> Host HTTP 204 failed: ${probeErrors.join('; ')}',
+          );
         } finally {
           guestProc?.kill(ProcessSignal.sigkill);
           cfProc?.kill(ProcessSignal.sigkill);

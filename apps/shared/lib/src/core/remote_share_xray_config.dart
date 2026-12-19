@@ -251,6 +251,14 @@ class RemoteShareXrayConfig {
     final dnsConfig = _buildGuestDns(settings);
 
     final rules = <Map<String, dynamic>>[
+      // Route Xray's own internal DNS queries directly so resolving the tunnel domain
+      // never deadlocks trying to send DoH/UDP DNS through outbounds[0] ('proxy').
+      if (dnsConfig != null)
+        <String, dynamic>{
+          'type': 'field',
+          'inboundTag': <String>['rs-guest-dns'],
+          'outboundTag': 'direct',
+        },
       if (settings.bypassLan)
         <String, dynamic>{
           'type': 'field',
@@ -312,12 +320,14 @@ class RemoteShareXrayConfig {
       case RemoteShareGuestDnsMode.udp:
         final server = custom.startsWith('http') ? '1.1.1.1' : (custom.isEmpty ? '1.1.1.1' : custom);
         return <String, dynamic>{
+          'tag': 'rs-guest-dns',
           'servers': <String>[server, '8.8.8.8'],
           'queryStrategy': 'UseIPv4',
         };
       case RemoteShareGuestDnsMode.doh:
         final doh = custom.startsWith('https://') ? custom : 'https://1.1.1.1/dns-query';
         return <String, dynamic>{
+          'tag': 'rs-guest-dns',
           'servers': <String>[doh, 'https://dns.google/dns-query'],
           'queryStrategy': 'UseIPv4',
         };
